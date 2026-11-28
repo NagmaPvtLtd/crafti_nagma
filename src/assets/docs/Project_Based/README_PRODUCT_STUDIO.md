@@ -141,6 +141,10 @@ Three of those fields are set on the variant page (`/manager/product-studio/prod
 - Creating one requires **at least one category** and **at least one option with
   at least one value** — that restriction lives in `baseProductCreateSchema` and
   is enforced again in the API.
+- **Save is gated the same way on both forms** (`canSubmit` in the add and edit
+  clients): a name of at least two characters, one selected category and one
+  selected option that still carries a value. Keep the two blocks in sync — the
+  zod schemas stay the source of truth for everything else.
 - **The add form survives a closed tab.** Every field, the dimensions, the
   selected categories and tags and every selected option-value id are written to
   `localStorage` (`crafti:add-product:draft`, helpers in
@@ -160,6 +164,9 @@ Three of those fields are set on the variant page (`/manager/product-studio/prod
   `product_option_values` in a single transaction.
 - When an option is ticked, its first value is pre-selected as the default; the
   manager can add or remove values per option.
+- Ticking a **sub category** also ticks its **parent main category**, on Add a
+  product and on Edit product alike (`toggleCategory` in both clients). Unticking
+  removes only that id, so the two levels always travel together.
 - Validation is the shared `baseProductCreateSchema` (client parses before
   sending, the route parses again) — do not duplicate the rules in the UI.
 - Form UX rule: every field that is not self-evident carries a `Hint` icon whose
@@ -187,6 +194,16 @@ Three of those fields are set on the variant page (`/manager/product-studio/prod
   at least one photo — an original upload or a shallow link. The limits live in
   `VARIANT_ACTIVATION_RULES` (`manager.productDetail.zod.ts`); the variant page
   prints them in its status hint, so never hardcode a second copy.
+- Name and description are **copied** from the base product (generation seeds
+  them, the SyncButtons re-copy them), so both columns match `products`:
+  `name VARCHAR(255)`, `description TEXT`, and `variantUpdateSchema` carries the
+  same 255 / 20000 caps. Never re-tighten one side without a migration plus a
+  schema change, or the sync button and variant generation start failing.
+- A rejected save names the field and the rule, never the API's generic
+  “Validation failed”: `invalidInput()` answers `{ error, details: { field:
+  [message] } }` and the variant page renders `details` (`describeDetails` +
+  `VARIANT_FIELD_LABELS` in `VariantDetailClient`). Every field in
+  `variantUpdateSchema` needs an entry there, or the raw key is printed.
 - Disabling a variant asks for confirmation first (`ConfirmDialog`) because it
   deletes the variant's photos to free space: its original ImageKit uploads,
   every shallow link it holds, and other variants' links to those uploads. The

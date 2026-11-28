@@ -266,6 +266,24 @@ export default function EditProductClient({
   /** Readable code is the public reference; the id stays a working fallback. */
   const productKey = product?.product.code || productId;
 
+  const includedOptions = (options ?? []).filter(
+    (option) => option.id in selectedValues,
+  );
+
+  /**
+   * Same gate as the add form: a real name, at least one category and at
+   * least one option that still carries a value. The schemas own the rest.
+   */
+  const canSubmit =
+    !saving &&
+    !loading &&
+    form.name.trim().length >= 2 &&
+    selectedCategoryIds.length > 0 &&
+    includedOptions.length > 0 &&
+    includedOptions.every(
+      (option) => (selectedValues[option.id] ?? []).length > 0,
+    );
+
   const roots = useMemo(
     () => (categories ?? []).filter((c) => c.parentId === null),
     [categories],
@@ -295,9 +313,18 @@ export default function EditProductClient({
   };
 
   const toggleCategory = (id: string) => {
-    setSelectedCategoryIds((prev) =>
-      prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id],
-    );
+    /* Picking a sub category also picks its parent main category. */
+    const parentId =
+      (categories ?? []).find((c) => c.id === id)?.parentId ?? null;
+
+    setSelectedCategoryIds((prev) => {
+      if (prev.includes(id)) return prev.filter((c) => c !== id);
+
+      const next = [...prev];
+      if (parentId && !next.includes(parentId)) next.push(parentId);
+      if (!next.includes(id)) next.push(id);
+      return next;
+    });
     setErrors((prev) => {
       if (!prev.categoryIds) return prev;
       const next = { ...prev };
@@ -872,7 +899,7 @@ export default function EditProductClient({
             </SectionCard>
 
             <SectionCard
-              step="8"
+              step="9"
               eyebrow="Showcase"
               title="Where this product is featured"
               hint="Both are optional. They decide whether this product is pushed forward on the website."
@@ -919,7 +946,7 @@ export default function EditProductClient({
                   </Link>
                   <button
                     type="submit"
-                    disabled={saving || !form.name.trim()}
+                    disabled={!canSubmit}
                     className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-stone-900 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {saving ? (

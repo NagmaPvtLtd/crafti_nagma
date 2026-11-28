@@ -8,133 +8,12 @@ import {
   parseRange,
 } from "../../../../utils/AdminRange/adminRange.utils";
 
+import {
+  fetchTrend,
+  rangeWindow,
+} from "../../../../utils/AdminRange/adminTrend.util";
+
 type DbPool = Awaited<ReturnType<typeof getPool>>;
-type BucketType = "day" | "week" | "month";
-
-export interface TrendDatum {
-  label: string;
-  count: number;
-}
-
-function rangeWindow(range: RangeType): {
-  start: Date | null;
-  end: Date;
-  bucket: BucketType;
-} {
-  const end = new Date();
-  const start = new Date(end);
-  switch (range) {
-    case "30d":
-      start.setDate(start.getDate() - 30);
-      return { start, end, bucket: "day" };
-    case "90d":
-      start.setDate(start.getDate() - 90);
-      return { start, end, bucket: "week" };
-    case "365d":
-      start.setDate(start.getDate() - 365);
-      return { start, end, bucket: "month" };
-    case "lifetime":
-      return { start: null, end, bucket: "month" };
-    default:
-      // Should be unreachable — parseRange guarantees a valid RangeType.
-      throw new Error(`Unknown admin range: ${range}`);
-  }
-}
-
-function bucketSql(column: string, bucket: BucketType): string {
-  switch (bucket) {
-    case "day":
-      return `DATE_FORMAT(${column}, '%Y-%m-%d')`;
-    case "week":
-      // Snap to Monday (ISO week start)
-      return `DATE_FORMAT(DATE_SUB(${column}, INTERVAL WEEKDAY(${column}) DAY), '%Y-%m-%d')`;
-    case "month":
-      return `DATE_FORMAT(${column}, '%Y-%m')`;
-  }
-}
-
-function makeDateKey(d: Date, bucket: BucketType): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return bucket === "month" ? `${y}-${m}` : `${y}-${m}-${day}`;
-}
-
-function makeDateLabel(d: Date, bucket: BucketType): string {
-  return bucket === "month"
-    ? d.toLocaleDateString("en-IN", { month: "short", year: "2-digit" })
-    : d.toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
-}
-
-function buildBuckets(
-  start: Date,
-  end: Date,
-  bucket: BucketType,
-): { key: string; label: string }[] {
-  const out: { key: string; label: string }[] = [];
-  const c = new Date(start);
-  c.setHours(0, 0, 0, 0);
-  if (bucket === "week") c.setDate(c.getDate() - ((c.getDay() + 6) % 7));
-  if (bucket === "month") c.setDate(1);
-
-  while (c <= end) {
-    out.push({ key: makeDateKey(c, bucket), label: makeDateLabel(c, bucket) });
-    if (bucket === "day") c.setDate(c.getDate() + 1);
-    else if (bucket === "week") c.setDate(c.getDate() + 7);
-    else c.setMonth(c.getMonth() + 1);
-  }
-  return out;
-}
-
-/**
- * Generic zero-filled time-series fetcher.
- * Returns `{ label, count }[]` ready for `MetricChartCard`.
- */
-async function fetchTrend(
-  p: DbPool,
-  opts: {
-    from: string; // e.g. "orders o"
-    dateColumn: string; // e.g. "o.created_at"
-    valueExpr: string; // e.g. "COALESCE(SUM(o.total), 0)"
-    where?: string[];
-    range: RangeType;
-  },
-): Promise<TrendDatum[]> {
-  const { start, end, bucket } = rangeWindow(opts.range);
-  let effectiveStart: Date;
-
-  if (start) {
-    effectiveStart = start;
-  } else {
-    // lifetime — anchor to earliest record (or 12 months ago)
-    const [rows] = await p.query<any[]>(
-      `SELECT MIN(${opts.dateColumn}) AS earliest FROM ${opts.from}` +
-        (opts.where?.length ? ` WHERE ${opts.where.join(" AND ")}` : ""),
-    );
-    const earliest = rows[0]?.earliest;
-    effectiveStart = earliest
-      ? new Date(earliest)
-      : new Date(Date.now() - 365 * 86_400_000);
-  }
-
-  const conditions = [...(opts.where ?? [])];
-  conditions.push(`${opts.dateColumn} >= ?`);
-
-  const expr = bucketSql(opts.dateColumn, bucket);
-  const [rows] = await p.query<any[]>(
-    `SELECT ${expr} AS bucket, ${opts.valueExpr} AS value
-       FROM ${opts.from}
-      WHERE ${conditions.join(" AND ")}
-      GROUP BY bucket
-      ORDER BY bucket ASC`,
-    [effectiveStart],
-  );
-
-  const buckets = buildBuckets(effectiveStart, end, bucket);
-  const map = new Map<string, number>();
-  for (const r of rows) map.set(String(r.bucket), Number(r.value));
-  return buckets.map((b) => ({ label: b.label, count: map.get(b.key) ?? 0 }));
-}
 
 /* ------------------------------------------------------------------ */
 /*  Shared fetchers (both admin + super_admin)                         */
@@ -401,12 +280,12 @@ async function fetchAuditSummary(p: DbPool) {
  * @description Workflow:
  *   1. Initialize the admin guard (session, active status, role rank)
  *   2. Derive `isSuperAdmin` from the session role
- *   3. Parse `range` through `parseRange` (default `30d`)
+ *   3. Parse `range` through `parseRange()`; unknown or empty falls back to `90d`
  *   4. Initialize the database pool
  *   5. Fetch summary, recent orders and low stock in parallel
  *   6. Return the lean admin payload when the role is not `super_admin`
- *   7. Build the revenue trend (paid orders only), order trend (all orders) and customer
- *      trend (role `customer`), each zero-filled across its buckets
+ *   7. Fetch the revenue trend (paid orders only), order trend (all orders) and customer
+ *      trend (role `customer`) with `fetchTrend()`, each zero-filled across its buckets
  *   8. Fetch order status mix, captured-payment method mix, top products by revenue and
  *      top categories (cancelled orders excluded)
  *   9. Fetch cart metrics (conversion and abandonment rates), customer metrics (new in

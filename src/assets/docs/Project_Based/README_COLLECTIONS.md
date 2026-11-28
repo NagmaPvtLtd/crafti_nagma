@@ -219,21 +219,25 @@ Amazon-style reading order, all of it top-to-bottom in one column:
    | 5 – 14 | `Only a few left in stock!` |
    | 1 – 4 | `Low stock! Hurry up!` |
    | 0 | `Out of stock` |
-   | inactive variant | `Currently unavailable` |
+   | no active variant (`variant: null`) | `Currently unavailable` |
    | `hide_stock = 1` | `Out of stock` (the API sends `stock: 0`, the real count stays in the studio) |
 
-   A hidden variant is skipped when the page picks its default variant and is left
-   out of the collection cards' `totalStock`, so a product whose every visible
-   variant is hidden reads as "Sold out" in listings too. An explicit
-   `?variant=<sku>` link still opens the hidden variant, showing it as out of
-   stock — shared links never break.
+   The default pick is `featured active → active in stock → any active variant
+   (even with its stock hidden)`, so a product whose only active version is marked
+   "show as out of stock" opens on it and reads `Out of stock`. A switched-off
+   (inactive) variant is **never served**: a `?variant=` naming one is ignored in
+   favour of the live default, and a product with no active variant comes back as
+   `variant: null`. Hidden stock is likewise left out of the collection cards'
+   `totalStock`.
 
 4. **Options** — one row per `product_option`, chips per value, the selected one
-   rose-tinted with a ring. Values that would leave **no active variant** behind
-   are disabled and struck through, so an impossible combination can't be picked.
-   Picking a value resolves that combination's SKU, writes it to `?variant=` and
-   fetches the variant again, so image, price, stock, description and
-   availability all come from the backend (the panel dims while it loads).
+   rose-tinted with a ring. Only a version still on sale can be picked: a value
+   whose only variants are switched off stays struck through and disabled, and
+   its data is never requested. A sold-out (or stock-hidden) **active** variant
+   stays selectable — the page then reads `Out of stock`. Picking a value resolves
+   that combination's SKU, writes it to `?variant=` and fetches the variant again,
+   so image, price, stock, description and availability all come from the backend
+   (the panel dims while it loads).
 5. **Two small info pills** — processing time and the variant name, when present.
 6. **Product Description** — fixed heading (no variant name in it); the selected
    variant's values sit as a small muted label on the right. The variant's own
@@ -267,9 +271,13 @@ retry-free friendly message and the same escape link.
 ### 3.4 `CollectionCard`
 
 One card, reused by the landing page, category and subcategory grids: gradient
-image area (or flower placeholder), "Featured" pill, "Sold out" pill, category ·
-subcategory eyebrow, name, two-line truncated blurb, price (single or range via
-`productPriceLabel`) and a "View" pill. The code/SKU is never shown here.
+image area (or flower placeholder), "Best seller" pill, name, two-line truncated
+blurb, star row, price (single or range via `productPriceLabel`) and a footer
+action. The footer is **Add to Cart** only while something can be bought
+(`totalStock > 0` and a displayed price); otherwise it is a plain, non-clickable
+**Out of stock** chip — a button whose only outcome is "not available" is not
+offered. The whole card still opens the product, and the code/SKU is never shown
+here.
 
 ### 3.5 `PhotoViewer`
 

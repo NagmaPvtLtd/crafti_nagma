@@ -24,6 +24,7 @@ import { UserRole } from "./types/User/UserRow.types";
  *
  * PAGE GROUPS:
  *   /admin/*       staff (manager and above)
+ *   /manager/*     staff (manager and above)
  *   /dashboard/*   any authenticated user
  *   /cart          any authenticated user (login-first cart, no guest carts)
  *   everything else  public — works for logged-in and logged-out visitors
@@ -263,6 +264,10 @@ function handlePage(
 
   if (matchesPrefix(path, [PAGES_MANAGER])) {
     if (!user) return respondUnauthorized(req, path);
+    if (!hasRole(user, "manager")) {
+      console.warn(`Manager page denied → ${user.email} → ${path}`);
+      return respondForbidden(req, path);
+    }
     return NextResponse.next();
   }
 

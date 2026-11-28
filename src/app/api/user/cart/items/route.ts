@@ -5,16 +5,11 @@ import type { CartResponse } from "../../../../../types/Cart.types";
 import { invalidInput } from "../../../../../utils/Api/apiResponse.util";
 import { requireAuth } from "../../../../../utils/Auth/Auth.requireRole.util";
 import {
+  addVariantToCart,
   cartTotals,
   loadCart,
-  resolveUserCart,
-  touchCart,
-  type CartQuantityRow,
   type CartVariantRow,
 } from "../../../../../utils/Cart/cart.util";
-import { getCurrentDateTime } from "../../../../../utils/ValueFetcher/getDateTime.util";
-import { generateULID } from "../../../../../utils/generateULID.util";
-import { MAX_CART_QUANTITY } from "../../../../../utils/Cart/cartLimit.util";
 import { cartAddSchema } from "../../../../../utils/zod/cart/cart.zod";
 
 /* -------------------------------------------------------------------------- */
@@ -43,7 +38,7 @@ import { cartAddSchema } from "../../../../../utils/zod/cart/cart.zod";
  * @body {string} variantId - `product_variants.id` to add (trimmed, 2–40 characters)
  * @body {number} [quantity] - Units to add (integer 1–100, default: 1)
  *
- * @returns {Promise<NextResponse>} `no-store` JSON response with:
+ * @returns {Promise<NextResponse>} JSON response with:
  *   - ok: always `true`
  *   - items: the whole cart after the write (`variantId`, `sku`, `productName`,
  *            `productCode`, `name`, `imageUrl`, `price`, `compareAtPrice`,
@@ -75,24 +70,19 @@ import { cartAddSchema } from "../../../../../utils/zod/cart/cart.zod";
  *   6. Return 409 when the variant is missing, 409 when `status = 'inactive'`, and 409 when
  *      `hide_stock` is on
  *   7. Read `stock` as a number and return 400 `"Out of stock"` when it is 0 or less
- *   8. Resolve or create the user's active cart with
- *      `resolveUserCart(conn, userId, true)`
- *   9. Lock the existing `cart_items` line for this cart and variant `FOR UPDATE`
- *   10. Read its `quantity` (0 when the line does not exist) and add the requested
- *       `quantity`; stock is never compared against the result
- *   11. Return 400 `"Minimum order for this piece is N"` when the result is below
- *       `min_order_qty` (default 1)
- *   12. Return 400 `"You can order up to N of this piece at a time"` when the result exceeds
- *       `max_order_qty`, or `MAX_CART_QUANTITY` (100) while no maximum is set
- *   13. Insert the line (`generateULID("cit")`, `created_at`, `updated_at`) or update
- *       its `quantity` and `updated_at`
- *   14. Bump `carts.updated_at` with `touchCart()`
- *   15. Commit the transaction
- *   16. Reload the whole cart with `loadCart()` and compute `cartTotals()`
- *   17. Return 200 `no-store` response with `{ ok, items, summary }`
- *   18. Roll back the transaction and release the connection on error
+ *   8. Add the units through `addVariantToCart(conn, userId, variant, quantity)` - the one
+ *      helper that writes `cart_items`, shared with the wishlist's move-to-cart. It resolves
+ *      or creates the active cart, locks the line `FOR UPDATE`, reads its `quantity` (0 when
+ *      absent), applies the bounds below and bumps `carts.updated_at`
+ *   9. Map its failure result as-is: 400 `MIN_ORDER` when the result is below the variant's
+ *      `min_order_qty` (default 1), 400 `MAX_ORDER` when it passes `max_order_qty` or the
+ *      `MAX_CART_QUANTITY` (100) ceiling, 500 `CART_UNAVAILABLE` when the cart cannot be
+ *      resolved
+ *   10. Commit the transaction
+ *   11. Reload the whole cart with `loadCart()` and compute `cartTotals()`
+ *   12. Return 200 `no-store` response with `{ ok, items, summary }`
+ *   13. Roll back the transaction and release the connection on error
  */
-
 export async function POST(req: NextRequest) {
   const guard = await requireAuth({ label: "POST /api/user/cart/items" });
   if (!guard.ok) return guard.response;
@@ -150,71 +140,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Out of stock" }, { status: 400 });
     }
 
-    const cartId = await resolveUserCart(conn, userId, true);
-    if (!cartId) {
+    const added = await addVariantToCart(conn, userId, variant, quantity);
+    if (!added.ok) {
       await conn.rollback();
       return NextResponse.json(
-        { error: "Could not add this item to your cart" },
-        { status: 500 },
+        { error: added.error },
+        { status: added.status },
       );
     }
 
-    const [lineRows] = await conn.query<CartQuantityRow[]>(
-      `SELECT quantity
-         FROM cart_items
-        WHERE cart_id = ? AND variant_id = ?
-        FOR UPDATE`,
-      [cartId, variantId],
-    );
-
-    const current = lineRows[0] ? Number(lineRows[0].quantity ?? 0) : 0;
-    const nextQuantity = current + quantity;
-
-    const minOrder = Number(variant.min_order_qty ?? 1);
-    if (nextQuantity < minOrder) {
-      await conn.rollback();
-      return NextResponse.json(
-        { error: `Minimum order for this piece is ${minOrder}` },
-        { status: 400 },
-      );
-    }
-
-    /* The maker's maximum is the only upper bound — stock never caps a line — and
-       the shared cart ceiling applies when no maximum was set. */
-    const maxOrder =
-      variant.max_order_qty === null
-        ? MAX_CART_QUANTITY
-        : Math.min(Number(variant.max_order_qty), MAX_CART_QUANTITY);
-    if (nextQuantity > maxOrder) {
-      await conn.rollback();
-      return NextResponse.json(
-        { error: `You can order up to ${maxOrder} of this piece at a time` },
-        { status: 400 },
-      );
-    }
-
-    const now = getCurrentDateTime();
-
-    if (lineRows[0]) {
-      await conn.execute(
-        `UPDATE cart_items
-            SET quantity = ?, updated_at = ?
-          WHERE cart_id = ? AND variant_id = ?`,
-        [nextQuantity, now, cartId, variantId],
-      );
-    } else {
-      await conn.execute(
-        `INSERT INTO cart_items
-                (id, cart_id, variant_id, quantity, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [generateULID("cit"), cartId, variantId, nextQuantity, now, now],
-      );
-    }
-
-    await touchCart(conn, cartId, now);
     await conn.commit();
 
-    const items = await loadCart(conn, cartId);
+    const items = await loadCart(conn, added.cartId);
     const payload: CartResponse = {
       ok: true,
       items,

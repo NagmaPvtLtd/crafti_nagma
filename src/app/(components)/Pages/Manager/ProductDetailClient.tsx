@@ -14,6 +14,7 @@ import {
   ChevronRight,
   FolderTree,
   IndianRupee,
+  Heart,
   Layers,
   Loader2,
   Package,
@@ -257,10 +258,16 @@ function StatsStrip({ stats }: { stats: ProductDetailResponse["stats"] }) {
       hint: "Order item totals",
       icon: <IndianRupee className="h-3.5 w-3.5" />,
     },
+    {
+      label: "Wishlisted",
+      value: stats.wishlistShoppers.toLocaleString("en-IN"),
+      hint: "Shoppers who saved it",
+      icon: <Heart className="h-3.5 w-3.5" />,
+    },
   ];
 
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
       {items.map((item) => (
         <div
           key={item.label}
@@ -790,6 +797,31 @@ function VariantRow({
                 Hidden
               </span>
             )}
+            {/* Read-only save count. Disabled versions keep the same chip in
+                monochrome, so a retired version still shows the interest it
+                earned without competing with a live one. */}
+            {/* TODO(wishlist): open a manager-only list of the shoppers who
+                saved this variant. Not built yet - counts are display only. */}
+            <span
+              title={`${variant.wishlistCount.toLocaleString("en-IN")} ${
+                variant.wishlistCount === 1 ? "shopper has" : "shoppers have"
+              } saved this version`}
+              className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold tabular-nums ${
+                variant.status === "active"
+                  ? "border-rose-200/70 bg-rose-50 text-rose-600"
+                  : "border-stone-200/70 bg-stone-50 text-stone-500"
+              }`}
+            >
+              <Heart
+                aria-hidden
+                className={`h-2.5 w-2.5 ${
+                  variant.status === "active"
+                    ? "fill-rose-500 text-rose-500"
+                    : "text-stone-400"
+                }`}
+              />
+              {variant.wishlistCount.toLocaleString("en-IN")}
+            </span>
             <span className="font-mono text-[9px] break-all text-stone-400">
               {variant.sku}
             </span>
