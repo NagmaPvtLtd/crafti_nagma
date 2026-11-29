@@ -29,6 +29,30 @@ Note: If we use the requireSuperAdmin then all the perms will be bypassed, if we
 
 So keep this in mind:
 
+### Picking the guard: the nav list decides it
+
+`src/app/(components)/Navbar/navLinks.ts` is the role contract for pages, so it also
+decides the guard for the API behind them. Find the page that consumes the endpoint and
+use the list it lives in (`getSectionsForRole` shows how the lists stack):
+
+| List | Who sees it | Guard in the route |
+|---|---|---|
+| `CUSTOMER_LINKS` | every active user | `requireAuth()` |
+| `MANAGER_LINKS` | manager, admin, super_admin | `requireManager()` (rank check - admins inherit) |
+| `ADMIN_LINKS` | admin, super_admin | `requireAdmin()` |
+| `SUPER_ADMIN_LINKS` | super_admin only | `requireSuperAdmin()` |
+
+Two consequences that catch people out:
+
+- Match the **path group to the nav list**, not to the role you happen to be testing with.
+  `/manager/wishlist-trend` is in `MANAGER_LINKS`, so its page sits under `/manager` and its
+  API under `/api/manager` with `requireManager()` - one page, one route, which admins and
+  super admins also pass.
+- `src/proxy.ts` gates by **path, not feature**: `/admin/*` pages are staff (manager and
+  above), `/api/admin/*` is admin+. Putting a manager page or endpoint under an `admin`
+  path would gate the managers it exists for, and adding an admin-only duplicate is the
+  same mistake twice - the manager guard already lets admins and super admins through.
+
 - Use the zod schema to validate the same way you are validation frontend and backend
 - Use the src\services\AuditLog.service.ts service to properly log the event, and use the appropriate type which is suitable
 

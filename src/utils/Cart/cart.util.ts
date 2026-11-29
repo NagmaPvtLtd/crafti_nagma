@@ -6,6 +6,7 @@ import type {
   CartSummary,
 } from "../../types/Cart.types";
 import { isDuplicateEntry } from "../Api/apiResponse.util";
+import { MAX_CART_QUANTITY } from "./cartLimit.util";
 import { toNumber } from "../Formator/toNumber.util";
 import { getCurrentDateTime } from "../ValueFetcher/getDateTime.util";
 import { generateULID } from "../generateULID.util";
@@ -227,4 +228,108 @@ export function cartTotals(items: CartItemView[]): CartSummary {
   }
 
   return { itemCount, quantity, subtotal: Number(subtotal.toFixed(2)) };
+}
+/**
+ * The outcome of adding a variant to a cart.
+ *
+ * Failures are values, not exceptions, because every caller turns them into a
+ * 4xx JSON body and a rollback.
+ */
+export type AddVariantResult =
+  | { ok: true; cartId: string }
+  | {
+      ok: false;
+      status: number;
+      code: "MIN_ORDER" | "MAX_ORDER" | "CART_UNAVAILABLE";
+      error: string;
+    };
+
+/**
+ * Adds `quantity` of one variant to the user's active cart, merging into the
+ * line that already holds it.
+ *
+ * @param {PoolConnection} conn - An open connection, inside a transaction
+ * @param {string} userId - The trusted session user id
+ * @param {Object} variant - The already-validated variant row (`id`, order limits)
+ * @param {number} quantity - Units to add (the caller validates stock/status first)
+ * @returns {Promise<AddVariantResult>} The cart id, or the failure to report
+ *
+ * @description The only place that writes `cart_items`. Both the cart API and
+ *              `move-to-cart` on the wishlist go through it, so the min/max
+ *              bounds and the shared ceiling can never drift between them.
+ *              The line is locked `FOR UPDATE` before its quantity is read, so
+ *              two tabs adding at once cannot lose an increment.
+ */
+export async function addVariantToCart(
+  conn: PoolConnection,
+  userId: string,
+  variant: Pick<CartVariantRow, "id" | "min_order_qty" | "max_order_qty">,
+  quantity: number,
+): Promise<AddVariantResult> {
+  const cartId = await resolveUserCart(conn, userId, true);
+  if (!cartId) {
+    return {
+      ok: false,
+      status: 500,
+      code: "CART_UNAVAILABLE",
+      error: "Could not add this item to your cart",
+    };
+  }
+
+  const [lineRows] = await conn.query<CartQuantityRow[]>(
+    `SELECT quantity
+       FROM cart_items
+      WHERE cart_id = ? AND variant_id = ?
+      FOR UPDATE`,
+    [cartId, variant.id],
+  );
+
+  const current = lineRows[0] ? Number(lineRows[0].quantity ?? 0) : 0;
+  const nextQuantity = current + quantity;
+
+  const minOrder = Number(variant.min_order_qty ?? 1);
+  if (nextQuantity < minOrder) {
+    return {
+      ok: false,
+      status: 400,
+      code: "MIN_ORDER",
+      error: `Minimum order for this piece is ${minOrder}`,
+    };
+  }
+
+  /* The maker's maximum is the only upper bound - stock never caps a line - and
+     the shared cart ceiling applies when no maximum was set. */
+  const maxOrder =
+    variant.max_order_qty === null
+      ? MAX_CART_QUANTITY
+      : Math.min(Number(variant.max_order_qty), MAX_CART_QUANTITY);
+  if (nextQuantity > maxOrder) {
+    return {
+      ok: false,
+      status: 400,
+      code: "MAX_ORDER",
+      error: `You can order up to ${maxOrder} of this piece at a time`,
+    };
+  }
+
+  const now = getCurrentDateTime();
+
+  if (lineRows[0]) {
+    await conn.execute(
+      `UPDATE cart_items
+          SET quantity = ?, updated_at = ?
+        WHERE cart_id = ? AND variant_id = ?`,
+      [nextQuantity, now, cartId, variant.id],
+    );
+  } else {
+    await conn.execute(
+      `INSERT INTO cart_items
+              (id, cart_id, variant_id, quantity, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [generateULID("cit"), cartId, variant.id, nextQuantity, now, now],
+    );
+  }
+
+  await touchCart(conn, cartId, now);
+  return { ok: true, cartId };
 }

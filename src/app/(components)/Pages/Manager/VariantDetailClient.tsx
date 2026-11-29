@@ -23,6 +23,7 @@ import { MAX_CART_QUANTITY } from "../../../../utils/Cart/cartLimit.util";
 import PageWrapper from "../../utils/PageWrapper";
 import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
 import CustomLoader from "../../CustomLoader";
+import { fieldErrors } from "../../utils/Form/formErrors";
 import Field from "../../utils/Form/Field";
 import TextInput from "../../utils/Form/TextInput";
 import Textarea from "../../utils/Form/Textarea";
@@ -44,6 +45,54 @@ import {
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
+
+/*
+ * A schema failure comes back as `{ error: "Validation failed", details:
+ * { field: [message] } }`. The generic `error` names nothing, so every failed
+ * rule used to read the same on screen. These are the labels the details are
+ * printed under - keep them in step with `variantUpdateSchema`.
+ */
+const VARIANT_FIELD_LABELS: Record<string, string> = {
+  name: "Name",
+  briefDescription: "Short description",
+  description: "Description",
+  price: "Price",
+  compareAtPrice: "Compare-at price",
+  stock: "Stock",
+  weight: "Weight",
+  status: "Status",
+  isFeatured: "Is featured",
+  mainShowcase: "Main showcase",
+  processingTime: "Processing time",
+  hideStock: "Show as out of stock",
+  minOrderQty: "Minimum order",
+  maxOrderQty: "Maximum order",
+  length: "Length",
+  width: "Width",
+  height: "Height",
+  dimensionUnit: "Dimension unit",
+  features: "Features",
+  careInstructions: "Care instructions",
+  tagIds: "Tags",
+  media: "Photos",
+};
+
+/**
+ * One line per rejected field, so the banner says which rule failed instead of
+ * echoing the API's generic "Validation failed". Returns `null` when the
+ * response carries no field details (a 409, a network error, ...).
+ */
+function describeDetails(details: Record<string, string[]>): string | null {
+  const lines: string[] = [];
+
+  for (const [field, messages] of Object.entries(details)) {
+    const message = messages?.find((item) => item?.trim());
+    if (!message) continue;
+    lines.push(`${VARIANT_FIELD_LABELS[field] ?? field}: ${message}`);
+  }
+
+  return lines.length > 0 ? lines.join("\n") : null;
+}
 
 import { formatCurrency } from "../../../../utils/Formator/formatCurrency.util";
 
@@ -233,7 +282,12 @@ export default function VariantDetailClient({
       void load();
     } catch (err) {
       setDisableOpen(false);
-      setFormError(getAxiosErrorMessage(err, "Could not update the variant"));
+      /* Field details win: they say which rule failed, the generic `error`
+         string only says that something did. */
+      setFormError(
+        describeDetails(fieldErrors(err)) ??
+          getAxiosErrorMessage(err, "Could not update the variant"),
+      );
     } finally {
       setSaving(false);
     }
@@ -443,6 +497,7 @@ export default function VariantDetailClient({
                       <TextInput
                         value={form.name}
                         onChange={(e) => setField("name", e.target.value)}
+                        maxLength={255}
                         placeholder="Crochet Bouquet — Rose / Large"
                       />
                     </Field>
@@ -494,7 +549,6 @@ export default function VariantDetailClient({
                           setField("description", e.target.value)
                         }
                         rows={3}
-                        maxLength={500}
                       />
                     </Field>
 
@@ -832,9 +886,9 @@ export default function VariantDetailClient({
                     </div>
 
                     {formError && (
-                      <p className="flex items-start gap-1.5 text-xs text-rose-600">
+                      <p className="flex items-start gap-1.5 text-xs whitespace-pre-line text-rose-600">
                         <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                        {formError}
+                        <span>{formError}</span>
                       </p>
                     )}
 

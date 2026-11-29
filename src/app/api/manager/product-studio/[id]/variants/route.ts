@@ -145,7 +145,7 @@ interface ExistingValueRow extends RowDataPacket {
  *   14. Return 200 early when every selected combination already exists
  *   15. Count the existing variants to continue the sequence
  *   16. Begin a transaction
- *   17. Per new combination: build the label, truncate the name to 150 chars, build the SKU via
+ *   17. Per new combination: build the label, truncate the name to 255 chars, build the SKU via
  *       `buildVariantSku`, retry with a `-N` suffix up to 60 times for uniqueness
  *   18. Insert into `product_variants` as `inactive`, with the copy inherited from the base
  *       product, `processing_time` snapshotted from `products.processing_time`, `hide_stock = 0`
@@ -437,7 +437,7 @@ export async function POST(
 
       const variantId = generateULID("var");
       const label = combo.map((part) => part.value).join(" / ");
-      const name = `${product.name} — ${label}`.slice(0, 150);
+      const name = `${product.name} — ${label}`.slice(0, 255);
 
       /* PREFIX-P{YY}{NN}-{last 4 of variant id}-{VALUES} */
       const skuBase = buildVariantSku({

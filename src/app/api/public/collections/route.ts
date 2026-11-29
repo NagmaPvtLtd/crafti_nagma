@@ -3,6 +3,7 @@ import { toNumber } from "../../../../utils/Formator/toNumber.util";
 import type { RowDataPacket } from "mysql2";
 
 import { getPool } from "../../../../lib/Database/main.db";
+import { buildProductHref } from "../../../../utils/Product/productHref.util";
 import type {
   CollectionCategory,
   CollectionCategoryRef,
@@ -157,16 +158,6 @@ const PRICE_RANGE_SELECT = `
 
 const ALL_SEGMENT = "all";
 
-function productHref(
-  code: string,
-  category: CollectionCategoryRef | null,
-  subcategory: CollectionCategoryRef | null,
-): string {
-  const rootSlug = category?.slug ?? ALL_SEGMENT;
-  const subSlug = subcategory?.slug ?? ALL_SEGMENT;
-  return `/collections/${rootSlug}/${subSlug}/${encodeURIComponent(code)}`;
-}
-
 function categoryHref(slug: string): string {
   return `/collections/${slug}`;
 }
@@ -256,7 +247,7 @@ function relevance(
  *   4. Select categories with their active product counts and a thumbnail from a product inside each category
  *   5. Select product-category links joined to category and parent names
  *   6. Select the catalogue-wide active variant price bounds
- *   7. Group the links by product and map each product (preferring a subcategory link, falling back to a root link)
+ *   7. Group the links by product and map each product (preferring a subcategory link, falling back to a root link), building each `href` with `buildProductHref()`
  *   8. When searching, load the matching tag names per product from both mapping tables
  *   9. Apply the scope: subcategory match first, otherwise root category match, building `scope` with its `found` flag
  *   10. Apply the price filter against each product's displayed price
@@ -349,7 +340,7 @@ export async function GET(req: NextRequest) {
         },
         category,
         subcategory,
-        href: productHref(row.code, category, subcategory),
+        href: buildProductHref(row.code, category, subcategory),
       };
     });
 

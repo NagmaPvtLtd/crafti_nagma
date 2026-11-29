@@ -32,7 +32,13 @@ import { WhatsAppIcon } from "../utils/SocialIcons";
 import { whatsappNumberLink } from "../../../utils/main.util";
 import getApiErrorMessage from "../../../utils/Auth/Auth.axiosErrorHelper.util";
 import { formatCurrency } from "../../../utils/Formator/formatCurrency.util";
+import { formatCompactCount } from "../../../utils/Formator/formatCompactCount.util";
 import { MAX_CART_QUANTITY } from "../../../utils/Cart/cartLimit.util";
+import { useWishlist } from "../utils/Hooks/useWishlist";
+import {
+  addToWishlist,
+  removeFromWishlist,
+} from "../../../utils/Wishlist/wishlistStore";
 import type {
   CollectionOption,
   CollectionProductDetail,
@@ -77,6 +83,52 @@ function ReviewStars({ average, count }: { average: number; count: number }) {
         </span>
       )}
     </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Heart — one control, three states: saved, savable, locked                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The wishlist heart.
+ *
+ * Locked (disabled) while the ids are still loading, while a write is in
+ * flight, or while no version is on screen: a heart that guesses is worse
+ * than a heart that waits. Saved state is colour plus a filled glyph plus
+ * `aria-pressed`, so it never relies on colour alone.
+ */
+function WishlistHeart({
+  saved,
+  locked,
+  onClick,
+  large = false,
+}: {
+  saved: boolean;
+  locked: boolean;
+  onClick: () => void;
+  large?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={locked}
+      aria-pressed={saved}
+      aria-label={saved ? "Remove from wishlist" : "Save to wishlist"}
+      title={saved ? "Remove from wishlist" : "Save to wishlist"}
+      className={`inline-flex shrink-0 cursor-pointer items-center justify-center border transition-colors disabled:cursor-wait disabled:opacity-40 ${
+        large ? "h-10 w-10 rounded-xl" : "h-8 w-8 rounded-full"
+      } ${
+        saved
+          ? "border-rose-200 bg-rose-50 text-rose-600"
+          : "border-stone-200 bg-white text-stone-500 hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-600"
+      }`}
+    >
+      <Heart
+        className={`h-4 w-4 ${saved ? "fill-rose-500 text-rose-500" : ""}`}
+      />
+    </button>
   );
 }
 
@@ -185,6 +237,10 @@ export default function CollectionProduct({ code }: { code: string }) {
   const [error, setError] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [adding, setAdding] = useState(false);
+  const [wishlistBusy, setWishlistBusy] = useState(false);
+
+  /** Saved ids for this tab; `unknown` keeps every heart locked until they land. */
+  const { status: wishlistStatus, isSaved } = useWishlist();
 
   /** `code|sku` already on screen — keeps the URL normalisation from refetching. */
   const loadedKeyRef = useRef<string | null>(null);
@@ -366,6 +422,9 @@ export default function CollectionProduct({ code }: { code: string }) {
   const compareAt = variant?.compareAtPrice ?? null;
   const stock = variant?.stock ?? null;
   const soldOut = stock !== null && stock <= 0;
+  const savedToWishlist = isSaved(variant?.id);
+  const wishlistLocked =
+    wishlistStatus === "unknown" || wishlistBusy || !variant;
   /** Minimum the maker accepts for this piece; 1 unless the manager set more. */
   const minOrder = Math.max(1, variant?.minOrderQty ?? 1);
   /**
@@ -445,28 +504,60 @@ export default function CollectionProduct({ code }: { code: string }) {
   }
 
   /**
-   * Wishlist has no backend yet. A guest is sent to the login page (Google
-   * sign-in lives there) and comes back here; a signed-in shopper sees the
-   * placeholder notice.
+   * Saves or removes the version on screen.
+   *
+   * A guest is sent to the login page and comes back here, with the same
+   * version still selected because it is in the URL. A signed-in shopper gets
+   * an optimistic heart that the server confirms or corrects; `409
+   * ALREADY_SAVED` and `404 NOT_SAVED` are not errors - another tab settled
+   * it first, and the optimistic state was already right.
    */
-  async function addToWishlist() {
-    try {
-      await axios.get("/api/auth/profile");
-      toast("Wishlist is coming soon");
-    } catch (err) {
-      const status = axios.isAxiosError(err) ? err.response?.status : null;
+  async function toggleWishlist() {
+    if (!variant || wishlistLocked) return;
 
-      if (status === 401) {
-        const back = `${window.location.pathname}${window.location.search}`;
+    const back = `${window.location.pathname}${window.location.search}`;
+
+    if (wishlistStatus === "guest") {
+      router.push(`/login?callbackUrl=${encodeURIComponent(back)}`);
+      return;
+    }
+
+    setWishlistBusy(true);
+
+    try {
+      const result = savedToWishlist
+        ? await removeFromWishlist(variant.id)
+        : await addToWishlist(variant.id);
+
+      if (result.ok) {
+        toast.success(
+          savedToWishlist
+            ? "Removed from your wishlist"
+            : "Saved to your wishlist",
+        );
+        return;
+      }
+
+      if (result.code === "ALREADY_SAVED" || result.code === "NOT_SAVED")
+        return;
+
+      if (result.status === 401) {
         router.push(`/login?callbackUrl=${encodeURIComponent(back)}`);
         return;
       }
 
-      toast("Wishlist is coming soon");
+      toast.error(getApiErrorMessage(result.error));
+    } finally {
+      setWishlistBusy(false);
     }
   }
 
-  /** Values that would leave no active variant behind are greyed out. */
+  /**
+   * Only a version that is still on sale can be picked: a switched-off variant
+   * keeps its chip struck through and disabled, so the page never requests its
+   * data - the API refuses to serve one anyway. A sold-out (or stock-hidden)
+   * active variant stays selectable; the page just prints "Out of stock".
+   */
   function isValueAvailable(optionId: string, valueId: string): boolean {
     if (!product) return false;
     if (selection[optionId] === valueId) return true;
@@ -779,7 +870,7 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                   switching ? "opacity-70" : ""
                 }`}
               >
-                <div className="mt-2 flex items-center justify-between gap-3">
+                <div className="mt-2 flex items-start justify-between gap-3">
                   <h1 className="min-w-0 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">
                     {displayName}
                   </h1>
@@ -794,15 +885,11 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                     >
                       <Share2 className="h-4 w-4" />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => void addToWishlist()}
-                      aria-label="Add to wishlist"
-                      title="Add to wishlist"
-                      className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-stone-200 bg-white text-stone-500 transition-colors hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-600"
-                    >
-                      <Heart className="h-4 w-4" />
-                    </button>
+                    <WishlistHeart
+                      saved={savedToWishlist}
+                      locked={wishlistLocked}
+                      onClick={() => void toggleWishlist()}
+                    />
                   </div>
                 </div>
 
@@ -810,6 +897,27 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                   average={product.reviews.average}
                   count={product.reviews.count}
                 />
+
+                {/* Public social proof: compact on screen, exact on the tooltip. */}
+                {product.wishlistCount > 0 && (
+                  <p
+                    className="mt-1.5 flex items-center gap-1.5 text-[11px] font-medium text-stone-500"
+                    title={`${product.wishlistCount.toLocaleString("en-IN")} ${
+                      product.wishlistCount === 1 ? "person has" : "people have"
+                    } saved this`}
+                  >
+                    <Heart
+                      className="h-3 w-3 shrink-0 fill-rose-400 text-rose-400"
+                      aria-hidden
+                    />
+                    <span>
+                      {formatCompactCount(product.wishlistCount)}{" "}
+                      {product.wishlistCount === 1
+                        ? "person saved this"
+                        : "people saved this"}
+                    </span>
+                  </p>
+                )}
 
                 {product.isFeatured && (
                   <span className="mt-2 inline-block rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-600">
@@ -919,15 +1027,12 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                 <div className="mt-4 border-t border-stone-100 pt-4">
                   <div className="flex items-stretch gap-2">
                     {soldOut ? (
-                      <button
-                        type="button"
-                        onClick={() => void addToWishlist()}
-                        aria-label="Add to wishlist"
-                        title="Add to wishlist"
-                        className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-stone-200 bg-white text-stone-600 transition-colors hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-600"
-                      >
-                        <Heart className="h-4 w-4" />
-                      </button>
+                      <WishlistHeart
+                        saved={savedToWishlist}
+                        locked={wishlistLocked}
+                        onClick={() => void toggleWishlist()}
+                        large
+                      />
                     ) : (
                       <div className="inline-flex shrink-0 items-center rounded-xl border border-stone-200 bg-white">
                         <button

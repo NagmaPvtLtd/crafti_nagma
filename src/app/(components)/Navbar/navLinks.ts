@@ -62,7 +62,7 @@ export const MANAGER_LINKS: NavLink[] = [
     icon: LayoutDashboard,
     exact: true,
   },
-  { href: "/admin/wishlist-trend", label: "Wishlist Trend", icon: TrendingUp },
+  { href: "/manager/wishlist-trend", label: "Wishlist Trend", icon: TrendingUp },
 ];
 
 /* ------------------------------------------------------------------ */

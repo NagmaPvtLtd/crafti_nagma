@@ -165,8 +165,8 @@ CREATE TABLE product_option_values (
 CREATE TABLE product_variants (
     id CHAR(40) NOT NULL PRIMARY KEY,
     product_id CHAR(40) NOT NULL,
-    name VARCHAR(150) DEFAULT NULL,
-    description VARCHAR(500) DEFAULT NULL,
+    name VARCHAR(255) DEFAULT NULL,
+    description TEXT DEFAULT NULL,
     processing_time VARCHAR(100) DEFAULT NULL,
     brief_description VARCHAR(500) DEFAULT NULL,
     sku VARCHAR(100) NOT NULL UNIQUE,
@@ -578,4 +578,20 @@ CREATE TABLE product_variant_tag_mappings (
     KEY idx_product_variant_tag_mappings_tag (tag_id),
     FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE CASCADE,
     FOREIGN KEY (tag_id) REFERENCES global_tags(id) ON DELETE CASCADE
+);
+-- ===========================================================
+-- Wishlist Items (one row per shopper + product variant)
+-- ===========================================================
+CREATE TABLE wishlist_items (
+    id CHAR(40) NOT NULL PRIMARY KEY,
+    user_id CHAR(40) NOT NULL,
+    variant_id CHAR(40) NOT NULL,
+    moved_to_cart_at DATETIME DEFAULT NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME DEFAULT NULL,
+    UNIQUE KEY uq_wishlist_user_variant (user_id, variant_id),
+    KEY idx_wishlist_user_created (user_id, created_at),
+    KEY idx_wishlist_variant (variant_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE CASCADE
 );

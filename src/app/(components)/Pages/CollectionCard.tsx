@@ -7,7 +7,6 @@ import { useRouter } from "next/navigation";
 import axios from "axios";
 import {
   Flower2,
-  Heart,
   Loader2,
   ShoppingBag,
   Star,
@@ -94,7 +93,6 @@ export default function CollectionCard({
 }) {
   const router = useRouter();
   const [adding, setAdding] = useState(false);
-  const [hearting, setHearting] = useState(false);
 
   const comparePrice = product.compareAtPrice;
   const savings =
@@ -108,51 +106,34 @@ export default function CollectionCard({
       ? Math.round((savings / comparePrice) * 100)
       : 0;
 
+  /**
+   * `totalStock` is the sum of the active variants' stock and already leaves
+   * out versions the manager switched off or hid the stock of, so zero means
+   * nothing on this product can be bought. A product with no active variant
+   * has no displayed price either. Both cases drop the button - a cart add
+   * could only fail - and the footer reads "Out of stock" instead.
+   */
+  const soldOut = product.totalStock <= 0 || product.priceFrom === null;
+
   function goToLogin(callbackUrl: string) {
     router.push(`${LOGIN_PATH}?callbackUrl=${encodeURIComponent(callbackUrl)}`);
   }
 
   /**
-   * Guests are sent to the login page (Google sign-in lives there) and come
-   * back to the same list. Signed-in shoppers get the placeholder for now —
-   * wishlists have no backend yet.
-   */
-  async function handleHeart() {
-    if (hearting) return;
-    setHearting(true);
-
-    try {
-      await axios.get("/api/auth/profile");
-      toast("Wishlist is coming soon");
-    } catch (err) {
-      const status = axios.isAxiosError(err) ? err.response?.status : null;
-
-      if (status === 401) {
-        const back = `${window.location.pathname}${window.location.search}`;
-        goToLogin(back);
-        return;
-      }
-
-      /* Any other answer means a signed-in session that is not a customer. */
-      toast("Wishlist is coming soon");
-    } finally {
-      setHearting(false);
-    }
-  }
-
-  /**
-   * Adds the product's first available variant. A guest's 401 is turned into
-   * the product page's `addCart` round-trip, so the item is added right after
-   * they sign in with Google.
+   * Adds the product's first buyable version. `buyable=1` makes the server pick
+   * one that is active with visible stock, so a switched-off or sold-out default
+   * never blocks a product that still has stock elsewhere. A guest's 401 is
+   * turned into the product page's `addCart` round-trip, so the item is added
+   * right after they sign in with Google.
    */
   async function handleAddToCart() {
-    if (adding) return;
+    if (adding || soldOut) return;
     setAdding(true);
 
     try {
       const res = await axios.get<CollectionProductResponse>(
         "/api/public/collections/product",
-        { params: { code: product.code } },
+        { params: { code: product.code, buyable: "1" } },
       );
 
       const variant = res.data.variant;
@@ -224,21 +205,6 @@ export default function CollectionCard({
             Best seller
           </span>
         )}
-
-        <button
-          type="button"
-          onClick={() => void handleHeart()}
-          disabled={hearting}
-          aria-label={`Add ${product.name} to your wishlist`}
-          title="Add to wishlist"
-          className="absolute top-2.5 right-2.5 z-20 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/90 text-stone-500 shadow-sm ring-1 ring-stone-200/70 transition-colors hover:text-rose-600 hover:ring-rose-200 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {hearting ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Heart className="h-4 w-4" />
-          )}
-        </button>
       </div>
 
       <div className="flex flex-1 flex-col p-4">
@@ -289,19 +255,30 @@ export default function CollectionCard({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => void handleAddToCart()}
-            disabled={adding}
-            className="relative z-20 inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-rose-500 px-3 py-2 text-[11px] font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {adding ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <ShoppingBag className="h-3.5 w-3.5" />
-            )}
-            Add to Cart
-          </button>
+          {soldOut ? (
+            /* Not a button: there is nothing to add, and a control that can
+               only fail is worse than plain text. */
+            <span
+              title="Every version of this piece is sold out"
+              className="inline-flex shrink-0 items-center justify-center rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-[11px] font-semibold text-stone-500"
+            >
+              Out of stock
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void handleAddToCart()}
+              disabled={adding}
+              className="relative z-20 inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-rose-500 px-3 py-2 text-[11px] font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {adding ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <ShoppingBag className="h-3.5 w-3.5" />
+              )}
+              Add to Cart
+            </button>
+          )}
         </div>
       </div>
     </div>

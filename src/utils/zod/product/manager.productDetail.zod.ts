@@ -151,9 +151,11 @@ export const VARIANT_ACTIVATION_RULES = {
 
 export const variantUpdateSchema = z
   .object({
-    name: optionalText(150),
+    /** Mirrors `products.name`, so the name sync button can copy the whole value. */
+    name: optionalText(255),
     briefDescription: optionalText(500),
-    description: optionalText(500),
+    /** Mirrors `products.description` (TEXT) and the base product's 20000 cap. */
+    description: optionalText(20000),
 
     price,
     compareAtPrice: price.nullish(),
@@ -359,6 +361,11 @@ export interface ProductVariantSummary {
   /** `product_option_values.id` this variant fills — one per option. */
   optionValueIds: string[];
   imageUrl: string | null;
+  /**
+   * How many shoppers saved this exact version. Exact, never compact, and
+   * inclusive of deactivated accounts - it is a save count, not a audience.
+   */
+  wishlistCount: number;
 }
 
 export interface ProductDetailStats {
@@ -373,6 +380,11 @@ export interface ProductDetailStats {
   revenue: number;
   reviewCount: number;
   averageRating: number | null;
+  /**
+   * Distinct shoppers who saved ANY version of this product - the same figure
+   * the public product page shows. Not the sum of the per-variant counts.
+   */
+  wishlistShoppers: number;
 }
 
 export interface ProductReviewItem {

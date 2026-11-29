@@ -266,11 +266,21 @@ export default function AddProductClient() {
     (option) => option.id in selectedValues,
   );
 
+  /**
+   * One gate for both product forms: a real name, at least one category and
+   * at least one option that still carries a value. The zod schemas stay the
+   * source of truth for every other rule - this only stops a click that could
+   * never save.
+   */
   const canSubmit =
     !saving &&
     !loading &&
-    (categories?.length ?? 0) > 0 &&
-    availableOptions.length > 0;
+    form.name.trim().length >= 2 &&
+    selectedCategoryIds.length > 0 &&
+    includedOptions.length > 0 &&
+    includedOptions.every(
+      (option) => (selectedValues[option.id] ?? []).length > 0,
+    );
 
   /* ---- handlers ---- */
 
