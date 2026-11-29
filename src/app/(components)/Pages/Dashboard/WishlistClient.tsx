@@ -65,7 +65,9 @@ function withoutItem(
 
 function discountOf(item: WishlistItemView): number {
   return item.compareAtPrice !== null && item.compareAtPrice > item.price
-    ? Math.round(((item.compareAtPrice - item.price) / item.compareAtPrice) * 100)
+    ? Math.round(
+        ((item.compareAtPrice - item.price) / item.compareAtPrice) * 100,
+      )
     : 0;
 }
 
@@ -94,7 +96,8 @@ export default function WishlistClient() {
 
     (async () => {
       try {
-        const { data } = await axios.get<WishlistResponse>("/api/user/wishlist");
+        const { data } =
+          await axios.get<WishlistResponse>("/api/user/wishlist");
         if (cancelled) return;
         setPayload(data);
         setWishlistIds(data.variantIds);
@@ -193,9 +196,7 @@ export default function WishlistClient() {
 
   const items = payload?.items ?? [];
   const available = items.filter((item) => item.availability === "available");
-  const unavailable = items.filter(
-    (item) => item.availability !== "available",
-  );
+  const unavailable = items.filter((item) => item.availability !== "available");
 
   return (
     <PageWrapper variant="content" position="fixed">
@@ -282,7 +283,7 @@ export default function WishlistClient() {
                         <button
                           type="button"
                           onClick={() => void removeItem(item)}
-                          disabled={busyId === item.variantId}
+                          disabled={busyId !== null}
                           aria-label={`Remove ${item.productName} from your wishlist`}
                           title="Remove from wishlist"
                           className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-amber-700 transition-colors hover:bg-amber-100 disabled:cursor-wait disabled:opacity-50"
@@ -305,6 +306,7 @@ export default function WishlistClient() {
                     key={item.variantId}
                     item={item}
                     busy={busyId === item.variantId}
+                    locked={busyId !== null}
                     onRemove={removeItem}
                     onMoveToCart={moveToCart}
                   />
@@ -333,11 +335,14 @@ export default function WishlistClient() {
 function WishlistCard({
   item,
   busy,
+  locked,
   onRemove,
   onMoveToCart,
 }: {
   item: WishlistItemView;
   busy: boolean;
+  /* Another row is mid-request: every action waits, so none is silently ignored. */
+  locked: boolean;
   onRemove: (item: WishlistItemView) => void;
   onMoveToCart: (item: WishlistItemView) => void;
 }) {
@@ -380,7 +385,7 @@ function WishlistCard({
         <button
           type="button"
           onClick={() => onRemove(item)}
-          disabled={busy}
+          disabled={busy || locked}
           aria-label={`Remove ${item.productName} from your wishlist`}
           title="Remove from wishlist"
           className="absolute top-2.5 right-2.5 z-20 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/90 text-rose-500 shadow-sm ring-1 ring-stone-200/70 transition-colors hover:bg-rose-500 hover:text-white hover:ring-rose-200 disabled:cursor-wait disabled:opacity-60"
@@ -422,7 +427,7 @@ function WishlistCard({
         <button
           type="button"
           onClick={() => onMoveToCart(item)}
-          disabled={busy}
+          disabled={busy || locked}
           className="relative z-20 mt-4 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-rose-500 px-3 py-2 text-[11px] font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600 disabled:cursor-wait disabled:opacity-60"
         >
           {busy ? (

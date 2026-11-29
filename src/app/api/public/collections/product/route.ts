@@ -122,7 +122,6 @@ interface CategoryLinkRow extends RowDataPacket {
 /*  Helpers                                                                  */
 /* -------------------------------------------------------------------------- */
 
-
 /* -------------------------------------------------------------------------- */
 /*  GET /api/public/collections/product?code=<code>&variant=<sku>             */
 /*                                                                            */
@@ -154,6 +153,8 @@ interface CategoryLinkRow extends RowDataPacket {
  * @param {NextRequest} req - The incoming HTTP request
  * @query {string} code - Product code, slug or id (required, max 120 chars)
  * @query {string} [variant] - Variant SKU or id to load in full (max 120 chars)
+ * @query {string} [buyable] - `1` to pick only a version that can be bought now (active, stock
+ *                             shown and above zero); `variant` still wins when it qualifies
  *
  * @returns {Promise<NextResponse>} JSON response with:
  *   - ok: `true`
@@ -165,8 +166,6 @@ interface CategoryLinkRow extends RowDataPacket {
  *   - variant: the one active variant on screen, with copy, `processingTime`, `price`,
  *              `stock`, `minOrderQty`, `maxOrderQty`, `weight`, `status`, `isFeatured`,
  *              `images` and `optionValueIds`, or `null` when the product has no active variant.
- *              stock"; the order limits are `null` when unset
- *              stock"; the order limits are `null` when unset
  *   - variants: the SKU skeleton of every variant (`id`, `sku`, `status`, `optionValueIds`)
  *
  * @throws {400} Missing `code`, or a `code` / `variant` reference longer than 120 chars
@@ -187,7 +186,9 @@ interface CategoryLinkRow extends RowDataPacket {
  *   11. Build the options list, dropping options without values
  *   12. Choose the active variant: the requested SKU/id when that variant is active, else the
  *       featured active variant, else the first active one in stock, else any active one (its
- *       stock hidden or not); `null` when nothing is active
+ *       stock hidden or not); `null` when nothing is active. With `buyable=1` only a version
+ *       that can be bought now is picked (the requested one if it qualifies, else the featured
+ *       one, else the first), and `null` when none qualifies
  *   13. Load that variant in full plus its photos, falling back to the product gallery, and
  *       report its stock as `0` when it is hidden
  *   14. Count the distinct shoppers who saved any version of the product
@@ -233,10 +234,7 @@ export async function GET(req: NextRequest) {
 
     const row = productRows[0];
     if (!row) {
-      return NextResponse.json(
-        { error: "Product not found" },
-        { status: 404 },
-      );
+      return NextResponse.json({ error: "Product not found" }, { status: 404 });
     }
 
     /* Product-level photos — the fallback gallery when a variant has none. */
@@ -384,14 +382,23 @@ export async function GET(req: NextRequest) {
       (item) => item.status === "active" && Boolean(item.is_featured),
     );
 
-    const chosen =
-      requested ??
-      featuredVariant ??
-      defaultCandidates.find(
-        (item) => item.status === "active" && Number(item.stock) > 0,
-      ) ??
-      variantRefRows.find((item) => item.status === "active") ??
-      null;
+    /* `buyable=1` (the collection card's add-to-cart) only accepts a version that
+       can be bought right now, so the card never lands on one it must refuse. */
+    const buyableOnly = searchParams.get("buyable") === "1";
+    const buyable = defaultCandidates.filter(
+      (item) => item.status === "active" && Number(item.stock) > 0,
+    );
+
+    const chosen = buyableOnly
+      ? (buyable.find((item) => item.id === requested?.id) ??
+        buyable.find((item) => Boolean(item.is_featured)) ??
+        buyable[0] ??
+        null)
+      : (requested ??
+        featuredVariant ??
+        buyable[0] ??
+        variantRefRows.find((item) => item.status === "active") ??
+        null);
 
     /* ---------------- one variant, in full ---------------- */
     let variant: CollectionVariant | null = null;
@@ -575,7 +582,12 @@ export async function GET(req: NextRequest) {
       wishlistCount,
     };
 
-    const payload: CollectionProductResponse = { ok: true, product, variant, variants };
+    const payload: CollectionProductResponse = {
+      ok: true,
+      product,
+      variant,
+      variants,
+    };
     return NextResponse.json(payload);
   } catch (err) {
     console.error("[PUBLIC - COLLECTIONS - PRODUCT - GET]", err);

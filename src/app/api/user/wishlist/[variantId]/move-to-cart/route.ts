@@ -5,6 +5,7 @@ import { getPool } from "../../../../../../lib/Database/main.db";
 import { apiError } from "../../../../../../utils/Api/apiResponse.util";
 import { requireAuth } from "../../../../../../utils/Auth/Auth.requireRole.util";
 import { addVariantToCart } from "../../../../../../utils/Cart/cart.util";
+import { MAX_CART_QUANTITY } from "../../../../../../utils/Cart/cartLimit.util";
 import { getCurrentDateTime } from "../../../../../../utils/ValueFetcher/getDateTime.util";
 import { loadWishlist } from "../../../../../../utils/Wishlist/wishlist.util";
 
@@ -33,8 +34,9 @@ interface MoveRow extends RowDataPacket {
  * @async
  * @function POST
  * @description One transaction: the saved row, its variant and its product are locked,
- *              the version must still be buyable (`409` otherwise), and one unit is added
- *              through `addVariantToCart()` - the same helper the cart API uses, so the
+ *              the version must still be buyable (`409` otherwise), and the smallest legal
+ *              order (`min_order_qty`, at least 1, capped at the maximum) is added through
+ *              `addVariantToCart()` - the same helper the cart API uses, so the
  *              min/max bounds and the shared ceiling match exactly - then `moved_to_cart_at`
  *              is stamped. The row stays in the wishlist on purpose: moving a piece to the
  *              cart is not the same as giving up on it. The wishlist payload comes back, so
@@ -69,7 +71,8 @@ interface MoveRow extends RowDataPacket {
  *      404 `NOT_SAVED`
  *   5. Inactive product or version -> 409 `PRODUCT_UNAVAILABLE`
  *   6. Hidden stock or `stock <= 0` -> 409 `OUT_OF_STOCK`
- *   7. Add one unit with `addVariantToCart()`; any failure rolls back and is returned as-is,
+ *   7. Add the smallest legal order (`min_order_qty`, at least 1, capped at the maximum) with
+ *      `addVariantToCart()`; any failure rolls back and is returned as-is,
  *      so `MIN_ORDER` / `MAX_ORDER` surface as 400 and `CART_UNAVAILABLE` as 500
  *   8. Stamp `moved_to_cart_at` on the wishlist row, commit
  *   9. Reload the whole wishlist, return 200 with `no-store`
@@ -132,6 +135,16 @@ export async function POST(_req: NextRequest, context: VariantRouteContext) {
       return apiError(409, "OUT_OF_STOCK", "Out of stock");
     }
 
+    /* A cart line can never end below the maker's minimum, so a move adds the
+       smallest legal order - not a hard-coded 1 that would always fail MIN_ORDER
+       on a piece sold in sets. Stock never bounds a line (see addVariantToCart). */
+    const minOrder = Math.max(1, Number(row.min_order_qty ?? 1));
+    const maxOrder =
+      row.max_order_qty === null
+        ? MAX_CART_QUANTITY
+        : Math.min(Number(row.max_order_qty), MAX_CART_QUANTITY);
+    const moveQuantity = Math.min(minOrder, maxOrder);
+
     const added = await addVariantToCart(
       conn,
       userId,
@@ -140,7 +153,7 @@ export async function POST(_req: NextRequest, context: VariantRouteContext) {
         min_order_qty: row.min_order_qty,
         max_order_qty: row.max_order_qty,
       },
-      1,
+      moveQuantity,
     );
 
     if (!added.ok) {
@@ -169,11 +182,7 @@ export async function POST(_req: NextRequest, context: VariantRouteContext) {
       /* The transaction may already be closed - the original error matters. */
     }
     console.error("[WISHLIST - MOVE TO CART - POST]", err);
-    return apiError(
-      500,
-      "VALIDATION",
-      "Could not move this piece to your cart",
-    );
+    return apiError(500, "INTERNAL", "Could not move this piece to your cart");
   } finally {
     conn.release();
   }

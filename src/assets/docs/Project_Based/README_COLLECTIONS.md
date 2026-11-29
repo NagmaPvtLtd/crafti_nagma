@@ -112,7 +112,9 @@ photo with an active variant preferred.
 `variant` is optional and accepts a variant **SKU** (or its raw id) — it picks
 which variant's data comes back. Missing/over-long code → `400`, unknown
 product → `404`. An unknown `variant` does **not** 404: it falls back to the
-default variant so an old share link still opens the product.
+default variant so an old share link still opens the product. `buyable=1`
+(sent by the collection card's Add to Cart) picks only a version that can be
+bought now; see the resolution rules below.
 
 Only **one variant** is loaded per request. The response has three parts:
 
@@ -130,9 +132,12 @@ Only **one variant** is loaded per request. The response has three parts:
   it to map a combination to a SKU and to grey out combinations that would leave
   no active variant.
 
-Variant resolution: matching SKU/id first, then the first active variant with
-`stock > 0`, then the first active variant, then the first variant of any
-status.
+Variant resolution: a matching SKU/id that is active comes first. Otherwise the
+featured active variant, then the first active variant with `stock > 0`, then
+any active variant (even with its stock hidden). A product with no active
+variant gets `variant: null`. With `buyable=1` only a version that can be bought
+now is picked: the requested one if it qualifies, else the featured one, else
+the first buyable one, else `variant: null`.
 
 Changing an option does not swap anything client-side — the page resolves the
 matching SKU, puts it in `?variant=`, and the backend sends that variant's data.
@@ -278,6 +283,10 @@ action. The footer is **Add to Cart** only while something can be bought
 **Out of stock** chip — a button whose only outcome is "not available" is not
 offered. The whole card still opens the product, and the code/SKU is never shown
 here.
+
+Add to Cart requests the product with `buyable=1` and adds the version it gets
+back, so the card never adds the page's default version when that one is sold
+out and another version is in stock.
 
 ### 3.5 `PhotoViewer`
 

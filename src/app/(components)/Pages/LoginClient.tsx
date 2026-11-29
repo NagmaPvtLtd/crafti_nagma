@@ -73,6 +73,10 @@ export default function LoginForm() {
         return;
       }
 
+      /* The wishlist store may still hold the guest state from before this
+         sign-in; forget it so the next heart asks for this shopper's ids. */
+      window.dispatchEvent(new CustomEvent("wishlist:reset"));
+
       const destination = result.url ?? callbackUrl;
       router.replace(destination);
       router.refresh();

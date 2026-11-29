@@ -125,7 +125,9 @@ function WishlistHeart({
           : "border-stone-200 bg-white text-stone-500 hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-600"
       }`}
     >
-      <Heart className={`h-4 w-4 ${saved ? "fill-rose-500 text-rose-500" : ""}`} />
+      <Heart
+        className={`h-4 w-4 ${saved ? "fill-rose-500 text-rose-500" : ""}`}
+      />
     </button>
   );
 }
@@ -536,7 +538,8 @@ export default function CollectionProduct({ code }: { code: string }) {
         return;
       }
 
-      if (result.code === "ALREADY_SAVED" || result.code === "NOT_SAVED") return;
+      if (result.code === "ALREADY_SAVED" || result.code === "NOT_SAVED")
+        return;
 
       if (result.status === 401) {
         router.push(`/login?callbackUrl=${encodeURIComponent(back)}`);
@@ -867,7 +870,7 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                   switching ? "opacity-70" : ""
                 }`}
               >
-                <div className="mt-2 flex items-center justify-between gap-3">
+                <div className="mt-2 flex items-start justify-between gap-3">
                   <h1 className="min-w-0 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">
                     {displayName}
                   </h1>

@@ -53,7 +53,7 @@ export async function GET() {
     });
   } catch (err) {
     console.error("[WISHLIST - IDS - GET]", err);
-    return apiError(500, "VALIDATION", "Could not load your wishlist");
+    return apiError(500, "INTERNAL", "Could not load your wishlist");
   } finally {
     conn.release();
   }

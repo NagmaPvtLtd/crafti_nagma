@@ -74,4 +74,5 @@ export type WishlistErrorCode =
   | "ALREADY_SAVED"
   | "NOT_SAVED"
   | "WISHLIST_FULL"
-  | "CART_UNAVAILABLE";
+  | "CART_UNAVAILABLE"
+  | "INTERNAL";

@@ -84,7 +84,7 @@ export async function DELETE(_req: NextRequest, context: VariantRouteContext) {
     });
   } catch (err) {
     console.error("[WISHLIST - ITEM - DELETE]", err);
-    return apiError(500, "VALIDATION", "Could not remove this piece");
+    return apiError(500, "INTERNAL", "Could not remove this piece");
   } finally {
     conn.release();
   }

@@ -119,11 +119,12 @@ export default function CollectionCard({
     router.push(`${LOGIN_PATH}?callbackUrl=${encodeURIComponent(callbackUrl)}`);
   }
 
-
   /**
-   * Adds the product's first available variant. A guest's 401 is turned into
-   * the product page's `addCart` round-trip, so the item is added right after
-   * they sign in with Google.
+   * Adds the product's first buyable version. `buyable=1` makes the server pick
+   * one that is active with visible stock, so a switched-off or sold-out default
+   * never blocks a product that still has stock elsewhere. A guest's 401 is
+   * turned into the product page's `addCart` round-trip, so the item is added
+   * right after they sign in with Google.
    */
   async function handleAddToCart() {
     if (adding || soldOut) return;
@@ -132,7 +133,7 @@ export default function CollectionCard({
     try {
       const res = await axios.get<CollectionProductResponse>(
         "/api/public/collections/product",
-        { params: { code: product.code } },
+        { params: { code: product.code, buyable: "1" } },
       );
 
       const variant = res.data.variant;

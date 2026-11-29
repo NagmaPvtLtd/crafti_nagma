@@ -14,7 +14,7 @@ One sentence: a signed-in shopper saves **product variants**, sees them as cards
 | Unit of saving | one `product_variants` row - two versions of a product are two rows and two cards |
 | Cap | 25 rows per shopper (`MAX_WISHLIST_ITEMS`) |
 | Guests | sent to `/login?callbackUrl=<path + query>` and must tap again; nothing is written for them |
-| Where the heart lives | the product page only (`CollectionProduct.tsx`, main panel + sticky bar) |
+| Where the heart lives | the product page only (`CollectionProduct.tsx`: the main panel, plus the sticky bar only when the version is sold out) |
 | Collection cards | no heart at all - the catalogue payload carries no wishlist data |
 | Deleting | a real `DELETE`; the studio never hard-deletes products or variants, only toggles `status` |
 | Availability | computed on every read, never stored |
@@ -57,7 +57,7 @@ Why it looks like this:
 ## 3. Saving from the product page
 
 The heart is `<WishlistHeart>` in `src/app/(components)/Pages/CollectionProduct.tsx`,
-rendered twice (detail panel and sticky bar) and driven by one toggle.
+rendered in the detail panel and, when the version is sold out, again in the sticky bar in place of the quantity stepper. Both are driven by one toggle.
 
 ```
 tap
@@ -193,7 +193,7 @@ wishlist page or the trend report.
 |---|---|---|---|
 | `GET /api/user/wishlist/ids` | - | `{ ok, variantIds }` | 401, 500 |
 | `GET /api/user/wishlist` | - | `{ ok, items, summary, variantIds }` | 401, 500 |
-| `POST /api/user/wishlist` | `{ variantId }` | the whole list | 400 `VALIDATION` / `WISHLIST_FULL`, 404 `PRODUCT_UNAVAILABLE`, 409 `ALREADY_SAVED` |
+| `POST /api/user/wishlist` | `{ variantId }` | the whole list | 400 `VALIDATION` / `WISHLIST_FULL`, 404 `VARIANT_NOT_FOUND` / `PRODUCT_UNAVAILABLE`, 409 `ALREADY_SAVED` |
 | `DELETE /api/user/wishlist/[variantId]` | - | the whole list | 400 bad id, 404 `NOT_SAVED` |
 | `DELETE /api/user/wishlist` | - | the empty list | 401, 500 |
 | `POST /api/user/wishlist/[variantId]/move-to-cart` | - | the whole list, row kept | 400 `VALIDATION` / `MIN_ORDER` / `MAX_ORDER`, 404 `NOT_SAVED`, 409 `PRODUCT_UNAVAILABLE` / `OUT_OF_STOCK` |

@@ -86,7 +86,7 @@ export async function GET() {
     return NextResponse.json(payload, { headers: NO_STORE });
   } catch (err) {
     console.error("[WISHLIST - GET]", err);
-    return apiError(500, "VALIDATION", "Could not load your wishlist");
+    return apiError(500, "INTERNAL", "Could not load your wishlist");
   } finally {
     conn.release();
   }
@@ -124,7 +124,8 @@ export async function GET() {
  * @throws {400} `WISHLIST_FULL` - the shopper already holds 25 versions
  *               ("Your wishlist holds 25 pieces - remove one to save another")
  * @throws {401} Unauthorized - No session, inactive account, or a session without a user id
- * @throws {404} `PRODUCT_UNAVAILABLE` - the version or its product is switched off or missing
+ * @throws {404} `VARIANT_NOT_FOUND` - no version with that id exists
+ * @throws {404} `PRODUCT_UNAVAILABLE` - the version or its product is switched off
  * @throws {409} `ALREADY_SAVED` - this version is already in the wishlist
  * @throws {500} "Could not save this piece" - Database failure
  *
@@ -172,8 +173,16 @@ export async function POST(req: NextRequest) {
     );
 
     const variant = variantRows[0];
+    if (!variant) {
+      await conn.rollback();
+      return apiError(
+        404,
+        "VARIANT_NOT_FOUND",
+        "That version could not be found",
+      );
+    }
+
     if (
-      !variant ||
       variant.product_status !== "active" ||
       variant.variant_status !== "active"
     ) {
@@ -249,7 +258,7 @@ export async function POST(req: NextRequest) {
       /* The transaction may already be closed - the original error matters. */
     }
     console.error("[WISHLIST - POST]", err);
-    return apiError(500, "VALIDATION", "Could not save this piece");
+    return apiError(500, "INTERNAL", "Could not save this piece");
   } finally {
     conn.release();
   }

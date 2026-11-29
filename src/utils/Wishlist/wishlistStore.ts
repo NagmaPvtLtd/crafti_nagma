@@ -129,6 +129,8 @@ export async function fetchWishlistIds(
   const gen = generation;
 
   inFlight = (async () => {
+    let unauthorized = false;
+
     try {
       const { data } = await axios.get<WishlistIdsResponse>(
         "/api/user/wishlist/ids",
@@ -138,12 +140,19 @@ export async function fetchWishlistIds(
       }
     } catch (err) {
       const status = axios.isAxiosError(err) ? (err.response?.status ?? 0) : 0;
-      if (status === 401 && gen === generation) {
+      unauthorized = status === 401;
+      if (unauthorized && gen === generation) {
         setSnapshot({ status: "guest", variantIds: EMPTY_IDS });
       }
     } finally {
-      lastFetchAt = Date.now();
-      inFlight = null;
+      /* A request from before a reset must not clear the pointer to the newer
+         request, nor stamp the clock for an answer nobody will use. A 401 is
+         not stamped either, so the next mount asks again (a login may have
+         happened in between). */
+      if (gen === generation) {
+        lastFetchAt = unauthorized ? 0 : Date.now();
+        inFlight = null;
+      }
     }
   })();
 
