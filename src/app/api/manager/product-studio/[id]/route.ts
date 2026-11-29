@@ -11,6 +11,10 @@ import { getCurrentDateTime } from "../../../../../utils/ValueFetcher/getDateTim
 import { requireManager } from "../../../../../utils/Auth/Auth.requireRole.util";
 import { getPool } from "../../../../../lib/Database/main.db";
 import {
+  productWishlistCount,
+  variantWishlistCounts,
+} from "../../../../../utils/Wishlist/wishlist.util";
+import {
   productBaseUpdateSchema,
   ProductDetailResponse,
 } from "../../../../../utils/zod/product/manager.productDetail.zod";
@@ -266,12 +270,14 @@ async function normalizeMediaSortOrder(
  *   - categories: `{ id, name, slug, parentId }`, ordered by name
  *   - options: `{ id, name, description, values }`
  *   - variants: `{ id, name, sku, price, compareAtPrice, stock, hideStock, minOrderQty,
- *               maxOrderQty, status, optionValues, imageUrl }` — `hideStock` powers the
- *               "Hidden" chip on the variant list, the order limits are `null` when unset
+ *               maxOrderQty, status, optionValues, imageUrl, wishlistCount }` — `hideStock`
+ *               powers the "Hidden" chip, the order limits are `null` when unset, and
+ *               `wishlistCount` is how many shoppers saved that exact version (display only)
  *   - media: `{ id, url, fileId, altText, sortOrder, variantId, createdAt, isLinked,
  *              sourceImageId, ownerVariantName, ownerSku, linkedVariantCount }`
  *   - stats: `variantCount`, `totalStock`, `lowStock`, `outOfStock`, `minPrice`, `maxPrice`,
- *            `orders`, `unitsSold`, `revenue`, `reviewCount`, `averageRating`
+ *            `orders`, `unitsSold`, `revenue`, `reviewCount`, `averageRating`,
+ *            `wishlistShoppers` (distinct shoppers who saved any version of this product)
  *   - reviews: the newest 20 `{ id, reviewerName, rating, title, comment, isApproved,
  *              createdAt, variantId }` rows
  *
@@ -296,9 +302,12 @@ async function normalizeMediaSortOrder(
  *   12. Load variant stats (count, stock, low stock, out of stock, price range)
  *   13. Load order stats excluding cancelled orders
  *   14. Load approved review stats and the newest 20 reviews
- *   15. Group option values by option and variant values by variant
- *   16. Map everything into `ProductDetailResponse` and return 200
- *   17. Release the connection in `finally`
+ *   15. Count saved rows per variant (`variantWishlistCounts()`) and the distinct shoppers
+ *       who saved any of them (`productWishlistCount()`)
+ *   16. Load the product's tags with `loadProductTags()`
+ *   17. Group option values by option and variant values by variant
+ *   18. Map everything into `ProductDetailResponse` and return 200
+ *   19. Release the connection in `finally`
  */
 export async function GET(
   _req: NextRequest,
@@ -485,6 +494,14 @@ export async function GET(
       [id],
     );
 
+    /* One grouped query for every variant on this product, plus one scalar
+       for the distinct shoppers who saved any of them. */
+    const wishlistCounts = await variantWishlistCounts(
+      conn,
+      variantRows.map((variant) => variant.id),
+    );
+    const wishlistShoppers = await productWishlistCount(conn, id);
+
     const productTags = await loadProductTags(conn, id);
 
     /* ---- group the joined rows ---- */
@@ -592,6 +609,7 @@ export async function GET(
           (value) => value.id,
         ),
         imageUrl: v.image_url ?? null,
+        wishlistCount: wishlistCounts.get(v.id) ?? 0,
       })),
       media: mediaRows.map((m) => ({
         id: m.id,
@@ -631,6 +649,7 @@ export async function GET(
           reviewStats?.average_rating === undefined
             ? null
             : Number(reviewStats.average_rating),
+        wishlistShoppers,
       },
       reviews: reviewRows.map((r) => ({
         id: r.id,

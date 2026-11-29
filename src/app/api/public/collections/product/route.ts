@@ -3,6 +3,8 @@ import { toNumber } from "../../../../../utils/Formator/toNumber.util";
 import type { RowDataPacket } from "mysql2";
 
 import { getPool } from "../../../../../lib/Database/main.db";
+import { buildProductHref } from "../../../../../utils/Product/productHref.util";
+import { productWishlistCount } from "../../../../../utils/Wishlist/wishlist.util";
 import type {
   CollectionCategoryRef,
   CollectionOption,
@@ -120,9 +122,6 @@ interface CategoryLinkRow extends RowDataPacket {
 /*  Helpers                                                                  */
 /* -------------------------------------------------------------------------- */
 
-const ALL_SEGMENT = "all";
-
-
 /* -------------------------------------------------------------------------- */
 /*  GET /api/public/collections/product?code=<code>&variant=<sku>             */
 /*                                                                            */
@@ -139,12 +138,14 @@ const ALL_SEGMENT = "all";
  * @async
  * @function GET
  * @description Public route with no auth check. The product is resolved by code, slug or id.
- *              Only the variant named by `?variant=` (its SKU or id) is loaded in full; without
- *              it the featured active variant is chosen (the one the collection card shows),
- *              then the first active variant with stock, then any active variant, then the first
- *              variant — variants whose stock the manager hid are skipped unless the URL asks
- *              for that SKU. A hidden variant is returned with `stock: 0`, so the storefront
- *              shows it as out of stock without the real count being lost.
+ *              Only a version that is still on sale is ever loaded: a `?variant=` naming a
+ *              switched-off variant is ignored and the default is served instead, and a product
+ *              with no active variant returns `variant: null` (no copy, price or photo leaves the
+ *              server for a switched-off version). The default is the featured active variant
+ *              (the one the collection card shows), then the first active variant with stock,
+ *              then any active variant even when the manager hid its stock. A hidden variant is
+ *              reported with `stock: 0`, so the storefront shows it as out of stock without the
+ *              real count being lost.
  *              `variants` ships the SKU skeleton (id, SKU, status and option
  *              value ids) so changing an option chip can request that SKU instead. A variant with
  *              no photos falls back to the product-level gallery.
@@ -152,17 +153,19 @@ const ALL_SEGMENT = "all";
  * @param {NextRequest} req - The incoming HTTP request
  * @query {string} code - Product code, slug or id (required, max 120 chars)
  * @query {string} [variant] - Variant SKU or id to load in full (max 120 chars)
+ * @query {string} [buyable] - `1` to pick only a version that can be bought now (active, stock
+ *                             shown and above zero); `variant` still wins when it qualifies
  *
  * @returns {Promise<NextResponse>} JSON response with:
  *   - ok: `true`
  *   - product: `id`, `code`, `name`, `slug`, `briefDescription`, `description`, `processingTime`,
  *              `deliveryCharges`, `isFeatured`, `images`, `options`, `reviews` (average, count),
- *              `features`, `careInstructions`, `giftIncluded`, `category`, `subcategory`, `href`
- *   - variant: the selected variant with copy, `processingTime`, `price`, `compareAtPrice`,
+ *              `features`, `careInstructions`, `giftIncluded`, `category`, `subcategory`, `href`,
+ *              `wishlistCount` (distinct shoppers who saved any version - exact; the page
+ *              abbreviates it and hides it at 0)
+ *   - variant: the one active variant on screen, with copy, `processingTime`, `price`,
  *              `stock`, `minOrderQty`, `maxOrderQty`, `weight`, `status`, `isFeatured`,
- *              `images` and `optionValueIds`, or `null`. `stock` is reported as `0` when the
- *              manager hid it (`hide_stock = 1`), which is what makes the page say "Out of
- *              stock"; the order limits are `null` when unset
+ *              `images` and `optionValueIds`, or `null` when the product has no active variant.
  *   - variants: the SKU skeleton of every variant (`id`, `sku`, `status`, `optionValueIds`)
  *
  * @throws {400} Missing `code`, or a `code` / `variant` reference longer than 120 chars
@@ -181,14 +184,18 @@ const ALL_SEGMENT = "all";
  *   9. Load approved review count and average
  *   10. Load the product's category links with parent names
  *   11. Build the options list, dropping options without values
- *   12. Choose the variant: requested SKU/id, else the featured active variant, else first active
- *       in stock, else first active, else the first variant — every default step skips variants
- *       whose stock is hidden, while an explicitly requested SKU is always honoured
+ *   12. Choose the active variant: the requested SKU/id when that variant is active, else the
+ *       featured active variant, else the first active one in stock, else any active one (its
+ *       stock hidden or not); `null` when nothing is active. With `buyable=1` only a version
+ *       that can be bought now is picked (the requested one if it qualifies, else the featured
+ *       one, else the first), and `null` when none qualifies
  *   13. Load that variant in full plus its photos, falling back to the product gallery, and
  *       report its stock as `0` when it is hidden
- *   14. Build the category and subcategory refs and the product `href`
- *   15. Return 200 response with product, variant and variants
- *   16. Release the connection in `finally`
+ *   14. Count the distinct shoppers who saved any version of the product
+ *   15. Build the category and subcategory refs and the product `href` with
+ *       `buildProductHref()`
+ *   16. Return 200 response with product, variant and variants
+ *   17. Release the connection in `finally`
  */
 export async function GET(req: NextRequest) {
   const { searchParams } = req.nextUrl;
@@ -227,10 +234,7 @@ export async function GET(req: NextRequest) {
 
     const row = productRows[0];
     if (!row) {
-      return NextResponse.json(
-        { error: "Product not found" },
-        { status: 404 },
-      );
+      return NextResponse.json({ error: "Product not found" }, { status: 404 });
     }
 
     /* Product-level photos — the fallback gallery when a variant has none. */
@@ -351,16 +355,25 @@ export async function GET(req: NextRequest) {
       .filter((option) => option.values.length > 0);
 
     /* ---------------- which variant? ---------------- */
-    const requested = variantRef
+    const requestedMatch = variantRef
       ? (variantRefRows.find((item) => item.sku === variantRef) ??
         variantRefRows.find((item) => item.id === variantRef) ??
         null)
       : null;
 
+    /* A switched-off version is not storefront material: no copy, price or photo
+       of it leaves the server. A link that still names one silently falls back
+       to the live default, and the client rewrites `?variant=` to what it got. */
+    const requested =
+      requestedMatch && requestedMatch.status === "active"
+        ? requestedMatch
+        : null;
+
     /* The featured variant is the one the storefront advertised, so it wins
        over the cheapest-in-stock default even when another variant is cheaper. */
-    /* A hidden variant is not buyable, so it never becomes the default — but an
-       explicit `?variant=` SKU is still honoured so old links keep working. */
+    /* `hide_stock` only filters the buyable steps: an active version with its
+       stock hidden still lands the page, so it can say "Out of stock" instead of
+       "Currently unavailable". A switched-off version never lands it. */
     const defaultCandidates = variantRefRows.filter(
       (item) => !Boolean(item.hide_stock),
     );
@@ -369,16 +382,23 @@ export async function GET(req: NextRequest) {
       (item) => item.status === "active" && Boolean(item.is_featured),
     );
 
-    const chosen =
-      requested ??
-      featuredVariant ??
-      defaultCandidates.find(
-        (item) => item.status === "active" && Number(item.stock) > 0,
-      ) ??
-      defaultCandidates.find((item) => item.status === "active") ??
-      defaultCandidates[0] ??
-      variantRefRows[0] ??
-      null;
+    /* `buyable=1` (the collection card's add-to-cart) only accepts a version that
+       can be bought right now, so the card never lands on one it must refuse. */
+    const buyableOnly = searchParams.get("buyable") === "1";
+    const buyable = defaultCandidates.filter(
+      (item) => item.status === "active" && Number(item.stock) > 0,
+    );
+
+    const chosen = buyableOnly
+      ? (buyable.find((item) => item.id === requested?.id) ??
+        buyable.find((item) => Boolean(item.is_featured)) ??
+        buyable[0] ??
+        null)
+      : (requested ??
+        featuredVariant ??
+        buyable[0] ??
+        variantRefRows.find((item) => item.status === "active") ??
+        null);
 
     /* ---------------- one variant, in full ---------------- */
     let variant: CollectionVariant | null = null;
@@ -514,6 +534,10 @@ export async function GET(req: NextRequest) {
     const reviews = reviewRows[0];
     const reviewCount = Number(reviews?.review_count ?? 0);
 
+    /* Distinct shoppers, not rows: one person who saved two versions of this
+       piece counts once, so the number reads as interest in the product. */
+    const wishlistCount = await productWishlistCount(conn, row.id);
+
     const product: CollectionProductDetail = {
       id: row.id,
       code: row.code,
@@ -554,12 +578,16 @@ export async function GET(req: NextRequest) {
       })),
       category,
       subcategory,
-      href: `/collections/${category?.slug ?? ALL_SEGMENT}/${
-        subcategory?.slug ?? ALL_SEGMENT
-      }/${encodeURIComponent(row.code)}`,
+      href: buildProductHref(row.code, category, subcategory),
+      wishlistCount,
     };
 
-    const payload: CollectionProductResponse = { ok: true, product, variant, variants };
+    const payload: CollectionProductResponse = {
+      ok: true,
+      product,
+      variant,
+      variants,
+    };
     return NextResponse.json(payload);
   } catch (err) {
     console.error("[PUBLIC - COLLECTIONS - PRODUCT - GET]", err);

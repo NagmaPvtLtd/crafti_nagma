@@ -1,91 +1,202 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import axios from "axios";
 import {
+  AlertCircle,
+  ChevronDown,
   Flower2,
   Heart,
+  Loader2,
   ShoppingBag,
-  SlidersHorizontal,
-  Star,
+  X,
 } from "lucide-react";
 import toast from "react-hot-toast";
 
+import CustomLoader from "../../CustomLoader";
 import PageWrapper from "../../utils/PageWrapper";
 import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
+import getApiErrorMessage from "../../../../utils/Auth/Auth.axiosErrorHelper.util";
 import { formatCurrency } from "../../../../utils/Formator/formatCurrency.util";
+import { formatDateTime } from "../../../../utils/Formator/formatDateTime.util";
+import {
+  removeFromWishlist,
+  setWishlistIds,
+} from "../../../../utils/Wishlist/wishlistStore";
+import type {
+  WishlistItemView,
+  WishlistResponse,
+} from "../../../../types/Wishlist.types";
 
 /* ------------------------------------------------------------------ */
-/*  Types & wishlist data                                              */
+/*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
-
-type WishlistItem = {
-  id: string;
-  name: string;
-  category: string;
-  href: string;
-  imageUrl: string | null;
-  briefDescription: string | null;
-  price: number;
-  mrp: number;
-  rating: number;
-  reviews: number;
-  inStock: boolean;
-  addedLabel: string;
-};
 
 /**
- * Cleared until the wishlist backend lands — no sample products. The card
- * below mirrors `CollectionCard`, so real rows drop straight in.
+ * Drops one row locally so a removal paints before the server answers.
+ *
+ * The summary and the id list are rebuilt from the remaining rows, never
+ * patched by hand, so the optimistic state keeps the same invariants as the
+ * server's own payload.
  */
-const WISHLIST_ITEMS: WishlistItem[] = [];
+function withoutItem(
+  current: WishlistResponse,
+  variantId: string,
+): WishlistResponse {
+  const items = current.items.filter((item) => item.variantId !== variantId);
+  const availableCount = items.filter(
+    (item) => item.availability === "available",
+  ).length;
 
-/* ------------------------------------------------------------------ */
-/*  Filters & format helpers                                           */
-/* ------------------------------------------------------------------ */
+  return {
+    ...current,
+    items,
+    summary: {
+      itemCount: items.length,
+      availableCount,
+      unavailableCount: items.length - availableCount,
+    },
+    variantIds: current.variantIds.filter((id) => id !== variantId),
+  };
+}
 
-const FILTERS = [
-  { key: "all", label: "All items" },
-  { key: "in-stock", label: "In stock" },
-  { key: "out-of-stock", label: "Out of stock" },
-] as const;
-
-type FilterKey = (typeof FILTERS)[number]["key"];
-
-const countOf = (items: WishlistItem[], key: FilterKey) => {
-  if (key === "in-stock") return items.filter((i) => i.inStock).length;
-  if (key === "out-of-stock") return items.filter((i) => !i.inStock).length;
-  return items.length;
-};
-
-const discountPct = (item: WishlistItem) =>
-  item.mrp > item.price
-    ? Math.round(((item.mrp - item.price) / item.mrp) * 100)
+function discountOf(item: WishlistItemView): number {
+  return item.compareAtPrice !== null && item.compareAtPrice > item.price
+    ? Math.round(
+        ((item.compareAtPrice - item.price) / item.compareAtPrice) * 100,
+      )
     : 0;
+}
+
+/** `Red / M` when the studio defined options, else the variant's own name, else SKU. */
+function variantLabel(item: WishlistItemView): string {
+  return item.optionLabel || item.variantName?.trim() || item.sku;
+}
 
 /* ------------------------------------------------------------------ */
 /*  Main                                                               */
 /* ------------------------------------------------------------------ */
 
 export default function WishlistClient() {
-  const [items, setItems] = useState<WishlistItem[]>(WISHLIST_ITEMS);
-  const [filter, setFilter] = useState<FilterKey>("all");
+  const router = useRouter();
 
-  const visible = useMemo(() => {
-    if (filter === "in-stock") return items.filter((i) => i.inStock);
-    if (filter === "out-of-stock") return items.filter((i) => !i.inStock);
-    return items;
-  }, [items, filter]);
+  const [payload, setPayload] = useState<WishlistResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [noticeOpen, setNoticeOpen] = useState(false);
 
-  const removeItem = (item: WishlistItem) => {
-    setItems((prev) => prev.filter((i) => i.id !== item.id));
-    toast.success(`${item.name} removed from wishlist`);
-  };
+  /* One GET on mount. The store is seeded from the same payload, so the heart
+     on any card the shopper opens next already knows what is saved. */
+  useEffect(() => {
+    let cancelled = false;
 
-  const moveToCart = (item: WishlistItem) => {
-    toast.success(`${item.name} moved to cart`);
-  };
+    (async () => {
+      try {
+        const { data } =
+          await axios.get<WishlistResponse>("/api/user/wishlist");
+        if (cancelled) return;
+        setPayload(data);
+        setWishlistIds(data.variantIds);
+      } catch (err) {
+        if (cancelled) return;
+
+        const status = axios.isAxiosError(err) ? err.response?.status : null;
+        if (status === 401) {
+          router.push(
+            `/login?callbackUrl=${encodeURIComponent("/dashboard/wishlist")}`,
+          );
+          return;
+        }
+
+        setError(getApiErrorMessage(err, "Could not load your wishlist"));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
+
+  /**
+   * Removes one saved version.
+   *
+   * Goes through the store on purpose: it empties every heart in this tab and
+   * tells the other tabs to refetch, while this page keeps its own copy of the
+   * whole list. A `404 NOT_SAVED` means another tab already removed it, so the
+   * optimistic removal stands; any other failure puts the row back.
+   */
+  async function removeItem(item: WishlistItemView) {
+    if (!payload || busyId) return;
+
+    const before = payload;
+    setBusyId(item.variantId);
+    setPayload(withoutItem(before, item.variantId));
+
+    const result = await removeFromWishlist(item.variantId);
+
+    if (result.ok) {
+      setPayload(result.payload);
+      toast.success("Removed from your wishlist");
+    } else if (result.status === 404 && result.code === "NOT_SAVED") {
+      /* Already gone - the optimistic removal was right. */
+      toast.success("Removed from your wishlist");
+    } else if (result.status === 401) {
+      router.push(
+        `/login?callbackUrl=${encodeURIComponent("/dashboard/wishlist")}`,
+      );
+    } else {
+      setPayload(before);
+      toast.error(getApiErrorMessage(result.error));
+    }
+
+    setBusyId(null);
+  }
+
+  /**
+   * Moves one saved version into the cart.
+   *
+   * The row stays saved on purpose - moving a piece to the cart is not the same
+   * as giving up on it - so only the server's payload (and a fresh cart badge)
+   * change. `cart:updated` is what the navbar listens for.
+   */
+  async function moveToCart(item: WishlistItemView) {
+    if (busyId) return;
+
+    setBusyId(item.variantId);
+
+    try {
+      const { data } = await axios.post<WishlistResponse>(
+        `/api/user/wishlist/${encodeURIComponent(item.variantId)}/move-to-cart`,
+      );
+      setPayload(data);
+      setWishlistIds(data.variantIds);
+      window.dispatchEvent(new CustomEvent("cart:updated"));
+      toast.success(`${item.productName} moved to your cart`);
+    } catch (err) {
+      const status = axios.isAxiosError(err) ? err.response?.status : null;
+
+      if (status === 401) {
+        router.push(
+          `/login?callbackUrl=${encodeURIComponent("/dashboard/wishlist")}`,
+        );
+        return;
+      }
+
+      toast.error(getApiErrorMessage(err, "Could not move this piece"));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  const items = payload?.items ?? [];
+  const available = items.filter((item) => item.availability === "available");
+  const unavailable = items.filter((item) => item.availability !== "available");
 
   return (
     <PageWrapper variant="content" position="fixed">
@@ -109,118 +220,141 @@ export default function WishlistClient() {
 
         <SectionDivider className="my-6" size={11} />
 
-        <div className="space-y-8">
-          {/* Section heading + filters */}
-          <div>
-            <div className="mb-4 max-w-2xl">
-              <SectionEyebrow>Curated by you</SectionEyebrow>
-              <h2 className="mt-2 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
-                Pieces you have saved
-              </h2>
-              <p className="mt-1 text-sm leading-relaxed text-stone-600">
-                Handpicked handmade favourites — filter them, and keep only what
-                still sparks joy.
-              </p>
-            </div>
+        {loading ? (
+          <CustomLoader fullScreen={false} label="Loading your wishlist…" />
+        ) : error ? (
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-rose-200/70 bg-white/85 px-6 py-12 text-center backdrop-blur-sm sm:rounded-3xl">
+            <AlertCircle className="h-6 w-6 text-rose-400" aria-hidden />
+            <p className="mt-3 text-sm text-stone-600">{error}</p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-rose-200/70 bg-white px-4 py-2 text-xs font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50"
+            >
+              Try again
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            {/* Unavailable rows live here, not in the grid: they keep their
+                name so the shopper knows exactly what to let go of. */}
+            {unavailable.length > 0 && (
+              <div className="rounded-2xl border border-amber-200/70 bg-amber-50/70 px-4 py-3">
+                <button
+                  type="button"
+                  onClick={() => setNoticeOpen((open) => !open)}
+                  aria-expanded={noticeOpen}
+                  className="flex w-full cursor-pointer items-center justify-between gap-3 text-left"
+                >
+                  <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-amber-800">
+                    <AlertCircle className="h-4 w-4 shrink-0" aria-hidden />
+                    <span className="truncate">
+                      Some saved pieces are no longer available
+                    </span>
+                  </span>
+                  <ChevronDown
+                    aria-hidden
+                    className={`h-4 w-4 shrink-0 text-amber-700 transition-transform ${
+                      noticeOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <SlidersHorizontal
-                  aria-hidden
-                  className="mr-1 h-3.5 w-3.5 text-stone-400"
-                />
-                {FILTERS.map((f) => {
-                  const active = filter === f.key;
-                  return (
-                    <button
-                      key={f.key}
-                      type="button"
-                      onClick={() => setFilter(f.key)}
-                      aria-pressed={active}
-                      className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs font-medium transition ${
-                        active
-                          ? "border-rose-500 bg-rose-500 text-white shadow-sm shadow-rose-500/25"
-                          : "border-stone-200 bg-white/70 text-stone-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
-                      }`}
-                    >
-                      {f.label}
-                      <span
-                        className={`ml-1.5 tabular-nums ${
-                          active ? "text-white/75" : "text-stone-400"
-                        }`}
+                {noticeOpen && (
+                  <ul className="mt-2.5 space-y-1.5 border-t border-amber-200/70 pt-2.5">
+                    {unavailable.map((item) => (
+                      <li
+                        key={item.variantId}
+                        className="flex items-center justify-between gap-3 text-xs"
                       >
-                        {countOf(items, f.key)}
-                      </span>
-                    </button>
-                  );
-                })}
+                        <span className="min-w-0 truncate">
+                          <span className="font-medium text-stone-800">
+                            {item.productName}
+                          </span>
+                          <span className="text-stone-500">
+                            {" · "}
+                            {variantLabel(item)}
+                          </span>
+                          <span className="text-stone-400">
+                            {" — "}
+                            {item.unavailableReason}
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void removeItem(item)}
+                          disabled={busyId !== null}
+                          aria-label={`Remove ${item.productName} from your wishlist`}
+                          title="Remove from wishlist"
+                          className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-amber-700 transition-colors hover:bg-amber-100 disabled:cursor-wait disabled:opacity-50"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
+            )}
 
-              <p className="text-xs text-stone-500">
-                Showing{" "}
-                <span className="font-semibold text-stone-700">
-                  {visible.length}
-                </span>{" "}
-                of {items.length} saved
+            {available.length === 0 ? (
+              <EmptyState hasItems={items.length > 0} />
+            ) : (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {available.map((item) => (
+                  <WishlistCard
+                    key={item.variantId}
+                    item={item}
+                    busy={busyId === item.variantId}
+                    locked={busyId !== null}
+                    onRemove={removeItem}
+                    onMoveToCart={moveToCart}
+                  />
+                ))}
+              </div>
+            )}
+
+            <div className="flex items-start gap-2.5 rounded-2xl border border-white/60 bg-white/85 px-4 py-3 text-xs leading-relaxed text-stone-500 backdrop-blur-sm sm:rounded-3xl">
+              <Heart className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
+              <p>
+                Wishlist items stay saved to your account — prices and
+                availability are refreshed every time you visit.
               </p>
             </div>
           </div>
-
-          {/* Grid / empty state */}
-          {visible.length === 0 ? (
-            <EmptyState
-              hasItems={items.length > 0}
-              filter={filter}
-              onReset={() => setFilter("all")}
-            />
-          ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {visible.map((item) => (
-                <WishlistCard
-                  key={item.id}
-                  item={item}
-                  onRemove={removeItem}
-                  onMoveToCart={moveToCart}
-                />
-              ))}
-            </div>
-          )}
-
-          {/* Footnote */}
-          <div className="flex items-start gap-2.5 rounded-2xl border border-white/60 bg-white/85 px-4 py-3 text-xs leading-relaxed text-stone-500 backdrop-blur-sm sm:rounded-3xl">
-            <Heart className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
-            <p>
-              Wishlist items stay saved to your account — prices and
-              availability are refreshed every time you visit.
-            </p>
-          </div>
-        </div>
+        )}
       </div>
     </PageWrapper>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/*  Wishlist card — same skeleton as CollectionCard                    */
+/*  Wishlist card — one per variant                                    */
 /* ------------------------------------------------------------------ */
 
 function WishlistCard({
   item,
+  busy,
+  locked,
   onRemove,
   onMoveToCart,
 }: {
-  item: WishlistItem;
-  onRemove: (item: WishlistItem) => void;
-  onMoveToCart: (item: WishlistItem) => void;
+  item: WishlistItemView;
+  busy: boolean;
+  /* Another row is mid-request: every action waits, so none is silently ignored. */
+  locked: boolean;
+  onRemove: (item: WishlistItemView) => void;
+  onMoveToCart: (item: WishlistItemView) => void;
 }) {
-  const discount = discountPct(item);
+  const discount = discountOf(item);
+  const label = variantLabel(item);
 
   return (
     <article className="group relative flex h-full flex-col overflow-hidden rounded-(--card-radius) border border-rose-100 bg-white transition-all [--card-radius:1rem] hover:-translate-y-0.5 hover:border-rose-200 hover:shadow-lg hover:shadow-rose-100/60 sm:[--card-radius:1.5rem]">
       {/* Card-wide link sits under the buttons. */}
       <Link
         href={item.href}
-        aria-label={`View ${item.name}`}
+        aria-label={`View ${item.productName} — ${label}`}
         className="absolute inset-0 z-10"
       />
 
@@ -229,9 +363,9 @@ function WishlistCard({
           {item.imageUrl ? (
             <Image
               src={item.imageUrl}
-              alt={item.name}
+              alt={item.productName}
               fill
-              loading={"eager"}
+              loading="eager"
               sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
               className="card-photo object-cover transition-transform duration-300 group-hover:scale-103"
             />
@@ -248,55 +382,44 @@ function WishlistCard({
           </span>
         )}
 
-        {!item.inStock && (
-          <span className="absolute bottom-3 left-3 z-20 rounded-full bg-stone-900/80 px-2 py-0.5 text-[10px] font-semibold text-white">
-            Out of stock
-          </span>
-        )}
-
         <button
           type="button"
           onClick={() => onRemove(item)}
-          aria-label={`Remove ${item.name} from wishlist`}
+          disabled={busy || locked}
+          aria-label={`Remove ${item.productName} from your wishlist`}
           title="Remove from wishlist"
-          className="absolute top-2.5 right-2.5 z-20 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/90 text-rose-500 shadow-sm ring-1 ring-stone-200/70 transition-colors hover:bg-rose-500 hover:text-white hover:ring-rose-200"
+          className="absolute top-2.5 right-2.5 z-20 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/90 text-rose-500 shadow-sm ring-1 ring-stone-200/70 transition-colors hover:bg-rose-500 hover:text-white hover:ring-rose-200 disabled:cursor-wait disabled:opacity-60"
         >
-          <Heart className="h-4 w-4 fill-current" />
+          {busy ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Heart className="h-4 w-4 fill-current" />
+          )}
         </button>
       </div>
 
       <div className="flex flex-1 flex-col p-4">
-        <p className="text-[10px] font-semibold tracking-wider text-rose-400 uppercase">
-          {item.category}
+        <p className="truncate text-[10px] font-semibold tracking-wider text-rose-400 uppercase">
+          {label}
         </p>
 
         <h3 className="mt-1 line-clamp-2 text-base leading-snug font-semibold tracking-tight text-stone-900 sm:text-lg">
-          {item.name}
+          {item.productName}
         </h3>
 
         <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-stone-500 sm:text-xs">
-          {item.briefDescription ?? "Handmade in small batches, made to order."}
+          {item.variantName?.trim() && item.variantName.trim() !== label
+            ? item.variantName
+            : `Saved ${formatDateTime(item.addedAt, { format: "relative" })}`}
         </p>
-
-        <div className="mt-2 flex flex-wrap items-center gap-1 text-[11px] text-stone-500">
-          <Star className="mb-0.5 h-3 w-3 fill-amber-400 text-amber-400" />
-          <span className="font-medium text-stone-700">
-            {item.rating.toFixed(1)}
-          </span>
-          <span>({item.reviews})</span>
-          <span aria-hidden className="mx-0.5 text-stone-300">
-            ·
-          </span>
-          <span>Added {item.addedLabel}</span>
-        </div>
 
         <div className="mt-3 flex items-baseline gap-2">
           <span className="text-base font-semibold tabular-nums text-stone-900">
             {formatCurrency(item.price)}
           </span>
-          {item.mrp > item.price && (
+          {item.compareAtPrice !== null && item.compareAtPrice > item.price && (
             <span className="text-xs text-stone-400 line-through tabular-nums">
-              {formatCurrency(item.mrp)}
+              {formatCurrency(item.compareAtPrice)}
             </span>
           )}
         </div>
@@ -304,11 +427,15 @@ function WishlistCard({
         <button
           type="button"
           onClick={() => onMoveToCart(item)}
-          disabled={!item.inStock}
-          className="relative z-20 mt-4 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-rose-500 px-3 py-2 text-[11px] font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600 disabled:cursor-not-allowed disabled:bg-stone-200 disabled:text-stone-500 disabled:shadow-none"
+          disabled={busy || locked}
+          className="relative z-20 mt-4 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-rose-500 px-3 py-2 text-[11px] font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600 disabled:cursor-wait disabled:opacity-60"
         >
-          <ShoppingBag className="h-3.5 w-3.5" />
-          {item.inStock ? "Move to cart" : "Out of stock"}
+          {busy ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <ShoppingBag className="h-3.5 w-3.5" />
+          )}
+          Move to cart
         </button>
       </div>
     </article>
@@ -319,56 +446,29 @@ function WishlistCard({
 /*  Empty state                                                        */
 /* ------------------------------------------------------------------ */
 
-function EmptyState({
-  hasItems,
-  filter,
-  onReset,
-}: {
-  hasItems: boolean;
-  filter: FilterKey;
-  onReset: () => void;
-}) {
-  const title = !hasItems
-    ? "Your wishlist is empty"
-    : filter === "out-of-stock"
-      ? "Nothing out of stock"
-      : "No in-stock pieces right now";
-
-  const body = !hasItems
-    ? "Tap the heart on any product to keep it here — your favourites will be waiting for you."
-    : filter === "out-of-stock"
-      ? "Every saved piece is available right now. Lovely news."
-      : "Your saved pieces are out of stock at the moment. We are restocking soon.";
-
+function EmptyState({ hasItems }: { hasItems: boolean }) {
   return (
     <div className="flex flex-col items-center justify-center rounded-2xl border border-white/60 bg-white/85 px-6 py-12 text-center backdrop-blur-sm sm:rounded-3xl sm:py-16">
       <span className="flex h-14 w-14 items-center justify-center rounded-full border border-rose-200/70 bg-rose-50 text-rose-400">
         <Heart aria-hidden className="h-6 w-6" strokeWidth={1.5} />
       </span>
 
-      <h3 className="mt-4 text-base font-semibold text-stone-900">{title}</h3>
+      <h3 className="mt-4 text-base font-semibold text-stone-900">
+        {hasItems ? "Nothing available right now" : "Your wishlist is empty"}
+      </h3>
       <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-stone-600">
-        {body}
+        {hasItems
+          ? "Everything you saved is sold out or has been retired. We restock often — check back soon."
+          : "Tap the heart on any product to keep it here — your favourites will be waiting for you."}
       </p>
 
-      {hasItems ? (
-        <button
-          type="button"
-          onClick={onReset}
-          className="mt-5 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-rose-200/70 bg-white px-4 py-2 text-xs font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50"
-        >
-          <SlidersHorizontal className="h-3.5 w-3.5" />
-          Show all items
-        </button>
-      ) : (
-        <Link
-          href="/collections"
-          className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-rose-500 px-4 py-2 text-xs font-medium text-white shadow-sm shadow-rose-500/25 transition hover:bg-rose-600 active:scale-[0.98]"
-        >
-          <ShoppingBag className="h-3.5 w-3.5" />
-          Browse the collections
-        </Link>
-      )}
+      <Link
+        href="/collections"
+        className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-rose-500 px-4 py-2 text-xs font-medium text-white shadow-sm shadow-rose-500/25 transition hover:bg-rose-600 active:scale-[0.98]"
+      >
+        <ShoppingBag className="h-3.5 w-3.5" />
+        Browse the collections
+      </Link>
     </div>
   );
 }

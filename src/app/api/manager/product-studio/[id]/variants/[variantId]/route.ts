@@ -574,9 +574,9 @@ export async function GET(
  * @param {Promise<{ id: string, variantId: string }>} context.params - Route parameters
  *        (`(await context.params).id` and `.variantId`, both min 2 chars)
  *
- * @body {string} [name] - Variant name (max 150 chars, default: "")
+ * @body {string} [name] - Variant name (max 255 chars, default: "")
  * @body {string} [briefDescription] - Short description (max 500 chars, default: "")
- * @body {string} [description] - Description (max 500 chars, default: "")
+ * @body {string} [description] - Description (max 20000 chars, default: "")
  * @body {number} price - Price, 0-10000000
  * @body {number|null} [compareAtPrice] - Compare-at price, 0-10000000
  * @body {number} stock - Stock, integer 0-100000 (kept even when `hideStock` is on)

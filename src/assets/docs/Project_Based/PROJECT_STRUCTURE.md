@@ -247,7 +247,9 @@ Generated from the working tree (directories first, then files, both alphabetica
 │   │   │   │   ├── 📝 README_PRODUCT_STUDIO.md
 │   │   │   │   ├── 📝 README_THUMBNAILS.md
 │   │   │   │   ├── 📝 README_UI_UX.md
-│   │   │   │   └── 📝 README_USER_MANAGER.md
+│   │   │   │   ├── 📝 README_USER_MANAGER.md
+│   │   │   │   ├── 📝 README_WISHLIST_PLAN.md
+│   │   │   │   └── 📝 README_WISHLIST_WORKING.md
 │   │   │   ├── 📝 README_API_DOCUMENTATION.md
 │   │   │   ├── 📝 README_PROJECT_HABIT.md
 │   │   │   ├── 📝 README_PROPER_IMPORT_INSTRUCTION.md

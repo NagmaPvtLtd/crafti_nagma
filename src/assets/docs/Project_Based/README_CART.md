@@ -87,6 +87,12 @@ never needs a second fetch. Every mutation also bumps `carts.updated_at` through
 `POST` and the positive-quantity `PATCH` run inside a transaction with the line
 selected `FOR UPDATE`, so two tabs adding the same variant cannot oversell it.
 
+The add/increment core lives in `addVariantToCart(conn, userId, variant, quantity)`
+(`src/utils/Cart/cart.util.ts`): resolve the cart, read the line `FOR UPDATE`, apply
+the min/max bounds, write the line, `touchCart()`. `POST /api/user/cart/items` calls
+it, and so does `POST /api/user/wishlist/[variantId]/move-to-cart`, so a wishlist move
+cannot drift from a normal cart add.
+
 ## Stock and availability
 
 `CartItemView` carries both the cart quantity and the variant's live state:

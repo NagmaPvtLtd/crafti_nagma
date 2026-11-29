@@ -172,6 +172,11 @@ export type CollectionProductDetail = {
   category: CollectionCategoryRef | null;
   subcategory: CollectionCategoryRef | null;
   href: string;
+  /**
+   * Distinct shoppers who saved any version of this product. Shown compact
+   * (`1.0K`), hidden at 0, and never used by staff surfaces.
+   */
+  wishlistCount: number;
 };
 
 export type CollectionProductResponse = {
