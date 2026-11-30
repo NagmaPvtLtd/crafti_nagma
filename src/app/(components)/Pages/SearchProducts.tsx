@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import axios from "axios";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -25,6 +26,7 @@ import type { CollectionsResponse } from "../../../types/Collection.types";
 /* -------------------------------------------------------------------------- */
 
 export default function SearchProducts() {
+  const t = useTranslations("search");
   const router = useRouter();
   const searchParams = useSearchParams();
   const query = (searchParams.get("q") ?? "").trim();
@@ -95,7 +97,7 @@ export default function SearchProducts() {
         }
       })
       .catch(() => {
-        if (!cancelled) setError("Could not run that search right now.");
+        if (!cancelled) setError(t("loadFailed"));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -104,7 +106,7 @@ export default function SearchProducts() {
     return () => {
       cancelled = true;
     };
-  }, [query]);
+  }, [query, t]);
 
   const allProducts = data?.products ?? [];
 
@@ -152,9 +154,9 @@ export default function SearchProducts() {
   return (
     <PageWrapper variant="hero" position="fixed">
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
-        <SectionEyebrow>Search</SectionEyebrow>
+        <SectionEyebrow>{t("eyebrow")}</SectionEyebrow>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
-          Find handmade treasures.
+          {t("title")}
         </h1>
 
         <form onSubmit={submit} className="relative mt-4 w-full">
@@ -162,14 +164,14 @@ export default function SearchProducts() {
           <input
             value={input}
             onChange={(event) => setInput(event.target.value)}
-            placeholder="Search products, tags, categories…"
-            aria-label="Search products"
+            placeholder={t("placeholder")}
+            aria-label={t("ariaSearchProducts")}
             className={`${inputClass(false)} rounded-full py-2.5 pr-12 pl-10 text-sm`}
           />
           <button
             type="submit"
-            aria-label="Search"
-            title="Search (Enter)"
+            aria-label={t("ariaSearch")}
+            title={t("titleSearchEnter")}
             className="absolute top-1/2 right-2 inline-flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center text-stone-400 transition-colors hover:text-rose-600"
           >
             <CornerDownLeft className="h-4 w-4" />
@@ -181,10 +183,10 @@ export default function SearchProducts() {
           <div className="mt-3 flex gap-2 overflow-x-auto pb-1 lg:hidden">
             <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-stone-600">
               <SlidersHorizontal className="h-3 w-3 text-rose-400" />
-              Price
+              {t("price")}
             </span>
             <label className="inline-flex shrink-0 items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1.5 text-[11px] text-stone-500">
-              Min
+              {t("min")}
               <input
                 type="number"
                 min={bounds.min}
@@ -195,11 +197,11 @@ export default function SearchProducts() {
                   setPriceMin(Math.min(next, priceMax));
                 }}
                 className="w-16 rounded border-0 bg-transparent text-[11px] font-semibold text-stone-800 outline-none"
-                aria-label="Minimum price"
+                aria-label={t("ariaMinPrice")}
               />
             </label>
             <label className="inline-flex shrink-0 items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1.5 text-[11px] text-stone-500">
-              Max
+              {t("max")}
               <input
                 type="number"
                 min={priceMin}
@@ -210,7 +212,7 @@ export default function SearchProducts() {
                   setPriceMax(Math.max(next, priceMin));
                 }}
                 className="w-16 rounded border-0 bg-transparent text-[11px] font-semibold text-stone-800 outline-none"
-                aria-label="Maximum price"
+                aria-label={t("ariaMaxPrice")}
               />
             </label>
             {filtersActive && (
@@ -223,7 +225,7 @@ export default function SearchProducts() {
                 className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-semibold text-rose-600"
               >
                 <X className="h-3 w-3" />
-                Reset
+                {t("reset")}
               </button>
             )}
           </div>
@@ -232,20 +234,20 @@ export default function SearchProducts() {
         {query && (
           <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
             <span className="text-stone-600">
-              Searched for{" "}
+              {t("searchedFor")}{" "}
               <span className="font-semibold text-stone-900">“{query}”</span>
             </span>
             <button
               type="button"
               onClick={clearQuery}
-              aria-label="Clear search"
+              aria-label={t("ariaClearSearch")}
               className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border border-stone-200 bg-white text-stone-500 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
             >
               <X className="h-3 w-3" />
             </button>
             {!loading && (
               <span className="text-[11px] text-stone-500">
-                · {products.length} result{products.length === 1 ? "" : "s"}
+                · {t("results", { count: products.length })}
               </span>
             )}
           </div>
@@ -259,15 +261,14 @@ export default function SearchProducts() {
               <Search className="h-5 w-5" />
             </div>
             <h2 className="mt-3 text-base font-semibold text-stone-900">
-              Search to show products!
+              {t("emptyTitle")}
             </h2>
             <p className="mt-1 max-w-sm text-sm text-stone-600">
-              Type a product name, a tag or a category above and we will find
-              it.
+              {t("emptyBody")}
             </p>
           </div>
         ) : loading ? (
-          <CustomLoader fullScreen={false} label="Searching the catalogue…" />
+          <CustomLoader fullScreen={false} label={t("loading")} />
         ) : error ? (
           <div className="rounded-2xl border border-rose-200 bg-rose-50/70 px-5 py-6 text-sm text-rose-700">
             {error}
@@ -285,7 +286,7 @@ export default function SearchProducts() {
                   <div className="flex items-center gap-1.5">
                     <SlidersHorizontal className="h-3.5 w-3.5 text-rose-400" />
                     <h2 className="text-xs font-semibold tracking-wider text-stone-700 uppercase">
-                      Price
+                      {t("price")}
                     </h2>
                   </div>
 
@@ -296,7 +297,7 @@ export default function SearchProducts() {
                   <div className="mt-3 space-y-3">
                     <label className="block">
                       <span className="text-[10px] font-medium text-stone-500 uppercase">
-                        Minimum
+                        {t("minimumLabel")}
                       </span>
                       <input
                         type="range"
@@ -309,12 +310,12 @@ export default function SearchProducts() {
                           setPriceMin(Math.min(next, priceMax));
                         }}
                         className="mt-1 w-full cursor-pointer accent-rose-500"
-                        aria-label="Minimum price"
+                        aria-label={t("ariaMinPrice")}
                       />
                     </label>
                     <label className="block">
                       <span className="text-[10px] font-medium text-stone-500 uppercase">
-                        Maximum
+                        {t("maximumLabel")}
                       </span>
                       <input
                         type="range"
@@ -327,7 +328,7 @@ export default function SearchProducts() {
                           setPriceMax(Math.max(next, priceMin));
                         }}
                         className="mt-1 w-full cursor-pointer accent-rose-500"
-                        aria-label="Maximum price"
+                        aria-label={t("ariaMaxPrice")}
                       />
                     </label>
                   </div>
@@ -342,7 +343,7 @@ export default function SearchProducts() {
                       className="mt-3 inline-flex cursor-pointer items-center gap-1 rounded-full border border-rose-200/70 bg-rose-50/60 px-2.5 py-1 text-[11px] font-semibold text-rose-600 transition-colors hover:bg-rose-100"
                     >
                       <X className="h-3 w-3" />
-                      Reset price
+                      {t("resetPrice")}
                     </button>
                   )}
                 </div>
@@ -356,10 +357,10 @@ export default function SearchProducts() {
                     <Flower2 className="h-5 w-5" />
                   </div>
                   <h2 className="mt-3 text-sm font-semibold text-stone-900">
-                    Nothing matched that search
+                    {t("noMatchTitle")}
                   </h2>
                   <p className="mt-1 max-w-sm text-xs text-stone-600">
-                    Try another word, or clear the price filter.
+                    {t("noMatchBody")}
                   </p>
                 </div>
               ) : (

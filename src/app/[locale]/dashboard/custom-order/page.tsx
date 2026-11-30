@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { MessageCircle, Sparkles } from "lucide-react";
 
 import PageWrapper from "../../../(components)/utils/PageWrapper";
@@ -6,20 +8,24 @@ import {
   SectionEyebrow,
 } from "../../../(components)/utils/SectionDiv";
 
-export const metadata = { title: "Custom Order · Crafti Nagma" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("dashboard.customOrder");
+  return { title: t("metaTitle"), description: t("metaDescription") };
+}
 
-export default function CustomOrderPage() {
+export default async function CustomOrderPage() {
+  const t = await getTranslations("dashboard.customOrder");
+
   return (
     <PageWrapper variant="content" position="fixed">
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
         <div className="min-w-0">
-          <SectionEyebrow>Made to order</SectionEyebrow>
+          <SectionEyebrow>{t("eyebrow")}</SectionEyebrow>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
-            Custom order
+            {t("title")}
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600 sm:text-base">
-            Pick a base design and customise the colours, size or a name — crafted
-            just for you.
+            {t("lead")}
           </p>
         </div>
 
@@ -30,15 +36,14 @@ export default function CustomOrderPage() {
             <Sparkles aria-hidden className="h-6 w-6" strokeWidth={1.5} />
           </span>
           <h2 className="mt-4 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
-            Coming soon
+            {t("comingSoon")}
           </h2>
           <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-stone-600">
-            The custom order form is being stitched together. Until then, message
-            in with your idea and it will be taken from there.
+            {t("comingSoonBody")}
           </p>
           <span className="mt-5 inline-flex items-center gap-1.5 rounded-full border border-rose-200/70 bg-white px-3 py-1.5 text-xs font-semibold text-rose-600">
             <MessageCircle className="h-3.5 w-3.5" />
-            Custom requests open soon
+            {t("badge")}
           </span>
         </div>
       </div>

@@ -185,13 +185,15 @@ npx eslint .
 
 | Namespace | Used by |
 | --- | --- |
-| `common` | shared micro-copy (loading, retry, close) |
+| `common` | shared micro-copy (loading, retry, close) plus nested `gallery` (PhotoViewer), `tags` (TagInput) and `contact` (ContactModal) |
 | `menu` | navbar/hamburger labels + staff nav (`navLinks.ts` uses `labelKey`) |
 | `nav` | navbar chrome (language, notifications, account, search) |
 | `footer` | footer columns |
 | `home` | landing page (`hero.*`, `story.*`, `process.*`, `testimonials.*`, `finalCta.*`) |
 | `browse`, `collections`, `categoryList`, `category`, `product`, `card` | listing + PDP |
 | `cart` | cart drawer/page |
+| `search` | `/search` — query header, price filter, results and both empty states |
+| `dashboard` | customer panel: `profile`, `wishlist`, `orders`, `customOrder` (server page, uses `getTranslations` + `generateMetadata`) |
 | `about`, `howItIsMade`, `careGuide` | footer "about" trio |
 | `login` | login screen |
 | `admin` | `dashboard`, `wishlist`, `users`, `audit`, `settings` |
@@ -215,6 +217,7 @@ The `manager` children map 1:1 to the screens under `src/app/[locale]/manager`:
 | `photos` | `ExistingPhotosModal` (linking photos across variants) |
 | `quiz` | `PricingQuizModal` (price suggestion rounds) |
 | `common` | strings shared by several manager modals (`close`) |
+| `dimensions` | `DimensionFields` (Length/Width/Height/Unit, used by add/edit product and variant) |
 
 ### 5.2 Rules
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import axios from "axios";
 import { Check, Loader2, Plus, X } from "lucide-react";
 import toast from "react-hot-toast";
@@ -50,6 +51,7 @@ export default function TagInput({
   disabled?: boolean;
   excludedTagIds?: string[];
 }) {
+  const t = useTranslations("common.tags");
   const [input, setInput] = useState("");
   const [pool, setPool] = useState<TagListItem[]>([]);
   const [loadingPool, setLoadingPool] = useState(false);
@@ -137,7 +139,7 @@ export default function TagInput({
   function addTag(tag: TagRef) {
     if (excludedIds.has(tag.id)) {
       setInput("");
-      toast(`"${tag.name}" is already in the parent product's tags.`);
+      toast(t("alreadyInParentOne", { name: tag.name }));
       return;
     }
     if (selectedIds.has(tag.id)) return;
@@ -201,7 +203,7 @@ export default function TagInput({
       );
       addTag(created);
     } catch (err) {
-      toast.error(getAxiosErrorMessage(err, "Could not create that tag"));
+      toast.error(getAxiosErrorMessage(err, t("createFailed")));
     } finally {
       setCreating(false);
     }
@@ -244,11 +246,9 @@ export default function TagInput({
     if (eligible.length === 0) {
       if (inheritedNames.size === 1) {
         const [name] = inheritedNames;
-        toast(`"${name}" is already in the parent product's tags.`);
+        toast(t("alreadyInParentOne", { name }));
       } else if (inheritedNames.size > 1) {
-        toast(
-          `${inheritedNames.size} tags are already in the parent product's tags.`,
-        );
+        toast(t("alreadyInParentMany", { count: inheritedNames.size }));
       }
       return;
     }
@@ -317,17 +317,15 @@ export default function TagInput({
       if (added.length > 0) onChange([...value, ...added]);
       if (inheritedNames.size === 1) {
         const [name] = inheritedNames;
-        toast(`"${name}" is already in the parent product's tags.`);
+        toast(t("alreadyInParentOne", { name }));
       } else if (inheritedNames.size > 1) {
-        toast(
-          `${inheritedNames.size} tags are already in the parent product's tags.`,
-        );
+        toast(t("alreadyInParentMany", { count: inheritedNames.size }));
       }
       if (failures > 0) {
         toast.error(
           failures === 1
-            ? "Could not create one of the pasted tags"
-            : `Could not create ${failures} of the pasted tags`,
+            ? t("pasteCreateOne")
+            : t("pasteCreateMany", { count: failures }),
         );
       }
     } finally {
@@ -352,7 +350,7 @@ export default function TagInput({
               type="button"
               onClick={() => removeTag(tag.id)}
               disabled={disabled}
-              aria-label={`Remove ${tag.name}`}
+              aria-label={t("removeAria", { name: tag.name })}
               className="inline-flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-full text-rose-400 transition-colors hover:bg-rose-200/70 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <X className="h-3 w-3" />
@@ -362,7 +360,7 @@ export default function TagInput({
 
         {atLimit ? (
           <span className="text-[11px] text-stone-400">
-            Limit reached — {max} tags
+            {t("limitReached", { max })}
           </span>
         ) : (
           <input
@@ -410,9 +408,9 @@ export default function TagInput({
                 removeTag(value[value.length - 1].id);
               }
             }}
-            placeholder={value.length === 0 ? placeholder : "Add another tag…"}
+            placeholder={value.length === 0 ? placeholder : t("addAnother")}
             disabled={disabled || busy}
-            aria-label="Add a tag"
+            aria-label={t("addAria")}
             className="min-w-32 flex-1 border-0 bg-transparent px-1 py-0.5 text-xs text-stone-900 outline-none placeholder:text-stone-400"
           />
         )}
@@ -424,7 +422,7 @@ export default function TagInput({
 
       <div className="mt-1 flex items-center justify-between px-1 text-[10px] text-stone-400">
         <span>
-          Press Enter or comma to add · paste a list separated by commas
+          {t("helper")}
         </span>
         <span className={atLimit ? "font-semibold text-rose-500" : ""}>
           {value.length} / {max}
@@ -436,7 +434,7 @@ export default function TagInput({
           {loadingPool && pool.length === 0 ? (
             <div className="flex items-center gap-2 px-3 py-2.5 text-[11px] text-stone-500">
               <Loader2 className="h-3 w-3 animate-spin" />
-              Loading tags…
+              {t("loading")}
             </div>
           ) : (
             <ul className="max-h-56 overflow-y-auto">
@@ -457,8 +455,7 @@ export default function TagInput({
                   >
                     <span className="truncate">{tag.name}</span>
                     <span className="shrink-0 text-[10px] text-stone-400">
-                      {tag.usage.totalUsage} use
-                      {tag.usage.totalUsage === 1 ? "" : "s"}
+                      {t("usage", { count: tag.usage.totalUsage })}
                     </span>
                   </button>
                 </li>
@@ -478,14 +475,14 @@ export default function TagInput({
                     ) : (
                       <Plus className="h-3 w-3" />
                     )}
-                    Create tag “{input.trim()}”
+                    {t("createTag", { name: input.trim() })}
                   </button>
                 </li>
               )}
 
               {suggestions.length === 0 && exactMatch === null && !term && (
                 <li className="px-3 py-2.5 text-[11px] text-stone-500">
-                  No tags yet — type a name to create the first one.
+                  {t("noTags")}
                 </li>
               )}
             </ul>
@@ -495,8 +492,8 @@ export default function TagInput({
             <div className="flex items-center gap-1.5 border-t border-stone-100 px-3 py-1.5 text-[10px] text-emerald-600">
               <Check className="h-3 w-3" />“{exactMatch.name}”{" "}
               {excludedIds.has(exactMatch.id)
-                ? "is already in the parent product's tags"
-                : "already exists — Enter selects it"}
+                ? t("existsInParent")
+                : t("existsHint")}
             </div>
           )}
         </div>

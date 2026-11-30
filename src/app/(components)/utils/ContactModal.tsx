@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { useTranslations } from "next-intl";
 import { createPortal } from "react-dom";
 import { Phone, X } from "lucide-react";
 
@@ -47,6 +48,7 @@ export default function ContactModal({
   countryCode = "91",
   onClose,
 }: ContactModalProps) {
+  const t = useTranslations("common.contact");
   useEffect(() => {
     if (!phone) return;
 
@@ -63,7 +65,9 @@ export default function ContactModal({
   const links = getContactLinks(phone, countryCode);
   if (!links) return null;
 
-  const title = contactName ? `Contact ${contactName}` : "Contact options";
+  const title = contactName
+    ? t("title", { name: contactName })
+    : t("options");
 
   return createPortal(
     <div
@@ -80,13 +84,13 @@ export default function ContactModal({
           <div className="min-w-0">
             <h2 className="text-base font-semibold text-stone-900">{title}</h2>
             <p className="mt-1 text-xs leading-relaxed text-stone-500">
-              Want to call or chat on WhatsApp?
+              {t("prompt")}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close contact options"
+            aria-label={t("closeAria")}
             className="shrink-0 cursor-pointer rounded-full p-1.5 text-stone-400 transition-colors hover:bg-stone-100 hover:text-stone-700"
           >
             <X className="h-4 w-4" />
@@ -95,7 +99,7 @@ export default function ContactModal({
 
         <div className="mt-4 rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3 text-center">
           <p className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
-            Phone number
+            {t("phoneNumber")}
           </p>
           <p className="mt-1 text-sm font-semibold text-stone-800">
             {links.display}
@@ -106,22 +110,22 @@ export default function ContactModal({
           <a
             href={links.call}
             onClick={onClose}
-            aria-label={`Call ${links.display}`}
+            aria-label={t("callAria", { phone: links.display })}
             className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-4 text-sm font-semibold text-rose-700 transition-colors hover:border-rose-300 hover:bg-rose-100"
           >
             <Phone className="h-5 w-5" />
-            Call
+            {t("call")}
           </a>
           <a
             href={links.whatsapp}
             target="_blank"
             rel="noopener noreferrer"
             onClick={onClose}
-            aria-label={`Chat on WhatsApp with ${links.display}`}
+            aria-label={t("whatsappAria", { phone: links.display })}
             className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-4 text-sm font-semibold text-emerald-700 transition-colors hover:border-emerald-300 hover:bg-emerald-100"
           >
             <WhatsAppIcon className="h-5 w-5" />
-            WhatsApp
+            {t("whatsapp")}
           </a>
         </div>
       </div>

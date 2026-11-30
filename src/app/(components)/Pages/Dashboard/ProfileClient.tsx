@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import axios from "axios";
@@ -74,6 +75,7 @@ function flattenFieldErrors(
 }
 
 export default function ProfileClient() {
+  const t = useTranslations("dashboard.profile");
   const router = useRouter();
 
   const [profile, setProfile] = useState<ProfileResponse | null>(null);
@@ -94,7 +96,7 @@ export default function ProfileClient() {
           router.replace("/login?callbackUrl=/profile");
           return;
         }
-        setLoadError(getApiErrorMessage(err, "Could not load profile."));
+        setLoadError(getApiErrorMessage(err, t("loadFailed")));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -103,7 +105,7 @@ export default function ProfileClient() {
     return () => {
       cancelled = true;
     };
-  }, [router]);
+  }, [router, t]);
 
   async function refetchProfile() {
     try {
@@ -122,13 +124,13 @@ export default function ProfileClient() {
         <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 text-center">
           <div className="space-y-2">
             <p className="text-sm text-rose-600">
-              {loadError ?? "Profile unavailable."}
+              {loadError ?? t("unavailable")}
             </p>
             <Link
               href="/"
               className="inline-block text-xs text-stone-500 hover:text-rose-600"
             >
-              ← Back to home
+              {t("backHome")}
             </Link>
           </div>
         </div>
@@ -142,12 +144,12 @@ export default function ProfileClient() {
         <div className="w-full max-w-7xl">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <SectionEyebrow href="/dashboard">Dashboard</SectionEyebrow>
+              <SectionEyebrow href="/dashboard">{t("dashboard")}</SectionEyebrow>
               <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
-                My Profile
+                {t("title")}
               </h1>
               <p className="mt-0.5 text-sm text-stone-500">
-                Manage your personal information and security.
+                {t("subtitle")}
               </p>
             </div>
 
@@ -158,7 +160,7 @@ export default function ProfileClient() {
                 className="flex cursor-pointer items-center gap-1.5 rounded-full bg-rose-500 px-4 py-2 text-xs font-medium text-white shadow-sm shadow-rose-500/25 transition hover:bg-rose-600 active:scale-[0.98]"
               >
                 <Pencil size={13} />
-                Edit
+                {t("edit")}
               </button>
             ) : (
               <button
@@ -167,7 +169,7 @@ export default function ProfileClient() {
                 className="flex cursor-pointer items-center gap-1.5 rounded-full border border-stone-200 bg-white px-4 py-2 text-xs font-medium text-stone-700 transition hover:bg-stone-50"
               >
                 <X size={13} />
-                Cancel
+                {t("cancel")}
               </button>
             )}
           </div>
@@ -193,6 +195,7 @@ export default function ProfileClient() {
 }
 
 function ViewMode({ profile }: { profile: ProfileResponse }) {
+  const t = useTranslations("dashboard.profile");
   const displayName =
     profile.full_name ||
     `${profile.first_name} ${profile.last_name}`.trim() ||
@@ -217,11 +220,11 @@ function ViewMode({ profile }: { profile: ProfileResponse }) {
         </div>
       </div>
 
-      <Group title="Personal">
-        <Row label="First name" value={profile.first_name} />
-        <Row label="Last name" value={profile.last_name} />
+      <Group title={t("groupPersonal")}>
+        <Row label={t("firstName")} value={profile.first_name} />
+        <Row label={t("lastName")} value={profile.last_name} />
         <Row
-          label="Phone"
+          label={t("phone")}
           value={profile.phone ? `+91${profile.phone}` : ``}
           badge={
             profile.phone && profile.phone_verified ? (
@@ -230,32 +233,32 @@ function ViewMode({ profile }: { profile: ProfileResponse }) {
               </span>
             ) : profile.phone ? (
               <span className="inline-flex rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-500">
-                Not verified
+                {t("notVerified")}
               </span>
             ) : null
           }
         />
       </Group>
 
-      <Group title="Shipping address">
-        <Row label="Address line 1" value={profile.address_line_1} />
-        <Row label="Address line 2" value={profile.address_line_2} />
-        <Row label="Landmark" value={profile.landmark} />
-        <Row label="City" value={profile.city} />
-        <Row label="State" value={profile.state} />
-        <Row label="Postal code" value={profile.postal_code} />
-        <Row label="Country" value={profile.country} />
+      <Group title={t("groupShipping")}>
+        <Row label={t("address1")} value={profile.address_line_1} />
+        <Row label={t("address2")} value={profile.address_line_2} />
+        <Row label={t("landmark")} value={profile.landmark} />
+        <Row label={t("city")} value={profile.city} />
+        <Row label={t("state")} value={profile.state} />
+        <Row label={t("postalCode")} value={profile.postal_code} />
+        <Row label={t("country")} value={profile.country} />
       </Group>
 
-      <Group title="Business (optional)">
-        <Row label="Company" value={profile.company_name} />
+      <Group title={t("groupBusiness")}>
+        <Row label={t("company")} value={profile.company_name} />
         <Row label="GSTIN" value={profile.gstin} />
       </Group>
 
-      <Group title="Security">
+      <Group title={t("groupSecurity")}>
         <Row
-          label="Password"
-          value={profile.has_password ? "••••••••" : "Not set"}
+          label={t("password")}
+          value={profile.has_password ? "••••••••" : t("notSet")}
         />
       </Group>
     </div>
@@ -271,6 +274,7 @@ function EditForm({
   onSaved: () => void | Promise<void>;
   onCancel: () => void;
 }) {
+  const t = useTranslations("dashboard.profile");
   const [form, setForm] = useState<EditFormState>({
     first_name: profile.first_name,
     last_name: profile.last_name,
@@ -339,15 +343,15 @@ function EditForm({
       }
 
       if (status === 400 && payload?.error === "current_password_required") {
-        setErrors({ currentPassword: "Enter your current password" });
+        setErrors({ currentPassword: t("currentRequired") });
         return;
       }
       if (status === 400 && payload?.error === "invalid_current_password") {
-        setErrors({ currentPassword: "Current password is incorrect" });
+        setErrors({ currentPassword: t("currentWrong") });
         return;
       }
 
-      setGeneralError(getApiErrorMessage(err, "Could not save changes."));
+      setGeneralError(getApiErrorMessage(err, t("saveFailed")));
     } finally {
       setSaving(false);
     }
@@ -361,9 +365,9 @@ function EditForm({
         </div>
       )}
 
-      <Section title="Personal">
+      <Section title={t("groupPersonal")}>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="First name" required error={errors.first_name}>
+          <Field label={t("firstName")} required error={errors.first_name}>
             <TextInput
               value={form.first_name}
               onChange={(e) => set("first_name", e.target.value)}
@@ -372,7 +376,7 @@ function EditForm({
               invalid={Boolean(errors.first_name)}
             />
           </Field>
-          <Field label="Last name" required error={errors.last_name}>
+          <Field label={t("lastName")} required error={errors.last_name}>
             <TextInput
               value={form.last_name}
               onChange={(e) => set("last_name", e.target.value)}
@@ -383,15 +387,15 @@ function EditForm({
           </Field>
         </div>
 
-        <Field label="Email" hint="Email cannot be changed here">
+        <Field label={t("email")} hint={t("emailHint")}>
           <TextInput value={profile.email} disabled readOnly />
         </Field>
 
         <Field
-          label="Phone"
+          label={t("phone")}
           required
           error={errors.phone}
-          hint="+91 followed by 10-digit mobile number"
+          hint={t("phoneHint")}
         >
           <TextInput
             type="tel"
@@ -406,8 +410,8 @@ function EditForm({
         </Field>
       </Section>
 
-      <Section title="Shipping address">
-        <Field label="Address line 1" required error={errors.address_line_1}>
+      <Section title={t("groupShipping")}>
+        <Field label={t("address1")} required error={errors.address_line_1}>
           <TextInput
             value={form.address_line_1}
             onChange={(e) => set("address_line_1", e.target.value)}
@@ -415,7 +419,7 @@ function EditForm({
             invalid={Boolean(errors.address_line_1)}
           />
         </Field>
-        <Field label="Address line 2" required error={errors.address_line_2}>
+        <Field label={t("address2")} required error={errors.address_line_2}>
           <TextInput
             value={form.address_line_2}
             onChange={(e) => set("address_line_2", e.target.value)}
@@ -423,17 +427,17 @@ function EditForm({
             invalid={Boolean(errors.address_line_2)}
           />
         </Field>
-        <Field label="Landmark" required error={errors.landmark}>
+        <Field label={t("landmark")} required error={errors.landmark}>
           <TextInput
             value={form.landmark}
             onChange={(e) => set("landmark", e.target.value)}
-            placeholder="Nearby landmark"
+            placeholder={t("landmarkPlaceholder")}
             invalid={Boolean(errors.landmark)}
           />
         </Field>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="City" required error={errors.city}>
+          <Field label={t("city")} required error={errors.city}>
             <TextInput
               value={form.city}
               onChange={(e) => set("city", e.target.value)}
@@ -441,7 +445,7 @@ function EditForm({
               invalid={Boolean(errors.city)}
             />
           </Field>
-          <Field label="State" required error={errors.state}>
+          <Field label={t("state")} required error={errors.state}>
             <TextInput
               value={form.state}
               onChange={(e) => set("state", e.target.value)}
@@ -452,7 +456,7 @@ function EditForm({
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="Postal code" required error={errors.postal_code}>
+          <Field label={t("postalCode")} required error={errors.postal_code}>
             <TextInput
               inputMode="numeric"
               maxLength={6}
@@ -462,14 +466,14 @@ function EditForm({
               invalid={Boolean(errors.postal_code)}
             />
           </Field>
-          <Field label="Country">
+          <Field label={t("country")}>
             <TextInput value={profile.country} disabled readOnly />
           </Field>
         </div>
       </Section>
 
-      <Section title="Business (optional)">
-        <Field label="Company name" error={errors.company_name}>
+      <Section title={t("groupBusiness")}>
+        <Field label={t("companyName")} error={errors.company_name}>
           <TextInput
             value={form.company_name}
             onChange={(e) => set("company_name", e.target.value)}
@@ -488,10 +492,10 @@ function EditForm({
         </Field>
       </Section>
 
-      <Section title="Security">
+      <Section title={t("groupSecurity")}>
         {profile.has_password ? (
           <>
-            <Field label="Current password" error={errors.currentPassword}>
+            <Field label={t("currentPassword")} error={errors.currentPassword}>
               <PasswordInput
                 value={form.currentPassword}
                 onChange={(e) => set("currentPassword", e.target.value)}
@@ -499,7 +503,7 @@ function EditForm({
                 invalid={Boolean(errors.currentPassword)}
               />
             </Field>
-            <Field label="New password" error={errors.newPassword}>
+            <Field label={t("newPassword")} error={errors.newPassword}>
               <PasswordInput
                 value={form.newPassword}
                 onChange={(e) => set("newPassword", e.target.value)}
@@ -507,7 +511,7 @@ function EditForm({
                 invalid={Boolean(errors.newPassword)}
               />
             </Field>
-            <Field label="Re-enter new password" error={errors.confirmPassword}>
+            <Field label={t("confirmPassword")} error={errors.confirmPassword}>
               <PasswordInput
                 value={form.confirmPassword}
                 onChange={(e) => set("confirmPassword", e.target.value)}
@@ -519,9 +523,9 @@ function EditForm({
         ) : (
           <>
             <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-600">
-              You signed up with Google. Set a password to login with email.
+              {t("googleNote")}
             </p>
-            <Field label="New password" error={errors.newPassword}>
+            <Field label={t("newPassword")} error={errors.newPassword}>
               <PasswordInput
                 value={form.newPassword}
                 onChange={(e) => set("newPassword", e.target.value)}
@@ -529,7 +533,7 @@ function EditForm({
                 invalid={Boolean(errors.newPassword)}
               />
             </Field>
-            <Field label="Re-enter new password" error={errors.confirmPassword}>
+            <Field label={t("confirmPassword")} error={errors.confirmPassword}>
               <PasswordInput
                 value={form.confirmPassword}
                 onChange={(e) => set("confirmPassword", e.target.value)}
@@ -548,7 +552,7 @@ function EditForm({
           disabled={saving}
           className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-2 text-xs font-medium text-stone-700 transition hover:bg-stone-50 disabled:opacity-60"
         >
-          Cancel
+          {t("cancel")}
         </button>
         <button
           type="submit"
@@ -560,7 +564,7 @@ function EditForm({
           ) : (
             <Save size={13} />
           )}
-          Save changes
+          {t("save")}
         </button>
       </div>
     </form>

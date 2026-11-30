@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -81,6 +82,7 @@ function variantLabel(item: WishlistItemView): string {
 /* ------------------------------------------------------------------ */
 
 export default function WishlistClient() {
+  const t = useTranslations("dashboard.wishlist");
   const router = useRouter();
 
   const [payload, setPayload] = useState<WishlistResponse | null>(null);
@@ -112,7 +114,7 @@ export default function WishlistClient() {
           return;
         }
 
-        setError(getApiErrorMessage(err, "Could not load your wishlist"));
+        setError(getApiErrorMessage(err, t("loadFailed")));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -121,7 +123,7 @@ export default function WishlistClient() {
     return () => {
       cancelled = true;
     };
-  }, [router]);
+  }, [router, t]);
 
   /**
    * Removes one saved version.
@@ -142,10 +144,10 @@ export default function WishlistClient() {
 
     if (result.ok) {
       setPayload(result.payload);
-      toast.success("Removed from your wishlist");
+      toast.success(t("removed"));
     } else if (result.status === 404 && result.code === "NOT_SAVED") {
       /* Already gone - the optimistic removal was right. */
-      toast.success("Removed from your wishlist");
+      toast.success(t("removed"));
     } else if (result.status === 401) {
       router.push(
         `/login?callbackUrl=${encodeURIComponent("/dashboard/wishlist")}`,
@@ -177,7 +179,7 @@ export default function WishlistClient() {
       setPayload(data);
       setWishlistIds(data.variantIds);
       window.dispatchEvent(new CustomEvent("cart:updated"));
-      toast.success(`${item.productName} moved to your cart`);
+      toast.success(t("moved", { name: item.productName }));
     } catch (err) {
       const status = axios.isAxiosError(err) ? err.response?.status : null;
 
@@ -188,7 +190,7 @@ export default function WishlistClient() {
         return;
       }
 
-      toast.error(getApiErrorMessage(err, "Could not move this piece"));
+      toast.error(getApiErrorMessage(err, t("moveFailed")));
     } finally {
       setBusyId(null);
     }
@@ -203,9 +205,9 @@ export default function WishlistClient() {
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <SectionEyebrow>Saved for later</SectionEyebrow>
+            <SectionEyebrow>{t("eyebrow")}</SectionEyebrow>
             <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
-              My Wishlist
+              {t("title")}
             </h1>
           </div>
 
@@ -214,14 +216,14 @@ export default function WishlistClient() {
             className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-rose-200/70 bg-white/70 px-3.5 py-2 text-xs font-semibold text-rose-600 backdrop-blur-sm transition-colors hover:border-rose-300 hover:bg-rose-50"
           >
             <ShoppingBag className="h-3.5 w-3.5" />
-            Browse collections
+            {t("browse")}
           </Link>
         </div>
 
         <SectionDivider className="my-6" size={11} />
 
         {loading ? (
-          <CustomLoader fullScreen={false} label="Loading your wishlist…" />
+          <CustomLoader fullScreen={false} label={t("loading")} />
         ) : error ? (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-rose-200/70 bg-white/85 px-6 py-12 text-center backdrop-blur-sm sm:rounded-3xl">
             <AlertCircle className="h-6 w-6 text-rose-400" aria-hidden />
@@ -231,7 +233,7 @@ export default function WishlistClient() {
               onClick={() => window.location.reload()}
               className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-rose-200/70 bg-white px-4 py-2 text-xs font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50"
             >
-              Try again
+              {t("tryAgain")}
             </button>
           </div>
         ) : (
@@ -249,7 +251,7 @@ export default function WishlistClient() {
                   <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-amber-800">
                     <AlertCircle className="h-4 w-4 shrink-0" aria-hidden />
                     <span className="truncate">
-                      Some saved pieces are no longer available
+                      {t("unavailableBanner")}
                     </span>
                   </span>
                   <ChevronDown
@@ -284,8 +286,8 @@ export default function WishlistClient() {
                           type="button"
                           onClick={() => void removeItem(item)}
                           disabled={busyId !== null}
-                          aria-label={`Remove ${item.productName} from your wishlist`}
-                          title="Remove from wishlist"
+                          aria-label={`${t("removeAria")} — ${item.productName}`}
+                          title={t("removeTitle")}
                           className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-amber-700 transition-colors hover:bg-amber-100 disabled:cursor-wait disabled:opacity-50"
                         >
                           <X className="h-3.5 w-3.5" />
@@ -317,8 +319,7 @@ export default function WishlistClient() {
             <div className="flex items-start gap-2.5 rounded-2xl border border-white/60 bg-white/85 px-4 py-3 text-xs leading-relaxed text-stone-500 backdrop-blur-sm sm:rounded-3xl">
               <Heart className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
               <p>
-                Wishlist items stay saved to your account — prices and
-                availability are refreshed every time you visit.
+                {t("note")}
               </p>
             </div>
           </div>
@@ -346,6 +347,7 @@ function WishlistCard({
   onRemove: (item: WishlistItemView) => void;
   onMoveToCart: (item: WishlistItemView) => void;
 }) {
+  const t = useTranslations("dashboard.wishlist");
   const discount = discountOf(item);
   const label = variantLabel(item);
 
@@ -354,7 +356,7 @@ function WishlistCard({
       {/* Card-wide link sits under the buttons. */}
       <Link
         href={item.href}
-        aria-label={`View ${item.productName} — ${label}`}
+        aria-label={t("viewAria", { name: item.productName, label })}
         className="absolute inset-0 z-10"
       />
 
@@ -378,7 +380,7 @@ function WishlistCard({
 
         {discount > 0 && (
           <span className="absolute top-3 left-3 z-20 rounded-md bg-white/95 px-2 py-1 text-[9px] leading-none font-bold tracking-[0.14em] text-rose-600 uppercase shadow-sm ring-1 ring-rose-100">
-            {discount}% off
+            {t("off", { discount })}
           </span>
         )}
 
@@ -386,8 +388,8 @@ function WishlistCard({
           type="button"
           onClick={() => onRemove(item)}
           disabled={busy || locked}
-          aria-label={`Remove ${item.productName} from your wishlist`}
-          title="Remove from wishlist"
+          aria-label={`${t("removeAria")} — ${item.productName}`}
+          title={t("removeTitle")}
           className="absolute top-2.5 right-2.5 z-20 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/90 text-rose-500 shadow-sm ring-1 ring-stone-200/70 transition-colors hover:bg-rose-500 hover:text-white hover:ring-rose-200 disabled:cursor-wait disabled:opacity-60"
         >
           {busy ? (
@@ -410,7 +412,9 @@ function WishlistCard({
         <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-stone-500 sm:text-xs">
           {item.variantName?.trim() && item.variantName.trim() !== label
             ? item.variantName
-            : `Saved ${formatDateTime(item.addedAt, { format: "relative" })}`}
+            : t("savedAt", {
+                time: formatDateTime(item.addedAt, { format: "relative" }),
+              })}
         </p>
 
         <div className="mt-3 flex items-baseline gap-2">
@@ -435,7 +439,7 @@ function WishlistCard({
           ) : (
             <ShoppingBag className="h-3.5 w-3.5" />
           )}
-          Move to cart
+          {t("moveToCart")}
         </button>
       </div>
     </article>
@@ -447,6 +451,7 @@ function WishlistCard({
 /* ------------------------------------------------------------------ */
 
 function EmptyState({ hasItems }: { hasItems: boolean }) {
+  const t = useTranslations("dashboard.wishlist");
   return (
     <div className="flex flex-col items-center justify-center rounded-2xl border border-white/60 bg-white/85 px-6 py-12 text-center backdrop-blur-sm sm:rounded-3xl sm:py-16">
       <span className="flex h-14 w-14 items-center justify-center rounded-full border border-rose-200/70 bg-rose-50 text-rose-400">
@@ -454,12 +459,10 @@ function EmptyState({ hasItems }: { hasItems: boolean }) {
       </span>
 
       <h3 className="mt-4 text-base font-semibold text-stone-900">
-        {hasItems ? "Nothing available right now" : "Your wishlist is empty"}
+        {hasItems ? t("emptyUnavailable") : t("emptyTitle")}
       </h3>
       <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-stone-600">
-        {hasItems
-          ? "Everything you saved is sold out or has been retired. We restock often — check back soon."
-          : "Tap the heart on any product to keep it here — your favourites will be waiting for you."}
+        {hasItems ? t("emptyUnavailableBody") : t("emptyBody")}
       </p>
 
       <Link
@@ -467,7 +470,7 @@ function EmptyState({ hasItems }: { hasItems: boolean }) {
         className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-rose-500 px-4 py-2 text-xs font-medium text-white shadow-sm shadow-rose-500/25 transition hover:bg-rose-600 active:scale-[0.98]"
       >
         <ShoppingBag className="h-3.5 w-3.5" />
-        Browse the collections
+        {t("browseAll")}
       </Link>
     </div>
   );
