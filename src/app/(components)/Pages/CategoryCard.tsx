@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight, Flower2, Loader2 } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import type { CollectionCategory } from "../../../types/Collection.types";
+import { Link } from "../../../i18n/routing";
 
 /* -------------------------------------------------------------------------- */
 /*  One category tile — thumbnail, name and how many products it holds        */
@@ -18,6 +19,7 @@ export default function CategoryCard({
 }) {
   /* The photo area shows a spinner until the image is actually painted. */
   const [photoLoaded, setPhotoLoaded] = useState(false);
+  const t = useTranslations("category");
 
   return (
     <Link
@@ -62,8 +64,7 @@ export default function CategoryCard({
           <ArrowRight className="h-3 w-3 shrink-0 text-rose-500 transition-transform group-hover:translate-x-0.5" />
         </div>
         <p className="mt-0.5 text-[10px] font-medium text-rose-600">
-          {category.totalProductCount} product
-          {category.totalProductCount === 1 ? "" : "s"} available!
+          {t("productsAvailable", { count: category.totalProductCount })}
         </p>
       </div>
     </Link>

@@ -1,14 +1,16 @@
 "use client";
 
-import Link from "next/link";
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { useLocale } from "next-intl";
+import { useSearchParams } from "next/navigation";
 import { signOut } from "next-auth/react";
 import {
   Bell,
   ChevronDown,
   CornerDownLeft,
+  Languages,
   LogOut,
   Menu,
   Search,
@@ -18,6 +20,13 @@ import {
   X,
 } from "lucide-react";
 import { SessionUserClient } from "../../../types/User/JWT.types";
+import {
+  LOCALE_SCOPED_PREFIXES,
+  Link,
+  routing,
+  usePathname,
+  useRouter,
+} from "../../../i18n/routing";
 import CartBadge from "./CartBadge";
 import { getSectionsForRole, type NavLink } from "./navLinks";
 import CraftiNagmaPNG from "../../../assets/images/logo_png_v1.png";
@@ -37,6 +46,10 @@ function isActiveLink(pathname: string, link: NavLink): boolean {
 export default function NavbarClient({ user }: Props) {
   const pathname = usePathname();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const menu = useTranslations("menu");
+  const nav = useTranslations("nav");
+  const locale = useLocale();
 
   const [searchValue, setSearchValue] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -99,6 +112,18 @@ export default function NavbarClient({ user }: Props) {
     },
     [router, searchValue],
   );
+
+  /**
+   * Flips the storefront language in place: same path, same query, other
+   * locale — next-intl's router also refreshes the `NEXT_LOCALE` cookie, so
+   * the choice survives the next visit. Hidden outside the storefront where
+   * locale URLs do not exist.
+   */
+  function switchLocale() {
+    const next = locale === "hi" ? routing.defaultLocale : "hi";
+    const query = searchParams.toString();
+    router.replace(`${pathname}${query ? `?${query}` : ""}`, { locale: next });
+  }
 
   /* Pausing after typing searches for them; every keystroke restarts the wait. */
   useEffect(() => {
@@ -166,12 +191,12 @@ export default function NavbarClient({ user }: Props) {
                 type="search"
                 value={searchValue}
                 onChange={(e) => setSearchValue(e.target.value)}
-                placeholder="Search handmade treasures..."
+                placeholder={menu("searchPlaceholder")}
                 className="w-full rounded-full border border-stone-200 bg-stone-50 py-2 pr-11 pl-10 text-sm text-stone-900 transition outline-none placeholder:text-stone-400 focus:border-rose-300 focus:bg-white focus:ring-2 focus:ring-rose-100"
               />
               <button
                 type="submit"
-                aria-label="Search"
+                aria-label={nav("search")}
                 title="Search (Enter)"
                 className="absolute top-1/2 right-2 inline-flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center text-stone-400 transition-colors hover:text-rose-600"
               >
@@ -182,26 +207,33 @@ export default function NavbarClient({ user }: Props) {
 
           <div className="flex shrink-0 items-center gap-1">
             <IconButton
-              label="Search"
+              label={nav("search")}
               onClick={() => setSearchOpen((v) => !v)}
               className="md:hidden"
             >
               <Search size={18} />
             </IconButton>
 
+            <LanguageSwitcher
+              locale={locale}
+              visible={isLocaleScopedPath(pathname)}
+              onSwitch={switchLocale}
+              title={nav("language")}
+            />
+
             <RightLink
               href="/collections"
-              label="Collections"
+              label={nav("collections")}
               active={pathname.startsWith("/collections")}
               className="hidden sm:flex"
             >
               <ShoppingBag size={16} />
-              <span>Collections</span>
+              <span>{nav("collections")}</span>
             </RightLink>
 
             <RightLink
               href="/notifications"
-              label="Notifications"
+              label={nav("notifications")}
               active={pathname.startsWith("/notifications")}
               className="hidden sm:flex"
             >
@@ -245,7 +277,9 @@ export default function NavbarClient({ user }: Props) {
                         <div key={idx}>
                           {section.label && (
                             <p className="mt-2 mb-1 px-4 text-[10px] font-semibold tracking-wider text-rose-400 uppercase">
-                              {section.label}
+                              {section.labelKey
+                                ? menu(section.labelKey)
+                                : section.label}
                             </p>
                           )}
                           {section.links.map((link) => (
@@ -255,7 +289,7 @@ export default function NavbarClient({ user }: Props) {
                               icon={link.icon}
                               active={isActiveLink(pathname, link)}
                             >
-                              {link.label}
+                              {link.labelKey ? menu(link.labelKey) : link.label}
                             </MenuItem>
                           ))}
                         </div>
@@ -268,7 +302,7 @@ export default function NavbarClient({ user }: Props) {
                       className="flex w-full cursor-pointer items-center gap-2 border-t border-stone-100 px-4 py-2.5 text-sm text-rose-600 transition hover:bg-rose-50"
                     >
                       <LogOut size={16} />
-                      Logout
+                      {menu("logout")}
                     </button>
                   </div>
                 )}
@@ -277,8 +311,8 @@ export default function NavbarClient({ user }: Props) {
               <button
                 type="button"
                 onClick={handleSignIn}
-                aria-label="Login"
-                title="Login"
+                aria-label={nav("login")}
+                title={nav("login")}
                 className="ml-1 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-rose-200 bg-rose-50/70 text-rose-600 transition hover:border-rose-300 hover:bg-rose-100 active:scale-[0.98]"
               >
                 <User size={17} />
@@ -287,16 +321,16 @@ export default function NavbarClient({ user }: Props) {
 
             <RightLink
               href="/cart"
-              label="Cart"
+              label={nav("cart")}
               active={pathname.startsWith("/cart")}
             >
               <ShoppingCart size={18} />
-              <span className="hidden sm:inline">Cart</span>
+              <span className="hidden sm:inline">{nav("cart")}</span>
               <CartBadge />
             </RightLink>
 
             <IconButton
-              label={mobileOpen ? "Close menu" : "Open menu"}
+              label={mobileOpen ? menu("closeMenu") : menu("openMenu")}
               onClick={() => setMobileOpen((v) => !v)}
               className="sm:hidden"
             >
@@ -322,12 +356,12 @@ export default function NavbarClient({ user }: Props) {
                 type="search"
                 value={searchValue}
                 onChange={(e) => setSearchValue(e.target.value)}
-                placeholder="Search..."
+                placeholder={menu("searchPlaceholderShort")}
                 className="w-full rounded-full border border-stone-200 bg-stone-50 py-2 pr-11 pl-10 text-sm text-stone-900 outline-none placeholder:text-stone-400 focus:border-rose-300 focus:bg-white focus:ring-2 focus:ring-rose-100"
               />
               <button
                 type="submit"
-                aria-label="Search"
+                aria-label={nav("search")}
                 title="Search (Enter)"
                 className="absolute top-1/2 right-2 inline-flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center text-stone-400 transition-colors hover:text-rose-600"
               >
@@ -382,7 +416,7 @@ export default function NavbarClient({ user }: Props) {
                 <div key={idx}>
                   {section.label && (
                     <p className="mb-1.5 px-3 text-[10px] font-semibold tracking-wider text-rose-400 uppercase">
-                      {section.label}
+                      {section.labelKey ? menu(section.labelKey) : section.label}
                     </p>
                   )}
                   <div className="space-y-0.5">
@@ -393,7 +427,7 @@ export default function NavbarClient({ user }: Props) {
                         onClose={() => setMobileOpen(false)}
                         icon={link.icon}
                       >
-                        {link.label}
+                        {link.labelKey ? menu(link.labelKey) : link.label}
                       </MobileLink>
                     ))}
 
@@ -403,7 +437,7 @@ export default function NavbarClient({ user }: Props) {
                         onClose={() => setMobileOpen(false)}
                         icon={Bell}
                       >
-                        Notifications
+                        {menu("notifications")}
                         {/* TODO: add notification count badge here */}
                       </MobileLink>
                     )}
@@ -411,6 +445,14 @@ export default function NavbarClient({ user }: Props) {
                 </div>
               );
             })}
+
+          <LanguageSwitcher
+            locale={locale}
+            visible={isLocaleScopedPath(pathname)}
+            onSwitch={switchLocale}
+            title={nav("language")}
+            full
+          />
 
           <div className="mt-2">
             {user ? (
@@ -420,7 +462,7 @@ export default function NavbarClient({ user }: Props) {
                 className="flex w-full cursor-pointer items-center gap-3 rounded-lg border border-rose-200 bg-rose-50/60 px-3 py-3 text-sm text-rose-600 transition hover:bg-rose-100"
               >
                 <LogOut size={16} />
-                Logout
+                {menu("logout")}
               </button>
             ) : (
               <button
@@ -432,7 +474,7 @@ export default function NavbarClient({ user }: Props) {
                 className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-rose-500 px-3 py-3 text-sm font-medium text-white shadow-sm shadow-rose-500/25 transition hover:bg-rose-600 active:scale-[0.98]"
               >
                 <User size={16} />
-                Login
+                {menu("login")}
               </button>
             )}
           </div>
@@ -441,6 +483,63 @@ export default function NavbarClient({ user }: Props) {
         </nav>
       </div>
     </>
+  );
+}
+
+/* The storefront lives under [locale]; outside it (studio, admin, login)
+   locale URLs do not exist, so the switcher would 404. */
+function isLocaleScopedPath(pathname: string): boolean {
+  return (
+    pathname === "/" ||
+    LOCALE_SCOPED_PREFIXES.some(
+      (prefix: string) =>
+        pathname === prefix || pathname.startsWith(prefix + "/"),
+    )
+  );
+}
+
+function LanguageSwitcher({
+  locale,
+  visible,
+  onSwitch,
+  title,
+  full = false,
+}: {
+  locale: string;
+  visible: boolean;
+  onSwitch: () => void;
+  title: string;
+  /** Mobile-menu style: full-width row instead of a compact pill. */
+  full?: boolean;
+}) {
+  if (!visible) return null;
+
+  const nextLabel = locale === "hi" ? "English" : "हिंदी";
+
+  if (full) {
+    return (
+      <button
+        type="button"
+        onClick={onSwitch}
+        className="flex w-full cursor-pointer items-center gap-3 rounded-lg border border-stone-200 bg-white px-3 py-2.5 text-sm text-stone-700 transition hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-600"
+      >
+        <Languages size={16} className="shrink-0" />
+        <span className="font-medium">{nextLabel}</span>
+      </button>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onSwitch}
+      aria-label={title}
+      title={title}
+      className="flex h-9 cursor-pointer items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 text-xs font-semibold text-stone-600 transition hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-600"
+    >
+      <Languages size={15} />
+      <span>{nextLabel}</span>
+    </button>
   );
 }
 

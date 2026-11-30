@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "i18n:check": "node scripts/i18n-check.mjs"
   },
   "dependencies": {
     "@imagekit/next": "^2.1.6",
@@ -21,6 +22,7 @@
     "mysql2": "^3.24.5",
     "next": "16.2.11",
     "next-auth": "^4.24.15",
+    "next-intl": "^4.16.2",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "react-hot-toast": "^2.6.1",
