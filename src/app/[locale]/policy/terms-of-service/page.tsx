@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import PolicyLayout from "../../../(components)/Policy/PolicyLayout";
 import { SectionDivider } from "../../../(components)/utils/SectionDiv";
 import { supportMail } from "../../../../utils/main.util";
+import { Link } from "../../../../i18n/routing";
 
 export const metadata: Metadata = {
   title: "Terms of Service — Crafti Nagma",
@@ -187,9 +188,9 @@ export default function TermsOfServicePage() {
             <Section index={8} title="Cancellations and Refunds">
               <p className={p}>
                 Cancellations and refunds are governed by our{" "}
-                <a className={link} href="/cancellation-refund">
+                <Link className={link} href="/cancellation-refund">
                   Cancellation &amp; Refund Policy
-                </a>
+                </Link>
                 . Please review that page before placing an order.
               </p>
             </Section>

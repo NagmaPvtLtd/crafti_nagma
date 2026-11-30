@@ -78,7 +78,7 @@ export default function Collections() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [t]);
 
   const featured = data?.featured ?? [];
   /* A category with nothing inside it is not worth a shelf. */

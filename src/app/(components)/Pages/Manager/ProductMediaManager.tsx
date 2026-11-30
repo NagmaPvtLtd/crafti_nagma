@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import useEmblaCarousel from "embla-carousel-react";
 import toast from "react-hot-toast";
@@ -30,7 +31,7 @@ const MEDIA_URL = "/api/manager/product-studio/media";
 export function MediaGallery({
   images,
   alt,
-  emptyLabel = "No images yet",
+  emptyLabel,
   className = "",
 }: {
   images: ProductMediaItem[];
@@ -38,6 +39,7 @@ export function MediaGallery({
   emptyLabel?: string;
   className?: string;
 }) {
+  const t = useTranslations("manager.media");
   const [index, setIndex] = useState(0);
   const safeIndex =
     images.length === 0 ? 0 : Math.min(index, images.length - 1);
@@ -88,7 +90,7 @@ export function MediaGallery({
         className={`flex aspect-square w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-stone-200 bg-stone-50/60 text-center ${className}`}
       >
         <ImagePlus className="h-5 w-5 text-stone-300" />
-        <p className="text-xs text-stone-500">{emptyLabel}</p>
+        <p className="text-xs text-stone-500">{emptyLabel ?? t("emptyLabel")}</p>
       </div>
     );
   }
@@ -106,7 +108,7 @@ export function MediaGallery({
                 <button
                   type="button"
                   onClick={() => setViewerOpen(true)}
-                  aria-label={`View photo ${i + 1} full screen`}
+                  aria-label={t("viewFullOf", { index: i + 1 })}
                   className="absolute inset-0 cursor-zoom-in"
                 >
                   <Image
@@ -128,7 +130,7 @@ export function MediaGallery({
         <button
           type="button"
           onClick={() => setViewerOpen(true)}
-          aria-label="View photo full screen"
+          aria-label={t("viewFull")}
           className="absolute top-2 right-2 z-10 cursor-pointer rounded-full bg-white/90 p-1.5 text-stone-700 shadow-md ring-1 ring-stone-200/60 transition-colors hover:bg-white"
         >
           <Maximize2 className="h-3.5 w-3.5" />
@@ -138,7 +140,7 @@ export function MediaGallery({
           <>
             <button
               type="button"
-              aria-label="Previous image"
+              aria-label={t("prevImage")}
               onClick={() => emblaApi?.scrollPrev()}
               className="absolute top-1/2 left-2 z-10 -translate-y-1/2 cursor-pointer rounded-full bg-white/90 p-1.5 text-stone-700 shadow-md transition-colors hover:bg-white"
             >
@@ -146,7 +148,7 @@ export function MediaGallery({
             </button>
             <button
               type="button"
-              aria-label="Next image"
+              aria-label={t("nextImage")}
               onClick={() => emblaApi?.scrollNext()}
               className="absolute top-1/2 right-2 z-10 -translate-y-1/2 cursor-pointer rounded-full bg-white/90 p-1.5 text-stone-700 shadow-md transition-colors hover:bg-white"
             >
@@ -171,7 +173,7 @@ export function MediaGallery({
                   thumbsApi?.scrollTo(i);
                 }}
                 aria-pressed={i === safeIndex}
-                aria-label={`Show photo ${i + 1}`}
+                aria-label={t("showPhoto", { index: i + 1 })}
                 className={`relative h-12 w-12 shrink-0 cursor-pointer overflow-hidden rounded-xl border-2 transition-colors ${
                   i === safeIndex ? "border-rose-400" : "border-transparent"
                 }`}
@@ -216,7 +218,7 @@ export default function ProductMediaManager({
   variantId,
   images,
   onChange,
-  title = "Product images",
+  title,
 }: {
   open: boolean;
   onClose: () => void;
@@ -226,6 +228,7 @@ export default function ProductMediaManager({
   onChange: () => void;
   title?: string;
 }) {
+  const t = useTranslations("manager.media");
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -244,17 +247,17 @@ export default function ProductMediaManager({
         form.append("file", file);
         form.append("productId", productId);
         if (variantId) form.append("variantId", variantId);
-        form.append("altText", title);
+        form.append("altText", title ?? "");
         await axios.post(MEDIA_URL, form, { withCredentials: true });
       }
       toast.success(
         files.length === 1
-          ? "Image uploaded"
-          : `${files.length} images uploaded`,
+          ? t("uploadedOne")
+          : t("uploadedMany", { count: files.length }),
       );
       onChange();
     } catch (err) {
-      toast.error(getAxiosErrorMessage(err, "Could not upload the image"));
+      toast.error(getAxiosErrorMessage(err, t("uploadFailed")));
     } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = "";
@@ -266,27 +269,25 @@ export default function ProductMediaManager({
     try {
       if (media.isLinked) {
         if (!variantId) {
-          throw new Error("Missing variant id");
+          throw new Error(t("missingVariant"));
         }
         await axios.delete(
           `/api/manager/product-studio/${productId}/variants/${variantId}/linked-images?id=${encodeURIComponent(media.id)}`,
           { withCredentials: true },
         );
-        toast.success("Photo removed from this variant");
+        toast.success(t("removedLinked"));
       } else {
         await axios.delete(`${MEDIA_URL}?id=${encodeURIComponent(media.id)}`, {
           withCredentials: true,
         });
-        toast.success("Image deleted");
+        toast.success(t("imageDeleted"));
       }
       onChange();
     } catch (err) {
       toast.error(
         getAxiosErrorMessage(
           err,
-          media.isLinked
-            ? "Could not remove the linked photo"
-            : "Could not delete the image",
+          media.isLinked ? t("removeLinkedFailed") : t("deleteFailed"),
         ),
       );
     } finally {
@@ -316,9 +317,7 @@ export default function ProductMediaManager({
       );
       onChange();
     } catch (err) {
-      toast.error(
-        getAxiosErrorMessage(err, "Could not update the photo order"),
-      );
+      toast.error(getAxiosErrorMessage(err, t("orderFailed")));
     } finally {
       setMovingId(null);
     }
@@ -334,8 +333,8 @@ export default function ProductMediaManager({
       <StudioModal
         open={open}
         onClose={onClose}
-        title={title}
-        subtitle="Photos you upload here are public — shoppers will see them on the product page."
+        title={title ?? t("title")}
+        subtitle={t("subtitle")}
         wide
         footer={
           <button
@@ -343,17 +342,19 @@ export default function ProductMediaManager({
             onClick={onClose}
             className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-1.5 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50"
           >
-            Done
+            {t("done")}
           </button>
         }
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-stone-500">
-            {images.length} image{images.length === 1 ? "" : "s"}
+            {t("count", { count: images.length })}
             {images.some((image) => image.isLinked)
-              ? ` · ${images.filter((image) => image.isLinked).length} linked`
+              ? t("linkedSuffix", {
+                  count: images.filter((image) => image.isLinked).length,
+                })
               : ""}
-            {" · "}First photo is the cover — use ← → to reorder
+            {t("coverHint")}
           </p>
           <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-rose-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600">
             {uploading ? (
@@ -361,7 +362,7 @@ export default function ProductMediaManager({
             ) : (
               <ImagePlus className="h-3.5 w-3.5" />
             )}
-            {uploading ? "Uploading…" : "Add images"}
+            {uploading ? t("uploading") : t("addImages")}
             <input
               ref={inputRef}
               type="file"
@@ -375,16 +376,16 @@ export default function ProductMediaManager({
         </div>
 
         <p className="mt-2 text-[11px] text-stone-500">
-          For the best look, upload photos in a 1:1 ratio (square).
+          {t("ratioHint")}
         </p>
 
         {images.length === 0 ? (
           <div className="mt-4 flex flex-col items-center gap-2 rounded-2xl border border-dashed border-stone-200 bg-stone-50/60 py-10 text-center">
             <ImagePlus className="h-5 w-5 text-stone-300" />
-            <p className="text-xs font-medium text-stone-600">No images yet</p>
-            <p className="text-[11px] text-stone-500">
-              Add the shots the customer should see first.
+            <p className="text-xs font-medium text-stone-600">
+              {t("emptyTitle")}
             </p>
+            <p className="text-[11px] text-stone-500">{t("emptyBody")}</p>
           </div>
         ) : (
           <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -397,7 +398,7 @@ export default function ProductMediaManager({
               >
                 <Image
                   src={image.url}
-                  alt={image.altText || title}
+                  alt={image.altText || title || t("title")}
                   fill
                   loading={"eager"}
                   sizes="(max-width: 640px) 50vw, 33vw"
@@ -405,7 +406,7 @@ export default function ProductMediaManager({
                 />
                 {image.isLinked && (
                   <span className="absolute top-1.5 left-1.5 rounded-full bg-stone-900/75 px-1.5 py-0.5 text-[9px] font-semibold text-white">
-                    Linked
+                    {t("linked")}
                   </span>
                 )}
                 {image.isLinked && image.ownerSku && (
@@ -418,7 +419,7 @@ export default function ProductMediaManager({
                   onClick={() => setPendingRemoval(image)}
                   disabled={mediaBusy}
                   aria-label={
-                    image.isLinked ? "Remove linked photo" : "Delete image"
+                    image.isLinked ? t("removeLinkedAria") : t("deleteAria")
                   }
                   className="absolute top-1.5 right-1.5 cursor-pointer rounded-full bg-white/90 p-1.5 text-stone-500 shadow-md transition-colors hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
                 >
@@ -435,8 +436,8 @@ export default function ProductMediaManager({
                       type="button"
                       onClick={() => void move(image, -1)}
                       disabled={index === 0 || mediaBusy}
-                      aria-label="Move photo earlier"
-                      title="Move earlier"
+                      aria-label={t("moveEarlierAria")}
+                      title={t("moveEarlier")}
                       className="cursor-pointer rounded-full bg-white/90 p-1.5 text-stone-600 shadow-md transition-colors hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       {movingId === image.id ? (
@@ -451,8 +452,8 @@ export default function ProductMediaManager({
                       disabled={
                         index === images.length - 1 || mediaBusy
                       }
-                      aria-label="Move photo later"
-                      title="Move later"
+                      aria-label={t("moveLaterAria")}
+                      title={t("moveLater")}
                       className="cursor-pointer rounded-full bg-white/90 p-1.5 text-stone-600 shadow-md transition-colors hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <ChevronRight className="h-3.5 w-3.5" />
@@ -467,18 +468,18 @@ export default function ProductMediaManager({
       <ConfirmDialog
         open={pendingRemoval !== null}
         title={
-          pendingRemoval?.isLinked ? "Remove linked photo?" : "Delete photo?"
+          pendingRemoval?.isLinked ? t("removeDialogTitle") : t("deleteDialogTitle")
         }
         description={
           pendingRemoval?.isLinked
-            ? "This removes the photo from this variant only. The original upload stays on the variant it belongs to."
+            ? t("removeDialogBody")
             : pendingRemoval && pendingRemoval.linkedVariantCount > 0
-              ? `This photo is shared with ${pendingRemoval.linkedVariantCount} other variant${
-                  pendingRemoval.linkedVariantCount === 1 ? "" : "s"
-                }. Deleting it removes it from all of them.`
-              : "This permanently deletes the photo from ImageKit and cannot be undone."
+              ? t("deleteSharedBody", {
+                  count: pendingRemoval.linkedVariantCount,
+                })
+              : t("deleteDialogBody")
         }
-        confirmLabel={pendingRemoval?.isLinked ? "Remove" : "Delete"}
+        confirmLabel={pendingRemoval?.isLinked ? t("remove") : t("delete")}
         loading={pendingRemoval !== null && deletingId === pendingRemoval.id}
         onConfirm={() => {
           const media = pendingRemoval;

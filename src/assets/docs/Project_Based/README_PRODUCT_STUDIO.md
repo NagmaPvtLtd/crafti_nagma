@@ -31,8 +31,10 @@ product draws from, and the base-product form that turns them into a product.
 
 ## Files
 
-- Page routes: `src/app/manager/product-studio/{page.tsx,categories/page.tsx,options/page.tsx,products/new/page.tsx}`
-  — one-liners that render a client component.
+- Page routes: `src/app/[locale]/manager/product-studio/{page.tsx,categories/page.tsx,options/page.tsx,products/new/page.tsx}`
+  — one-liners that render a client component. They sit inside `[locale]`, so
+  the studio renders in English *and* Hindi (`/hi/manager/product-studio`); see
+  `README_INTERNALISATION.md` before adding copy.
 - Page clients: `src/app/(components)/Pages/Manager/{ProductManagerClient,GlobalCategoriesClient,GlobalOptionsClient,AddProductClient}.tsx`
 - Schemas + response types: `src/utils/zod/product/manager.{category,option,product}.zod.ts`
 - Shared slug helper: `src/utils/Slug/slug.util.ts`

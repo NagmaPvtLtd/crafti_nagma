@@ -42,7 +42,7 @@ export default function CategoryList() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [t]);
 
   /* A category with nothing inside it is not worth a shelf. */
   const categories = useMemo(

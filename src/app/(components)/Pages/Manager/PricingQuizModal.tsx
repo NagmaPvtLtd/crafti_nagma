@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { ArrowLeft, ArrowRight, Sparkles, Wand2 } from "lucide-react";
 
@@ -102,16 +103,12 @@ function writeLabourAnswers(answers: LabourAnswers) {
 const asTimeValue = (value: number) =>
   Number.isInteger(value) ? String(value) : value.toFixed(2);
 
-const SUBTITLES = [
-  "Start with what one month of this work costs you.",
-  "Now the cost of making one piece.",
-  "Pick a price ending, or type your own.",
-];
+const SUBTITLE_KEYS = ["subtitle1", "subtitle2", "subtitle3"] as const;
 
-const ROUNDING_LABELS: Record<QuizRounding, string> = {
-  floor: "Floor",
-  ceil: "Ceil",
-  original: "Original",
+const ROUNDING_KEYS: Record<QuizRounding, string> = {
+  floor: "rounding.floor",
+  ceil: "rounding.ceil",
+  original: "rounding.original",
 };
 
 /**
@@ -125,11 +122,12 @@ const ROUNDING_LABELS: Record<QuizRounding, string> = {
  */
 export default function PricingQuizButton({
   onUse,
-  label = "Suggest price",
+  label,
 }: {
   onUse: (price: number) => void;
   label?: string;
 }) {
+  const t = useTranslations("manager.quiz");
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState(0);
 
@@ -216,14 +214,14 @@ export default function PricingQuizButton({
         className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-rose-200/70 bg-rose-50/60 px-2.5 py-0.5 text-[10px] font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50"
       >
         <Wand2 className="h-3 w-3" />
-        {label}
+        {label ?? t("suggestPrice")}
       </button>
 
       <StudioModal
         open={open}
         onClose={close}
-        title="Pricing quiz"
-        subtitle={SUBTITLES[step]}
+        title={t("title")}
+        subtitle={t(SUBTITLE_KEYS[step] as "subtitle1")}
         footer={
           <>
             {step === 0 ? (
@@ -232,7 +230,7 @@ export default function PricingQuizButton({
                 onClick={close}
                 className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-1.5 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50"
               >
-                Cancel
+                {t("cancel")}
               </button>
             ) : (
               <button
@@ -241,7 +239,7 @@ export default function PricingQuizButton({
                 className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-stone-200 bg-white px-4 py-1.5 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
-                Back
+                {t("back")}
               </button>
             )}
 
@@ -252,7 +250,7 @@ export default function PricingQuizButton({
                 disabled={!canContinue}
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-rose-500 px-4 py-1.5 text-xs font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                Next
+                {t("next")}
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             ) : (
@@ -266,7 +264,7 @@ export default function PricingQuizButton({
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-rose-500 px-4 py-1.5 text-xs font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Sparkles className="h-3.5 w-3.5" />
-                Use {money(chosenPrice)}
+                {t("use", { price: money(chosenPrice) })}
               </button>
             )}
           </>
@@ -275,8 +273,8 @@ export default function PricingQuizButton({
         {step === 0 && (
           <div className="space-y-3">
             <QuizField
-              label="Monthly salary (₹)"
-              hint="What you would pay someone to do this work."
+              label={t("salaryLabel")}
+              hint={t("salaryHint")}
             >
               <input
                 inputMode="decimal"
@@ -289,7 +287,7 @@ export default function PricingQuizButton({
             </QuizField>
 
             <div className="grid grid-cols-2 gap-3">
-              <QuizField label="Hours per day">
+              <QuizField label={t("hoursLabel")}>
                 <input
                   inputMode="decimal"
                   value={hoursPerDay}
@@ -298,8 +296,8 @@ export default function PricingQuizButton({
                 />
               </QuizField>
               <QuizField
-                label="Working days / month"
-                hint={`Maximum ${MAX_DAYS_PER_MONTH} days.`}
+                label={t("daysLabel")}
+                hint={t("daysHint", { max: MAX_DAYS_PER_MONTH })}
               >
                 <input
                   inputMode="numeric"
@@ -319,20 +317,20 @@ export default function PricingQuizButton({
               <div className="flex flex-wrap items-end justify-between gap-2">
                 <div>
                   <p className="text-[10px] font-semibold uppercase tracking-widest text-rose-500">
-                    Hourly rate
+                    {t("hourlyRate")}
                   </p>
                   <p className="mt-0.5 text-2xl font-semibold tabular-nums text-stone-900">
                     {money(hourlyRate)}
                     <span className="text-sm font-normal text-stone-500">
                       {" "}
-                      / hour
+                      {t("perHour")}
                     </span>
                   </p>
                 </div>
                 <p className="text-right text-[10px] leading-tight text-stone-500">
-                  {productiveHours} productive hours
+                  {t("productiveHours", { hours: productiveHours })}
                   <br />
-                  a month
+                  {t("perMonth")}
                 </p>
               </div>
             </div>
@@ -342,7 +340,7 @@ export default function PricingQuizButton({
         {step === 1 && (
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
-              <QuizField label="Material (₹)">
+              <QuizField label={t("materialLabel")}>
                 <input
                   inputMode="decimal"
                   value={materialCost}
@@ -350,7 +348,7 @@ export default function PricingQuizButton({
                   className={inputClass()}
                 />
               </QuizField>
-              <QuizField label="Making time">
+              <QuizField label={t("makingLabel")}>
                 <div className="flex items-center gap-1.5">
                   <input
                     inputMode="decimal"
@@ -366,11 +364,11 @@ export default function PricingQuizButton({
                       onChange={(e) =>
                         changeTimeUnit(e.target.value as TimeUnit)
                       }
-                      aria-label="Making time unit"
+                      aria-label={t("timeUnit")}
                       className={`${inputClass(false)} cursor-pointer`}
                     >
-                      <option value="min">min</option>
-                      <option value="hr">hr</option>
+                      <option value="min">{t("unitMin")}</option>
+                      <option value="hr">{t("unitHr")}</option>
                     </select>
                   </div>
                 </div>
@@ -378,7 +376,7 @@ export default function PricingQuizButton({
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <QuizField label="Packaging (₹)">
+              <QuizField label={t("packagingLabel")}>
                 <input
                   inputMode="decimal"
                   value={packagingCost}
@@ -386,7 +384,7 @@ export default function PricingQuizButton({
                   className={inputClass()}
                 />
               </QuizField>
-              <QuizField label="Margin (%)">
+              <QuizField label={t("marginLabel")}>
                 <input
                   inputMode="decimal"
                   value={marginPercent}
@@ -399,7 +397,7 @@ export default function PricingQuizButton({
             <div className="rounded-2xl border border-stone-200 bg-stone-50/70 px-4 py-3 text-sm">
               <div className="flex items-baseline justify-between gap-3">
                 <span className="text-[11px] text-stone-500">
-                  Cost per piece
+                  {t("costPerPiece")}
                 </span>
                 <span className="font-semibold tabular-nums text-stone-900">
                   {money(cost)}
@@ -407,7 +405,7 @@ export default function PricingQuizButton({
               </div>
               <div className="mt-1 flex items-baseline justify-between gap-3">
                 <span className="text-[11px] text-stone-500">
-                  Price at {money(hourlyRate)}/hour
+                  {t("priceAtHourly", { rate: money(hourlyRate) })}
                 </span>
                 <span className="font-semibold tabular-nums text-stone-900">
                   {money(suggested)}
@@ -421,18 +419,18 @@ export default function PricingQuizButton({
           <div className="space-y-3">
             <div className="rounded-2xl border border-rose-100 bg-rose-50/60 px-4 py-4 text-center">
               <p className="text-[10px] font-semibold uppercase tracking-widest text-rose-500">
-                Suggested price
+                {t("suggestedPrice")}
               </p>
               <p className="mt-1 text-3xl font-semibold tabular-nums text-stone-900">
                 {money(suggested)}
               </p>
               <p className="mt-0.5 text-[11px] text-stone-500">
-                per piece, before delivery
+                {t("perPiece")}
               </p>
             </div>
 
             <div className="grid grid-cols-3 gap-2">
-              {(Object.keys(ROUNDING_LABELS) as QuizRounding[]).map((mode) => {
+              {(Object.keys(ROUNDING_KEYS) as QuizRounding[]).map((mode) => {
                 const active = rounding === mode;
                 return (
                   <button
@@ -450,7 +448,7 @@ export default function PricingQuizButton({
                         active ? "text-rose-500" : "text-stone-400"
                       }`}
                     >
-                      {ROUNDING_LABELS[mode]}
+                      {t(ROUNDING_KEYS[mode] as "rounding.floor")}
                     </span>
                     <span className="mt-0.5 block text-sm font-semibold tabular-nums text-stone-900">
                       {money(roundQuizPrice(suggested, mode))}
@@ -460,7 +458,7 @@ export default function PricingQuizButton({
               })}
             </div>
 
-            <QuizField label="Final price (₹)">
+            <QuizField label={t("finalPrice")}>
               <input
                 inputMode="decimal"
                 value={chosenInput}

@@ -53,7 +53,7 @@ export default function CartClient() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -77,7 +77,7 @@ export default function CartClient() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [t]);
 
   function retry() {
     setLoading(true);

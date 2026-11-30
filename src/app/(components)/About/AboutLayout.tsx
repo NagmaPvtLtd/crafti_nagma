@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
+import { Link, usePathname } from "../../../i18n/routing";
 import {
   Droplets,
   Heart,
@@ -25,9 +25,9 @@ import { SectionDivider, SectionEyebrow } from "../utils/SectionDiv";
 /* -------------------------------------------------------------------------- */
 
 const ABOUT_NAV = [
-  { label: "Our story", href: "/about" },
-  { label: "How it is made", href: "/how-it-is-made" },
-  { label: "Care guide", href: "/care-guide" },
+  { key: "story", href: "/about" },
+  { key: "how", href: "/how-it-is-made" },
+  { key: "care", href: "/care-guide" },
 ] as const;
 
 type Props = {
@@ -39,6 +39,7 @@ type Props = {
 
 export default function AboutLayout({ eyebrow, title, lead, children }: Props) {
   const pathname = usePathname();
+  const t = useTranslations("about");
 
   return (
     <PageWrapper variant="content" position="fixed">
@@ -71,7 +72,7 @@ export default function AboutLayout({ eyebrow, title, lead, children }: Props) {
                       : "text-stone-600 hover:text-rose-600"
                   }`}
                 >
-                  {item.label}
+                  {t(`nav.${item.key}`)}
                   <span
                     aria-hidden
                     className={`pointer-events-none absolute -bottom-0.5 left-1/2 h-px -translate-x-1/2 border-t border-dashed border-rose-300 transition-all duration-300 ${

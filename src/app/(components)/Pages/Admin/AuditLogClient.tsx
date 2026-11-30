@@ -1,6 +1,7 @@
 "use client";
 
 import axios from "axios";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
@@ -30,6 +31,25 @@ import {
 
 const BASE = "/api/admin/audit-logs";
 const PAGE_LIMIT = 25;
+
+const ACTION_KEYS: Record<string, string> = {
+  CREATE: "actions.create",
+  UPDATE: "actions.update",
+  DELETE: "actions.delete",
+  LOGIN: "actions.login",
+  LOGOUT: "actions.logout",
+  ROLE_CHANGED: "actions.roleChanged",
+  STATUS_CHANGED: "actions.statusChanged",
+  ORDER_CREATED: "actions.orderCreated",
+  ORDER_STATUS_CHANGED: "actions.orderStatusChanged",
+  ORDER_CANCELLED: "actions.orderCancelled",
+  PAYMENT_CAPTURED: "actions.paymentCaptured",
+  PAYMENT_FAILED: "actions.paymentFailed",
+  PAYMENT_REFUNDED: "actions.paymentRefunded",
+  CART_CONVERTED: "actions.cartConverted",
+  FILE_UPLOADED: "actions.fileUploaded",
+  FILE_DELETED: "actions.fileDeleted",
+};
 
 const ACTION_STYLES: Record<string, string> = {
   CREATE: "border-emerald-200/70 bg-emerald-50 text-emerald-700",
@@ -104,6 +124,7 @@ type AuditLogsPayload = {
 /* ------------------------------------------------------------------ */
 
 export default function AdminAuditLogsClient() {
+  const t = useTranslations("admin.audit");
   const [range, setRange] = useState<RangeType>("30d");
 
   const [searchInput, setSearchInput] = useState("");
@@ -144,11 +165,11 @@ export default function AdminAuditLogsClient() {
       });
       setData(res.data);
     } catch (e) {
-      setError(getAxiosErrorMessage(e, "Failed to load audit logs"));
+      setError(getAxiosErrorMessage(e, t("loadFailed")));
     } finally {
       setLoading(false);
     }
-  }, [range, search, action, entityType, page]);
+  }, [range, search, action, entityType, page, t]);
 
   useEffect(() => {
     const ahem = () => {
@@ -174,14 +195,12 @@ export default function AdminAuditLogsClient() {
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <SectionEyebrow>Admin</SectionEyebrow>
+            <SectionEyebrow>{t("eyebrow")}</SectionEyebrow>
             <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
-              Audit Logs
+              {t("title")}
             </h1>
             <p className="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600 sm:text-base">
-              {isSuperAdmin
-                ? "Every action across the platform."
-                : "Activity from the last 30 days."}
+              {isSuperAdmin ? t("descSuper") : t("descAdmin")}
             </p>
           </div>
 
@@ -202,7 +221,7 @@ export default function AdminAuditLogsClient() {
                         : "text-stone-600 hover:bg-rose-50 hover:text-rose-600"
                     }`}
                   >
-                    {r.label}
+                    {t(`range.${r.value}`)}
                   </button>
                 ))}
               </div>
@@ -216,7 +235,7 @@ export default function AdminAuditLogsClient() {
               <RefreshCw
                 className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
               />
-              <span className="hidden sm:inline">Refresh</span>
+              <span className="hidden sm:inline">{t("refresh")}</span>
             </button>
           </div>
         </div>
@@ -229,7 +248,7 @@ export default function AdminAuditLogsClient() {
               <input
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Search description, entity, user… or paste a full 40-char log id"
+                placeholder={t("searchPlaceholder")}
                 className="w-full rounded-xl border border-stone-200 bg-white py-2 pr-16 pl-9 text-xs text-stone-900 placeholder:text-stone-400 transition-colors focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300"
               />
               {searchInput && (
@@ -247,8 +266,8 @@ export default function AdminAuditLogsClient() {
                   setSearch(searchInput.trim());
                   setPage(1);
                 }}
-                aria-label="Search"
-                title="Search (Enter)"
+                aria-label={t("searchAria")}
+                title={t("searchTitle")}
                 className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center text-stone-400 transition-colors hover:text-rose-600"
               >
                 <CornerDownLeft className="h-3.5 w-3.5" />
@@ -263,7 +282,7 @@ export default function AdminAuditLogsClient() {
               }}
               className="cursor-pointer rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-xs text-stone-700 transition-colors focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300"
             >
-              <option value="">All actions</option>
+              <option value="">{t("allActions")}</option>
               {(data?.facets.actions ?? []).map((a) => (
                 <option key={a.action} value={a.action}>
                   {a.action} ({a.count})
@@ -279,7 +298,7 @@ export default function AdminAuditLogsClient() {
               }}
               className="cursor-pointer rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-xs text-stone-700 transition-colors focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300"
             >
-              <option value="">All entities</option>
+              <option value="">{t("allEntities")}</option>
               {(data?.facets.entityTypes ?? []).map((e) => (
                 <option key={e.entityType} value={e.entityType}>
                   {e.entityType} ({e.count})
@@ -292,7 +311,7 @@ export default function AdminAuditLogsClient() {
                 onClick={resetFilters}
                 className="cursor-pointer rounded-xl border border-rose-200/70 bg-rose-50/60 px-2.5 py-2 text-xs font-semibold text-rose-600 backdrop-blur-sm transition-colors hover:border-rose-300 hover:bg-rose-100"
               >
-                Clear
+                {t("clear")}
               </button>
             )}
           </div>
@@ -300,10 +319,7 @@ export default function AdminAuditLogsClient() {
           {data?.bypassedRange && (
             <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200/70 bg-amber-50 px-3 py-2 text-xs text-amber-800">
               <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span>
-                Log id lookup bypassed the 30-day window. This entry is normally
-                hidden from admin scope.
-              </span>
+              <span>{t("bypassed")}</span>
             </div>
           )}
         </div>
@@ -314,7 +330,7 @@ export default function AdminAuditLogsClient() {
 
         {error && !loading && (
           <ErrorState
-            title="Couldn't load audit logs"
+            title={t("errorTitle")}
             message={error}
             onRetry={() => void load()}
           />
@@ -325,15 +341,16 @@ export default function AdminAuditLogsClient() {
             <div className="flex items-center justify-between px-1 text-xs text-stone-500">
               <span>
                 {data.pagination.total === 0
-                  ? "No entries"
-                  : `${data.pagination.total.toLocaleString("en-IN")} entr${
-                      data.pagination.total === 1 ? "y" : "ies"
-                    }`}
-                {hasActiveFilters && " (filtered)"}
+                  ? t("noEntries")
+                  : t("entryCount", { count: data.pagination.total })}
+                {hasActiveFilters && ` ${t("filteredSuffix")}`}
               </span>
               {data.pagination.total > 0 && (
                 <span>
-                  Page {data.pagination.page} of {data.pagination.totalPages}
+                  {t("pageOf", {
+                    page: data.pagination.page,
+                    total: data.pagination.totalPages,
+                  })}
                 </span>
               )}
             </div>
@@ -371,6 +388,7 @@ export default function AdminAuditLogsClient() {
 /* ================================================================== */
 
 function LogRow({ log }: { log: AuditLogEntry }) {
+  const t = useTranslations("admin.audit");
   const [open, setOpen] = useState(false);
   const hasMeta = log.metadata && Object.keys(log.metadata).length > 0;
 
@@ -400,7 +418,9 @@ function LogRow({ log }: { log: AuditLogEntry }) {
                 "border-stone-200/70 bg-stone-50 text-stone-600"
               }`}
             >
-              {log.action.replace(/_/g, " ")}
+              {ACTION_KEYS[log.action]
+                ? t(ACTION_KEYS[log.action])
+                : log.action.replace(/_/g, " ")}
             </span>
             <span className="rounded-full border border-rose-200/70 bg-rose-50/60 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-rose-500">
               {log.entityType}
@@ -421,7 +441,7 @@ function LogRow({ log }: { log: AuditLogEntry }) {
 
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-stone-500">
             <span>
-              <span className="text-stone-400">by </span>
+              <span className="text-stone-400">{t("by")}{" "}</span>
               {log.userName || log.userEmail || log.userId ? (
                 <>
                   <span className="font-medium text-stone-700">
@@ -434,7 +454,7 @@ function LogRow({ log }: { log: AuditLogEntry }) {
                   )}
                 </>
               ) : (
-                <span className="italic text-stone-400">System</span>
+                <span className="italic text-stone-400">{t("system")}</span>
               )}
             </span>
             {log.entityId && (
@@ -445,12 +465,12 @@ function LogRow({ log }: { log: AuditLogEntry }) {
           </div>
 
           <p className="mt-1 font-mono text-[10px] text-stone-400">
-            ID: {log.id}
+            {t("idLabel", { id: log.id })}
           </p>
         </div>
 
         <span className="shrink-0 rounded-full border border-rose-200/70 bg-rose-50/60 px-2 py-0.5 text-[10px] font-medium text-rose-500">
-          {open ? "hide" : "details"}
+          {open ? t("hide") : t("details")}
         </span>
       </button>
 
@@ -459,7 +479,7 @@ function LogRow({ log }: { log: AuditLogEntry }) {
           <div>
             <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-rose-400">
               <ScrollText className="h-3 w-3" />
-              description
+              {t("descriptionLabel")}
             </div>
             <p className="wrap-break-word whitespace-pre-wrap text-xs leading-relaxed text-stone-700">
               {log.description}
@@ -470,7 +490,7 @@ function LogRow({ log }: { log: AuditLogEntry }) {
             <div>
               <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-rose-400">
                 <ScrollText className="h-3 w-3" />
-                metadata
+                {t("metadataLabel")}
               </div>
               <pre className="max-h-80 overflow-auto rounded-xl border border-stone-800 bg-stone-900 p-3 font-mono text-[11px] leading-relaxed text-stone-100">
                 {JSON.stringify(log.metadata, null, 2)}
@@ -500,6 +520,8 @@ function Pagination({
   onPrev: () => void;
   onNext: () => void;
 }) {
+  const t = useTranslations("admin.audit");
+
   return (
     <div className="flex items-center justify-between gap-3 pt-3">
       <button
@@ -507,17 +529,17 @@ function Pagination({
         disabled={page <= 1 || loading}
         className="cursor-pointer rounded-full border border-rose-200/70 bg-white/70 px-3.5 py-1.5 text-xs font-semibold text-rose-600 backdrop-blur-sm transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
       >
-        ← Prev
+        ← {t("prev")}
       </button>
       <span className="text-xs text-stone-500">
-        Page {page} of {totalPages}
+        {t("pageOf", { page, total: totalPages })}
       </span>
       <button
         onClick={onNext}
         disabled={page >= totalPages || loading}
         className="cursor-pointer rounded-full border border-rose-200/70 bg-white/70 px-3.5 py-1.5 text-xs font-semibold text-rose-600 backdrop-blur-sm transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
       >
-        Next →
+        {t("next")} →
       </button>
     </div>
   );
@@ -528,18 +550,18 @@ function Pagination({
 /* ================================================================== */
 
 function EmptyState({ filtered }: { filtered: boolean }) {
+  const t = useTranslations("admin.audit");
+
   return (
     <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-rose-200/70 bg-white/70 py-12 text-center backdrop-blur-sm sm:rounded-3xl">
       <div className="flex h-11 w-11 items-center justify-center rounded-full border border-rose-200/70 bg-rose-50 text-rose-500">
         <ScrollText className="h-5 w-5" />
       </div>
       <p className="mt-1 text-sm font-semibold text-stone-800">
-        {filtered ? "No logs match your filters" : "No audit logs yet"}
+        {filtered ? t("emptyFilteredTitle") : t("emptyTitle")}
       </p>
       <p className="text-xs text-stone-500">
-        {filtered
-          ? "Try adjusting the search or clearing filters."
-          : "Activity will appear here as it happens."}
+        {filtered ? t("emptyFilteredBody") : t("emptyBody")}
       </p>
     </div>
   );

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import axios from "axios";
 import useEmblaCarousel from "embla-carousel-react";
 import {
@@ -200,8 +200,9 @@ function DetailList({ title, items }: { title: string; items: string[] }) {
  * 5 – 14      → "Only a few left in stock!"
  * under 5     → "Low stock! Hurry up!"
  *
- * The wording is translated by the caller: `labels.cOnlyN` carries the ICU
- * string with `{stock}` in it.
+ * The wording is translated by the caller. The "only N left" string is an ICU
+ * message, so the caller passes the count straight into `t()` — next-intl fills
+ * `{stock}` in and this helper just returns the finished sentence.
  */
 function stockLabel(
   stock: number | null,
@@ -215,7 +216,7 @@ function stockLabel(
   if (stock === null) return labels.inStock;
   if (stock < 5) return labels.lowStock;
   if (stock < 10) return labels.fewLeft;
-  return labels.onlyN.replace("{stock}", String(stock));
+  return labels.onlyN;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -258,7 +259,6 @@ export default function CollectionProduct({ code }: { code: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const locale = useLocale();
   const t = useTranslations("product");
   const requestedSku = searchParams.get("variant") ?? "";
 
@@ -355,7 +355,7 @@ export default function CollectionProduct({ code }: { code: string }) {
     return () => {
       cancelled = true;
     };
-  }, [code, requestedSku, pathname, router]);
+  }, [code, requestedSku, pathname, router, t]);
 
   /** `addCart`/`qty` are written by the login round-trip — used once, then cleaned. */
   const autoAddRef = useRef<string | null>(null);
@@ -395,7 +395,7 @@ export default function CollectionProduct({ code }: { code: string }) {
         );
       }
     })();
-  }, [router, searchParams]);
+  }, [router, searchParams, t]);
 
   const options = product?.options ?? [];
 
@@ -1018,7 +1018,7 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
                               inStock: t("inStock"),
                               lowStock: t("lowStock"),
                               fewLeft: t("fewLeft"),
-                              onlyN: t("onlyNLeft"),
+                              onlyN: t("onlyNLeft", { stock: stock ?? 0 }),
                             })}
                   </span>
                   {variant?.isFeatured && (

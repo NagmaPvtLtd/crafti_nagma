@@ -57,7 +57,7 @@ export default function CollectionBrowse({
     return () => {
       cancelled = true;
     };
-  }, [category, subcategory]);
+  }, [category, subcategory, t]);
 
   const rootCategory = useMemo(() => {
     const slug = category.toLowerCase();

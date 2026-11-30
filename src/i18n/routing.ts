@@ -10,8 +10,9 @@ import { createNavigation } from "next-intl/navigation";
  * every URL that exists today keeps working), Hindi lives under `/hi/…`.
  * Adding a language later means adding its code here plus a messages file.
  *
- * Only the public storefront (+ cart and the customer dashboard) is scoped;
- * the manager/admin studio and every API stay English-only.
+ * Every page is scoped — storefront, dashboard and the staff panels alike —
+ * so any frontend screen can be shown in either language. Only `/api/*`
+ * stays outside the locale tree.
  */
 export const routing = defineRouting({
   locales: ["en", "hi"],
@@ -39,7 +40,11 @@ export function isAppLocale(value: string): value is AppLocale {
 /**
  * The page prefixes that live inside `[locale]`. The proxy uses this list to
  * decide whether a request should be handed to next-intl's middleware —
- * everything else (studio, admin, APIs, unknown paths) must NOT be rewritten.
+ * everything else (APIs, unknown paths) must NOT be rewritten.
+ *
+ * Every page of the product lives here now: the storefront, the customer
+ * dashboard, and the staff panels (/login, /manager, /admin) — so the whole
+ * frontend can render in English or Hindi.
  */
 export const LOCALE_SCOPED_PREFIXES = [
   "/collections",
@@ -51,6 +56,9 @@ export const LOCALE_SCOPED_PREFIXES = [
   "/policy",
   "/cart",
   "/dashboard",
+  "/login",
+  "/manager",
+  "/admin",
 ] as const;
 
 /** Strips a leading `/en` or `/hi` segment; `/hi/cart` → `/cart`. */

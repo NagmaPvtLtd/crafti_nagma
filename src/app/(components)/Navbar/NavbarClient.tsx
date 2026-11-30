@@ -2,9 +2,7 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useTranslations } from "next-intl";
-import { useLocale } from "next-intl";
-import { useSearchParams } from "next/navigation";
+import { useLocale, useTranslations } from "next-intl";
 import { signOut } from "next-auth/react";
 import {
   Bell,
@@ -46,7 +44,6 @@ function isActiveLink(pathname: string, link: NavLink): boolean {
 export default function NavbarClient({ user }: Props) {
   const pathname = usePathname();
   const router = useRouter();
-  const searchParams = useSearchParams();
   const menu = useTranslations("menu");
   const nav = useTranslations("nav");
   const locale = useLocale();
@@ -114,15 +111,21 @@ export default function NavbarClient({ user }: Props) {
   );
 
   /**
-   * Flips the storefront language in place: same path, same query, other
-   * locale — next-intl's router also refreshes the `NEXT_LOCALE` cookie, so
-   * the choice survives the next visit. Hidden outside the storefront where
-   * locale URLs do not exist.
+   * Flips the storefront language with a FULL page load: the cookie is set
+   * here, then the browser navigates to the same path in the other locale.
+   * A hard refresh guarantees every server-rendered string — metadata,
+   * layouts, provider — re-renders in the chosen language, instead of
+   * relying on client-side patches.
    */
   function switchLocale() {
     const next = locale === "hi" ? routing.defaultLocale : "hi";
-    const query = searchParams.toString();
-    router.replace(`${pathname}${query ? `?${query}` : ""}`, { locale: next });
+    document.cookie = `NEXT_LOCALE=${next}; path=/; max-age=${
+      60 * 60 * 24 * 365
+    }; samesite=lax`;
+    const query = typeof window !== "undefined" ? window.location.search : "";
+    const target =
+      next === routing.defaultLocale ? pathname : `/${next}${pathname}`;
+    window.location.assign(`${target}${query}`);
   }
 
   /* Pausing after typing searches for them; every keystroke restarts the wait. */
@@ -214,13 +217,6 @@ export default function NavbarClient({ user }: Props) {
               <Search size={18} />
             </IconButton>
 
-            <LanguageSwitcher
-              locale={locale}
-              visible={isLocaleScopedPath(pathname)}
-              onSwitch={switchLocale}
-              title={nav("language")}
-            />
-
             <RightLink
               href="/collections"
               label={nav("collections")}
@@ -230,6 +226,22 @@ export default function NavbarClient({ user }: Props) {
               <ShoppingBag size={16} />
               <span>{nav("collections")}</span>
             </RightLink>
+
+            {/* One-tap language toggle, sat just left of the bell. The label
+                is only for screen readers and the hover tooltip — the button
+                itself stays a bare icon, no text. */}
+            {isLocaleScopedPath(pathname) && (
+              <span className="hidden sm:flex">
+                <IconButton
+                  label={`${nav("language")}: ${
+                    locale === "hi" ? "English" : "हिंदी"
+                  }`}
+                  onClick={switchLocale}
+                >
+                  <Languages size={17} />
+                </IconButton>
+              </span>
+            )}
 
             <RightLink
               href="/notifications"
@@ -295,6 +307,22 @@ export default function NavbarClient({ user }: Props) {
                         </div>
                       ))}
                     </div>
+
+                    {/* Language switch lives here on desktop — inside the
+                        profile dropdown, never as a navbar button. */}
+                    {isLocaleScopedPath(pathname) && (
+                      <button
+                        type="button"
+                        onClick={switchLocale}
+                        className="flex w-full cursor-pointer items-center gap-2.5 border-t border-stone-100 px-4 py-2.5 text-sm text-stone-700 transition hover:bg-rose-50/60 hover:text-rose-600"
+                      >
+                        <Languages size={15} className="shrink-0 text-stone-400" />
+                        <span>{nav("language")}</span>
+                        <span className="ml-auto font-medium">
+                          {locale === "hi" ? "English" : "हिंदी"}
+                        </span>
+                      </button>
+                    )}
 
                     <button
                       type="button"
@@ -450,8 +478,6 @@ export default function NavbarClient({ user }: Props) {
             locale={locale}
             visible={isLocaleScopedPath(pathname)}
             onSwitch={switchLocale}
-            title={nav("language")}
-            full
           />
 
           <div className="mt-2">
@@ -498,47 +524,29 @@ function isLocaleScopedPath(pathname: string): boolean {
   );
 }
 
+/* Mobile only: a full-width row inside the hamburger menu — the compact
+   navbar pill is gone, desktop keeps the switch inside the profile menu. */
 function LanguageSwitcher({
   locale,
   visible,
   onSwitch,
-  title,
-  full = false,
 }: {
   locale: string;
   visible: boolean;
   onSwitch: () => void;
-  title: string;
-  /** Mobile-menu style: full-width row instead of a compact pill. */
-  full?: boolean;
 }) {
   if (!visible) return null;
 
   const nextLabel = locale === "hi" ? "English" : "हिंदी";
 
-  if (full) {
-    return (
-      <button
-        type="button"
-        onClick={onSwitch}
-        className="flex w-full cursor-pointer items-center gap-3 rounded-lg border border-stone-200 bg-white px-3 py-2.5 text-sm text-stone-700 transition hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-600"
-      >
-        <Languages size={16} className="shrink-0" />
-        <span className="font-medium">{nextLabel}</span>
-      </button>
-    );
-  }
-
   return (
     <button
       type="button"
       onClick={onSwitch}
-      aria-label={title}
-      title={title}
-      className="flex h-9 cursor-pointer items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 text-xs font-semibold text-stone-600 transition hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-600"
+      className="flex w-full cursor-pointer items-center gap-3 rounded-lg border border-stone-200 bg-white px-3 py-2.5 text-sm text-stone-700 transition hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-600"
     >
-      <Languages size={15} />
-      <span>{nextLabel}</span>
+      <Languages size={16} className="shrink-0" />
+      <span className="font-medium">{nextLabel}</span>
     </button>
   );
 }

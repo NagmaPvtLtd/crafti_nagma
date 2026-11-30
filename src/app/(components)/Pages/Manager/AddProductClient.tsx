@@ -1,9 +1,10 @@
 "use client";
 
 import axios from "axios";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Link } from "../../../../i18n/routing";
+import { useRouter } from "../../../../i18n/routing";
 import toast from "react-hot-toast";
 import {
   AlertCircle,
@@ -103,6 +104,7 @@ const EMPTY_FORM: FormState = {
 /* ------------------------------------------------------------------ */
 
 export default function AddProductClient() {
+  const t = useTranslations("manager.addProduct");
   const router = useRouter();
 
   const [categories, setCategories] = useState<GlobalCategory[] | null>(null);
@@ -155,12 +157,12 @@ export default function AddProductClient() {
       setLoadError(null);
     } catch (err: unknown) {
       setLoadError(
-        getAxiosErrorMessage(err, "Could not refresh the form data"),
+        getAxiosErrorMessage(err, t("refreshFailed")),
       );
     } finally {
       setRefreshing(false);
     }
-  }, [fetchPools]);
+  }, [fetchPools, t]);
 
   useEffect(() => {
     let active = true;
@@ -179,7 +181,7 @@ export default function AddProductClient() {
       .catch((err: unknown) => {
         if (active) {
           setLoadError(
-            getAxiosErrorMessage(err, "Could not load the form data"),
+            getAxiosErrorMessage(err, t("loadError")),
           );
         }
       })
@@ -190,7 +192,7 @@ export default function AddProductClient() {
     return () => {
       active = false;
     };
-  }, [fetchPools]);
+  }, [fetchPools, t]);
 
   /*
    * Restoring happens one microtask after mount, so the first client render
@@ -352,7 +354,7 @@ export default function AddProductClient() {
     setErrors({});
     setFormError(null);
     clearAddProductDraft();
-    toast.success("Form cleared");
+    toast.success(t("cleared"));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -385,7 +387,7 @@ export default function AddProductClient() {
     if (!parsed.success) {
       const mapped = topLevelErrors(parsed.error.issues);
       setErrors(mapped);
-      const first = Object.values(mapped)[0] ?? "Please check the form";
+      const first = Object.values(mapped)[0] ?? t("checkForm");
       setFormError(first);
       toast.error(first);
       return;
@@ -403,7 +405,7 @@ export default function AddProductClient() {
       const created = res.data.product;
       /* The draft's job ends here — the next Add a product starts blank. */
       clearAddProductDraft();
-      toast.success("Base product created");
+      toast.success(t("created"));
       router.push(
         created?.code || created?.id
           ? `/manager/product-studio/products/${created.code || created.id}`
@@ -418,13 +420,13 @@ export default function AddProductClient() {
         ? Object.fromEntries(
             Object.entries(details).map(([key, messages]) => [
               key,
-              messages?.[0] ?? "Invalid value",
+              messages?.[0] ?? t("invalidValue"),
             ]),
           )
         : {};
 
       setErrors(mapped);
-      const message = getAxiosErrorMessage(err, "Could not create the product");
+      const message = getAxiosErrorMessage(err, t("createFailed"));
       setFormError(message);
       toast.error(message);
     } finally {
@@ -438,11 +440,11 @@ export default function AddProductClient() {
     <PageWrapper variant="content" position="fixed">
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
         <SectionEyebrow href="/manager/product-studio">
-          PRODUCT STUDIO
+          {t("eyebrow")}
         </SectionEyebrow>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
-            Add a product
+            {t("title")}
           </h1>
           <button
             type="button"
@@ -451,7 +453,7 @@ export default function AddProductClient() {
             className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-stone-200 bg-white/70 px-3 py-1.5 text-xs font-semibold text-stone-600 backdrop-blur-sm transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Reset form
+            {t("reset")}
           </button>
         </div>
         <SectionDivider className="my-6" size={11} />
@@ -459,14 +461,14 @@ export default function AddProductClient() {
         {loading && !categories && (
           <CustomLoader
             fullScreen={false}
-            label="Laying out the product form…"
-            hint="Loading your categories and options."
+            label={t("loading")}
+            hint={t("loadingHint")}
           />
         )}
 
         {loadError && !loading && (
           <ErrorState
-            title="Couldn't load the form"
+            title={t("loadFailedTitle")}
             message={loadError}
             onRetry={() => window.location.reload()}
           />
@@ -483,50 +485,50 @@ export default function AddProductClient() {
 
             <SectionCard
               step="1"
-              eyebrow="The basics"
-              title="Product information"
-              hint="Tell shoppers what this product is. These details are shared by all of its variants."
+              eyebrow={t("basicsEyebrow")}
+              title={t("basicsTitle")}
+              hint={t("basicsHint")}
             >
               <div className="space-y-4">
                 <Field
-                  label="Product name"
+                  label={t("nameLabel")}
                   required
                   error={errors.name}
-                  hint="The name shown on the website and in the studio."
+                  hint={t("nameHint")}
                 >
                   <TextInput
                     value={form.name}
                     onChange={(e) => setField("name", e.target.value)}
-                    placeholder="Crochet Bouquet"
+                    placeholder={t("namePlaceholder")}
                     maxLength={255}
                   />
                 </Field>
 
                 <Field
-                  label="Brief description"
+                  label={t("briefLabel")}
                   error={errors.briefDescription}
-                  hint="A short line for product cards. One or two lines is enough."
+                  hint={t("briefHint")}
                 >
                   <Textarea
                     value={form.briefDescription}
                     onChange={(e) =>
                       setField("briefDescription", e.target.value)
                     }
-                    placeholder="Hand-tied crochet flowers that never wilt."
+                    placeholder={t("briefPlaceholder")}
                     maxLength={500}
                     rows={2}
                   />
                 </Field>
 
                 <Field
-                  label="Description"
+                  label={t("descLabel")}
                   error={errors.description}
-                  hint="Everything about the product — material, size, care, and anything else a customer should know."
+                  hint={t("descHint")}
                 >
                   <Textarea
                     value={form.description}
                     onChange={(e) => setField("description", e.target.value)}
-                    placeholder="Made with soft cotton yarn, each bouquet is stitched by hand…"
+                    placeholder={t("descPlaceholder")}
                     rows={5}
                   />
                 </Field>
@@ -535,37 +537,37 @@ export default function AddProductClient() {
 
             <SectionCard
               step="2"
-              eyebrow="Search & sharing"
-              title="Meta details"
-              hint="Optional. This is what Google and shared links show. Leave it blank to use the product name and brief instead."
+              eyebrow={t("metaEyebrow")}
+              title={t("metaTitle2")}
+              hint={t("metaHint")}
             >
               <div className="space-y-4">
                 <Field
-                  label="Meta title"
+                  label={t("metaTitle")}
                   error={errors.metaTitle}
                   action={
                     <CopyButton
-                      label="Keep same as name"
+                      label={t("keepName")}
                       disabled={!form.name.trim()}
                       onClick={() => setField("metaTitle", form.name)}
                     />
                   }
-                  hint="The headline in Google results. About 60 characters is enough."
+                  hint={t("metaTitleHint")}
                 >
                   <TextInput
                     value={form.metaTitle}
                     onChange={(e) => setField("metaTitle", e.target.value)}
-                    placeholder="Crochet Bouquet — handmade flowers"
+                    placeholder={t("metaTitlePlaceholder")}
                     maxLength={255}
                   />
                 </Field>
 
                 <Field
-                  label="Meta description"
+                  label={t("metaDesc")}
                   error={errors.metaDescription}
                   action={
                     <CopyButton
-                      label="Keep same as brief"
+                      label={t("keepBrief")}
                       disabled={
                         !(
                           form.briefDescription.trim() ||
@@ -581,14 +583,14 @@ export default function AddProductClient() {
                       }
                     />
                   }
-                  hint="The text under the headline in search results. About 155 characters is enough."
+                  hint={t("metaDescHint")}
                 >
                   <Textarea
                     value={form.metaDescription}
                     onChange={(e) =>
                       setField("metaDescription", e.target.value)
                     }
-                    placeholder="Hand-tied crochet flowers that never wilt."
+                    placeholder={t("briefPlaceholder")}
                     maxLength={500}
                     rows={2}
                   />
@@ -598,9 +600,9 @@ export default function AddProductClient() {
 
             <SectionCard
               step="3"
-              eyebrow="Where it lives"
-              title="Categories"
-              hint="Tick at least one category or sub category. You can tick more than one, so shoppers can find this product in different places."
+              eyebrow={t("catEyebrow")}
+              title={t("catTitle")}
+              hint={t("catHint")}
               error={errors.categoryIds}
               action={
                 <RefreshButton
@@ -613,8 +615,8 @@ export default function AddProductClient() {
               {roots.length === 0 ? (
                 <PoolHint
                   href="/manager/product-studio/categories"
-                  label="Create your first category"
-                  text="No categories yet — a product needs at least one."
+                  label={t("createFirstCategory")}
+                  text={t("noCategories")}
                 />
               ) : (
                 <div className="space-y-2">
@@ -657,8 +659,10 @@ export default function AddProductClient() {
 
                   <p className="pt-1 text-[11px] text-stone-500">
                     {selectedCategoryIds.length === 0
-                      ? "Nothing selected yet."
-                      : `${selectedCategoryIds.length} selected.`}
+                      ? t("nothingSelected")
+                      : t("categoriesSelected", {
+                          count: selectedCategoryIds.length,
+                        })}
                   </p>
                 </div>
               )}
@@ -666,24 +670,22 @@ export default function AddProductClient() {
 
             <SectionCard
               step="4"
-              eyebrow="Discovery"
-              title="Product Tags"
-              hint="Add a few keywords so customers can find this product in search. All of its variants get these tags too."
+              eyebrow={t("tagsEyebrow")}
+              title={t("tagsTitle")}
+              hint={t("tagsHint")}
               error={errors.tagIds}
             >
               <TagInput value={selectedTags} onChange={setSelectedTags} />
               <p className="mt-2 text-[11px] text-stone-500">
-                Optional. Tags are shared across the whole catalogue — reuse an
-                existing one instead of creating a duplicate. Maximum 15 per
-                product.
+                {t("tagsNote")}
               </p>
             </SectionCard>
 
             <SectionCard
               step="5"
-              eyebrow="Choices"
-              title="Options & Values"
-              hint="Every option you have created is listed below, like Colour or Size. Tick the options this product should have, then choose the values available for it, like Red, Blue or Small. The first value is picked as the default."
+              eyebrow={t("choicesEyebrow")}
+              title={t("choicesTitle")}
+              hint={t("choicesHint")}
               error={errors.options}
               action={
                 <RefreshButton
@@ -696,8 +698,8 @@ export default function AddProductClient() {
               {availableOptions.length === 0 ? (
                 <PoolHint
                   href="/manager/product-studio/options"
-                  label="Create an option"
-                  text="No options yet — create at least one option with a value first."
+                  label={t("createOption")}
+                  text={t("noOptions")}
                 />
               ) : (
                 <div className="space-y-2">
@@ -721,17 +723,18 @@ export default function AddProductClient() {
                             <span className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-stone-800">
                               {option.name}
                               <span className="text-[10px] font-normal text-stone-400">
-                                {option.valueCount} value
-                                {option.valueCount === 1 ? "" : "s"}
+                                {t("valueCount", {
+                                  count: option.valueCount,
+                                })}
                               </span>
                             </span>
                             <span className="mt-0.5 block text-[11px] text-stone-500">
-                              {option.description || "No description yet"}
+                              {option.description || t("noDescription")}
                             </span>
                           </span>
                           {included && (
                             <span className="shrink-0 rounded-full border border-rose-200/70 bg-rose-50/60 px-2 py-0.5 text-[10px] font-medium text-rose-600">
-                              {chosen.length} picked
+                              {t("picked", { count: chosen.length })}
                             </span>
                           )}
                         </label>
@@ -740,8 +743,7 @@ export default function AddProductClient() {
                           <div className="mt-2 flex flex-wrap gap-1.5 border-t border-dashed border-stone-100 pt-2">
                             {option.values.length === 0 ? (
                               <p className="text-[11px] text-amber-700">
-                                This option has no values yet — add them on the
-                                Options page.
+                                {t("optionNoValues")}
                               </p>
                             ) : (
                               option.values.map((value) => (
@@ -764,10 +766,10 @@ export default function AddProductClient() {
 
                   <p className="pt-1 text-[11px] text-stone-500">
                     {includedOptions.length === 0
-                      ? "No option selected yet."
-                      : `${includedOptions.length} option${
-                          includedOptions.length === 1 ? "" : "s"
-                        } selected.`}
+                      ? t("noOptionSelected")
+                      : t("optionsSelected", {
+                          count: includedOptions.length,
+                        })}
                   </p>
                 </div>
               )}
@@ -775,9 +777,9 @@ export default function AddProductClient() {
 
             <SectionCard
               step="6"
-              eyebrow="Measurements"
-              title="Product dimensions"
-              hint="Optional. These sizes are copied to every new variant, and you can change them on each variant later."
+              eyebrow={t("dimEyebrow")}
+              title={t("dimTitle")}
+              hint={t("dimHint")}
               error={errors.dimensionUnit}
             >
               <DimensionFields
@@ -788,14 +790,14 @@ export default function AddProductClient() {
 
             <SectionCard
               step="7"
-              eyebrow="Money & visibility"
-              title="Delivery and status"
+              eyebrow={t("moneyEyebrow")}
+              title={t("moneyTitle")}
             >
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field
-                  label="Delivery charges (₹)"
+                  label={t("deliveryLabel")}
                   error={errors.deliveryCharges}
-                  hint="Added to the order total. Enter 0 for free delivery."
+                  hint={t("deliveryHint")}
                 >
                   <TextInput
                     type="number"
@@ -815,9 +817,9 @@ export default function AddProductClient() {
                       htmlFor="product-status"
                       className="text-xs font-semibold tracking-wider text-stone-700 uppercase"
                     >
-                      Status
+                      {t("statusLabel")}
                     </label>
-                    <Hint text="Active products show on the website. Inactive ones stay in the studio but are hidden from shoppers." />
+                    <Hint text={t("statusHint")} />
                   </div>
                   <select
                     id="product-status"
@@ -827,11 +829,11 @@ export default function AddProductClient() {
                     }
                     className={`${inputClass(false)} cursor-pointer`}
                   >
-                    <option value="active">Active — visible</option>
-                    <option value="inactive">Inactive — hidden</option>
+                    <option value="active">{t("statusActive")}</option>
+                    <option value="inactive">{t("statusInactive")}</option>
                   </select>
                   <p className="mt-1 text-xs text-stone-500">
-                    You can flip this later from the product.
+                    {t("statusNote")}
                   </p>
                 </div>
               </div>
@@ -839,24 +841,24 @@ export default function AddProductClient() {
 
             <SectionCard
               step="8"
-              eyebrow="Showcase"
-              title="Where this product is featured"
-              hint="Optional. These decide where this product gets extra attention on the website."
+              eyebrow={t("showEyebrow")}
+              title={t("showTitle")}
+              hint={t("showHint")}
             >
               <div className="space-y-2">
                 <CheckboxRow
                   checked={form.isFeatured}
                   onChange={(checked) => setField("isFeatured", checked)}
-                  label="Is featured"
-                  hint="Shows this product in the featured picks at the top of the collections page."
-                  description="Extra visibility on the collections page."
+                  label={t("featuredLabel")}
+                  hint={t("featuredHint")}
+                  description={t("featuredDesc")}
                 />
                 <CheckboxRow
                   checked={form.mainShowcase}
                   onChange={(checked) => setField("mainShowcase", checked)}
-                  label="Main showcase"
-                  hint="Uses this product as the cover image of its category on the website."
-                  description="Represent its category on the website."
+                  label={t("showcaseLabel")}
+                  hint={t("showcaseHint")}
+                  description={t("showcaseDesc")}
                 />
               </div>
             </SectionCard>
@@ -871,11 +873,14 @@ export default function AddProductClient() {
             <div className="sticky bottom-4 z-20 rounded-2xl border border-white/70 bg-white/95 px-3 py-3 shadow-lg shadow-rose-100/60 sm:rounded-3xl sm:px-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-[11px] text-stone-500">
-                  {selectedCategoryIds.length} categor
-                  {selectedCategoryIds.length === 1 ? "y" : "ies"} ·{" "}
-                  {includedOptions.length} option
-                  {includedOptions.length === 1 ? "" : "s"} · {selectedTags.length}{" "}
-                  tag{selectedTags.length === 1 ? "" : "s"} · {form.status}
+                  {t("summaryCategories", {
+                    count: selectedCategoryIds.length,
+                  })}{" "}
+                  · {t("summaryOptions", { count: includedOptions.length })} ·{" "}
+                  {t("summaryTags", { count: selectedTags.length })} ·{" "}
+                  {form.status === "active"
+                    ? t("statusActive")
+                    : t("statusInactive")}
                 </p>
 
                 <div className="flex items-center gap-2">
@@ -883,7 +888,7 @@ export default function AddProductClient() {
                     href="/manager/product-studio"
                     className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-1.5 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50"
                   >
-                    Cancel
+                    {t("cancel")}
                   </Link>
                   <button
                     type="submit"
@@ -895,7 +900,7 @@ export default function AddProductClient() {
                     ) : (
                       <Check className="h-3.5 w-3.5" />
                     )}
-                    Create base product
+                    {t("create")}
                   </button>
                 </div>
               </div>
@@ -912,6 +917,7 @@ export default function AddProductClient() {
 /* ================================================================== */
 
 function BaseNotice() {
+  const t = useTranslations("manager.addProduct");
   return (
     <div className="rounded-2xl border border-amber-200/70 bg-amber-50/80 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-5">
       <div className="flex items-start gap-3">
@@ -920,21 +926,12 @@ function BaseNotice() {
         </div>
         <div className="min-w-0">
           <h2 className="text-sm font-semibold text-amber-900">
-            This is a base product
+            {t("noticeTitle")}
           </h2>
           <ul className="mt-1.5 space-y-1 text-xs leading-relaxed text-amber-800">
-            <li>
-              A base product is <strong>never purchased</strong> — it has no
-              price or stock of its own.
-            </li>
-            <li>
-              It holds what every variant shares: categories, options, copy and
-              delivery.
-            </li>
-            <li>
-              The variants you build from it are what actually appear on the
-              website.
-            </li>
+            <li>{t("notice1")}</li>
+            <li>{t("notice2")}</li>
+            <li>{t("notice3")}</li>
           </ul>
         </div>
       </div>
@@ -949,20 +946,21 @@ function PoolWarnings({
   categories: GlobalCategory[];
   options: GlobalOption[];
 }) {
+  const t = useTranslations("manager.addProduct");
   const missing: { href: string; label: string; text: string }[] = [];
 
   if (categories.length === 0) {
     missing.push({
       href: "/manager/product-studio/categories",
-      label: "Create a category",
-      text: "No categories exist yet — every product needs at least one.",
+      label: t("missingCategoryLabel"),
+      text: t("missingCategoryText"),
     });
   }
   if (options.length === 0) {
     missing.push({
       href: "/manager/product-studio/options",
-      label: "Create an option",
-      text: "No options created yet — every product needs at least one option with a value.",
+      label: t("missingOptionLabel"),
+      text: t("missingOptionText"),
     });
   }
 
@@ -1069,11 +1067,12 @@ function SectionCard({
  * hover, keyboard focus and a tap on touch screens.
  */
 function Hint({ text }: { text: string }) {
+  const t = useTranslations("manager.addProduct");
   return (
     <span className="group relative inline-flex align-middle">
       <button
         type="button"
-        aria-label="What does this mean?"
+        aria-label={t("hintAria")}
         onClick={(e) => e.preventDefault()}
         className="inline-flex h-4 w-4 cursor-help items-center justify-center rounded-full text-stone-400 transition-colors hover:text-rose-500 focus-visible:text-rose-500 focus-visible:outline-none"
       >
@@ -1128,6 +1127,7 @@ function CategoryRow({
   checked: boolean;
   onToggle: () => void;
 }) {
+  const t = useTranslations("manager.addProduct");
   const isMain = kind === "main";
 
   return (
@@ -1184,7 +1184,7 @@ function CategoryRow({
               : "bg-white text-stone-400 ring-1 ring-stone-200"
           }`}
         >
-          {isMain ? "Main" : "Sub"}
+          {isMain ? t("main") : t("sub")}
         </span>
       </label>
     </div>
@@ -1204,13 +1204,14 @@ function RefreshButton({
   busy: boolean;
   disabled: boolean;
 }) {
+  const t = useTranslations("manager.addProduct");
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      title="Reload categories and options"
-      aria-label="Reload categories and options"
+      title={t("refreshTitle")}
+      aria-label={t("refreshTitle")}
       className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-medium whitespace-nowrap text-stone-500 transition-colors hover:border-rose-200 hover:bg-rose-50/50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-50"
     >
       {busy ? (
@@ -1218,7 +1219,7 @@ function RefreshButton({
       ) : (
         <RefreshCw className="h-3 w-3" />
       )}
-      Refresh
+      {t("refresh")}
     </button>
   );
 }

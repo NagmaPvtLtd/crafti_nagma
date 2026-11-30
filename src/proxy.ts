@@ -43,19 +43,20 @@ import {
  *   RATE_LIMIT_EXCLUDED_PATHS.
  *
  * I18N ROUTING:
- *   The storefront is multilingual — English (unprefixed, the default) and
+ *   The whole frontend is multilingual — English (unprefixed, the default) and
  *   Hindi (`/hi/…`). Auth decisions run first on the locale-stripped path,
- *   then locale-scoped storefront pages are handed to next-intl's middleware,
- *   which rewrites unprefixed URLs to the default locale and redirects
- *   visitors to their cookie / Accept-Language locale. The studio, admin,
- *   login and every API are never locale-rewritten.
+ *   then the page is handed to next-intl's middleware, which rewrites
+ *   unprefixed URLs to the default locale and redirects visitors to their
+ *   cookie / Accept-Language locale. That covers the storefront, the
+ *   dashboard and the staff panels (/login, /manager, /admin). Only `/api/*`
+ *   is never locale-rewritten.
  * ========================================================================== */
 
 /**
  * next-intl's request handler: resolves the locale (path segment →
  * `NEXT_LOCALE` cookie → `Accept-Language` → default), rewrites unprefixed
- * URLs to the default locale and sets the locale cookie. Only invoked for
- * locale-scoped storefront pages, never for the studio or APIs.
+ * URLs to the default locale and sets the locale cookie. Invoked for every
+ * page in the app, never for the APIs.
  */
 const handleI18nRouting = createMiddleware(routing);
 
@@ -303,9 +304,8 @@ function pageGuard(
 }
 
 /**
- * Locale-aware storefront pages live under `[locale]`; these are the only
- * paths next-intl's middleware may rewrite or redirect. Home is included by
- * being the empty prefix case.
+ * Every page lives under `[locale]` now, so next-intl's middleware owns all
+ * of them. Home is included by being the empty prefix case.
  */
 function isLocaleScopedPage(path: string): boolean {
   return matchesPrefix(path, LOCALE_SCOPED_PREFIXES);
@@ -342,13 +342,6 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
   const rawUser = (token as MyJWT) ?? null;
   const user = rawUser && rawUser.status === "active" ? rawUser : null;
 
-  if (path === "/login") {
-    if (!user) return NextResponse.next();
-    const url = req.nextUrl.clone();
-    url.pathname = homePageFor(user);
-    return NextResponse.redirect(url);
-  }
-
   if (isApi(path)) {
     return handleApi(req, path, user);
   }
@@ -357,13 +350,23 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
      exactly like `/cart`, and the login round-trip keeps the original
      (locale-prefixed) URL as its callback. */
   const pagePath = stripLocalePath(path);
+
+  /* `/login` is checked on the stripped path too, so `/hi/login` behaves
+     exactly like `/login`: signed-in staff are bounced to their home panel,
+     everyone else gets the locale-aware login page. */
+  if (pagePath === "/login") {
+    if (!user) return handleI18nRouting(req);
+    const url = req.nextUrl.clone();
+    url.pathname = homePageFor(user);
+    return NextResponse.redirect(url);
+  }
   const denied = pageGuard(req, pagePath, user);
   if (denied) return denied;
 
   if (pagePath === "/") return handleI18nRouting(req);
   if (isLocaleScopedPage(pagePath)) return handleI18nRouting(req);
 
-  /* Studio, admin, login and unknown paths are never locale-rewritten. */
+  /* APIs never reach here; unknown paths are left untouched. */
   return NextResponse.next();
 }
 
