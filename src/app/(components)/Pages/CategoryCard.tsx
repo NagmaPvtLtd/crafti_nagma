@@ -1,8 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowRight, Flower2 } from "lucide-react";
+import { ArrowRight, Flower2, Loader2 } from "lucide-react";
 
 import type { CollectionCategory } from "../../../types/Collection.types";
 
@@ -15,6 +16,9 @@ export default function CategoryCard({
 }: {
   category: CollectionCategory;
 }) {
+  /* The photo area shows a spinner until the image is actually painted. */
+  const [photoLoaded, setPhotoLoaded] = useState(false);
+
   return (
     <Link
       href={category.href}
@@ -22,14 +26,27 @@ export default function CategoryCard({
     >
       <div className="relative aspect-square overflow-hidden rounded-t-(--card-radius) bg-linear-to-b from-rose-100 via-rose-50 to-white">
         {category.thumbnailUrl ? (
-          <Image
-            src={category.thumbnailUrl}
-            alt={category.name}
-            fill
-            loading="eager"
-            sizes="(max-width: 640px) 45vw, (max-width: 1024px) 30vw, 20vw"
-            className="card-photo object-cover"
-          />
+          <>
+            {!photoLoaded && (
+              <div
+                aria-hidden
+                className="absolute inset-0 flex items-center justify-center"
+              >
+                <Loader2 className="h-4 w-4 animate-spin text-rose-300" />
+              </div>
+            )}
+            <Image
+              src={category.thumbnailUrl}
+              alt={category.name}
+              fill
+              loading="lazy"
+              sizes="(max-width: 640px) 45vw, (max-width: 1024px) 30vw, 20vw"
+              onLoad={() => setPhotoLoaded(true)}
+              className={`card-photo object-cover transition-opacity duration-300 ${
+                photoLoaded ? "opacity-100" : "opacity-0"
+              }`}
+            />
+          </>
         ) : (
           <div className="flex h-full items-center justify-center">
             <Flower2 className="h-7 w-7 text-rose-300" />

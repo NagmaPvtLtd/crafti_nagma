@@ -93,6 +93,8 @@ export default function CollectionCard({
 }) {
   const router = useRouter();
   const [adding, setAdding] = useState(false);
+  /* The photo area shows a spinner until the image is actually painted. */
+  const [photoLoaded, setPhotoLoaded] = useState(false);
 
   const comparePrice = product.compareAtPrice;
   const savings =
@@ -174,7 +176,7 @@ export default function CollectionCard({
   }
 
   return (
-    <div className="group relative flex h-full flex-col rounded-(--card-radius) border border-rose-100 bg-white transition-all duration-300 [--card-radius:1rem] hover:scale-[1.02] hover:border-rose-200 hover:shadow-lg hover:shadow-rose-100/60 sm:[--card-radius:1.5rem]">
+    <div className="group relative flex h-full flex-col rounded-(--card-radius) border border-rose-100 bg-white transition-all duration-300 [--card-radius:1rem] hover:scale-[1.02] hover:border-rose-200 hover:shadow-lg hover:shadow-rose-100/60">
       {/* Card-wide link sits under the two buttons. */}
       <Link
         href={product.href}
@@ -185,40 +187,53 @@ export default function CollectionCard({
       <div className="relative overflow-hidden rounded-t-(--card-radius) bg-linear-to-b from-rose-100 via-rose-50 to-white">
         <div className="relative aspect-square w-full">
           {product.imageUrl ? (
-            <Image
-              src={product.imageUrl}
-              alt={product.name}
-              fill
-              loading={"eager"}
-              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-              className="card-photo object-cover"
-            />
+            <>
+              {!photoLoaded && (
+                <div
+                  aria-hidden
+                  className="absolute inset-0 flex items-center justify-center"
+                >
+                  <Loader2 className="h-5 w-5 animate-spin text-rose-300" />
+                </div>
+              )}
+              <Image
+                src={product.imageUrl}
+                alt={product.name}
+                fill
+                loading="lazy"
+                sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                onLoad={() => setPhotoLoaded(true)}
+                className={`card-photo object-cover transition-opacity duration-300 ${
+                  photoLoaded ? "opacity-100" : "opacity-0"
+                }`}
+              />
+            </>
           ) : (
             <div className="flex h-full w-full items-center justify-center">
-              <Flower2 className="h-12 w-12 text-rose-300" />
+              <Flower2 className="h-8 w-8 text-rose-300 sm:h-10 sm:w-10" />
             </div>
           )}
         </div>
 
         {product.isFeatured && (
-          <span className="absolute top-3 left-3 z-20 rounded-md bg-white/95 px-2 py-1 text-[9px] leading-none font-bold tracking-[0.14em] text-rose-600 uppercase shadow-sm ring-1 ring-rose-100">
+          <span className="absolute top-2 left-2 z-20 rounded-md bg-white/95 px-1.5 py-0.5 text-[8px] leading-none font-bold tracking-[0.14em] text-rose-600 uppercase shadow-sm ring-1 ring-rose-100">
             Best seller
           </span>
         )}
       </div>
 
-      <div className="flex flex-1 flex-col p-4">
-        <h3 className="text-base leading-snug font-semibold tracking-tight text-stone-900 sm:text-lg">
+      <div className="flex flex-1 flex-col p-2.5 sm:p-3">
+        <h3 className="line-clamp-2 text-xs leading-snug font-semibold tracking-tight text-stone-900 sm:text-sm">
           {product.name}
         </h3>
 
-        <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-stone-500 sm:text-xs">
+        <p className="mt-1 line-clamp-1 text-[10px] leading-relaxed text-stone-500 sm:text-[11px]">
           {product.briefDescription ??
             "Handmade in small batches, made to order."}
         </p>
 
         <span
-          className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-stone-500"
+          className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-stone-500 sm:text-[11px]"
           aria-label={
             product.reviews.count > 0
               ? `${product.reviews.average.toFixed(1)} out of 5 from ${
@@ -236,18 +251,18 @@ export default function CollectionCard({
             : "No reviews yet"}
         </span>
 
-        <div className="mt-auto flex items-end justify-between gap-2 pt-4">
+        <div className="mt-auto flex items-end justify-between gap-2 pt-2.5 sm:pt-3">
           <div className="min-w-0">
-            <p className="text-lg leading-none font-bold tracking-tight text-stone-900 tabular-nums">
+            <p className="text-sm leading-none font-bold tracking-tight text-stone-900 tabular-nums sm:text-base">
               {productPriceLabel(product)}
             </p>
 
             {comparePrice !== null && savings > 0 && (
-              <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
-                <span className="text-[11px] leading-none font-medium text-stone-400 line-through tabular-nums">
+              <div className="mt-1 flex flex-wrap items-center gap-x-1 gap-y-1">
+                <span className="text-[10px] leading-none font-medium text-stone-400 line-through tabular-nums">
                   {formatCurrency(comparePrice)}
                 </span>
-                <span className="inline-flex items-center gap-0.5 rounded-full bg-rose-50 px-1.5 py-0.5 text-[9px] leading-none font-bold text-rose-600 tabular-nums">
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-rose-50 px-1.5 py-0.5 text-[8px] leading-none font-bold text-rose-600 tabular-nums">
                   <TrendingDown className="h-2.5 w-2.5" aria-hidden />
                   {percentOff}% off
                 </span>
@@ -260,7 +275,7 @@ export default function CollectionCard({
                only fail is worse than plain text. */
             <span
               title="Every version of this piece is sold out"
-              className="inline-flex shrink-0 items-center justify-center rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-[11px] font-semibold text-stone-500"
+              className="inline-flex shrink-0 items-center justify-center rounded-lg border border-stone-200 bg-stone-50 px-2 py-1.5 text-[10px] font-semibold text-stone-500"
             >
               Out of stock
             </span>
@@ -269,12 +284,12 @@ export default function CollectionCard({
               type="button"
               onClick={() => void handleAddToCart()}
               disabled={adding}
-              className="relative z-20 inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-rose-500 px-3 py-2 text-[11px] font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
+              className="relative z-20 inline-flex shrink-0 cursor-pointer items-center justify-center gap-1 rounded-lg bg-rose-500 px-2 py-1.5 text-[10px] font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-60 sm:gap-1.5 sm:px-2.5 sm:text-[11px]"
             >
               {adding ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="h-3 w-3 animate-spin" />
               ) : (
-                <ShoppingBag className="h-3.5 w-3.5" />
+                <ShoppingBag className="h-3 w-3" />
               )}
               Add to Cart
             </button>

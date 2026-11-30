@@ -118,7 +118,7 @@ function WishlistHeart({
       aria-label={saved ? "Remove from wishlist" : "Save to wishlist"}
       title={saved ? "Remove from wishlist" : "Save to wishlist"}
       className={`inline-flex shrink-0 cursor-pointer items-center justify-center border transition-colors disabled:cursor-wait disabled:opacity-40 ${
-        large ? "h-10 w-10 rounded-xl" : "h-8 w-8 rounded-full"
+        large ? "h-11 w-12 rounded-xl sm:h-10 sm:w-10" : "h-8 w-8 rounded-full"
       } ${
         saved
           ? "border-rose-200 bg-rose-50 text-rose-600"
@@ -759,7 +759,7 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
               <div>
                 <div className="relative overflow-hidden rounded-2xl border border-rose-100 bg-linear-to-br from-rose-100 via-rose-50 to-amber-50 sm:rounded-3xl">
                   {gallery.length === 0 ? (
-                    <div className="flex aspect-4/3 items-center justify-center">
+                    <div className="flex aspect-square items-center justify-center">
                       <Flower2 className="h-14 w-14 text-rose-300" />
                     </div>
                   ) : (
@@ -768,7 +768,7 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                         {gallery.map((image, index) => (
                           <div
                             key={image.id}
-                            className="relative aspect-4/3 min-w-0 shrink-0 grow-0 basis-full"
+                            className="relative aspect-square min-w-0 shrink-0 grow-0 basis-full"
                           >
                             <button
                               type="button"
@@ -866,7 +866,7 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
               {/* ---------------- Details ---------------- */}
               <div
                 aria-busy={switching}
-                className={`rounded-2xl border border-rose-100 bg-white/85 p-5 backdrop-blur-sm transition-opacity sm:rounded-3xl ${
+                className={`rounded-2xl border border-rose-100 bg-white/85 p-4 backdrop-blur-sm transition-opacity sm:rounded-3xl sm:p-5 ${
                   switching ? "opacity-70" : ""
                 }`}
               >
@@ -1025,39 +1025,55 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                 )}
 
                 <div className="mt-4 border-t border-stone-100 pt-4">
-                  <div className="flex items-stretch gap-2">
-                    {soldOut ? (
-                      <WishlistHeart
-                        saved={savedToWishlist}
-                        locked={wishlistLocked}
-                        onClick={() => void toggleWishlist()}
-                        large
-                      />
-                    ) : (
-                      <div className="inline-flex shrink-0 items-center rounded-xl border border-stone-200 bg-white">
-                        <button
-                          type="button"
-                          onClick={() => changeQuantity(-1)}
-                          disabled={effectiveQuantity <= minOrder}
-                          aria-label="Decrease quantity"
-                          className="inline-flex h-10 w-9 cursor-pointer items-center justify-center rounded-l-xl text-stone-600 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                          <Minus className="h-3.5 w-3.5" />
-                        </button>
-                        <span className="inline-flex h-10 w-9 items-center justify-center border-x border-stone-100 text-sm font-semibold tabular-nums text-stone-900">
-                          {effectiveQuantity}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => changeQuantity(1)}
-                          disabled={effectiveQuantity >= quantityCeiling}
-                          aria-label="Increase quantity"
-                          className="inline-flex h-10 w-9 cursor-pointer items-center justify-center rounded-r-xl text-stone-600 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    )}
+                  {/* Mobile: quantity with WhatsApp at its right, then the
+                      cart button full width below both. sm and up: one row
+                      again — quantity | Add to Cart | WhatsApp. */}
+                  <div className="flex flex-col items-stretch gap-2.5 sm:flex-row sm:items-stretch sm:gap-2">
+                    <div className="flex items-stretch gap-2 sm:contents">
+                      {soldOut ? (
+                        <WishlistHeart
+                          saved={savedToWishlist}
+                          locked={wishlistLocked}
+                          onClick={() => void toggleWishlist()}
+                          large
+                        />
+                      ) : (
+                        <div className="flex min-w-0 flex-1 items-center justify-between rounded-xl border border-stone-200 bg-white sm:w-auto sm:flex-none">
+                          <button
+                            type="button"
+                            onClick={() => changeQuantity(-1)}
+                            disabled={effectiveQuantity <= minOrder}
+                            aria-label="Decrease quantity"
+                            className="inline-flex h-11 w-12 cursor-pointer items-center justify-center rounded-l-xl text-stone-600 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40 sm:h-10 sm:w-9"
+                          >
+                            <Minus className="h-3.5 w-3.5" />
+                          </button>
+                          <span className="inline-flex h-11 flex-1 items-center justify-center border-x border-stone-100 text-sm font-semibold tabular-nums text-stone-900 sm:h-10 sm:w-9 sm:flex-none">
+                            {effectiveQuantity}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => changeQuantity(1)}
+                            disabled={effectiveQuantity >= quantityCeiling}
+                            aria-label="Increase quantity"
+                            className="inline-flex h-11 w-12 cursor-pointer items-center justify-center rounded-r-xl text-stone-600 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40 sm:h-10 sm:w-9"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      )}
+
+                      <a
+                        href={whatsappUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label="Ask about this product on WhatsApp"
+                        title="Ask about this product on WhatsApp"
+                        className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-600 transition-colors hover:border-emerald-300 hover:bg-emerald-100 sm:order-3 sm:h-10 sm:w-10"
+                      >
+                        <WhatsAppIcon className="h-4 w-4" />
+                      </a>
+                    </div>
 
                     <button
                       type="button"
@@ -1068,7 +1084,7 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                         soldOut ||
                         adding
                       }
-                      className="inline-flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-rose-500 px-3 py-2 text-sm font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
+                      className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-rose-500 px-3 py-2.5 text-sm font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-60 sm:order-2 sm:w-auto sm:min-w-0 sm:flex-1 sm:py-2"
                     >
                       {adding ? (
                         <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
@@ -1083,17 +1099,6 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                             : "Add to Cart"}
                       </span>
                     </button>
-
-                    <a
-                      href={whatsappUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label="Ask about this product on WhatsApp"
-                      title="Ask about this product on WhatsApp"
-                      className="inline-flex h-10 w-10 shrink-0 items-center justify-center self-stretch rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-600 transition-colors hover:border-emerald-300 hover:bg-emerald-100"
-                    >
-                      <WhatsAppIcon className="h-4 w-4" />
-                    </a>
                   </div>
 
                   {!soldOut && (minOrder > 1 || maxOrder !== null) && (
