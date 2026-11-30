@@ -96,9 +96,11 @@ Response (`CollectionsResponse`):
 - `featured` — up to 8 featured products. **Empty when a scope is applied**, so
   the browse pages don't repeat the landing page's featured strip.
 - `categories` — the root category tree. Each root carries `productCount`
-  (products filed directly on it), `totalProductCount` (itself + every
-  subcategory) and a `subcategories[]` array where each entry has its own
-  `productCount` and `href`.
+  (products filed directly on it), `totalProductCount` (distinct products
+  across itself and every subcategory — one database count, so a product
+  linked to the root and a subcategory is counted once, matching what the
+  category page lists) and a `subcategories[]` array where each entry has
+  its own `productCount` and `href`.
 - `products` — the scoped (or full) product list, newest/most ordered first.
 - `totalProducts` — size of the **whole** catalogue, not the current scope.
 - `scope` — `null` for the unscoped call; otherwise `{ type, name, slug, found }`.
