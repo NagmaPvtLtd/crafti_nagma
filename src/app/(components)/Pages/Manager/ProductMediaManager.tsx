@@ -85,7 +85,7 @@ export function MediaGallery({
   if (images.length === 0) {
     return (
       <div
-        className={`flex aspect-4/3 w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-stone-200 bg-stone-50/60 text-center ${className}`}
+        className={`flex aspect-square w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-stone-200 bg-stone-50/60 text-center ${className}`}
       >
         <ImagePlus className="h-5 w-5 text-stone-300" />
         <p className="text-xs text-stone-500">{emptyLabel}</p>
@@ -101,7 +101,7 @@ export function MediaGallery({
             {images.map((image, i) => (
               <div
                 key={image.id}
-                className="relative aspect-4/3 min-w-0 shrink-0 grow-0 basis-full"
+                className="relative aspect-square min-w-0 shrink-0 grow-0 basis-full"
               >
                 <button
                   type="button"

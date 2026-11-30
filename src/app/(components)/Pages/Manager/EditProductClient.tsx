@@ -1,7 +1,7 @@
 "use client";
 
 import axios from "axios";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
@@ -103,6 +103,10 @@ export default function EditProductClient({
   const [selectedValues, setSelectedValues] = useState<
     Record<string, string[]>
   >({});
+  /** Choices already saved on the product today (global option id → its
+      saved global value ids). Unselecting one needs the variant-link
+      delete flow, which is not built yet — see the TODO in toggleValue. */
+  const existingValueIdsRef = useRef<Record<string, string[]>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -151,6 +155,7 @@ export default function EditProductClient({
           (value) => value.globalOptionValueId,
         );
       }
+      existingValueIdsRef.current = preselected;
       setSelectedValues(preselected);
 
       setDimensions({
@@ -221,6 +226,12 @@ export default function EditProductClient({
   }, []);
 
   const toggleOption = (option: GlobalOption) => {
+    /* Unchecking a saved option would unselect every value already on the
+       product, which needs the delete flow that is not implemented yet. */
+    if ((existingValueIdsRef.current[option.id] ?? []).length > 0) {
+      toast.error("You cannot unselect an option right now");
+      return;
+    }
     setSelectedValues((prev) => {
       if (option.id in prev) {
         const next = { ...prev };
@@ -234,7 +245,15 @@ export default function EditProductClient({
     });
   };
 
+  /* TODO: unselecting a saved option value requires deleting the variant
+     links (and the variants themselves when they were never sold) that use
+     it — that delete flow is not implemented yet, so a saved value is
+     locked with a toast until then. Freshly ticked values still toggle. */
   const toggleValue = (optionId: string, valueId: string) => {
+    if ((existingValueIdsRef.current[optionId] ?? []).includes(valueId)) {
+      toast.error("You cannot unselect an option value right now");
+      return;
+    }
     setSelectedValues((prev) => {
       const current = prev[optionId] ?? [];
       return {

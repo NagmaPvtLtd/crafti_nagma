@@ -190,7 +190,7 @@ export default function CollectionBrowse({
                   </Link>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                <div className="grid max-[359px]:grid-cols-1 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                   {products.map((product) => (
                     <CollectionCard key={product.id} product={product} />
                   ))}
