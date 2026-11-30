@@ -37,6 +37,7 @@ interface CategoryRow extends RowDataPacket {
   slug: string;
   parent_id: string | null;
   product_count: number | string;
+  total_product_count: number | string;
   thumbnail_url: string | null;
 }
 
@@ -107,6 +108,9 @@ const PRODUCT_SELECT = `
      AND ${ACTIVE_VARIANT_EXISTS}
    ORDER BY p.is_featured DESC, p.orders_count DESC, p.created_at DESC`;
 
+/* A root's storefront total counts every distinct product reachable through
+   the root itself OR any of its subcategories, so a product linked to both
+   (a common setup) is counted once — its listing also shows it once. */
 const CATEGORY_SELECT = `
   SELECT c.id, c.name, c.slug, c.parent_id,
          (SELECT COUNT(DISTINCT pc.product_id)
@@ -114,6 +118,15 @@ const CATEGORY_SELECT = `
             JOIN products p ON p.id = pc.product_id AND p.status = 'active'
            WHERE pc.category_id = c.id
              AND ${ACTIVE_VARIANT_EXISTS})                           AS product_count,
+         (SELECT COUNT(DISTINCT pc.product_id)
+            FROM product_categories pc
+            JOIN products p ON p.id = pc.product_id AND p.status = 'active'
+           WHERE (pc.category_id = c.id
+                  OR pc.category_id IN (
+                       SELECT child.id FROM categories child
+                        WHERE child.parent_id = c.id
+                     ))
+             AND ${ACTIVE_VARIANT_EXISTS})                           AS total_product_count,
          (SELECT f.url
             FROM product_categories pc2
             JOIN products p2 ON p2.id = pc2.product_id AND p2.status = 'active'
@@ -437,10 +450,9 @@ export async function GET(req: NextRequest) {
         }));
 
       const own = Number(root.product_count ?? 0);
-      const total = children.reduce(
-        (sum, child) => sum + child.productCount,
-        own,
-      );
+      /* Counted by the database across the root and its subcategories in one
+         DISTINCT, so a product linked to both is counted once. */
+      const total = Number(root.total_product_count ?? own);
 
       return {
         id: root.id,
