@@ -69,6 +69,13 @@ interface RangeRow extends RowDataPacket {
  * product has one, otherwise the first variant. Its price, compare-at price and
  * first photo are what the storefront shows, per the collection brief.
  */
+/* A product only belongs on the storefront when at least one of its variants
+   is active — a product whose every variant is still inactive has no price
+   and no stock to show, so it must not render at all. */
+const ACTIVE_VARIANT_EXISTS = `
+  EXISTS (SELECT 1 FROM product_variants v
+           WHERE v.product_id = p.id AND v.status = 'active')`;
+
 const PRODUCT_SELECT = `
   SELECT p.id, p.code, p.name, p.slug, p.brief_description,
          p.is_featured, p.orders_count,
@@ -97,6 +104,7 @@ const PRODUCT_SELECT = `
            WHERE r.product_id = p.id AND r.is_approved = 1)           AS review_average
     FROM products p
    WHERE p.status = 'active'
+     AND ${ACTIVE_VARIANT_EXISTS}
    ORDER BY p.is_featured DESC, p.orders_count DESC, p.created_at DESC`;
 
 const CATEGORY_SELECT = `
@@ -104,7 +112,8 @@ const CATEGORY_SELECT = `
          (SELECT COUNT(DISTINCT pc.product_id)
             FROM product_categories pc
             JOIN products p ON p.id = pc.product_id AND p.status = 'active'
-           WHERE pc.category_id = c.id)                              AS product_count,
+           WHERE pc.category_id = c.id
+             AND ${ACTIVE_VARIANT_EXISTS})                           AS product_count,
          (SELECT f.url
             FROM product_categories pc2
             JOIN products p2 ON p2.id = pc2.product_id AND p2.status = 'active'

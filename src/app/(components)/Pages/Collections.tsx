@@ -205,7 +205,7 @@ export default function Collections() {
                     {featured.map((product) => (
                       <div
                         key={product.id}
-                        className="min-w-0 shrink-0 grow-0 basis-[82%] pl-3 sm:basis-1/2 lg:basis-1/3 xl:basis-1/4"
+                        className="min-w-0 shrink-0 grow-0 basis-[47%] pl-3 sm:basis-1/3 lg:basis-1/4 xl:basis-1/5"
                       >
                         <CollectionCard product={product} />
                       </div>
@@ -353,7 +353,7 @@ export default function Collections() {
                 </div>
               ) : (
                 <>
-                  <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  <div className="mt-4 grid max-[359px]:grid-cols-1 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                     {visibleProducts.map((product) => (
                       <CollectionCard key={product.id} product={product} />
                     ))}
