@@ -75,7 +75,12 @@ product page ───────► GET /api/public/collections/product
 Both endpoints are **public and unauthenticated** — they sit under
 `/api/public/...`, so `src/proxy.ts` does not gate them. Only `products.status =
 'active'` rows are ever returned, and only `status = 'active'` variants are
-counted in prices and stock.
+counted in prices and stock. A product whose **every** variant is still
+`inactive` has no price and no stock to show, so it is left out of the
+catalogue entirely — not in the products list, not in `featured`, and not
+counted in the category product counts either (`ACTIVE_VARIANT_EXISTS` in the
+list route). Such a product only renders as “Currently unavailable” when its
+exact URL is opened directly.
 
 ### `GET /api/public/collections`
 
@@ -204,7 +209,8 @@ Amazon-style reading order, all of it top-to-bottom in one column:
 
 1. **Breadcrumb** — Home › Collections › Category › Subcategory › product name.
 2. **Two-column block** (stacks on mobile):
-   - **Gallery** — 4:3 panel on a rose/amber gradient, the selected variant's
+   - **Gallery** — square 1:1 panel on a rose/amber gradient (photos are
+     uploaded 1:1, so the slider never crops), the selected variant's
      photos, a discount badge top-left when `compareAtPrice > price`, previous /
      next arrows and a `current / total` counter when there is more than one
      photo, and a thumbnail strip underneath. Clicking the photo or the `⤢`
@@ -275,10 +281,14 @@ retry-free friendly message and the same escape link.
 
 ### 3.4 `CollectionCard`
 
-One card, reused by the landing page, category and subcategory grids: gradient
-image area (or flower placeholder), "Best seller" pill, name, two-line truncated
-blurb, star row, price (single or range via `productPriceLabel`) and a footer
-action. The footer is **Add to Cart** only while something can be bought
+One card, reused by the landing page, category and subcategory grids — sized
+to match the category tile so grids stay dense: same `1rem` radius, compact
+padding (`p-2.5 sm:p-3`), small title (`text-xs sm:text-sm`, clamped), one-line
+blurb, small star row, compact price and a small **Add to Cart** button.
+Gradient image area (or flower placeholder), "Best seller" pill, and a
+**photo spinner** (`Loader2`) inside the photo area until `next/image` fires
+`onLoad` (the photo then fades in; images load `lazy`). Same spinner in the
+shared `CategoryCard`. The footer is **Add to Cart** only while something can be bought
 (`totalStock > 0` and a displayed price); otherwise it is a plain, non-clickable
 **Out of stock** chip — a button whose only outcome is "not available" is not
 offered. The whole card still opens the product, and the code/SKU is never shown
@@ -364,9 +374,13 @@ discovery.
    dashed **All categories** tile that opens `/categories`, so the categories-only
    page is one quiet click from the landing page instead of a loud button.
 3. **Search + all products** — the search field pushes to
-   `/search?q=<term>`; below it the products render as a square-card grid and
-   the next batch of 8 is revealed by an `IntersectionObserver` sentinel well
-   before the shopper reaches the bottom, so scrolling never waits.
+   `/search?q=<term>`; below it the products render as a square-card grid —
+   **2 per row on mobile (1 below 360px), 3 from `sm`, 4 from `lg`, 5 from
+   `xl`** (`max-[359px]:grid-cols-1 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4
+   xl:grid-cols-5`) — and the next batch of 8 is revealed by an
+   `IntersectionObserver` sentinel well before the shopper reaches the bottom,
+   so scrolling never waits. The Featured carousel shows the same compact card
+   at `basis-[47%] sm:basis-1/3 lg:basis-1/4 xl:basis-1/5` per slide.
 
 ### Empty states — hide the block, do not fill it with an apology
 
@@ -392,16 +406,23 @@ an ✕ that clears the query and the results, falling back to
 `Search to show products!`.
 
 Mobile: the filters scroll horizontally under the search bar, then the query
-line, then a two-column grid of cards.
+line, then a grid of cards — **2 per row (1 below 360px)**, the same compact
+`CollectionCard` and the same column ramp as the collections grid (3 from
+`sm`, 4 from `lg`, 5 from `xl`).
 
 ## 10. Product page interaction rules
 
 - The heading is the **variant** name (`variant.name || product.name`); the
   brief and description come from the variant first, then the base product.
 - The old “You are currently viewing: …” block is gone.
-- The purchase row has a quantity stepper (max **100**, or the variant's own
-  `max_order_qty` when lower), an Add to Cart button, and a square WhatsApp
-  button.
+- The purchase controls: a quantity stepper (max **100**, or the variant's own
+  `max_order_qty` when lower), an Add to Cart button and a square WhatsApp
+  button. On **mobile** the stepper shares a row with WhatsApp (stepper
+  stretches, WhatsApp at its right) and Add to Cart sits full width below
+  both; from `sm` up everything shares one row — quantity | Add to Cart |
+  WhatsApp (the inner row is flattened with `sm:contents` and flex ordering).
+  Stepper and WhatsApp are touch-sized on mobile (`h-11`), compact on desktop
+  (`h-10 w-9`).
 - Reaching 100 pieces shows: **“Bulk orders above 99 pieces are subject to terms
   and conditions and take longer to deliver.”**
 - The WhatsApp message is prefilled:

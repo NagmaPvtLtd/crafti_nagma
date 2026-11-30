@@ -163,7 +163,15 @@ Three of those fields are set on the variant page (`/manager/product-studio/prod
 - The write spans `products` + `product_categories` + `product_options` +
   `product_option_values` in a single transaction.
 - When an option is ticked, its first value is pre-selected as the default; the
-  manager can add or remove values per option.
+  manager can add or remove values per option. On **Edit product**, values that
+  are **already saved on the product** cannot be unselected yet — attempting it
+  shows a toast ("You cannot unselect an option value right now", same for
+  unchecking the whole option) and leaves the selection unchanged, because
+  removal needs the variant-link delete flow, which is not built (see the
+  `TODO` above `toggleValue` in `EditProductClient.tsx`). Freshly ticked
+  values still toggle freely. Until that delete flow exists, the old “N
+  choices will be removed” warning cannot trigger and stays only as a
+  defensive fallback.
 - Ticking a **sub category** also ticks its **parent main category**, on Add a
   product and on Edit product alike (`toggleCategory` in both clients). Unticking
   removes only that id, so the two levels always travel together.
@@ -188,7 +196,9 @@ Three of those fields are set on the variant page (`/manager/product-studio/prod
 
 - Generation creates every variant **inactive**. The generate popup also warns
   that variants cannot be removed once generated, so the combinations must be
-  chosen carefully.
+  chosen carefully. In the popup, **Starting price (₹)** and **Stock per
+  variant** sit side by side from `sm` up and stack top-to-bottom on mobile
+  (`grid-cols-1 sm:grid-cols-2`).
 - Activating a variant (`inactive → active`) is refused by the API unless it has
   a name (≥ 3 characters), a short description (≥ 10), a description (≥ 20) and
   at least one photo — an original upload or a shallow link. The limits live in
