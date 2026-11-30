@@ -88,8 +88,12 @@ const LOGIN_PATH = "/login";
 
 export default function CollectionCard({
   product,
+  eager = false,
 }: {
   product: CollectionProduct;
+  /** Above-the-fold cards load eagerly so the first photo is not LCP-warned;
+      everything below the fold stays lazy. */
+  eager?: boolean;
 }) {
   const router = useRouter();
   const [adding, setAdding] = useState(false);
@@ -200,7 +204,7 @@ export default function CollectionCard({
                 src={product.imageUrl}
                 alt={product.name}
                 fill
-                loading="lazy"
+                loading={eager ? "eager" : "lazy"}
                 sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
                 onLoad={() => setPhotoLoaded(true)}
                 className={`card-photo object-cover transition-opacity duration-300 ${

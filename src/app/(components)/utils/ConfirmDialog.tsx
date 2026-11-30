@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { AlertTriangle, Loader2 } from "lucide-react";
 
 type Props = {
@@ -18,19 +19,16 @@ type Props = {
 /**
  * Shared confirmation panel. Use this instead of `window.confirm` for
  * destructive actions (deleting a variant, unlinking a shared photo, …).
- * Stays above `StudioModal` so it can be opened from inside a dialog.
+ *
+ * Rendered through a portal onto `document.body`: a dialog opened from
+ * inside `StudioModal` (or any wrapper that makes its own stacking
+ * context) would otherwise sit under that modal no matter its z-index.
+ * As a direct child of the body at `z-80` it stays above every in-page
+ * overlay; only `PhotoViewer` (`z-90`) sits higher.
  */
-export default function ConfirmDialog({
-  open,
-  title,
-  description,
-  confirmLabel = "Confirm",
-  cancelLabel = "Cancel",
-  tone = "danger",
-  loading = false,
-  onConfirm,
-  onClose,
-}: Props) {
+export default function ConfirmDialog(props: Props) {
+  const { open, loading, onClose } = props;
+
   useEffect(() => {
     if (!open) return;
 
@@ -42,8 +40,27 @@ export default function ConfirmDialog({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, loading, onClose]);
 
-  if (!open) return null;
+  /* The portal target only exists in the browser; during SSR there is nothing
+     to render anyway, since a dialog is only ever opened from a click. */
+  if (!open || typeof document === "undefined") return null;
 
+  return createPortal(<ConfirmDialogPanel {...props} />, document.body);
+}
+
+/**
+ * The markup. Split from the wrapper so the portal logic above stays three
+ * lines and the panel reads like a normal component.
+ */
+function ConfirmDialogPanel({
+  title,
+  description,
+  confirmLabel = "Confirm",
+  cancelLabel = "Cancel",
+  tone = "danger",
+  loading = false,
+  onConfirm,
+  onClose,
+}: Props) {
   return (
     <div
       role="alertdialog"

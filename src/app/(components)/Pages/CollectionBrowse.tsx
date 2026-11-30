@@ -191,8 +191,12 @@ export default function CollectionBrowse({
                 </div>
 
                 <div className="grid max-[359px]:grid-cols-1 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-                  {products.map((product) => (
-                    <CollectionCard key={product.id} product={product} />
+                  {products.map((product, index) => (
+                    <CollectionCard
+                      key={product.id}
+                      product={product}
+                      eager={index < 8}
+                    />
                   ))}
                 </div>
               </>

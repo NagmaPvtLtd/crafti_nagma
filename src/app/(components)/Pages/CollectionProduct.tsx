@@ -875,7 +875,10 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                     {displayName}
                   </h1>
 
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  {/* Mobile: the two controls stack in the top-right corner so
+                      the title keeps the full row width. sm and up: side by
+                      side, as before. */}
+                  <div className="flex shrink-0 flex-col items-center gap-1.5 sm:flex-row sm:items-center">
                     <button
                       type="button"
                       onClick={() => void shareProduct()}
@@ -885,11 +888,15 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                     >
                       <Share2 className="h-4 w-4" />
                     </button>
-                    <WishlistHeart
-                      saved={savedToWishlist}
-                      locked={wishlistLocked}
-                      onClick={() => void toggleWishlist()}
-                    />
+                    {/* Sold out shows the big heart in the action row instead —
+                        two hearts on one screen would be noise. */}
+                    {!soldOut && (
+                      <WishlistHeart
+                        saved={savedToWishlist}
+                        locked={wishlistLocked}
+                        onClick={() => void toggleWishlist()}
+                      />
+                    )}
                   </div>
                 </div>
 
@@ -1025,10 +1032,17 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                 )}
 
                 <div className="mt-4 border-t border-stone-100 pt-4">
-                  {/* Mobile: quantity with WhatsApp at its right, then the
-                      cart button full width below both. sm and up: one row
-                      again — quantity | Add to Cart | WhatsApp. */}
-                  <div className="flex flex-col items-stretch gap-2.5 sm:flex-row sm:items-stretch sm:gap-2">
+                  {/* Mobile, in stock: quantity with WhatsApp at its right,
+                      cart button full width below both. Mobile, sold out:
+                      no stepper, so everything sits on one line — heart |
+                      Out of stock | WhatsApp. sm and up: always one row. */}
+                  <div
+                    className={`flex items-stretch gap-2 ${
+                      soldOut
+                        ? ""
+                        : "flex-col gap-2.5 sm:flex-row sm:gap-2"
+                    }`}
+                  >
                     <div className="flex items-stretch gap-2 sm:contents">
                       {soldOut ? (
                         <WishlistHeart
@@ -1084,7 +1098,11 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                         soldOut ||
                         adding
                       }
-                      className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-rose-500 px-3 py-2.5 text-sm font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-60 sm:order-2 sm:w-auto sm:min-w-0 sm:flex-1 sm:py-2"
+                      className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-rose-500 px-3 py-2.5 text-sm font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-60 ${
+                        soldOut
+                          ? "min-w-0 flex-1"
+                          : "w-full sm:order-2 sm:w-auto sm:min-w-0 sm:flex-1"
+                      } sm:py-2`}
                     >
                       {adding ? (
                         <Loader2 className="h-4 w-4 shrink-0 animate-spin" />

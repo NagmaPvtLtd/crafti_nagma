@@ -296,7 +296,7 @@ export default function ProductMediaManager({
 
   /** Swap this photo with its neighbour and persist the whole order. */
   async function move(media: ProductMediaItem, direction: -1 | 1) {
-    if (!variantId || movingId) return;
+    if (!variantId || movingId || deletingId) return;
 
     const index = images.findIndex((image) => image.id === media.id);
     const target = index + direction;
@@ -323,6 +323,11 @@ export default function ProductMediaManager({
       setMovingId(null);
     }
   }
+
+  /* One photo action at a time: while a delete or reorder is in flight every
+     delete and reorder button locks, so a second request cannot race the
+     reload `onChange()` triggers. */
+  const mediaBusy = deletingId !== null || movingId !== null;
 
   return (
     <>
@@ -411,7 +416,7 @@ export default function ProductMediaManager({
                 <button
                   type="button"
                   onClick={() => setPendingRemoval(image)}
-                  disabled={deletingId === image.id}
+                  disabled={mediaBusy}
                   aria-label={
                     image.isLinked ? "Remove linked photo" : "Delete image"
                   }
@@ -429,7 +434,7 @@ export default function ProductMediaManager({
                     <button
                       type="button"
                       onClick={() => void move(image, -1)}
-                      disabled={index === 0 || movingId !== null}
+                      disabled={index === 0 || mediaBusy}
                       aria-label="Move photo earlier"
                       title="Move earlier"
                       className="cursor-pointer rounded-full bg-white/90 p-1.5 text-stone-600 shadow-md transition-colors hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
@@ -444,7 +449,7 @@ export default function ProductMediaManager({
                       type="button"
                       onClick={() => void move(image, 1)}
                       disabled={
-                        index === images.length - 1 || movingId !== null
+                        index === images.length - 1 || mediaBusy
                       }
                       aria-label="Move photo later"
                       title="Move later"
