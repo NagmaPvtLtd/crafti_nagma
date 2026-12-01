@@ -972,7 +972,8 @@
         "removeLinkedFailed": "Could not remove the linked photo",
         "deleteFailed": "Could not delete the image",
         "orderFailed": "Could not update the photo order",
-        "missingVariant": "Missing variant id"
+        "missingVariant": "Missing variant id",
+        "lastImageError": "A variant needs at least 1 image. Upload another image first, then try deleting this one."
       },
       "quiz": {
         "suggestPrice": "Suggest price",

@@ -6,10 +6,15 @@ import CraftiNagmaLogo from "../../assets/images/logo_v1.png";
 import {
   instagramLink,
   itsmeprinceWebsiteLink,
+  pinterestLink,
   supportMail,
   whatsappNumberLink,
 } from "../../utils/main.util";
-import { InstagramIcon, WhatsAppIcon } from "./utils/SocialIcons";
+import {
+  InstagramIcon,
+  PinterestIcon,
+  WhatsAppIcon,
+} from "./utils/SocialIcons";
 import { SectionDivider } from "./utils/SectionDiv";
 
 /* Column titles and link labels are `footer.*` message keys — resolved at
@@ -58,6 +63,11 @@ const FOOTER_CONTENT = {
       icon: "instagram" as const,
     },
     {
+      label: "Pinterest",
+      href: pinterestLink,
+      icon: "pinterest" as const,
+    },
+    {
       label: "WhatsApp",
       href: whatsappNumberLink,
       icon: "whatsapp" as const,
@@ -76,6 +86,7 @@ const FOOTER_CONTENT = {
 
 const SOCIAL_ICONS = {
   instagram: InstagramIcon,
+  pinterest: PinterestIcon,
   whatsapp: WhatsAppIcon,
   mail: Mail,
 } as const;
