@@ -5,6 +5,10 @@ import {
 } from "../../../../../../../../utils/Api/apiResponse.util";
 
 import { resolveProductId } from "../../../../../../../../utils/ProductStudio/productStudio.lookup.util";
+import {
+  LAST_IMAGE_DELETE_ERROR,
+  countVariantImages,
+} from "../../../../../../../../utils/ProductStudio/productStudio.media.util";
 import type { RowDataPacket } from "mysql2";
 import { requireManager } from "../../../../../../../../utils/Auth/Auth.requireRole.util";
 import { getPool } from "../../../../../../../../lib/Database/main.db";
@@ -352,6 +356,7 @@ export async function POST(
  * @throws {401} Unauthorized - No session, role too low, or session without a user id
  * @throws {403} Forbidden - Account not active or no role assigned
  * @throws {404} "Product not found", "Variant not found for this product" or "Link not found"
+ * @throws {409} The link is the variant's last image, so it is kept
  * @throws {500} "Could not remove the linked photo" - Database failure
  *
  * @description Workflow:
@@ -363,10 +368,11 @@ export async function POST(
  *   6. Resolve the variant inside that product, returning 404 when missing
  *   7. Load the row scoped to the variant, product and `product_variant_image` purpose
  *   8. Return 400 when the row has no `source_image_id` (it is an original upload)
- *   9. Delete only the link row from `imagekit_files`
- *   10. Write an UPDATE / VARIANT audit entry with the source image id, swallowing audit errors
- *   11. Return 200 response with `unlinked` and the removed id
- *   12. Release the connection in `finally`
+ *   9. Count the variant's photos and return 409 when this link is the only one left
+ *   10. Delete only the link row from `imagekit_files`
+ *   11. Write an UPDATE / VARIANT audit entry with the source image id, swallowing audit errors
+ *   12. Return 200 response with `unlinked` and the removed id
+ *   13. Release the connection in `finally`
  */
 export async function DELETE(
   req: NextRequest,
@@ -447,6 +453,15 @@ export async function DELETE(
             "That row is an original upload, not a link. Use the media delete to remove the file.",
         },
         { status: 400 },
+      );
+    }
+
+    /* A variant must never lose its last photo: the storefront would show the
+       product without an image. The manager has to add another photo first. */
+    if ((await countVariantImages(conn, variantId)) <= 1) {
+      return NextResponse.json(
+        { error: LAST_IMAGE_DELETE_ERROR },
+        { status: 409 },
       );
     }
 
