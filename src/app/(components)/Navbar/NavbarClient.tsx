@@ -1,14 +1,14 @@
 "use client";
 
-import Link from "next/link";
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useLocale, useTranslations } from "next-intl";
 import { signOut } from "next-auth/react";
 import {
   Bell,
   ChevronDown,
   CornerDownLeft,
+  Languages,
   LogOut,
   Menu,
   Search,
@@ -18,6 +18,13 @@ import {
   X,
 } from "lucide-react";
 import { SessionUserClient } from "../../../types/User/JWT.types";
+import {
+  LOCALE_SCOPED_PREFIXES,
+  Link,
+  routing,
+  usePathname,
+  useRouter,
+} from "../../../i18n/routing";
 import CartBadge from "./CartBadge";
 import { getSectionsForRole, type NavLink } from "./navLinks";
 import CraftiNagmaPNG from "../../../assets/images/logo_png_v1.png";
@@ -37,6 +44,9 @@ function isActiveLink(pathname: string, link: NavLink): boolean {
 export default function NavbarClient({ user }: Props) {
   const pathname = usePathname();
   const router = useRouter();
+  const menu = useTranslations("menu");
+  const nav = useTranslations("nav");
+  const locale = useLocale();
 
   const [searchValue, setSearchValue] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -99,6 +109,24 @@ export default function NavbarClient({ user }: Props) {
     },
     [router, searchValue],
   );
+
+  /**
+   * Flips the storefront language with a FULL page load: the cookie is set
+   * here, then the browser navigates to the same path in the other locale.
+   * A hard refresh guarantees every server-rendered string — metadata,
+   * layouts, provider — re-renders in the chosen language, instead of
+   * relying on client-side patches.
+   */
+  function switchLocale() {
+    const next = locale === "hi" ? routing.defaultLocale : "hi";
+    document.cookie = `NEXT_LOCALE=${next}; path=/; max-age=${
+      60 * 60 * 24 * 365
+    }; samesite=lax`;
+    const query = typeof window !== "undefined" ? window.location.search : "";
+    const target =
+      next === routing.defaultLocale ? pathname : `/${next}${pathname}`;
+    window.location.assign(`${target}${query}`);
+  }
 
   /* Pausing after typing searches for them; every keystroke restarts the wait. */
   useEffect(() => {
@@ -166,12 +194,12 @@ export default function NavbarClient({ user }: Props) {
                 type="search"
                 value={searchValue}
                 onChange={(e) => setSearchValue(e.target.value)}
-                placeholder="Search handmade treasures..."
+                placeholder={menu("searchPlaceholder")}
                 className="w-full rounded-full border border-stone-200 bg-stone-50 py-2 pr-11 pl-10 text-sm text-stone-900 transition outline-none placeholder:text-stone-400 focus:border-rose-300 focus:bg-white focus:ring-2 focus:ring-rose-100"
               />
               <button
                 type="submit"
-                aria-label="Search"
+                aria-label={nav("search")}
                 title="Search (Enter)"
                 className="absolute top-1/2 right-2 inline-flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center text-stone-400 transition-colors hover:text-rose-600"
               >
@@ -182,7 +210,7 @@ export default function NavbarClient({ user }: Props) {
 
           <div className="flex shrink-0 items-center gap-1">
             <IconButton
-              label="Search"
+              label={nav("search")}
               onClick={() => setSearchOpen((v) => !v)}
               className="md:hidden"
             >
@@ -191,17 +219,33 @@ export default function NavbarClient({ user }: Props) {
 
             <RightLink
               href="/collections"
-              label="Collections"
+              label={nav("collections")}
               active={pathname.startsWith("/collections")}
               className="hidden sm:flex"
             >
               <ShoppingBag size={16} />
-              <span>Collections</span>
+              <span>{nav("collections")}</span>
             </RightLink>
+
+            {/* One-tap language toggle, sat just left of the bell. The label
+                is only for screen readers and the hover tooltip — the button
+                itself stays a bare icon, no text. */}
+            {isLocaleScopedPath(pathname) && (
+              <span className="hidden sm:flex">
+                <IconButton
+                  label={`${nav("language")}: ${
+                    locale === "hi" ? "English" : "हिंदी"
+                  }`}
+                  onClick={switchLocale}
+                >
+                  <Languages size={17} />
+                </IconButton>
+              </span>
+            )}
 
             <RightLink
               href="/notifications"
-              label="Notifications"
+              label={nav("notifications")}
               active={pathname.startsWith("/notifications")}
               className="hidden sm:flex"
             >
@@ -245,7 +289,9 @@ export default function NavbarClient({ user }: Props) {
                         <div key={idx}>
                           {section.label && (
                             <p className="mt-2 mb-1 px-4 text-[10px] font-semibold tracking-wider text-rose-400 uppercase">
-                              {section.label}
+                              {section.labelKey
+                                ? menu(section.labelKey)
+                                : section.label}
                             </p>
                           )}
                           {section.links.map((link) => (
@@ -255,12 +301,28 @@ export default function NavbarClient({ user }: Props) {
                               icon={link.icon}
                               active={isActiveLink(pathname, link)}
                             >
-                              {link.label}
+                              {link.labelKey ? menu(link.labelKey) : link.label}
                             </MenuItem>
                           ))}
                         </div>
                       ))}
                     </div>
+
+                    {/* Language switch lives here on desktop — inside the
+                        profile dropdown, never as a navbar button. */}
+                    {isLocaleScopedPath(pathname) && (
+                      <button
+                        type="button"
+                        onClick={switchLocale}
+                        className="flex w-full cursor-pointer items-center gap-2.5 border-t border-stone-100 px-4 py-2.5 text-sm text-stone-700 transition hover:bg-rose-50/60 hover:text-rose-600"
+                      >
+                        <Languages size={15} className="shrink-0 text-stone-400" />
+                        <span>{nav("language")}</span>
+                        <span className="ml-auto font-medium">
+                          {locale === "hi" ? "English" : "हिंदी"}
+                        </span>
+                      </button>
+                    )}
 
                     <button
                       type="button"
@@ -268,7 +330,7 @@ export default function NavbarClient({ user }: Props) {
                       className="flex w-full cursor-pointer items-center gap-2 border-t border-stone-100 px-4 py-2.5 text-sm text-rose-600 transition hover:bg-rose-50"
                     >
                       <LogOut size={16} />
-                      Logout
+                      {menu("logout")}
                     </button>
                   </div>
                 )}
@@ -277,8 +339,8 @@ export default function NavbarClient({ user }: Props) {
               <button
                 type="button"
                 onClick={handleSignIn}
-                aria-label="Login"
-                title="Login"
+                aria-label={nav("login")}
+                title={nav("login")}
                 className="ml-1 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-rose-200 bg-rose-50/70 text-rose-600 transition hover:border-rose-300 hover:bg-rose-100 active:scale-[0.98]"
               >
                 <User size={17} />
@@ -287,16 +349,16 @@ export default function NavbarClient({ user }: Props) {
 
             <RightLink
               href="/cart"
-              label="Cart"
+              label={nav("cart")}
               active={pathname.startsWith("/cart")}
             >
               <ShoppingCart size={18} />
-              <span className="hidden sm:inline">Cart</span>
+              <span className="hidden sm:inline">{nav("cart")}</span>
               <CartBadge />
             </RightLink>
 
             <IconButton
-              label={mobileOpen ? "Close menu" : "Open menu"}
+              label={mobileOpen ? menu("closeMenu") : menu("openMenu")}
               onClick={() => setMobileOpen((v) => !v)}
               className="sm:hidden"
             >
@@ -322,12 +384,12 @@ export default function NavbarClient({ user }: Props) {
                 type="search"
                 value={searchValue}
                 onChange={(e) => setSearchValue(e.target.value)}
-                placeholder="Search..."
+                placeholder={menu("searchPlaceholderShort")}
                 className="w-full rounded-full border border-stone-200 bg-stone-50 py-2 pr-11 pl-10 text-sm text-stone-900 outline-none placeholder:text-stone-400 focus:border-rose-300 focus:bg-white focus:ring-2 focus:ring-rose-100"
               />
               <button
                 type="submit"
-                aria-label="Search"
+                aria-label={nav("search")}
                 title="Search (Enter)"
                 className="absolute top-1/2 right-2 inline-flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center text-stone-400 transition-colors hover:text-rose-600"
               >
@@ -382,7 +444,7 @@ export default function NavbarClient({ user }: Props) {
                 <div key={idx}>
                   {section.label && (
                     <p className="mb-1.5 px-3 text-[10px] font-semibold tracking-wider text-rose-400 uppercase">
-                      {section.label}
+                      {section.labelKey ? menu(section.labelKey) : section.label}
                     </p>
                   )}
                   <div className="space-y-0.5">
@@ -393,7 +455,7 @@ export default function NavbarClient({ user }: Props) {
                         onClose={() => setMobileOpen(false)}
                         icon={link.icon}
                       >
-                        {link.label}
+                        {link.labelKey ? menu(link.labelKey) : link.label}
                       </MobileLink>
                     ))}
 
@@ -403,7 +465,7 @@ export default function NavbarClient({ user }: Props) {
                         onClose={() => setMobileOpen(false)}
                         icon={Bell}
                       >
-                        Notifications
+                        {menu("notifications")}
                         {/* TODO: add notification count badge here */}
                       </MobileLink>
                     )}
@@ -411,6 +473,12 @@ export default function NavbarClient({ user }: Props) {
                 </div>
               );
             })}
+
+          <LanguageSwitcher
+            locale={locale}
+            visible={isLocaleScopedPath(pathname)}
+            onSwitch={switchLocale}
+          />
 
           <div className="mt-2">
             {user ? (
@@ -420,7 +488,7 @@ export default function NavbarClient({ user }: Props) {
                 className="flex w-full cursor-pointer items-center gap-3 rounded-lg border border-rose-200 bg-rose-50/60 px-3 py-3 text-sm text-rose-600 transition hover:bg-rose-100"
               >
                 <LogOut size={16} />
-                Logout
+                {menu("logout")}
               </button>
             ) : (
               <button
@@ -432,7 +500,7 @@ export default function NavbarClient({ user }: Props) {
                 className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-rose-500 px-3 py-3 text-sm font-medium text-white shadow-sm shadow-rose-500/25 transition hover:bg-rose-600 active:scale-[0.98]"
               >
                 <User size={16} />
-                Login
+                {menu("login")}
               </button>
             )}
           </div>
@@ -441,6 +509,45 @@ export default function NavbarClient({ user }: Props) {
         </nav>
       </div>
     </>
+  );
+}
+
+/* The storefront lives under [locale]; outside it (studio, admin, login)
+   locale URLs do not exist, so the switcher would 404. */
+function isLocaleScopedPath(pathname: string): boolean {
+  return (
+    pathname === "/" ||
+    LOCALE_SCOPED_PREFIXES.some(
+      (prefix: string) =>
+        pathname === prefix || pathname.startsWith(prefix + "/"),
+    )
+  );
+}
+
+/* Mobile only: a full-width row inside the hamburger menu — the compact
+   navbar pill is gone, desktop keeps the switch inside the profile menu. */
+function LanguageSwitcher({
+  locale,
+  visible,
+  onSwitch,
+}: {
+  locale: string;
+  visible: boolean;
+  onSwitch: () => void;
+}) {
+  if (!visible) return null;
+
+  const nextLabel = locale === "hi" ? "English" : "हिंदी";
+
+  return (
+    <button
+      type="button"
+      onClick={onSwitch}
+      className="flex w-full cursor-pointer items-center gap-3 rounded-lg border border-stone-200 bg-white px-3 py-2.5 text-sm text-stone-700 transition hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-600"
+    >
+      <Languages size={16} className="shrink-0" />
+      <span className="font-medium">{nextLabel}</span>
+    </button>
   );
 }
 

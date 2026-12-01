@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
 import Field from "./Field";
 import TextInput from "./TextInput";
 import { inputClass } from "./fieldStyles";
@@ -29,13 +31,14 @@ export default function DimensionFields({
   value: DimensionFormValue;
   onChange: (value: DimensionFormValue) => void;
 }) {
+  const t = useTranslations("manager.dimensions");
   const setField = (key: keyof DimensionFormValue, next: string) =>
     onChange({ ...value, [key]: next });
 
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Field label="Length" hint="Optional. Empty means not measured.">
+        <Field label={t("length")} hint={t("lengthHint")}>
           <TextInput
             type="number"
             min={0}
@@ -46,7 +49,7 @@ export default function DimensionFields({
             className="tabular-nums"
           />
         </Field>
-        <Field label="Width">
+        <Field label={t("width")}>
           <TextInput
             type="number"
             min={0}
@@ -57,7 +60,7 @@ export default function DimensionFields({
             className="tabular-nums"
           />
         </Field>
-        <Field label="Height">
+        <Field label={t("height")}>
           <TextInput
             type="number"
             min={0}
@@ -72,8 +75,8 @@ export default function DimensionFields({
 
       <div className="max-w-55">
         <Field
-          label="Unit"
-          hint="Applies to all three measurements. Changing the unit does not convert the numbers."
+          label={t("unit")}
+          hint={t("unitHint")}
         >
           <select
             value={value.unit}
@@ -82,8 +85,8 @@ export default function DimensionFields({
             }
             className={`${inputClass(false)} cursor-pointer`}
           >
-            <option value="cm">Centimetres (cm)</option>
-            <option value="in">Inches (in)</option>
+            <option value="cm">{t("cm")}</option>
+            <option value="in">{t("inch")}</option>
           </select>
         </Field>
       </div>

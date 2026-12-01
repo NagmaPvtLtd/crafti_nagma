@@ -1,6 +1,7 @@
 "use client";
 
 import axios from "axios";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import {
@@ -52,29 +53,29 @@ import {
  * rule used to read the same on screen. These are the labels the details are
  * printed under - keep them in step with `variantUpdateSchema`.
  */
-const VARIANT_FIELD_LABELS: Record<string, string> = {
-  name: "Name",
-  briefDescription: "Short description",
-  description: "Description",
-  price: "Price",
-  compareAtPrice: "Compare-at price",
-  stock: "Stock",
-  weight: "Weight",
-  status: "Status",
-  isFeatured: "Is featured",
-  mainShowcase: "Main showcase",
-  processingTime: "Processing time",
-  hideStock: "Show as out of stock",
-  minOrderQty: "Minimum order",
-  maxOrderQty: "Maximum order",
-  length: "Length",
-  width: "Width",
-  height: "Height",
-  dimensionUnit: "Dimension unit",
-  features: "Features",
-  careInstructions: "Care instructions",
-  tagIds: "Tags",
-  media: "Photos",
+const VARIANT_FIELD_KEYS: Record<string, string> = {
+  name: "fieldName",
+  briefDescription: "fieldBrief",
+  description: "fieldDescription",
+  price: "fieldPrice",
+  compareAtPrice: "fieldCompareAt",
+  stock: "fieldStock",
+  weight: "fieldWeight",
+  status: "fieldStatus",
+  isFeatured: "fieldIsFeatured",
+  mainShowcase: "fieldMainShowcase",
+  processingTime: "fieldProcessing",
+  hideStock: "fieldHideStock",
+  minOrderQty: "fieldMinOrder",
+  maxOrderQty: "fieldMaxOrder",
+  length: "fieldLength",
+  width: "fieldWidth",
+  height: "fieldHeight",
+  dimensionUnit: "fieldDimensionUnit",
+  features: "fieldFeatures",
+  careInstructions: "fieldCare",
+  tagIds: "fieldTags",
+  media: "fieldMedia",
 };
 
 /**
@@ -82,13 +83,17 @@ const VARIANT_FIELD_LABELS: Record<string, string> = {
  * echoing the API's generic "Validation failed". Returns `null` when the
  * response carries no field details (a 409, a network error, ...).
  */
-function describeDetails(details: Record<string, string[]>): string | null {
+function describeDetails(
+  details: Record<string, string[]>,
+  label: (key: string) => string,
+): string | null {
   const lines: string[] = [];
 
   for (const [field, messages] of Object.entries(details)) {
     const message = messages?.find((item) => item?.trim());
     if (!message) continue;
-    lines.push(`${VARIANT_FIELD_LABELS[field] ?? field}: ${message}`);
+    const key = VARIANT_FIELD_KEYS[field];
+    lines.push(`${key ? label(key) : field}: ${message}`);
   }
 
   return lines.length > 0 ? lines.join("\n") : null;
@@ -125,6 +130,7 @@ export default function VariantDetailClient({
   productId: string;
   variantId: string;
 }) {
+  const t = useTranslations("manager.variant");
   const [data, setData] = useState<VariantDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -206,11 +212,11 @@ export default function VariantDetailClient({
     } catch (err) {
       /* A failed refresh must never blank a variant that is already on screen —
          the photos and edits stay visible while the banner explains the miss. */
-      setError(getAxiosErrorMessage(err, "Failed to load the variant"));
+      setError(getAxiosErrorMessage(err, t("loadFailed")));
     } finally {
       setLoading(false);
     }
-  }, [productId, variantId]);
+  }, [productId, variantId, t]);
 
   useEffect(() => {
     const ahem = () => {
@@ -236,7 +242,7 @@ export default function VariantDetailClient({
       maxOrderQty !== null &&
       maxOrderQty < minOrderQty
     ) {
-      setFormError("Maximum order must be at least the minimum order");
+      setFormError(t("maxMinError"));
       return;
     }
 
@@ -276,7 +282,7 @@ export default function VariantDetailClient({
         { withCredentials: true },
       );
       toast.success(
-        status === "inactive" ? "Variant disabled" : "Variant updated",
+        status === "inactive" ? t("toastDisabled") : t("toastUpdated"),
       );
       setDisableOpen(false);
       void load();
@@ -285,8 +291,8 @@ export default function VariantDetailClient({
       /* Field details win: they say which rule failed, the generic `error`
          string only says that something did. */
       setFormError(
-        describeDetails(fieldErrors(err)) ??
-          getAxiosErrorMessage(err, "Could not update the variant"),
+        describeDetails(fieldErrors(err), (key) => t(key as never)) ??
+          getAxiosErrorMessage(err, t("saveFailed")),
       );
     } finally {
       setSaving(false);
@@ -315,7 +321,7 @@ export default function VariantDetailClient({
               <SectionEyebrow
                 href={`/manager/product-studio/products/${data?.variant.productCode || productId}`}
               >
-                Variant
+                {t("eyebrow")}
               </SectionEyebrow>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <h1 className="text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
@@ -328,7 +334,9 @@ export default function VariantDetailClient({
                       : "border-stone-200/70 bg-stone-50 text-stone-600"
                   }`}
                 >
-                  {data.variant.status}
+                  {data.variant.status === "active"
+                    ? t("statusActive")
+                    : t("statusInactive")}
                 </span>
               </div>
               <p className="mt-1 font-mono text-[11px] text-stone-400">
@@ -358,21 +366,21 @@ export default function VariantDetailClient({
                 <RefreshCw
                   className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
                 />
-                <span className="hidden sm:inline">Refresh</span>
+                <span className="hidden sm:inline">{t("refresh")}</span>
               </button>
               <button
                 onClick={() => setExistingOpen(true)}
                 className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-rose-200/70 bg-white/70 px-3 py-1.5 text-xs font-semibold text-rose-600 backdrop-blur-sm transition-colors hover:border-rose-300 hover:bg-rose-50"
               >
                 <Images className="h-3.5 w-3.5" />
-                Choose existing photos
+                {t("chooseExisting")}
               </button>
               <button
                 onClick={() => setMediaOpen(true)}
                 className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-rose-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600"
               >
                 <ImagePlus className="h-3.5 w-3.5" />
-                Manage images
+                {t("manageImages")}
               </button>
             </div>
           </div>
@@ -383,7 +391,7 @@ export default function VariantDetailClient({
         <SectionDivider className="my-6" size={11} />
 
         {loading && !data && (
-          <CustomLoader fullScreen={false} label="Loading the variant…" />
+          <CustomLoader fullScreen={false} label={t("loadingVariant")} />
         )}
 
         {error && !loading && (
@@ -391,7 +399,7 @@ export default function VariantDetailClient({
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
             <div className="flex-1">
               <p className="text-sm font-semibold text-rose-800">
-                Couldn&apos;t load the variant
+                {t("errorTitle")}
               </p>
               <p className="mt-0.5 text-xs text-rose-700">{error}</p>
             </div>
@@ -399,7 +407,7 @@ export default function VariantDetailClient({
               onClick={() => void load()}
               className="shrink-0 cursor-pointer rounded-full border border-rose-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100"
             >
-              Retry
+              {t("retry")}
             </button>
           </div>
         )}
@@ -408,39 +416,41 @@ export default function VariantDetailClient({
           <div className="space-y-5 sm:space-y-6">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
               <StatCard
-                label="Price"
+                label={t("statPrice")}
                 value={formatCurrency(data.variant.price)}
                 hint={
                   data.variant.compareAtPrice
-                    ? `was ${formatCurrency(data.variant.compareAtPrice)}`
-                    : "Selling price"
+                    ? t("was", {
+                        price: formatCurrency(data.variant.compareAtPrice),
+                      })
+                    : t("sellingPrice")
                 }
                 icon={<IndianRupee className="h-3.5 w-3.5" />}
               />
               <StatCard
-                label="Stock"
+                label={t("statStock")}
                 value={data.variant.stock.toLocaleString("en-IN")}
-                hint="Units available"
+                hint={t("stockHint")}
                 icon={<Boxes className="h-3.5 w-3.5" />}
               />
               <StatCard
-                label="Orders"
+                label={t("statOrders")}
                 value={data.variant.orderStats.orders.toLocaleString("en-IN")}
-                hint="Non-cancelled"
+                hint={t("ordersHint")}
                 icon={<Package className="h-3.5 w-3.5" />}
               />
               <StatCard
-                label="Units sold"
+                label={t("statUnits")}
                 value={data.variant.orderStats.unitsSold.toLocaleString(
                   "en-IN",
                 )}
-                hint="Across orders"
+                hint={t("unitsHint")}
                 icon={<TrendingUp className="h-3.5 w-3.5" />}
               />
               <StatCard
-                label="Revenue"
+                label={t("statRevenue")}
                 value={formatCurrency(data.variant.orderStats.revenue)}
-                hint="Order item totals"
+                hint={t("revenueHint")}
                 icon={<IndianRupee className="h-3.5 w-3.5" />}
               />
             </div>
@@ -449,15 +459,17 @@ export default function VariantDetailClient({
               <section className="lg:col-span-5">
                 <div className="h-full rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-5">
                   <div className="mb-3">
-                    <SectionEyebrow>Media</SectionEyebrow>
+                    <SectionEyebrow>{t("mediaEyebrow")}</SectionEyebrow>
                     <h2 className="mt-1 text-sm font-semibold text-stone-900">
-                      Variant photos
+                      {t("photosTitle")}
                     </h2>
                     <p className="mt-0.5 text-[11px] text-stone-500">
-                      {data.media.length} photo
-                      {data.media.length === 1 ? "" : "s"}
+                      {t("photoCount", { count: data.media.length })}
                       {data.media.some((image) => image.isLinked)
-                        ? ` · ${data.media.filter((image) => image.isLinked).length} linked`
+                        ? t("linked", {
+                            count: data.media.filter((image) => image.isLinked)
+                              .length,
+                          })
                         : ""}
                     </p>
                   </div>
@@ -465,28 +477,27 @@ export default function VariantDetailClient({
                   <MediaGallery
                     images={data.media}
                     alt={data.variant.name || data.variant.sku}
-                    emptyLabel="No photos for this variant yet."
+                    emptyLabel={t("noPhotos")}
                   />
                 </div>
               </section>
 
               <section className="lg:col-span-7">
                 <div className="h-full rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-5">
-                  <SectionEyebrow>Purchasable variant</SectionEyebrow>
+                  <SectionEyebrow>{t("editEyebrow")}</SectionEyebrow>
                   <h2 className="mt-1 text-sm font-semibold text-stone-900">
-                    Edit variant
+                    {t("editTitle")}
                   </h2>
                   <p className="mt-0.5 text-[11px] text-stone-500">
-                    Price, stock and copy are per variant. Generated SKUs do not
-                    change.
+                    {t("editHint")}
                   </p>
 
                   <div className="mt-3 space-y-3">
                     <Field
-                      label="Name"
+                      label={t("nameLabel")}
                       action={
                         <SyncButton
-                          title="Copy the base product's name into this variant"
+                          title={t("syncName")}
                           disabled={!data.baseProduct.name.trim()}
                           onClick={() =>
                             setField("name", data.baseProduct.name)
@@ -498,15 +509,15 @@ export default function VariantDetailClient({
                         value={form.name}
                         onChange={(e) => setField("name", e.target.value)}
                         maxLength={255}
-                        placeholder="Crochet Bouquet — Rose / Large"
+                        placeholder={t("namePlaceholder")}
                       />
                     </Field>
 
                     <Field
-                      label="Short description"
+                      label={t("shortLabel")}
                       action={
                         <SyncButton
-                          title="Copy the base product's short description into this variant"
+                          title={t("syncShort")}
                           disabled={!data.baseProduct.briefDescription.trim()}
                           onClick={() =>
                             setField(
@@ -529,10 +540,10 @@ export default function VariantDetailClient({
                     </Field>
 
                     <Field
-                      label="Description"
+                      label={t("descLabel")}
                       action={
                         <SyncButton
-                          title="Copy the base product's description into this variant"
+                          title={t("syncDesc")}
                           disabled={!data.baseProduct.description.trim()}
                           onClick={() =>
                             setField(
@@ -554,7 +565,7 @@ export default function VariantDetailClient({
 
                     <div className="grid grid-cols-2 gap-3">
                       <Field
-                        label="Price (₹)"
+                        label={t("priceLabel")}
                         action={
                           <PricingQuizButton
                             onUse={(price) => setField("price", String(price))}
@@ -569,7 +580,7 @@ export default function VariantDetailClient({
                         />
                       </Field>
 
-                      <Field label="Compare at (₹)">
+                      <Field label={t("compareLabel")}>
                         <TextInput
                           type="number"
                           min={0}
@@ -577,13 +588,13 @@ export default function VariantDetailClient({
                           onChange={(e) =>
                             setField("compareAtPrice", e.target.value)
                           }
-                          placeholder="Optional"
+                          placeholder={t("optional")}
                         />
                       </Field>
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">
-                      <Field label="Stock">
+                      <Field label={t("stockLabel")}>
                         <TextInput
                           type="number"
                           min={0}
@@ -592,13 +603,13 @@ export default function VariantDetailClient({
                         />
                       </Field>
 
-                      <Field label="Weight (g)">
+                      <Field label={t("weightLabel")}>
                         <TextInput
                           type="number"
                           min={0}
                           value={form.weight}
                           onChange={(e) => setField("weight", e.target.value)}
-                          placeholder="Optional"
+                          placeholder={t("optional")}
                         />
                       </Field>
                     </div>
@@ -614,21 +625,19 @@ export default function VariantDetailClient({
                       />
                       <span className="min-w-0">
                         <span className="font-semibold">
-                          Show as out of stock
+                          {t("hideStockTitle")}
                         </span>
                         <span className="mt-0.5 block text-[10px] leading-relaxed text-stone-400">
-                          The storefront reads this variant as sold out and the
-                          cart refuses it. The stock count above is kept, so
-                          turning this off restores it instantly.
+                          {t("hideStockHint")}
                         </span>
                       </span>
                     </label>
 
                     <Field
-                      label="Processing time"
+                      label={t("processingLabel")}
                       action={
                         <SyncButton
-                          title="Copy the base product's processing time into this variant"
+                          title={t("syncProcessing")}
                           disabled={!data.baseProduct.processingTime.trim()}
                           onClick={() =>
                             setField(
@@ -638,22 +647,22 @@ export default function VariantDetailClient({
                           }
                         />
                       }
-                      hint="Shown on this variant's product page. Empty means the product's own value is used."
+                      hint={t("processingHint")}
                     >
                       <TextInput
                         value={form.processingTime}
                         onChange={(e) =>
                           setField("processingTime", e.target.value)
                         }
-                        placeholder="5–7 days"
+                        placeholder={t("processingPlaceholder")}
                         maxLength={100}
                       />
                     </Field>
 
                     <div className="grid grid-cols-2 gap-3">
                       <Field
-                        label="Minimum order"
-                        hint={`Leave blank for 1; at most ${MAX_CART_QUANTITY}.`}
+                        label={t("minLabel")}
+                        hint={t("minHint", { max: MAX_CART_QUANTITY })}
                       >
                         <TextInput
                           type="number"
@@ -667,8 +676,8 @@ export default function VariantDetailClient({
                         />
                       </Field>
                       <Field
-                        label="Maximum order"
-                        hint={`Leave blank for no limit; at most ${MAX_CART_QUANTITY}.`}
+                        label={t("maxLabel")}
+                        hint={t("maxHint", { max: MAX_CART_QUANTITY })}
                       >
                         <TextInput
                           type="number"
@@ -678,7 +687,7 @@ export default function VariantDetailClient({
                           onChange={(e) =>
                             setField("maxOrderQty", e.target.value)
                           }
-                          placeholder="No limit"
+                          placeholder={t("noLimit")}
                         />
                       </Field>
                     </div>
@@ -686,10 +695,10 @@ export default function VariantDetailClient({
                     <div className="rounded-xl border border-stone-200 bg-white p-3">
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                         <p className="text-[10px] font-semibold tracking-wider text-stone-500 uppercase">
-                          Product dimensions
+                          {t("dimensions")}
                         </p>
                         <SyncButton
-                          title="Copy the base product's dimensions into this variant"
+                          title={t("syncDimensions")}
                           disabled={
                             data.baseProduct.dimensions.length === null &&
                             data.baseProduct.dimensions.width === null &&
@@ -726,14 +735,14 @@ export default function VariantDetailClient({
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                         <div className="min-w-0">
                           <p className="text-[10px] font-semibold tracking-wider text-stone-500 uppercase">
-                            Features
+                            {t("features")}
                           </p>
                           <p className="mt-0.5 text-[10px] text-stone-400">
-                            This variant has its own list — edit it freely.
+                            {t("featuresHint")}
                           </p>
                         </div>
                         <SyncButton
-                          title="Sync the feature list back to the base product's features"
+                          title={t("syncFeatures")}
                           disabled={false}
                           onClick={() =>
                             setFeatures([...data.baseProduct.features])
@@ -743,9 +752,9 @@ export default function VariantDetailClient({
                       <LineListEditor
                         items={features}
                         onChange={setFeatures}
-                        placeholder="Hand-stitched with soft cotton yarn"
-                        addLabel="Add a feature"
-                        emptyLabel="No features yet — sync the base product's list or add your own."
+                        placeholder={t("featuresPlaceholder")}
+                        addLabel={t("featuresAdd")}
+                        emptyLabel={t("featuresEmpty")}
                       />
                     </div>
 
@@ -753,15 +762,14 @@ export default function VariantDetailClient({
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                         <div className="min-w-0">
                           <p className="text-[10px] font-semibold tracking-wider text-stone-500 uppercase">
-                            Care instructions
+                            {t("care")}
                           </p>
                           <p className="mt-0.5 text-[10px] text-stone-400">
-                            A different material or colour can need different
-                            care.
+                            {t("careHint")}
                           </p>
                         </div>
                         <SyncButton
-                          title="Sync the care list back to the base product's care instructions"
+                          title={t("syncCare")}
                           disabled={false}
                           onClick={() =>
                             setCareInstructions([
@@ -773,26 +781,25 @@ export default function VariantDetailClient({
                       <LineListEditor
                         items={careInstructions}
                         onChange={setCareInstructions}
-                        placeholder="Gentle hand wash, dry flat in shade"
-                        addLabel="Add an instruction"
-                        emptyLabel="No care instructions yet — sync the base product's list or add your own."
+                        placeholder={t("carePlaceholder")}
+                        addLabel={t("careAdd")}
+                        emptyLabel={t("careEmpty")}
                       />
                     </div>
 
                     <div className="rounded-xl border border-stone-200 bg-white p-3">
                       <p className="text-[10px] font-semibold tracking-wider text-stone-500 uppercase">
-                        Product tags
+                        {t("tags")}
                       </p>
 
                       <div className="mt-2 rounded-lg border border-stone-200/80 bg-stone-50/70 p-2.5">
                         <p className="text-[10px] font-semibold tracking-wide text-stone-400 uppercase">
-                          Taken from {data.variant.productName}
+                          {t("takenFrom", { name: data.variant.productName })}
                         </p>
 
                         {data.tags.inherited.length === 0 ? (
                           <p className="mt-1 text-[11px] text-stone-400">
-                            No tags from the base product yet — add them on the
-                            base product.
+                            {t("noInherited")}
                           </p>
                         ) : (
                           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -810,7 +817,7 @@ export default function VariantDetailClient({
 
                       <div className="mt-3 border-t border-dashed border-stone-100 pt-3">
                         <p className="text-[10px] font-medium tracking-wide text-stone-400 uppercase">
-                          Additional tags for this variant
+                          {t("additionalTags")}
                         </p>
                         <div className="mt-1.5">
                           <TagInput
@@ -819,13 +826,13 @@ export default function VariantDetailClient({
                             excludedTagIds={data.tags.inherited.map(
                               (tag) => tag.id,
                             )}
-                            placeholder="Type a tag and press Enter…"
+                            placeholder={t("tagPlaceholder")}
                           />
                         </div>
                       </div>
                     </div>
 
-                    <Field label="Status">
+                    <Field label={t("statusLabel")}>
                       <select
                         value={form.status}
                         onChange={(e) =>
@@ -836,27 +843,22 @@ export default function VariantDetailClient({
                         }
                         className="w-full cursor-pointer rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm text-stone-900 transition-colors focus:border-rose-300 focus:ring-2 focus:ring-rose-100 focus:outline-none"
                       >
-                        <option value="active">Active</option>
-                        <option value="inactive">Inactive</option>
+                        <option value="active">{t("statusActive")}</option>
+                        <option value="inactive">{t("statusInactive")}</option>
                       </select>
                     </Field>
 
                     <p className="rounded-xl border border-dashed border-stone-200 bg-stone-50/60 px-3 py-2 text-[11px] leading-relaxed text-stone-500">
                       {form.status === "inactive" ? (
                         <>
-                          To activate this variant it needs a name (
-                          {VARIANT_ACTIVATION_RULES.name}+ characters), a short
-                          description (
-                          {VARIANT_ACTIVATION_RULES.briefDescription}+), a
-                          description ({VARIANT_ACTIVATION_RULES.description}
-                          +) and at least one photo — uploaded or linked.
+                          {t("activateHint", {
+                            name: VARIANT_ACTIVATION_RULES.name,
+                            brief: VARIANT_ACTIVATION_RULES.briefDescription,
+                            desc: VARIANT_ACTIVATION_RULES.description,
+                          })}
                         </>
                       ) : (
-                        <>
-                          Disabling this variant removes its photos and hides it
-                          from the storefront. A variant that appears in an
-                          order cannot be disabled.
-                        </>
+                        <>{t("disableHint")}</>
                       )}
                     </p>
 
@@ -870,7 +872,7 @@ export default function VariantDetailClient({
                           }
                           className="h-3.5 w-3.5 cursor-pointer accent-rose-500"
                         />
-                        Featured
+                        {t("featured")}
                       </label>
                       <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-700">
                         <input
@@ -881,7 +883,7 @@ export default function VariantDetailClient({
                           }
                           className="h-3.5 w-3.5 cursor-pointer accent-rose-500"
                         />
-                        Main showcase
+                        {t("mainShowcase")}
                       </label>
                     </div>
 
@@ -904,7 +906,7 @@ export default function VariantDetailClient({
                         ) : (
                           <Check className="h-3.5 w-3.5" />
                         )}
-                        Save variant
+                        {t("save")}
                       </button>
                     </div>
                   </div>
@@ -915,14 +917,16 @@ export default function VariantDetailClient({
             <div className="rounded-2xl border border-white/60 bg-white/85 p-4 text-[11px] leading-relaxed text-stone-500 backdrop-blur-sm sm:rounded-3xl">
               <p className="flex items-start gap-1.5">
                 <Layers className="mt-0.5 h-3.5 w-3.5 shrink-0 text-stone-400" />
-                Created{" "}
-                {new Date(data.variant.createdAt).toLocaleString("en-IN")}
+                {t("createdAt", {
+                  date: new Date(data.variant.createdAt).toLocaleString("en-IN"),
+                })}
                 {data.variant.updatedAt
-                  ? ` · Last updated ${new Date(
-                      data.variant.updatedAt,
-                    ).toLocaleString("en-IN")}`
+                  ? t("lastUpdated", {
+                      date: new Date(data.variant.updatedAt).toLocaleString(
+                        "en-IN",
+                      ),
+                    })
                   : ""}
-                .
               </p>
             </div>
           </div>
@@ -936,7 +940,7 @@ export default function VariantDetailClient({
             variantId={variantId}
             images={data.media}
             onChange={() => void load()}
-            title="Variant images"
+            title={t("variantImagesTitle")}
           />
         )}
 
@@ -951,19 +955,16 @@ export default function VariantDetailClient({
         )}
         <ConfirmDialog
           open={disableOpen}
-          title="Disable this variant?"
+          title={t("disableTitle")}
           description={
             <>
               <span className="font-mono">
                 {data?.variant.sku || data?.variant.name}
               </span>{" "}
-              will be hidden from the storefront. All of its photos will be
-              removed, including photos this variant is sharing with other
-              variants. The variant itself stays in the studio, disabled, so you
-              can complete it and activate it again later.
+              {t("disableBody")}
             </>
           }
-          confirmLabel="Disable variant"
+          confirmLabel={t("disableConfirm")}
           loading={saving}
           onConfirm={() => void persist("inactive")}
           onClose={() => setDisableOpen(false)}
@@ -986,6 +987,7 @@ function SyncButton({
   disabled: boolean;
   onClick: () => void;
 }) {
+  const t = useTranslations("manager.variant");
   return (
     <button
       type="button"
@@ -995,7 +997,7 @@ function SyncButton({
       className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-rose-200/70 bg-rose-50/60 px-2.5 py-0.5 text-[10px] font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40"
     >
       <RefreshCw className="h-2.5 w-2.5" />
-      Sync
+      {t("sync")}
     </button>
   );
 }
@@ -1017,6 +1019,7 @@ function LineListEditor({
   addLabel: string;
   emptyLabel: string;
 }) {
+  const t = useTranslations("manager.variant");
   const canAdd =
     items.length === 0 || (items[items.length - 1] ?? "").trim().length > 0;
 
@@ -1045,7 +1048,7 @@ function LineListEditor({
             <button
               type="button"
               onClick={() => onChange(items.filter((_, i) => i !== index))}
-              aria-label="Remove this line"
+              aria-label={t("removeLine")}
               className="mt-1.5 inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-stone-200 bg-white text-stone-400 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
             >
               <X className="h-3.5 w-3.5" />

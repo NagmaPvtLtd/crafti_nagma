@@ -3,6 +3,7 @@
 import Image from "next/image";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import { createPortal } from "react-dom";
 import useEmblaCarousel from "embla-carousel-react";
 import { X } from "lucide-react";
@@ -81,6 +82,7 @@ function ViewerPanel({
   onIndexChange,
   title,
 }: PanelProps) {
+  const t = useTranslations("common.gallery");
   const total = images.length;
   const safeIndex = Math.min(Math.max(index, 0), total - 1);
 
@@ -176,12 +178,12 @@ function ViewerPanel({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={title ? `${title} photos` : "Photos"}
+      aria-label={title ? t("photosOf", { title }) : t("photos")}
       className="fixed inset-0 z-90 flex flex-col bg-white"
     >
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-stone-100 px-4 py-2.5">
         <p className="truncate text-xs font-semibold text-stone-700">
-          {title ?? "Photos"}
+          {title ?? t("photos")}
         </p>
         <div className="flex shrink-0 items-center gap-1.5">
           <span className="rounded-full bg-stone-100 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-stone-600">
@@ -190,7 +192,7 @@ function ViewerPanel({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close full screen"
+            aria-label={t("closeFullScreen")}
             className="cursor-pointer rounded-full p-2 text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-900"
           >
             <X className="h-5 w-5" />
@@ -215,7 +217,7 @@ function ViewerPanel({
                 <div className="relative h-full w-full">
                   <Image
                     src={image.url}
-                    alt={image.altText || title || "Photo"}
+                    alt={image.altText || title || t("photo")}
                     fill
                     draggable={false}
                     sizes="100vw"
@@ -236,7 +238,7 @@ function ViewerPanel({
               key={image.id}
               type="button"
               onClick={() => scrollTo(i)}
-              aria-label={`Show photo ${i + 1}`}
+              aria-label={t("showPhoto", { index: i + 1 })}
               aria-pressed={i === safeIndex}
               className={`relative h-12 w-12 shrink-0 cursor-pointer overflow-hidden rounded-lg border-2 transition-colors ${
                 i === safeIndex
@@ -246,7 +248,7 @@ function ViewerPanel({
             >
               <Image
                 src={image.url}
-                alt={image.altText || title || "Photo"}
+                alt={image.altText || title || t("photo")}
                 fill
                 sizes="48px"
                 loading={"eager"}

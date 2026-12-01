@@ -1,6 +1,7 @@
 "use client";
 
 import axios from "axios";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import {
@@ -20,7 +21,6 @@ import getAxiosErrorMessage from "../../../../utils/Auth/Auth.axiosErrorHelper.u
 import PageWrapper from "../../utils/PageWrapper";
 import ErrorState from "../../utils/ErrorState";
 import { fieldErrors } from "../../utils/Form/formErrors";
-import { plural } from "../../../../utils/Formator/plural.util";
 import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
 import Field from "../../utils/Form/Field";
 import TextInput from "../../utils/Form/TextInput";
@@ -71,6 +71,7 @@ type DeleteTarget =
 /* ------------------------------------------------------------------ */
 
 export default function GlobalOptionsClient() {
+  const t = useTranslations("manager.options");
   const [data, setData] = useState<GlobalOptionsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -96,11 +97,11 @@ export default function GlobalOptionsClient() {
     try {
       setData(await fetchOptions());
     } catch (e) {
-      setError(getAxiosErrorMessage(e, "Failed to load options"));
+      setError(getAxiosErrorMessage(e, t("loadFailed")));
     } finally {
       setLoading(false);
     }
-  }, [fetchOptions]);
+  }, [fetchOptions, t]);
 
   /* ---- initial load — state updates only after the request settles ---- */
   useEffect(() => {
@@ -111,7 +112,7 @@ export default function GlobalOptionsClient() {
         if (active) setData(d);
       })
       .catch((e: unknown) => {
-        if (active) setError(getAxiosErrorMessage(e, "Failed to load options"));
+        if (active) setError(getAxiosErrorMessage(e, t("loadFailed")));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -120,7 +121,7 @@ export default function GlobalOptionsClient() {
     return () => {
       active = false;
     };
-  }, [fetchOptions]);
+  }, [fetchOptions, t]);
 
   /* ---- option create / update ---- */
   const saveOption = useCallback(
@@ -131,19 +132,19 @@ export default function GlobalOptionsClient() {
     }): Promise<boolean> => {
       if (values.id) {
         await axios.put(BASE, values, { withCredentials: true });
-        toast.success("Option updated");
+        toast.success(t("optionUpdated"));
       } else {
         await axios.post(
           BASE,
           { name: values.name, description: values.description },
           { withCredentials: true },
         );
-        toast.success("Option created");
+        toast.success(t("optionCreated"));
       }
       await load();
       return true;
     },
-    [load],
+    [load, t],
   );
 
   /* ---- value create — one value, or the whole comma list at once ---- */
@@ -162,24 +163,24 @@ export default function GlobalOptionsClient() {
       const added = values.length - failed.length;
 
       if (added > 0) {
-        toast.success(added === 1 ? "Value added" : `${plural(added, "value")} added`);
+        toast.success(t("valuesAdded", { count: added }));
         await load();
       }
 
       return { added, failed };
     },
-    [load],
+    [load, t],
   );
 
   /* ---- value rename ---- */
   const renameValue = useCallback(
     async (id: string, value: string): Promise<boolean> => {
       await axios.put(VALUES, { id, value }, { withCredentials: true });
-      toast.success("Value updated");
+      toast.success(t("valueUpdated"));
       await load();
       return true;
     },
-    [load],
+    [load, t],
   );
 
   /* ---- delete option or value ---- */
@@ -194,22 +195,22 @@ export default function GlobalOptionsClient() {
             withCredentials: true,
           },
         );
-        toast.success("Option deleted");
+        toast.success(t("optionDeleted"));
       } else {
         await axios.delete(
           `${VALUES}?id=${encodeURIComponent(toDelete.value.id)}`,
           { withCredentials: true },
         );
-        toast.success("Value deleted");
+        toast.success(t("valueDeleted"));
       }
       setToDelete(null);
       await load();
     } catch (err) {
-      toast.error(getAxiosErrorMessage(err, "Could not delete"));
+      toast.error(getAxiosErrorMessage(err, t("deleteFailed")));
     } finally {
       setDeleting(false);
     }
-  }, [toDelete, load]);
+  }, [toDelete, load, t]);
 
   const counts = data?.counts;
   const options = data?.options ?? [];
@@ -218,16 +219,15 @@ export default function GlobalOptionsClient() {
     <PageWrapper variant="content" position="fixed">
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
         <SectionEyebrow href="/manager/product-studio">
-          PRODUCT STUDIO
+          {t("eyebrow")}
         </SectionEyebrow>
         <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
-              Global Options
+              {t("title")}
             </h1>
             <p className="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600 sm:text-base">
-              Create the options your products can have — Colour, Size, Material
-              — and fill each one with its values.
+              {t("desc")}
             </p>
           </div>
 
@@ -240,7 +240,7 @@ export default function GlobalOptionsClient() {
               <RefreshCw
                 className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
               />
-              <span className="hidden sm:inline">Refresh</span>
+              <span className="hidden sm:inline">{t("refresh")}</span>
             </button>
 
             <button
@@ -248,7 +248,7 @@ export default function GlobalOptionsClient() {
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-stone-900 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-stone-800"
             >
               <Plus className="h-3.5 w-3.5" />
-              New option
+              {t("newOption")}
             </button>
           </div>
         </div>
@@ -258,14 +258,14 @@ export default function GlobalOptionsClient() {
         {loading && !data && (
           <CustomLoader
             fullScreen={false}
-            label="Loading your options…"
-            hint="Colours, sizes, materials and their values."
+            label={t("loading")}
+            hint={t("loadingHint")}
           />
         )}
 
         {error && !loading && (
           <ErrorState
-            title="Couldn't load options"
+            title={t("errorTitle")}
             message={error}
             onRetry={() => void load()}
           />
@@ -281,13 +281,13 @@ export default function GlobalOptionsClient() {
               <div className="space-y-3">
                 <div className="mb-1 flex items-end justify-between gap-3">
                   <div>
-                    <SectionEyebrow>Your options</SectionEyebrow>
+                    <SectionEyebrow>{t("yourOptions")}</SectionEyebrow>
                     <h2 className="mt-2 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
-                      Options &amp; values
+                      {t("heading")}
                     </h2>
                   </div>
                   <p className="hidden text-xs text-stone-500 sm:block">
-                    {plural(options.length, "option")}
+                    {t("optionCount", { count: options.length })}
                   </p>
                 </div>
 
@@ -346,23 +346,24 @@ export default function GlobalOptionsClient() {
 /* ================================================================== */
 
 function StatStrip({ counts }: { counts: GlobalOptionsResponse["counts"] }) {
+  const t = useTranslations("manager.options");
   const items = [
     {
-      label: "Options",
+      label: t("statOptions"),
       value: counts.options,
-      hint: "Colour, size, material…",
+      hint: t("statOptionsHint"),
       icon: <ListChecks className="h-3.5 w-3.5" />,
     },
     {
-      label: "Values",
+      label: t("statValues"),
       value: counts.values,
-      hint: "The choices inside each option",
+      hint: t("statValuesHint"),
       icon: <Palette className="h-3.5 w-3.5" />,
     },
     {
-      label: "In use",
+      label: t("statInUse"),
       value: counts.productsUsing,
-      hint: "Products using this option",
+      hint: t("statInUseHint"),
       icon: <Check className="h-3.5 w-3.5" />,
     },
   ];
@@ -414,6 +415,7 @@ function OptionCard({
   onEditValue: (value: GlobalOptionValue) => void;
   onDeleteValue: (value: GlobalOptionValue) => void;
 }) {
+  const t = useTranslations("manager.options");
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -436,7 +438,7 @@ function OptionCard({
     });
 
     if (values.length === 0) {
-      setErr("Those values are already in this option.");
+      setErr(t("dupValues"));
       return;
     }
 
@@ -451,15 +453,15 @@ function OptionCard({
       if (failed.length > 0) {
         setErr(
           added === 0
-            ? `Could not add ${failed.join(", ")}.`
-            : `Added the rest — ${failed.join(", ")} could not be added.`,
+            ? t("addFailedAll", { names: failed.join(", ") })
+            : t("addFailedPartial", { names: failed.join(", ") }),
         );
       }
     } catch (error) {
       const details = fieldErrors(error);
       setErr(
         Object.values(details).flat()[0] ??
-          getAxiosErrorMessage(error, "Could not add the value"),
+          getAxiosErrorMessage(error, t("addValueFailed")),
       );
     } finally {
       setSaving(false);
@@ -478,19 +480,19 @@ function OptionCard({
               {option.name}
             </h3>
             <p className="truncate text-[11px] text-stone-500">
-              {option.description || "No description yet"}
+              {option.description || t("noDescription")}
             </p>
           </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
           <IconButton
-            label="Edit option"
+            label={t("editOption")}
             onClick={onEdit}
             icon={<Pencil className="h-3.5 w-3.5" />}
           />
           <IconButton
-            label="Delete option"
+            label={t("deleteOption")}
             onClick={onDelete}
             icon={<Trash2 className="h-3.5 w-3.5" />}
             danger
@@ -499,14 +501,14 @@ function OptionCard({
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
-        <Chip>{plural(option.valueCount, "value")}</Chip>
-        <Chip>{plural(option.productCount, "product")}</Chip>
+        <Chip>{t("valueCount", { count: option.valueCount })}</Chip>
+        <Chip>{t("productCount", { count: option.productCount })}</Chip>
       </div>
 
       <div className="mt-4 flex-1">
         {option.values.length === 0 ? (
           <p className="rounded-xl border border-dashed border-stone-200 px-3 py-2.5 text-[11px] text-stone-400">
-            No values yet — add the first one below.
+            {t("noValues")}
           </p>
         ) : (
           <div className="flex flex-wrap gap-1.5">
@@ -518,7 +520,7 @@ function OptionCard({
                 <button
                   type="button"
                   onClick={() => onEditValue(v)}
-                  title="Rename this value"
+                  title={t("renameValue")}
                   className="cursor-pointer font-medium hover:text-rose-600"
                 >
                   {v.value}
@@ -526,8 +528,8 @@ function OptionCard({
                 <button
                   type="button"
                   onClick={() => onDeleteValue(v)}
-                  aria-label={`Delete ${v.value}`}
-                  title="Delete this value"
+                  aria-label={t("deleteValueAria", { value: v.value })}
+                  title={t("deleteValueTitle")}
                   className="inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded-full text-stone-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
                 >
                   <X className="h-2.5 w-2.5" />
@@ -542,7 +544,7 @@ function OptionCard({
         <input
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder={`Add values to ${option.name} — Red, Blue, Green`}
+          placeholder={t("addPlaceholder", { name: option.name })}
           maxLength={400}
           disabled={saving}
           className="w-full rounded-full border border-stone-200 bg-white px-3 py-1.5 text-[11px] text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-rose-300 focus:ring-2 focus:ring-rose-100 disabled:cursor-not-allowed disabled:bg-stone-50"
@@ -550,7 +552,7 @@ function OptionCard({
         <button
           type="submit"
           disabled={saving || draft.trim().length === 0}
-          aria-label="Add value"
+          aria-label={t("addValueAria")}
           className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-stone-900 text-white transition-colors hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {saving ? (
@@ -619,6 +621,7 @@ function OptionModal({
     description: string;
   }) => Promise<boolean>;
 }) {
+  const t = useTranslations("manager.options");
   const editing = state.mode === "edit" ? state.option : null;
 
   const [name, setName] = useState(editing?.name ?? "");
@@ -645,7 +648,7 @@ function OptionModal({
       setErrors(details);
       setFormError(
         Object.values(details).flat()[0] ??
-          getAxiosErrorMessage(err, "Could not save the option"),
+          getAxiosErrorMessage(err, t("saveOptionFailed")),
       );
     } finally {
       setSaving(false);
@@ -660,16 +663,16 @@ function OptionModal({
       >
         <div className="flex items-start justify-between gap-3 border-b border-stone-100 px-5 py-4">
           <div>
-            <SectionEyebrow>Global option</SectionEyebrow>
+            <SectionEyebrow>{t("modalEyebrow")}</SectionEyebrow>
             <h2 className="mt-1.5 text-lg font-semibold tracking-tight text-stone-900">
-              {editing ? "Edit option" : "Create option"}
+              {editing ? t("editTitle") : t("createTitle")}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             disabled={saving}
-            aria-label="Close"
+            aria-label={t("close")}
             className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-stone-200 text-stone-500 transition-colors hover:bg-stone-50 disabled:cursor-not-allowed"
           >
             <X className="h-4 w-4" />
@@ -678,29 +681,29 @@ function OptionModal({
 
         <div className="space-y-4 px-5 py-4">
           <Field
-            label="Name"
+            label={t("nameLabel")}
             required
             error={errors.name?.[0]}
-            hint="What the option is called, e.g. “Colour”, “Size”, “Material”."
+            hint={t("nameHint")}
           >
             <TextInput
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Colour"
+              placeholder={t("namePlaceholder")}
               maxLength={100}
               autoFocus
             />
           </Field>
 
           <Field
-            label="Description"
+            label={t("descLabel")}
             error={errors.description?.[0]}
-            hint="Optional — a short note about what this option is for."
+            hint={t("descHint")}
           >
             <TextInput
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="The shades every crochet piece can be made in"
+              placeholder={t("descPlaceholder")}
               maxLength={255}
             />
           </Field>
@@ -720,7 +723,7 @@ function OptionModal({
             disabled={saving}
             className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-1.5 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50 disabled:cursor-not-allowed"
           >
-            Cancel
+            {t("cancel")}
           </button>
           <button
             type="submit"
@@ -732,7 +735,7 @@ function OptionModal({
             ) : (
               <Check className="h-3.5 w-3.5" />
             )}
-            {editing ? "Save changes" : "Create"}
+            {editing ? t("saveChanges") : t("create")}
           </button>
         </div>
       </form>
@@ -755,6 +758,7 @@ function ValueModal({
   onClose: () => void;
   onSubmit: (id: string, value: string) => Promise<boolean>;
 }) {
+  const t = useTranslations("manager.options");
   const [draft, setDraft] = useState(value.value);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -771,7 +775,7 @@ function ValueModal({
       const details = fieldErrors(err);
       setFormError(
         Object.values(details).flat()[0] ??
-          getAxiosErrorMessage(err, "Could not save the value"),
+          getAxiosErrorMessage(err, t("saveValueFailed")),
       );
     } finally {
       setSaving(false);
@@ -788,14 +792,14 @@ function ValueModal({
           <div>
             <SectionEyebrow>{optionName}</SectionEyebrow>
             <h2 className="mt-1.5 text-lg font-semibold tracking-tight text-stone-900">
-              Rename value
+              {t("renameTitle")}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             disabled={saving}
-            aria-label="Close"
+            aria-label={t("close")}
             className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-stone-200 text-stone-500 transition-colors hover:bg-stone-50 disabled:cursor-not-allowed"
           >
             <X className="h-4 w-4" />
@@ -803,11 +807,11 @@ function ValueModal({
         </div>
 
         <div className="space-y-3 px-5 py-4">
-          <Field label="Value" required error={formError}>
+          <Field label={t("valueLabel")} required error={formError}>
             <TextInput
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder="Yellow"
+              placeholder={t("valuePlaceholder")}
               maxLength={100}
               autoFocus
             />
@@ -821,7 +825,7 @@ function ValueModal({
             disabled={saving}
             className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-1.5 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50 disabled:cursor-not-allowed"
           >
-            Cancel
+            {t("cancel")}
           </button>
           <button
             type="submit"
@@ -833,7 +837,7 @@ function ValueModal({
             ) : (
               <Check className="h-3.5 w-3.5" />
             )}
-            Save
+            {t("save")}
           </button>
         </div>
       </form>
@@ -856,6 +860,7 @@ function ConfirmDelete({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const t = useTranslations("manager.options");
   const isOption = target.kind === "option";
   const label = isOption ? target.option.name : target.value.value;
 
@@ -871,18 +876,17 @@ function ConfirmDelete({
   const warnings: string[] = [];
   if (isOption) {
     if (target.option.valueCount > 0) {
-      warnings.push(
-        `${plural(target.option.valueCount, "value")} inside it will be deleted too.`,
-      );
+      warnings.push(t("warnValues", { count: target.option.valueCount }));
     }
     if (blocked) {
-      warnings.push(
-        `Used by ${plural(target.option.productCount, "product")}, cannot delete.`,
-      );
+      warnings.push(t("warnUsedOption", { count: target.option.productCount }));
     }
   } else if (blocked) {
     warnings.push(
-      `“${target.value.value}” is used by ${plural(target.value.productCount, "product")}, so it cannot be deleted. Remove it from those products first.`,
+      t("warnUsedValue", {
+        value: target.value.value,
+        count: target.value.productCount,
+      }),
     );
   }
 
@@ -895,13 +899,13 @@ function ConfirmDelete({
               <Trash2 className="h-4 w-4" />
             </div>
             <h2 className="min-w-0 text-lg font-semibold tracking-tight text-stone-900">
-              Delete “{label}”?
+              {t("deleteTitle", { label })}
             </h2>
           </div>
           <p className="mt-3 text-sm leading-relaxed text-stone-600">
             {isOption
-              ? "This removes the option and all of its values."
-              : `This removes the value from ${target.option.name}.`}
+              ? t("deleteOptionBody")
+              : t("deleteValueBody", { option: target.option.name })}
           </p>
 
           {warnings.length > 0 && (
@@ -920,7 +924,7 @@ function ConfirmDelete({
             disabled={busy}
             className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-1.5 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50 disabled:cursor-not-allowed"
           >
-            Cancel
+            {t("cancel")}
           </button>
           <button
             type="button"
@@ -933,7 +937,7 @@ function ConfirmDelete({
             ) : (
               <Trash2 className="h-3.5 w-3.5" />
             )}
-            Delete
+            {t("delete")}
           </button>
         </div>
       </div>
@@ -972,24 +976,24 @@ function Overlay({
 /* ================================================================== */
 
 function EmptyState({ onCreate }: { onCreate: () => void }) {
+  const t = useTranslations("manager.options");
   return (
     <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 bg-white/70 px-6 py-12 text-center backdrop-blur-sm sm:rounded-3xl">
       <div className="flex h-12 w-12 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-500">
         <ListChecks className="h-5 w-5" />
       </div>
       <h2 className="mt-3 text-base font-semibold text-stone-900">
-        No options yet
+        {t("emptyTitle")}
       </h2>
       <p className="mt-1 max-w-sm text-sm text-stone-600">
-        Start with “Colour”, then add Yellow, Red and Blue inside it. Size and
-        Material work the same way.
+        {t("emptyBody")}
       </p>
       <button
         onClick={onCreate}
         className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-stone-900 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-stone-800"
       >
         <Plus className="h-3.5 w-3.5" />
-        Create the first option
+        {t("emptyAction")}
       </button>
     </div>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import axios from "axios";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
@@ -115,6 +116,17 @@ import { formatCurrency } from "../../../../utils/Formator/formatCurrency.util";
 const count = (n: number) => n.toLocaleString("en-IN");
 const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
 
+const ORDER_STATUS_KEYS: Record<string, string> = {
+  pending: "orderStatus.pending",
+  accepted: "orderStatus.accepted",
+  crafting_in_progress: "orderStatus.crafting_in_progress",
+  slight_delay: "orderStatus.slight_delay",
+  almost_done: "orderStatus.almost_done",
+  shipped: "orderStatus.shipped",
+  delivered: "orderStatus.delivered",
+  cancelled: "orderStatus.cancelled",
+};
+
 const ORDER_STATUS_STYLES: Record<string, string> = {
   pending: "border-amber-200/70 bg-amber-50 text-amber-700",
   accepted: "border-blue-200/70 bg-blue-50 text-blue-700",
@@ -131,6 +143,7 @@ const ORDER_STATUS_STYLES: Record<string, string> = {
 /* ------------------------------------------------------------------ */
 
 export default function AdminDashboardClient() {
+  const t = useTranslations("admin.dashboard");
   const [range, setRange] = useState<RangeType>("90d");
   const [data, setData] = useState<DashboardPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -146,11 +159,11 @@ export default function AdminDashboardClient() {
       });
       setData(res.data);
     } catch (e) {
-      setError(getAxiosErrorMessage(e, "Failed to load dashboard"));
+      setError(getAxiosErrorMessage(e, t("loadFailed")));
     } finally {
       setLoading(false);
     }
-  }, [range]);
+  }, [range, t]);
 
   useEffect(() => {
     const ahem = () => {
@@ -166,14 +179,14 @@ export default function AdminDashboardClient() {
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <SectionEyebrow>SUPER ADMIN</SectionEyebrow>
+                <SectionEyebrow>{t("eyebrow")}</SectionEyebrow>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <h1 className="text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
-                    Dashboard
+                    {t("title")}
                   </h1>
                   {isSuper && (
                     <span className="inline-flex items-center gap-1 rounded-full border border-violet-200/70 bg-violet-50 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-violet-700">
-                      Super Admin
+                      {t("superAdminBadge")}
                     </span>
                   )}
                 </div>
@@ -192,7 +205,7 @@ export default function AdminDashboardClient() {
                           : "text-stone-600 hover:bg-rose-50 hover:text-rose-600"
                       }`}
                     >
-                      {r.label}
+                      {t(`range.${r.value}`)}
                     </button>
                   ))}
                 </div>
@@ -205,7 +218,7 @@ export default function AdminDashboardClient() {
                   <RefreshCw
                     className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
                   />
-                  <span className="hidden sm:inline">Refresh</span>
+                  <span className="hidden sm:inline">{t("refresh")}</span>
                 </button>
               </div>
             </div>
@@ -215,7 +228,7 @@ export default function AdminDashboardClient() {
             {loading && !data && <DashboardSkeleton />}
 
             {error && !loading && (
-              <ErrorState title="Couldn't load dashboard" message={error} onRetry={() => void load()} />
+              <ErrorState title={t("errorTitle")} message={error} onRetry={() => void load()} />
             )}
 
             {data && !error && (
@@ -228,7 +241,7 @@ export default function AdminDashboardClient() {
                   <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                     <ChartCard>
                       <MetricChartCard
-                        title="Revenue"
+                        title={t("charts.revenue")}
                         data={data.analytics.revenueTrend}
                         range={range}
                         color="#10b981"
@@ -237,7 +250,7 @@ export default function AdminDashboardClient() {
                     </ChartCard>
                     <ChartCard>
                       <MetricChartCard
-                        title="Orders"
+                        title={t("charts.orders")}
                         data={data.analytics.ordersTrend}
                         range={range}
                         color="#0ea5e9"
@@ -246,7 +259,7 @@ export default function AdminDashboardClient() {
                     </ChartCard>
                     <ChartCard>
                       <MetricChartCard
-                        title="New customers"
+                        title={t("charts.customers")}
                         data={data.analytics.customersTrend}
                         range={range}
                         color="#8b5cf6"
@@ -259,12 +272,12 @@ export default function AdminDashboardClient() {
                 {/* Recent orders + low stock */}
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                   <SectionCard
-                    title="Recent orders"
-                    subtitle="Latest 8 orders across the store"
+                    title={t("recentOrders.title")}
+                    subtitle={t("recentOrders.subtitle")}
                     icon={<ShoppingCart className="h-4 w-4" />}
                   >
                     {data.recentOrders.length === 0 ? (
-                      <EmptyRow text="No orders yet" />
+                      <EmptyRow text={t("recentOrders.empty")} />
                     ) : (
                       <ul className="divide-y divide-stone-100">
                         {data.recentOrders.map((o) => (
@@ -286,7 +299,9 @@ export default function AdminDashboardClient() {
                                 "border-stone-200/70 bg-stone-50 text-stone-600"
                               }`}
                             >
-                              {o.orderStatus.replace(/_/g, " ")}
+                              {ORDER_STATUS_KEYS[o.orderStatus]
+                                ? t(ORDER_STATUS_KEYS[o.orderStatus] as never)
+                                : o.orderStatus.replace(/_/g, " ")}
                             </span>
                             <span className="shrink-0 text-xs font-semibold tabular-nums text-stone-900">
                               {formatCurrency(o.total)}
@@ -298,12 +313,12 @@ export default function AdminDashboardClient() {
                   </SectionCard>
 
                   <SectionCard
-                    title="Low stock"
-                    subtitle="Variants with 5 or fewer units"
+                    title={t("lowStock.title")}
+                    subtitle={t("lowStock.subtitle")}
                     icon={<AlertTriangle className="h-4 w-4 text-amber-500" />}
                   >
                     {data.lowStock.length === 0 ? (
-                      <EmptyRow text="Everything is well-stocked" />
+                      <EmptyRow text={t("lowStock.empty")} />
                     ) : (
                       <ul className="divide-y divide-stone-100">
                         {data.lowStock.map((v) => (
@@ -326,7 +341,7 @@ export default function AdminDashboardClient() {
                                   : "border-amber-200/70 bg-amber-50 text-amber-700"
                               }`}
                             >
-                              {v.stock} left
+                              {t("lowStock.left", { count: v.stock })}
                             </span>
                           </li>
                         ))}
@@ -351,17 +366,21 @@ export default function AdminDashboardClient() {
 /* ================================================================== */
 
 function SuperAdminBreakdowns({ data }: { data: SuperAdminPayload }) {
+  const t = useTranslations("admin.dashboard");
+
   return (
     <>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <SectionCard
-          title="Order status"
-          subtitle="Distribution across all orders"
+          title={t("orderStatusCard.title")}
+          subtitle={t("orderStatusCard.subtitle")}
           icon={<BarChart3 className="h-4 w-4" />}
         >
           <BarList
             items={data.analytics.orderStatusMix.map((s) => ({
-              label: s.label.replace(/_/g, " "),
+              label: ORDER_STATUS_KEYS[s.label]
+                ? t(ORDER_STATUS_KEYS[s.label] as never)
+                : s.label.replace(/_/g, " "),
               value: s.count,
               format: count,
             }))}
@@ -369,8 +388,8 @@ function SuperAdminBreakdowns({ data }: { data: SuperAdminPayload }) {
         </SectionCard>
 
         <SectionCard
-          title="Payment methods"
-          subtitle="Captured payments by method"
+          title={t("paymentMethods.title")}
+          subtitle={t("paymentMethods.subtitle")}
           icon={<IndianRupee className="h-4 w-4" />}
         >
           <BarList
@@ -386,8 +405,8 @@ function SuperAdminBreakdowns({ data }: { data: SuperAdminPayload }) {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <SectionCard
-          title="Top products"
-          subtitle="By revenue, all time"
+          title={t("topProducts.title")}
+          subtitle={t("topProducts.subtitle")}
           icon={<Package className="h-4 w-4" />}
         >
           <BarList
@@ -396,14 +415,14 @@ function SuperAdminBreakdowns({ data }: { data: SuperAdminPayload }) {
               sub: p.sku,
               value: p.revenue,
               format: formatCurrency,
-              trailing: `${count(p.units)} units`,
+              trailing: t("topProducts.units", { count: count(p.units) }),
             }))}
           />
         </SectionCard>
 
         <SectionCard
-          title="Top categories"
-          subtitle="By revenue, all time"
+          title={t("topCategories.title")}
+          subtitle={t("topCategories.subtitle")}
           icon={<TrendingUp className="h-4 w-4" />}
         >
           <BarList
@@ -411,7 +430,7 @@ function SuperAdminBreakdowns({ data }: { data: SuperAdminPayload }) {
               label: c.name,
               value: c.revenue,
               format: formatCurrency,
-              trailing: `${count(c.orders)} orders`,
+              trailing: t("topCategories.orders", { count: count(c.orders) }),
             }))}
           />
         </SectionCard>
@@ -419,19 +438,19 @@ function SuperAdminBreakdowns({ data }: { data: SuperAdminPayload }) {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <MiniStats
-          title="Cart funnel"
+          title={t("cartFunnel.title")}
           icon={<ShoppingCart className="h-4 w-4" />}
           rows={[
-            ["Total", count(data.analytics.cartMetrics.total)],
-            ["Active", count(data.analytics.cartMetrics.active)],
+            [t("cartFunnel.total"), count(data.analytics.cartMetrics.total)],
+            [t("cartFunnel.active"), count(data.analytics.cartMetrics.active)],
             [
-              "Converted",
+              t("cartFunnel.converted"),
               `${count(data.analytics.cartMetrics.converted)} · ${pct(
                 data.analytics.cartMetrics.conversionRate,
               )}`,
             ],
             [
-              "Abandoned",
+              t("cartFunnel.abandoned"),
               `${count(data.analytics.cartMetrics.abandoned)} · ${pct(
                 data.analytics.cartMetrics.abandonmentRate,
               )}`,
@@ -439,14 +458,17 @@ function SuperAdminBreakdowns({ data }: { data: SuperAdminPayload }) {
           ]}
         />
         <MiniStats
-          title="Customers"
+          title={t("customersCard.title")}
           icon={<Users className="h-4 w-4" />}
           rows={[
-            ["Total", count(data.analytics.customerMetrics.total)],
-            ["New (range)", count(data.analytics.customerMetrics.newInRange)],
-            ["Buyers", count(data.analytics.customerMetrics.buyers)],
+            [t("customersCard.total"), count(data.analytics.customerMetrics.total)],
             [
-              "Repeat",
+              t("customersCard.newInRange"),
+              count(data.analytics.customerMetrics.newInRange),
+            ],
+            [t("customersCard.buyers"), count(data.analytics.customerMetrics.buyers)],
+            [
+              t("customersCard.repeat"),
               `${count(data.analytics.customerMetrics.repeatBuyers)} · ${pct(
                 data.analytics.customerMetrics.repeatRate,
               )}`,
@@ -454,12 +476,15 @@ function SuperAdminBreakdowns({ data }: { data: SuperAdminPayload }) {
           ]}
         />
         <MiniStats
-          title="Feature toggles"
+          title={t("featureToggles.title")}
           icon={<BadgeCheck className="h-4 w-4" />}
           rows={[
-            ["Total", count(data.analytics.settingsOverview.total)],
-            ["Active", count(data.analytics.settingsOverview.active)],
-            ["Redis-cached", count(data.analytics.settingsOverview.cached)],
+            [t("featureToggles.total"), count(data.analytics.settingsOverview.total)],
+            [t("featureToggles.active"), count(data.analytics.settingsOverview.active)],
+            [
+              t("featureToggles.cached"),
+              count(data.analytics.settingsOverview.cached),
+            ],
           ]}
         />
       </div>
@@ -472,37 +497,41 @@ function SuperAdminBreakdowns({ data }: { data: SuperAdminPayload }) {
 /* ================================================================== */
 
 function KpiStrip({ summary }: { summary: Summary }) {
+  const t = useTranslations("admin.dashboard");
+
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
       <Kpi
-        label="Revenue"
+        label={t("kpi.revenue")}
         value={formatCurrency(summary.totalRevenue)}
         icon={<IndianRupee className="h-3.5 w-3.5" />}
         tone="emerald"
       />
       <Kpi
-        label="Orders"
+        label={t("kpi.orders")}
         value={count(summary.totalOrders)}
-        hint={`${summary.pendingOrders} pending`}
+        hint={t("kpi.pending", { count: count(summary.pendingOrders) })}
         icon={<ShoppingCart className="h-3.5 w-3.5" />}
         tone="sky"
       />
       <Kpi
-        label="AOV"
+        label={t("kpi.aov")}
         value={formatCurrency(summary.averageOrderValue)}
         icon={<TrendingUp className="h-3.5 w-3.5" />}
         tone="violet"
       />
       <Kpi
-        label="Customers"
+        label={t("kpi.customers")}
         value={count(summary.totalCustomers)}
         icon={<Users className="h-3.5 w-3.5" />}
         tone="neutral"
       />
       <Kpi
-        label="Low stock"
+        label={t("kpi.lowStock")}
         value={count(summary.lowStockCount)}
-        hint={`${summary.activeProducts} active products`}
+        hint={t("kpi.activeProducts", {
+          count: count(summary.activeProducts),
+        })}
         icon={<AlertTriangle className="h-3.5 w-3.5" />}
         tone={summary.lowStockCount > 0 ? "amber" : "neutral"}
       />
@@ -597,7 +626,9 @@ function BarList({
     trailing?: string;
   }[];
 }) {
-  if (items.length === 0) return <EmptyRow text="No data" />;
+  const t = useTranslations("admin.dashboard");
+
+  if (items.length === 0) return <EmptyRow text={t("noData")} />;
   const max = Math.max(...items.map((i) => i.value), 1);
 
   return (

@@ -3,8 +3,9 @@
 import Image from "next/image";
 
 import axios from "axios";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { Link } from "../../../../i18n/routing";
 import toast from "react-hot-toast";
 import {
   AlertCircle,
@@ -54,6 +55,7 @@ export default function ProductDetailClient({
 }: {
   productId: string;
 }) {
+  const t = useTranslations("manager.product");
   const [data, setData] = useState<ProductDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -70,11 +72,11 @@ export default function ProductDetailClient({
       );
       setData(res.data);
     } catch (err) {
-      setError(getAxiosErrorMessage(err, "Failed to load the product"));
+      setError(getAxiosErrorMessage(err, t("loadFailed")));
     } finally {
       setLoading(false);
     }
-  }, [productId]);
+  }, [productId, t]);
 
   useEffect(() => {
     const ahem = () => {
@@ -98,7 +100,7 @@ export default function ProductDetailClient({
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <SectionEyebrow href="/manager/product-studio/products">
-                Product overview
+                {t("eyebrow")}
               </SectionEyebrow>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <h1 className="text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
@@ -119,21 +121,21 @@ export default function ProductDetailClient({
                 <RefreshCw
                   className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
                 />
-                <span className="hidden sm:inline">Refresh</span>
+                <span className="hidden sm:inline">{t("refresh")}</span>
               </button>
               <Link
                 href={`/manager/product-studio/products/${data.product.code || data.product.id}/edit`}
                 className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-stone-700 transition-colors hover:border-stone-300 hover:bg-stone-50"
               >
                 <Pencil className="h-3.5 w-3.5" />
-                Edit product
+                {t("editProduct")}
               </Link>
               <button
                 onClick={() => setGenerateOpen(true)}
                 className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-rose-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600"
               >
                 <Wand2 className="h-3.5 w-3.5" />
-                Generate variants
+                {t("generateVariants")}
               </button>
             </div>
           </div>
@@ -144,7 +146,7 @@ export default function ProductDetailClient({
         <SectionDivider className="my-6" size={11} />
 
         {loading && !data && (
-          <CustomLoader fullScreen={false} label="Loading the product…" />
+          <CustomLoader fullScreen={false} label={t("loadingProduct")} />
         )}
 
         {error && !loading && (
@@ -152,7 +154,7 @@ export default function ProductDetailClient({
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
             <div className="flex-1">
               <p className="text-sm font-semibold text-rose-800">
-                Couldn&apos;t load the product
+                {t("errorTitle")}
               </p>
               <p className="mt-0.5 text-xs text-rose-700">{error}</p>
             </div>
@@ -160,7 +162,7 @@ export default function ProductDetailClient({
               onClick={() => void load()}
               className="shrink-0 cursor-pointer rounded-full border border-rose-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100"
             >
-              Retry
+              {t("retry")}
             </button>
           </div>
         )}
@@ -211,6 +213,7 @@ export default function ProductDetailClient({
 /* ================================================================== */
 
 function StatsStrip({ stats }: { stats: ProductDetailResponse["stats"] }) {
+  const t = useTranslations("manager.product");
   const priceLabel =
     stats.minPrice === null
       ? "—"
@@ -220,48 +223,51 @@ function StatsStrip({ stats }: { stats: ProductDetailResponse["stats"] }) {
 
   const items = [
     {
-      label: "Variants",
+      label: t("statVariants"),
       value: String(stats.variantCount),
       hint:
         stats.variantCount === 0
-          ? "Not generated yet"
-          : `${stats.lowStock} low · ${stats.outOfStock} out`,
+          ? t("notGenerated")
+          : t("variantsHint", {
+              low: stats.lowStock,
+              out: stats.outOfStock,
+            }),
       icon: <Layers className="h-3.5 w-3.5" />,
     },
     {
-      label: "Stock",
+      label: t("statStock"),
       value: stats.totalStock.toLocaleString("en-IN"),
-      hint: "Units across variants",
+      hint: t("stockHint"),
       icon: <Boxes className="h-3.5 w-3.5" />,
     },
     {
-      label: "Price",
+      label: t("statPrice"),
       value: priceLabel,
-      hint: "Variant price range",
+      hint: t("priceHint"),
       icon: <IndianRupee className="h-3.5 w-3.5" />,
     },
     {
-      label: "Orders",
+      label: t("statOrders"),
       value: stats.orders.toLocaleString("en-IN"),
-      hint: "Non-cancelled orders",
+      hint: t("ordersHint"),
       icon: <Package className="h-3.5 w-3.5" />,
     },
     {
-      label: "Units sold",
+      label: t("statUnits"),
       value: stats.unitsSold.toLocaleString("en-IN"),
-      hint: "Across all variants",
+      hint: t("unitsHint"),
       icon: <TrendingUp className="h-3.5 w-3.5" />,
     },
     {
-      label: "Revenue",
+      label: t("statRevenue"),
       value: formatCurrency(stats.revenue),
-      hint: "Order item totals",
+      hint: t("revenueHint"),
       icon: <IndianRupee className="h-3.5 w-3.5" />,
     },
     {
-      label: "Wishlisted",
+      label: t("statWishlisted"),
       value: stats.wishlistShoppers.toLocaleString("en-IN"),
-      hint: "Shoppers who saved it",
+      hint: t("wishlistedHint"),
       icon: <Heart className="h-3.5 w-3.5" />,
     },
   ];
@@ -296,6 +302,7 @@ function StatsStrip({ stats }: { stats: ProductDetailResponse["stats"] }) {
 /* ================================================================== */
 
 function BaseDetails({ data }: { data: ProductDetailResponse }) {
+  const t = useTranslations("manager.product");
   const { product } = data;
 
   /* Group the assigned categories so sub categories hang under their parent
@@ -314,13 +321,13 @@ function BaseDetails({ data }: { data: ProductDetailResponse }) {
 
   return (
     <div className="h-full rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-5">
-      <SectionEyebrow>Base product</SectionEyebrow>
+      <SectionEyebrow>{t("baseEyebrow")}</SectionEyebrow>
       <h2 className="mt-1 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
-        About this item
+        {t("about")}
       </h2>
 
       <p className="mt-3 text-sm leading-relaxed text-stone-700">
-        {product.briefDescription || "No short description yet."}
+        {product.briefDescription || t("noShortDesc")}
       </p>
 
       {product.description && (
@@ -332,17 +339,17 @@ function BaseDetails({ data }: { data: ProductDetailResponse }) {
       <div className="mt-4">
         <div className="flex items-baseline justify-between gap-2">
           <p className="text-[10px] font-semibold tracking-wider text-stone-500 uppercase">
-            Categories
+            {t("categories")}
           </p>
           {data.categories.length > 0 && (
             <span className="text-[10px] font-medium text-stone-400">
-              {data.categories.length} assigned
+              {t("assigned", { count: data.categories.length })}
             </span>
           )}
         </div>
 
         {data.categories.length === 0 ? (
-          <p className="mt-1 text-xs text-stone-400">No categories assigned.</p>
+          <p className="mt-1 text-xs text-stone-400">{t("noCategories")}</p>
         ) : (
           <div className="mt-1.5 space-y-1.5">
             {rootCategories.map((root) => {
@@ -364,7 +371,7 @@ function BaseDetails({ data }: { data: ProductDetailResponse }) {
                       </span>
                     )}
                     <span className="shrink-0 rounded-full bg-stone-100 px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-stone-500 uppercase">
-                      Main
+                      {t("main")}
                     </span>
                   </div>
 
@@ -387,7 +394,7 @@ function BaseDetails({ data }: { data: ProductDetailResponse }) {
                             {sub.name}
                           </span>
                           <span className="ml-2 shrink-0 rounded-full bg-white px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-stone-400 uppercase ring-1 ring-stone-200">
-                            Sub
+                            {t("sub")}
                           </span>
                         </div>
                       ))}
@@ -402,7 +409,7 @@ function BaseDetails({ data }: { data: ProductDetailResponse }) {
                 <div className="flex items-center gap-1.5 px-2.5 py-1.5">
                   <FolderTree className="h-3 w-3 shrink-0 text-stone-300" />
                   <span className="min-w-0 flex-1 text-[11px] font-medium wrap-break-word text-stone-500">
-                    Sub categories without their main
+                    {t("orphans")}
                   </span>
                 </div>
                 <div className="border-t border-dashed border-stone-200 py-1 pr-2.5">
@@ -431,7 +438,7 @@ function BaseDetails({ data }: { data: ProductDetailResponse }) {
           Options
         </p>
         {data.options.length === 0 ? (
-          <p className="mt-1 text-xs text-stone-400">No options attached.</p>
+          <p className="mt-1 text-xs text-stone-400">{t("noOptions")}</p>
         ) : (
           <div className="mt-1.5 space-y-2">
             {data.options.map((option) => (
@@ -459,10 +466,10 @@ function BaseDetails({ data }: { data: ProductDetailResponse }) {
 
       <div className="mt-4">
         <p className="text-[10px] font-semibold tracking-wider text-stone-500 uppercase">
-          Product Tags
+          {t("productTags")}
         </p>
         {data.tags.length === 0 ? (
-          <p className="mt-1 text-xs text-stone-400">No tags added.</p>
+          <p className="mt-1 text-xs text-stone-400">{t("noTags")}</p>
         ) : (
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             {data.tags.map((tag) => (
@@ -482,7 +489,7 @@ function BaseDetails({ data }: { data: ProductDetailResponse }) {
           {data.features.length > 0 && (
             <div>
               <h3 className="text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
-                Features
+                {t("features")}
               </h3>
               <ul className="mt-2 space-y-1.5">
                 {data.features.map((item) => (
@@ -501,7 +508,7 @@ function BaseDetails({ data }: { data: ProductDetailResponse }) {
           {data.careInstructions.length > 0 && (
             <div>
               <h3 className="text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
-                Care Instructions
+                {t("care")}
               </h3>
               <ul className="mt-2 space-y-1.5">
                 {data.careInstructions.map((item) => (
@@ -521,39 +528,42 @@ function BaseDetails({ data }: { data: ProductDetailResponse }) {
 
       <div className="mt-5 border-t border-stone-100 pt-4">
         <h3 className="text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
-          Product Specifications
+          {t("specs")}
         </h3>
       </div>
 
       <div className="mt-2.5 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
         <dl className="space-y-2 text-xs">
           <DetailRow
-            label="Delivery"
+            label={t("delivery")}
             value={formatCurrency(product.deliveryCharges)}
           />
-          <DetailRow label="Processing" value={product.processingTime || "—"} />
           <DetailRow
-            label="Dimensions"
+            label={t("processing")}
+            value={product.processingTime || "—"}
+          />
+          <DetailRow
+            label={t("dimensions")}
             value={formatDimensions(product.dimensions)}
           />
         </dl>
 
         <dl className="space-y-2 text-xs">
-          <DetailRow label="Status" value={product.status} capitalize />
+          <DetailRow label={t("status")} value={product.status} capitalize />
           <DetailRow
-            label="Featured"
-            value={product.isFeatured ? "Yes" : "No"}
+            label={t("featured")}
+            value={product.isFeatured ? t("yes") : t("no")}
           />
           <DetailRow
-            label="Showcase"
-            value={product.mainShowcase ? "Yes" : "No"}
+            label={t("showcase")}
+            value={product.mainShowcase ? t("yes") : t("no")}
           />
           <DetailRow
-            label="Created"
+            label={t("created")}
             value={formatDateTime(product.createdAt, { format: "date-long" })}
           />
           <DetailRow
-            label="Updated"
+            label={t("updated")}
             value={formatDateTime(product.updatedAt, { format: "date-long" })}
           />
         </dl>
@@ -562,7 +572,7 @@ function BaseDetails({ data }: { data: ProductDetailResponse }) {
       {(product.metaTitle || product.metaDescription) && (
         <div className="mt-5 border-t border-stone-100 pt-4">
           <h3 className="text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
-            SEO
+            {t("seo")}
           </h3>
           {product.metaTitle && (
             <p className="mt-2 text-sm font-medium text-stone-800">
@@ -633,6 +643,7 @@ function VariantsSection({
   productRef: string;
   onGenerate: () => void;
 }) {
+  const t = useTranslations("manager.product");
   const active = variants.filter((variant) => variant.status === "active");
   const disabled = variants.filter((variant) => variant.status !== "active");
 
@@ -640,15 +651,15 @@ function VariantsSection({
     <section className="rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <SectionEyebrow>Purchasable</SectionEyebrow>
+          <SectionEyebrow>{t("variantsEyebrow")}</SectionEyebrow>
           <h2 className="mt-1 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
-            Variants{" "}
+            {t("variantsTitle")}{" "}
             <span className="font-normal text-stone-400">
               ({variants.length})
             </span>
           </h2>
           <p className="mt-0.5 text-[11px] text-stone-500">
-            Each variant is what the customer actually buys.
+            {t("variantsHint")}
           </p>
         </div>
         <button
@@ -656,7 +667,7 @@ function VariantsSection({
           className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-rose-500 px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600"
         >
           <Wand2 className="h-3 w-3" />
-          {variants.length === 0 ? "Generate variants" : "Regenerate"}
+          {variants.length === 0 ? t("generateVariants") : t("regenerate")}
         </button>
       </div>
 
@@ -664,30 +675,29 @@ function VariantsSection({
         <div className="mt-3 flex flex-col items-center gap-2 rounded-2xl border border-dashed border-rose-200/70 bg-rose-50/30 py-9 text-center">
           <Layers className="h-5 w-5 text-rose-400" />
           <p className="text-sm font-semibold text-stone-800">
-            No variants yet
+            {t("noVariants")}
           </p>
           <p className="max-w-sm text-[11px] leading-relaxed text-stone-500">
-            Generate one variant per combination of this product&apos;s option
-            values. SKUs are built from the product code and the values.
+            {t("noVariantsBody")}
           </p>
         </div>
       ) : (
         <div className="mt-3 space-y-4">
           <VariantGroup
-            title="Active variants"
-            hint="Live on the storefront."
+            title={t("activeTitle")}
+            hint={t("activeHint")}
             tone="active"
             variants={active}
             productRef={productRef}
-            empty="No active variants yet — complete one and activate it."
+            empty={t("activeEmpty")}
           />
           <VariantGroup
-            title="Disabled variants"
-            hint="Hidden from the storefront."
+            title={t("disabledTitle")}
+            hint={t("disabledHint")}
             tone="disabled"
             variants={disabled}
             productRef={productRef}
-            empty="No disabled variants."
+            empty={t("disabledEmpty")}
           />
         </div>
       )}
@@ -753,6 +763,7 @@ function VariantRow({
   variant: ProductVariantSummary;
   productRef: string;
 }) {
+  const t = useTranslations("manager.product");
   return (
     <li>
       <Link
@@ -791,10 +802,10 @@ function VariantRow({
             ))}
             {variant.hideStock && (
               <span
-                title="Shown as out of stock on the storefront"
+                title={t("hiddenTitle")}
                 className="rounded-full border border-amber-200/70 bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700"
               >
-                Hidden
+                {t("hidden")}
               </span>
             )}
             {/* Read-only save count. Disabled versions keep the same chip in
@@ -803,9 +814,7 @@ function VariantRow({
             {/* TODO(wishlist): open a manager-only list of the shoppers who
                 saved this variant. Not built yet - counts are display only. */}
             <span
-              title={`${variant.wishlistCount.toLocaleString("en-IN")} ${
-                variant.wishlistCount === 1 ? "shopper has" : "shoppers have"
-              } saved this version`}
+              title={t("wishlistTitle", { count: variant.wishlistCount })}
               className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold tabular-nums ${
                 variant.status === "active"
                   ? "border-rose-200/70 bg-rose-50 text-rose-600"
@@ -834,7 +843,7 @@ function VariantRow({
               {formatCurrency(variant.price)}
             </span>
             <span className="text-[10px] text-stone-500">
-              · {variant.stock} in stock
+              · {variant.stock} {t("inStock")}
             </span>
             <span
               className={`rounded-full border px-1.5 py-0.5 text-[9px] font-semibold capitalize ${
@@ -843,7 +852,7 @@ function VariantRow({
                   : "border-stone-200/70 bg-stone-50 text-stone-600"
               }`}
             >
-              {variant.status}
+              {t(`state.${variant.status}`)}
             </span>
           </div>
         </div>
@@ -852,7 +861,9 @@ function VariantRow({
           <p className="text-xs font-semibold tabular-nums text-stone-900">
             {formatCurrency(variant.price)}
           </p>
-          <p className="text-[10px] text-stone-500">{variant.stock} in stock</p>
+          <p className="text-[10px] text-stone-500">
+            {variant.stock} {t("inStock")}
+          </p>
         </div>
 
         <span
@@ -862,7 +873,7 @@ function VariantRow({
               : "border-stone-200/70 bg-stone-50 text-stone-600"
           }`}
         >
-          {variant.status}
+          {t(`state.${variant.status}`)}
         </span>
 
         <ChevronRight className="h-4 w-4 shrink-0 text-stone-300 transition-transform group-hover:translate-x-0.5 group-hover:text-rose-500" />
@@ -876,10 +887,11 @@ function VariantRow({
 /* ================================================================== */
 
 function Stars({ rating }: { rating: number }) {
+  const t = useTranslations("manager.product");
   return (
     <span
       className="inline-flex items-center gap-0.5"
-      aria-label={`${rating} out of 5`}
+      aria-label={t("starsAria", { rating })}
     >
       {Array.from({ length: 5 }).map((_, i) => (
         <Star
@@ -904,13 +916,14 @@ function ReviewsSection({
   averageRating: number | null;
   reviewCount: number;
 }) {
+  const t = useTranslations("manager.product");
   return (
     <section className="rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-5">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <SectionEyebrow>Feedback</SectionEyebrow>
+          <SectionEyebrow>{t("reviewsEyebrow")}</SectionEyebrow>
           <h2 className="mt-1 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
-            Reviews{" "}
+            {t("reviewsTitle")}{" "}
             <span className="font-normal text-stone-400">({reviewCount})</span>
           </h2>
         </div>
@@ -927,10 +940,11 @@ function ReviewsSection({
       {reviews.length === 0 ? (
         <div className="mt-3 flex flex-col items-center gap-2 rounded-2xl border border-dashed border-stone-200 bg-stone-50/60 py-9 text-center">
           <Star className="h-5 w-5 text-stone-300" />
-          <p className="text-sm font-semibold text-stone-800">No reviews yet</p>
+          <p className="text-sm font-semibold text-stone-800">
+            {t("noReviews")}
+          </p>
           <p className="max-w-sm text-[11px] leading-relaxed text-stone-500">
-            Customer reviews for this product will appear here once they start
-            coming in.
+            {t("noReviewsBody")}
           </p>
         </div>
       ) : (
@@ -944,7 +958,7 @@ function ReviewsSection({
                 <Stars rating={review.rating} />
                 {!review.isApproved && (
                   <span className="rounded-full border border-amber-200/70 bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700 uppercase">
-                    Pending
+                    {t("pending")}
                   </span>
                 )}
                 <span className="ml-auto text-[10px] text-stone-400">
@@ -1019,6 +1033,7 @@ function GenerateVariantsModal({
   comboCount: number;
   onGenerated: () => void;
 }) {
+  const t = useTranslations("manager.product");
   const combos = useMemo(() => buildGenerateCombos(product), [product]);
   /** Combinations already covered by a variant are not ticked by default. */
   const existingKeys = useMemo(
@@ -1057,7 +1072,7 @@ function GenerateVariantsModal({
 
     const chosen = combos.filter((combo) => selected.includes(combo.key));
     if (chosen.length === 0) {
-      setFormError("Tick at least one combination to generate.");
+      setFormError(t("tickOne"));
       return;
     }
 
@@ -1074,10 +1089,10 @@ function GenerateVariantsModal({
         },
         { withCredentials: true },
       );
-      toast.success(res.data.message ?? "Variants generated");
+      toast.success(res.data.message ?? t("generated"));
       onGenerated();
     } catch (err) {
-      setFormError(getAxiosErrorMessage(err, "Could not generate variants"));
+      setFormError(getAxiosErrorMessage(err, t("generateFailed")));
     } finally {
       setSaving(false);
     }
@@ -1087,8 +1102,8 @@ function GenerateVariantsModal({
     <StudioModal
       open={open}
       onClose={onClose}
-      title="Generate variants"
-      subtitle="Tick the combinations you want. Any combination that already exists is left as it is."
+      title={t("generateTitle")}
+      subtitle={t("generateSubtitle")}
       wide
       footer={
         <>
@@ -1097,7 +1112,7 @@ function GenerateVariantsModal({
             onClick={onClose}
             className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-1.5 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50"
           >
-            Cancel
+            {t("cancel")}
           </button>
           <button
             type="button"
@@ -1110,16 +1125,18 @@ function GenerateVariantsModal({
             ) : (
               <Check className="h-3.5 w-3.5" />
             )}
-            Generate {selected.length} variant{selected.length === 1 ? "" : "s"}
+            {t("generateCount", { count: selected.length })}
           </button>
         </>
       }
     >
       {product.options.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-rose-200/70 bg-rose-50/30 px-4 py-8 text-center">
-          <p className="text-sm font-semibold text-stone-800">No options yet</p>
+          <p className="text-sm font-semibold text-stone-800">
+            {t("noOptionsModal")}
+          </p>
           <p className="mt-1 text-[11px] leading-relaxed text-stone-500">
-            Add options and values to this product before generating variants.
+            {t("noOptionsModalBody")}
           </p>
         </div>
       ) : (
@@ -1127,25 +1144,21 @@ function GenerateVariantsModal({
           <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-[11px] leading-relaxed text-amber-800">
             <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
-              <span className="font-semibold">
-                Variants cannot be removed once generated.
-              </span>{" "}
-              Please select the available variants for this base product
-              carefully — a wrong one can only be disabled from its variant
-              page. New variants start{" "}
-              <span className="font-semibold">inactive</span>: add a name, short
-              description, description and at least one photo, then activate
-              them.
+              <span className="font-semibold">{t("warningStrong")}</span>{" "}
+              {t("warningBody")}
             </span>
           </div>
 
           <div className="rounded-2xl border border-stone-200 bg-white px-3.5 py-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-[10px] font-semibold tracking-wider text-stone-500 uppercase">
-                Combinations
+                {t("combinations")}
               </p>
               <p className="text-[11px] text-stone-500">
-                {selected.length} of {comboCount} selected
+                {t("selectedOf", {
+                  selected: selected.length,
+                  total: comboCount,
+                })}
               </p>
             </div>
 
@@ -1156,7 +1169,7 @@ function GenerateVariantsModal({
                 onChange={toggleAll}
                 className="h-3.5 w-3.5 cursor-pointer accent-rose-500"
               />
-              All combinations
+              {t("selectAll")}
             </label>
 
             <ul className="mt-2 max-h-72 space-y-1.5 overflow-y-auto pr-1">
@@ -1187,14 +1200,13 @@ function GenerateVariantsModal({
             </ul>
 
             <p className="mt-2 text-[11px] leading-relaxed text-stone-500">
-              Combinations that already exist are skipped, so prices, stock and
-              orders on current variants stay untouched.
+              {t("skipsHint")}
             </p>
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field
-              label="Starting price (₹)"
+              label={t("startingPrice")}
               action={
                 <PricingQuizButton
                   onUse={(price) => setStartingPrice(String(price))}
@@ -1209,7 +1221,7 @@ function GenerateVariantsModal({
               />
             </Field>
 
-            <Field label="Stock per variant">
+            <Field label={t("stockPerVariant")}>
               <TextInput
                 type="number"
                 min={0}
@@ -1220,10 +1232,7 @@ function GenerateVariantsModal({
           </div>
 
           <p className="text-[11px] leading-relaxed text-stone-500">
-            Each new variant copies the base product&apos;s short description
-            and description. The SKU is built from{" "}
-            <code className="font-mono">{product.product.code}</code> plus the
-            option values, so every variant gets its own code.
+            {t("copyHint", { code: product.product.code })}
           </p>
 
           {formError && (

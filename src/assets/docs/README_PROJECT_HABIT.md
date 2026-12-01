@@ -68,3 +68,25 @@ Writing a second copy of something that already exists is a bug, not a shortcut.
 - For a normal change, the only checks to run are the static ones: `npx tsc --noEmit`, `npx eslint` on the touched files, and `npx next typegen` when routes/pages changed.
 - Report anything runtime-related that was not exercised as **manually untested** — do not test it yourself and do not claim it works.
 - If a failure can only be reproduced with a running server, stop at the static error and hand it over.
+
+# Git — never change history without direct approval
+
+- **No staging, no commits, no pushes.** Never run `git add`, `git stage`,
+  `git commit`, `git push`, `git pull`, `git fetch`, `git tag`, `git stash`,
+  `git merge`, `git rebase`, `git cherry-pick`, `git am` or `git revert` unless the
+  owner asked for that exact command in that exact turn (`commit this`,
+  `push it`). An instruction to change code is **not** permission to record it.
+- **No history rewriting.** `git reset` (any mode), `git commit --amend`,
+  `git push --force`, `git branch -D`, `git clean` and `git checkout -- <file>`
+  destroy or move work; they need explicit approval every single time.
+- **No silent recovery.** Do not run `git restore` / `git checkout` to undo a
+  mistake on your own — say what broke, name the files, and ask first. The owner
+  decides whether to restore, re-do, or keep the change.
+- **Moving tracked files** (`git mv`) is a workspace edit the owner may or may
+  not want staged — ask before renaming a tracked file, exactly like a commit.
+- **Read-only git is always fine:** `git status`, `git diff`, `git log`,
+  `git show`, `git ls-tree`, `git blame`, `git rev-parse`. Use these to
+  understand the tree; never to change it.
+- **Push is never automatic.** "Everything looks good" is not a signal to
+  commit — finish the work, report what changed, and wait.
+

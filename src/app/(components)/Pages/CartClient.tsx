@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import axios from "axios";
+import { useTranslations } from "next-intl";
 import {
   AlertCircle,
   ArrowRight,
@@ -29,12 +29,14 @@ import {
 } from "../../../utils/Cart/cartNotice.util";
 import { MAX_CART_QUANTITY } from "../../../utils/Cart/cartLimit.util";
 import type { CartItemView, CartResponse } from "../../../types/Cart.types";
+import { Link } from "../../../i18n/routing";
 
 /* -------------------------------------------------------------------------- */
 /*  /cart — login-first, so the proxy guarantees a signed-in user here        */
 /* -------------------------------------------------------------------------- */
 
 export default function CartClient() {
+  const t = useTranslations("cart");
   const [cart, setCart] = useState<CartResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -47,11 +49,11 @@ export default function CartClient() {
       setCart(res.data);
       setError(null);
     } catch (err) {
-      setError(getApiErrorMessage(err, "Could not load your cart right now."));
+      setError(getApiErrorMessage(err, t("loadError")));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -64,9 +66,7 @@ export default function CartClient() {
         setError(null);
       } catch (err) {
         if (!cancelled) {
-          setError(
-            getApiErrorMessage(err, "Could not load your cart right now."),
-          );
+          setError(getApiErrorMessage(err, t("loadError")));
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -77,7 +77,7 @@ export default function CartClient() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [t]);
 
   function retry() {
     setLoading(true);
@@ -124,7 +124,7 @@ export default function CartClient() {
         );
         return res.data;
       },
-      "Could not update this item",
+      t("updateError"),
     );
   }
 
@@ -137,7 +137,7 @@ export default function CartClient() {
         );
         return res.data;
       },
-      "Could not remove this item",
+      t("removeError"),
     );
   }
 
@@ -149,7 +149,7 @@ export default function CartClient() {
       setCart(res.data);
       window.dispatchEvent(new CustomEvent("cart:updated"));
     } catch (err) {
-      toast.error(getApiErrorMessage(err, "Could not clear your cart"));
+      toast.error(getApiErrorMessage(err, t("clearError")));
     } finally {
       setClearing(false);
     }
@@ -164,19 +164,19 @@ export default function CartClient() {
     <PageWrapper variant="form">
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
         <div className="min-w-0">
-          <SectionEyebrow>Cart</SectionEyebrow>
+          <SectionEyebrow>{t("eyebrow")}</SectionEyebrow>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
-            Your cart
+            {t("yourCart")}
           </h1>
         </div>
 
         <SectionDivider className="my-6" size={11} />
 
         {loading ? (
-          <CustomLoader fullScreen={false} label="Loading your cart…" />
+          <CustomLoader fullScreen={false} label={t("loadingCart")} />
         ) : error ? (
           <ErrorState
-            title="Cart unavailable"
+            title={t("unavailableTitle")}
             message={error}
             onRetry={retry}
           />
@@ -186,17 +186,16 @@ export default function CartClient() {
               <ShoppingBag className="h-5 w-5" />
             </div>
             <h2 className="mt-3 text-base font-semibold text-stone-900">
-              Your cart is empty
+              {t("emptyTitle")}
             </h2>
             <p className="mt-1 max-w-sm text-sm text-stone-600">
-              Handmade treasures are waiting — browse the collections and add
-              something you love.
+              {t("emptyBody")}
             </p>
             <Link
               href="/collections"
               className="mt-4 inline-flex items-center gap-1 rounded-full bg-rose-500 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-rose-600"
             >
-              Browse collections
+              {t("browseCollections")}
               <ArrowRight className="h-3 w-3" />
             </Link>
           </div>
@@ -216,7 +215,7 @@ export default function CartClient() {
 
             <aside className="rounded-2xl border border-rose-100 bg-white/90 p-5 backdrop-blur-sm sm:rounded-3xl lg:sticky lg:top-20">
               <h2 className="text-lg font-semibold tracking-tight text-stone-900">
-                Order summary
+                {t("orderSummary")}
               </h2>
 
               {availabilityNotice && (
@@ -228,19 +227,19 @@ export default function CartClient() {
 
               <dl className="mt-4 space-y-2 text-sm">
                 <div className="flex items-center justify-between gap-2">
-                  <dt className="text-stone-500">Items</dt>
+                  <dt className="text-stone-500">{t("items")}</dt>
                   <dd className="font-semibold tabular-nums text-stone-900">
                     {summary.itemCount}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <dt className="text-stone-500">Quantity</dt>
+                  <dt className="text-stone-500">{t("quantity")}</dt>
                   <dd className="font-semibold tabular-nums text-stone-900">
                     {summary.quantity}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2 border-t border-stone-100 pt-2.5">
-                  <dt className="font-semibold text-stone-700">Subtotal</dt>
+                  <dt className="font-semibold text-stone-700">{t("subtotal")}</dt>
                   <dd className="text-lg font-semibold tabular-nums text-emerald-700">
                     {formatCurrency(summary.subtotal)}
                   </dd>
@@ -248,15 +247,14 @@ export default function CartClient() {
               </dl>
 
               <p className="mt-2 text-[11px] leading-relaxed text-stone-500">
-                Only available lines are counted. Checkout is coming soon — your
-                cart is saved to your account.
+                {t("summaryNote")}
               </p>
 
               <Link
                 href="/collections"
                 className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-xl bg-rose-500 px-3 py-2.5 text-sm font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600"
               >
-                Continue shopping
+                {t("continueShopping")}
                 <ArrowRight className="h-4 w-4" />
               </Link>
 
@@ -271,7 +269,7 @@ export default function CartClient() {
                 ) : (
                   <Trash2 className="h-3.5 w-3.5" />
                 )}
-                Clear cart
+                {t("clearCart")}
               </button>
             </aside>
           </div>
@@ -301,11 +299,12 @@ function CartRow({
     compareAt !== null && compareAt > item.price
       ? Math.round((1 - item.price / compareAt) * 100)
       : null;
+  const cartT = useTranslations("cart");
   const reason = item.available
     ? null
     : item.status === "inactive"
-      ? "No longer available"
-      : "Out of stock";
+      ? cartT("noLongerAvailable")
+      : cartT("outOfStock");
 
   return (
     <li
@@ -351,7 +350,7 @@ function CartRow({
             {reason && (
               <p className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-stone-200 bg-stone-100 px-2 py-0.5 text-[10px] font-semibold text-stone-600">
                 <AlertCircle className="h-3 w-3" />
-                {reason} — not counted in your subtotal
+                {cartT("reasonNote", { reason })}
               </p>
             )}
           </div>
@@ -360,8 +359,8 @@ function CartRow({
             type="button"
             onClick={onRemove}
             disabled={busy}
-            aria-label={`Remove ${item.name} from your cart`}
-            title="Remove"
+            aria-label={cartT("removeItem", { name: item.name })}
+            title={cartT("remove")}
             className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-stone-200 bg-white text-stone-500 transition-colors hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy ? (
@@ -383,7 +382,7 @@ function CartRow({
                   {formatCurrency(compareAt)}
                 </span>{" "}
                 <span className="font-semibold text-emerald-600">
-                  Save {discount}%
+                  {cartT("savePercent", { percent: discount })}
                 </span>
               </p>
             )}
@@ -398,7 +397,7 @@ function CartRow({
                 !item.available ||
                 item.quantity <= (item.minOrderQty ?? 1)
               }
-              aria-label="Decrease quantity"
+              aria-label={cartT("decreaseQuantity")}
               className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-l-xl text-stone-600 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Minus className="h-3 w-3" />
@@ -418,7 +417,7 @@ function CartRow({
                     MAX_CART_QUANTITY,
                   )
               }
-              aria-label="Increase quantity"
+              aria-label={cartT("increaseQuantity")}
               className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-r-xl text-stone-600 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Plus className="h-3 w-3" />
@@ -426,7 +425,7 @@ function CartRow({
           </div>
 
           <div className="text-right">
-            <p className="text-[10px] text-stone-400">Line total</p>
+            <p className="text-[10px] text-stone-400">{cartT("lineTotal")}</p>
             <p
               className={`text-sm font-semibold tabular-nums ${
                 item.available

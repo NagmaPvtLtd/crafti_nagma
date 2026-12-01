@@ -8,8 +8,8 @@ changing `users.role`. Reached from the navbar's Admin section (`User Manager`, 
 
 | File | Purpose |
 | --- | --- |
-| `src/app/admin/user-manager/page.tsx` | Route shell and page metadata |
-| `src/app/(components)/Pages/Admin/UserManagerClient.tsx` | List UI, filters, pagination, role select, contact modal |
+| `src/app/[locale]/admin/user-manager/page.tsx` | Route shell and page metadata |
+| `src/app/(components)/Pages/Admin/UserManagerClient.tsx` | List UI, filters, pagination, role select, contact modal — copy lives in the `admin.users` namespace |
 | `src/app/(components)/utils/ContactModal.tsx` | Reusable Call / WhatsApp popup for a selected phone number |
 | `src/app/api/admin/users/route.ts` | `GET` — searchable, filterable, paginated user list |
 | `src/app/api/admin/users/[userId]/route.ts` | `PATCH` — role change / access removal |

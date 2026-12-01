@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import Image from "next/image";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import axios from "axios";
 import useEmblaCarousel from "embla-carousel-react";
 import {
@@ -46,12 +46,26 @@ import type {
   CollectionVariant,
   CollectionVariantRef,
 } from "../../../types/Collection.types";
+import { Link, usePathname, useRouter } from "../../../i18n/routing";
 
 /* -------------------------------------------------------------------------- */
 /*  Star row — Amazon-style rating under the title                            */
 /* -------------------------------------------------------------------------- */
 
-function ReviewStars({ average, count }: { average: number; count: number }) {
+function ReviewStars({
+  average,
+  count,
+  oneReview = "· 1 review",
+  manyReviews = "· # reviews",
+  noReviewsYet = "No reviews yet",
+}: {
+  average: number;
+  count: number;
+  oneReview?: string;
+  /** ICU string with `#` for the count — resolved by the caller. */
+  manyReviews?: string;
+  noReviewsYet?: string;
+}) {
   const rounded = Math.round(average);
 
   return (
@@ -74,12 +88,15 @@ function ReviewStars({ average, count }: { average: number; count: number }) {
             {average.toFixed(1)}
           </span>
           <span className="text-[11px] text-stone-500">
-            · {count} review{count === 1 ? "" : "s"}
+            {(count === 1 ? oneReview : manyReviews).replace(
+              "#",
+              String(count),
+            )}
           </span>
         </>
       ) : (
         <span className="flex items-center self-center text-[11px] leading-none text-stone-500">
-          No reviews yet
+          {noReviewsYet}
         </span>
       )}
     </div>
@@ -103,20 +120,26 @@ function WishlistHeart({
   locked,
   onClick,
   large = false,
+  saveLabel = "Save to wishlist",
+  removeLabel = "Remove from wishlist",
 }: {
   saved: boolean;
   locked: boolean;
   onClick: () => void;
   large?: boolean;
+  saveLabel?: string;
+  removeLabel?: string;
 }) {
+  const label = saved ? removeLabel : saveLabel;
+
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={locked}
       aria-pressed={saved}
-      aria-label={saved ? "Remove from wishlist" : "Save to wishlist"}
-      title={saved ? "Remove from wishlist" : "Save to wishlist"}
+      aria-label={label}
+      title={label}
       className={`inline-flex shrink-0 cursor-pointer items-center justify-center border transition-colors disabled:cursor-wait disabled:opacity-40 ${
         large ? "h-11 w-12 rounded-xl sm:h-10 sm:w-10" : "h-8 w-8 rounded-full"
       } ${
@@ -176,12 +199,24 @@ function DetailList({ title, items }: { title: string; items: string[] }) {
  * 15 or more  → "Only 20 left in stock!"
  * 5 – 14      → "Only a few left in stock!"
  * under 5     → "Low stock! Hurry up!"
+ *
+ * The wording is translated by the caller. The "only N left" string is an ICU
+ * message, so the caller passes the count straight into `t()` — next-intl fills
+ * `{stock}` in and this helper just returns the finished sentence.
  */
-function stockLabel(stock: number | null): string {
-  if (stock === null) return "In stock";
-  if (stock < 5) return "Low stock! Hurry up!";
-  if (stock < 10) return "Only a few left in stock!";
-  return `Only ${stock} left in stock!`;
+function stockLabel(
+  stock: number | null,
+  labels: {
+    inStock: string;
+    lowStock: string;
+    fewLeft: string;
+    onlyN: string;
+  },
+): string {
+  if (stock === null) return labels.inStock;
+  if (stock < 5) return labels.lowStock;
+  if (stock < 10) return labels.fewLeft;
+  return labels.onlyN;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -224,6 +259,7 @@ export default function CollectionProduct({ code }: { code: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const t = useTranslations("product");
   const requestedSku = searchParams.get("variant") ?? "";
 
   const [product, setProduct] = useState<CollectionProductDetail | null>(null);
@@ -304,8 +340,8 @@ export default function CollectionProduct({ code }: { code: string }) {
         const status = axios.isAxiosError(err) ? err.response?.status : null;
         setError(
           status === 404
-            ? "This product does not exist or is no longer available."
-            : "Could not load this product right now.",
+            ? t("notFoundError")
+            : t("loadError"),
         );
       } finally {
         if (!cancelled) {
@@ -319,7 +355,7 @@ export default function CollectionProduct({ code }: { code: string }) {
     return () => {
       cancelled = true;
     };
-  }, [code, requestedSku, pathname, router]);
+  }, [code, requestedSku, pathname, router, t]);
 
   /** `addCart`/`qty` are written by the login round-trip — used once, then cleaned. */
   const autoAddRef = useRef<string | null>(null);
@@ -341,11 +377,9 @@ export default function CollectionProduct({ code }: { code: string }) {
           quantity: quantityToAdd,
         });
         window.dispatchEvent(new CustomEvent("cart:updated"));
-        toast.success("Added to cart");
+        toast.success(t("addedToCart"));
       } catch (err) {
-        toast.error(
-          getApiErrorMessage(err, "Could not add this item to your cart"),
-        );
+        toast.error(getApiErrorMessage(err, t("couldNotAdd")));
       } finally {
         /* Whatever the product effect put in the URL stays; only the two
            cart params are dropped, so a refresh cannot add twice. */
@@ -361,7 +395,7 @@ export default function CollectionProduct({ code }: { code: string }) {
         );
       }
     })();
-  }, [router, searchParams]);
+  }, [router, searchParams, t]);
 
   const options = product?.options ?? [];
 
@@ -495,11 +529,11 @@ export default function CollectionProduct({ code }: { code: string }) {
       }
 
       await navigator.clipboard.writeText(url);
-      toast.success("Link copied — share it anywhere");
+      toast.success(t("linkCopied"));
     } catch (err) {
       /* Closing the native share sheet is not an error. */
       if (err instanceof DOMException && err.name === "AbortError") return;
-      toast.error("Could not share this link");
+      toast.error(t("shareError"));
     }
   }
 
@@ -531,9 +565,7 @@ export default function CollectionProduct({ code }: { code: string }) {
 
       if (result.ok) {
         toast.success(
-          savedToWishlist
-            ? "Removed from your wishlist"
-            : "Saved to your wishlist",
+          savedToWishlist ? t("removedFromWishlist") : t("savedToWishlist"),
         );
         return;
       }
@@ -608,10 +640,12 @@ export default function CollectionProduct({ code }: { code: string }) {
 
   const displayName = variant?.name?.trim() || product?.name || code;
 
-  const whatsappMessage = `Hello, crafti nagma. I am interest in this product of yours!
+  /* The WhatsApp opener gets the locale's greeting; the product name and id
+     stay as the manager wrote them. */
+  const whatsappMessage = `${t("whatsappIntro")}
 
-Product Name: ${displayName}
-Product ID: ${variant?.sku ?? product?.code ?? code}`;
+${t("whatsappName")}: ${displayName}
+${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
 
   const whatsappUrl = `${whatsappNumberLink}?text=${encodeURIComponent(
     whatsappMessage,
@@ -651,21 +685,22 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
       window.dispatchEvent(new CustomEvent("cart:updated"));
 
       toast.custom(
-        (t) => (
+        /* `toastApi` — the translator `t` is taken in this component. */
+        (toastApi) => (
           <div className="flex items-center gap-3 rounded-2xl border border-rose-100 bg-white px-4 py-3 shadow-lg shadow-rose-100/50">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
             <span className="text-sm font-medium text-stone-800">
-              Added to cart
+              {t("addedToCart")}
             </span>
             <button
               type="button"
               onClick={() => {
-                toast.dismiss(t.id);
+                toast.dismiss(toastApi.id);
                 router.push("/cart");
               }}
               className="cursor-pointer rounded-full bg-rose-500 px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-rose-600"
             >
-              View cart
+              {t("viewCart")}
             </button>
           </div>
         ),
@@ -700,11 +735,11 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
         <nav className="flex flex-wrap items-center gap-1 text-[11px] text-stone-500">
           <Link href="/" className="hover:text-rose-600">
-            Home
+            {t("home")}
           </Link>
           <ChevronRight className="h-3 w-3 text-stone-300" />
           <Link href="/collections" className="hover:text-rose-600">
-            Collections
+            {t("collections")}
           </Link>
           {product?.category && (
             <>
@@ -734,14 +769,14 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
         <SectionDivider className="my-6" size={11} />
 
         {loading ? (
-          <CustomLoader fullScreen={false} label="Loading the product…" />
+          <CustomLoader fullScreen={false} label={t("loadingProduct")} />
         ) : error || !product ? (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 bg-white/70 px-6 py-14 text-center backdrop-blur-sm sm:rounded-3xl">
             <div className="flex h-12 w-12 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-500">
               <AlertCircle className="h-5 w-5" />
             </div>
             <h1 className="mt-3 text-base font-semibold text-stone-900">
-              Product unavailable
+              {t("unavailableHeading")}
             </h1>
             <p className="mt-1 max-w-sm text-sm text-stone-600">{error}</p>
             <Link
@@ -749,7 +784,7 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
               className="mt-4 inline-flex items-center gap-1 rounded-full bg-stone-900 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-stone-800"
             >
               <ArrowLeft className="h-3 w-3" />
-              Back to collections
+              {t("backToCollections")}
             </Link>
           </div>
         ) : (
@@ -773,7 +808,9 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                             <button
                               type="button"
                               onClick={() => setViewerOpen(true)}
-                              aria-label={`View photo ${index + 1} full screen`}
+                              aria-label={t("viewPhotoFull", {
+                              index: index + 1,
+                            })}
                               className="absolute inset-0 cursor-zoom-in"
                             >
                               <Image
@@ -797,7 +834,7 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                     <button
                       type="button"
                       onClick={() => setViewerOpen(true)}
-                      aria-label="View photo full screen"
+                      aria-label={t("viewPhotoFullSingle")}
                       className="absolute top-3 right-3 z-10 cursor-pointer rounded-full bg-white/90 p-1.5 text-stone-700 shadow-md ring-1 ring-stone-200/60 transition-colors hover:bg-white"
                     >
                       <Maximize2 className="h-3.5 w-3.5" />
@@ -808,7 +845,7 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                     <>
                       <button
                         type="button"
-                        aria-label="Previous image"
+                        aria-label={t("previousImage")}
                         onClick={() => emblaApi?.scrollPrev()}
                         className="absolute top-1/2 left-2 z-10 -translate-y-1/2 cursor-pointer rounded-full bg-white/90 p-1.5 text-stone-700 shadow-md transition-colors hover:bg-white"
                       >
@@ -816,7 +853,7 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                       </button>
                       <button
                         type="button"
-                        aria-label="Next image"
+                        aria-label={t("nextImage")}
                         onClick={() => emblaApi?.scrollNext()}
                         className="absolute top-1/2 right-2 z-10 -translate-y-1/2 cursor-pointer rounded-full bg-white/90 p-1.5 text-stone-700 shadow-md transition-colors hover:bg-white"
                       >
@@ -840,7 +877,7 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                             emblaApi?.scrollTo(index);
                             thumbsApi?.scrollTo(index);
                           }}
-                          aria-label={`Show photo ${index + 1}`}
+                          aria-label={t("showPhoto", { index: index + 1 })}
                           aria-pressed={index === imageIndex}
                           className={`relative h-16 w-16 shrink-0 cursor-pointer overflow-hidden rounded-xl border-2 transition-colors ${
                             index === imageIndex
@@ -882,8 +919,8 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                     <button
                       type="button"
                       onClick={() => void shareProduct()}
-                      aria-label="Share this product"
-                      title="Share this product"
+                      aria-label={t("shareProduct")}
+                      title={t("shareProduct")}
                       className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-stone-200 bg-white text-stone-500 transition-colors hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-600"
                     >
                       <Share2 className="h-4 w-4" />
@@ -895,6 +932,8 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                         saved={savedToWishlist}
                         locked={wishlistLocked}
                         onClick={() => void toggleWishlist()}
+                        saveLabel={t("saveToWishlist")}
+                        removeLabel={t("removeFromWishlist")}
                       />
                     )}
                   </div>
@@ -903,32 +942,35 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                 <ReviewStars
                   average={product.reviews.average}
                   count={product.reviews.count}
+                  oneReview={t("oneReview")}
+                  manyReviews={t("manyReviews")}
+                  noReviewsYet={t("noReviewsYet")}
                 />
 
                 {/* Public social proof: compact on screen, exact on the tooltip. */}
                 {product.wishlistCount > 0 && (
                   <p
                     className="mt-1.5 flex items-center gap-1.5 text-[11px] font-medium text-stone-500"
-                    title={`${product.wishlistCount.toLocaleString("en-IN")} ${
-                      product.wishlistCount === 1 ? "person has" : "people have"
-                    } saved this`}
+                    title={t("wishlistCountTitle", {
+                      count: product.wishlistCount,
+                    })}
                   >
                     <Heart
                       className="h-3 w-3 shrink-0 fill-rose-400 text-rose-400"
                       aria-hidden
                     />
                     <span>
-                      {formatCompactCount(product.wishlistCount)}{" "}
-                      {product.wishlistCount === 1
-                        ? "person saved this"
-                        : "people saved this"}
+                      {t("wishlistCount", {
+                        count: product.wishlistCount,
+                        compactCount: formatCompactCount(product.wishlistCount),
+                      })}
                     </span>
                   </p>
                 )}
 
                 {product.isFeatured && (
                   <span className="mt-2 inline-block rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-600">
-                    Featured
+                    {t("featured")}
                   </span>
                 )}
 
@@ -942,7 +984,7 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                 <div className="mt-4 flex flex-wrap items-end gap-2">
                   <p className="text-3xl font-semibold tabular-nums text-emerald-700">
                     {price === null
-                      ? "Price on request"
+                      ? t("priceOnRequest")
                       : formatCurrency(price)}
                   </p>
                   {compareAt !== null && compareAt > (price ?? 0) && (
@@ -952,7 +994,7 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                   )}
                   {discount !== null && (
                     <span className="text-[11px] font-semibold text-emerald-600">
-                      Save {discount}%
+                      {t("savePercent", { percent: discount })}
                     </span>
                   )}
                 </div>
@@ -967,16 +1009,21 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                     }`}
                   >
                     {!variant
-                      ? "Currently unavailable"
+                      ? t("unavailable")
                       : variant.status === "inactive"
-                        ? "Currently unavailable"
+                        ? t("unavailable")
                         : soldOut
-                          ? "Out of stock"
-                          : stockLabel(stock)}
+                          ? t("outOfStock")
+                          : stockLabel(stock, {
+                              inStock: t("inStock"),
+                              lowStock: t("lowStock"),
+                              fewLeft: t("fewLeft"),
+                              onlyN: t("onlyNLeft", { stock: stock ?? 0 }),
+                            })}
                   </span>
                   {variant?.isFeatured && (
                     <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 font-semibold text-rose-600">
-                      Bestseller
+                      {t("bestseller")}
                     </span>
                   )}
                 </div>
@@ -1050,6 +1097,8 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                           locked={wishlistLocked}
                           onClick={() => void toggleWishlist()}
                           large
+                          saveLabel={t("saveToWishlist")}
+                          removeLabel={t("removeFromWishlist")}
                         />
                       ) : (
                         <div className="flex min-w-0 flex-1 items-center justify-between rounded-xl border border-stone-200 bg-white sm:w-auto sm:flex-none">
@@ -1057,7 +1106,7 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                             type="button"
                             onClick={() => changeQuantity(-1)}
                             disabled={effectiveQuantity <= minOrder}
-                            aria-label="Decrease quantity"
+                            aria-label={t("decreaseQuantity")}
                             className="inline-flex h-11 w-12 cursor-pointer items-center justify-center rounded-l-xl text-stone-600 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40 sm:h-10 sm:w-9"
                           >
                             <Minus className="h-3.5 w-3.5" />
@@ -1069,7 +1118,7 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                             type="button"
                             onClick={() => changeQuantity(1)}
                             disabled={effectiveQuantity >= quantityCeiling}
-                            aria-label="Increase quantity"
+                            aria-label={t("increaseQuantity")}
                             className="inline-flex h-11 w-12 cursor-pointer items-center justify-center rounded-r-xl text-stone-600 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40 sm:h-10 sm:w-9"
                           >
                             <Plus className="h-3.5 w-3.5" />
@@ -1081,8 +1130,8 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                         href={whatsappUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        aria-label="Ask about this product on WhatsApp"
-                        title="Ask about this product on WhatsApp"
+                        aria-label={t("askOnWhatsApp")}
+                        title={t("askOnWhatsApp")}
                         className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-600 transition-colors hover:border-emerald-300 hover:bg-emerald-100 sm:order-3 sm:h-10 sm:w-10"
                       >
                         <WhatsAppIcon className="h-4 w-4" />
@@ -1111,10 +1160,10 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                       )}
                       <span className="truncate">
                         {!variant || variant.status !== "active"
-                          ? "Unavailable"
+                          ? t("unavailable")
                           : soldOut
-                            ? "Out of stock"
-                            : "Add to Cart"}
+                            ? t("outOfStock")
+                            : t("addToCart")}
                       </span>
                     </button>
                   </div>
@@ -1122,18 +1171,17 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                   {!soldOut && (minOrder > 1 || maxOrder !== null) && (
                     <p className="mt-2 text-[11px] leading-relaxed text-stone-500">
                       {maxOrder === null
-                        ? `Minimum order: ${minOrder} pieces.`
+                        ? t("minOrderNote", { min: minOrder })
                         : minOrder > 1
-                          ? `Order ${minOrder}–${maxOrder} pieces.`
-                          : `Up to ${maxOrder} pieces per order.`}
+                          ? t("rangeOrderNote", { min: minOrder, max: maxOrder })
+                          : t("maxOrderNote", { max: maxOrder })}
                     </p>
                   )}
 
                   {bulkNotice && (
                     <p className="mt-2 flex items-start gap-1.5 rounded-xl border border-amber-200/70 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800">
                       <AlertCircle className="mt-0.5 h-3 w-3 shrink-0" />
-                      Bulk orders above 99 pieces are subject to terms and
-                      conditions and take longer to deliver.
+                      {t("bulkNote")}
                     </p>
                   )}
                 </div>
@@ -1146,7 +1194,7 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                 <div className="rounded-2xl border border-rose-100 bg-white/85 p-5 backdrop-blur-sm sm:rounded-3xl">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <h2 className="text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
-                      About this item
+                      {t("aboutItem")}
                     </h2>
                     {variant?.description?.trim() &&
                       selectedValueLabels.length > 0 && (
@@ -1164,7 +1212,7 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                   {/* Quiet identifier for people who come looking for it. */}
                   {variant && (
                     <p className="mt-4 border-t border-stone-100 pt-3 text-[10px] text-stone-400">
-                      Product ID:{" "}
+                      {t("productId")}:{" "}
                       <span className="font-medium text-stone-500">
                         {variant.sku}
                       </span>
@@ -1189,16 +1237,16 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                     }`}
                   >
                     <DetailList
-                      title="Features"
+                      title={t("features")}
                       items={features.map((feature) => feature.text)}
                     />
                     <DetailList
-                      title="Care Instructions"
+                      title={t("careInstructions")}
                       items={careInstructions.map((care) => care.text)}
                     />
                   </div>
                   <DetailList
-                    title="Gift Includes"
+                    title={t("giftIncludes")}
                     items={product.giftIncluded.map((gift) => gift.text)}
                   />
                 </div>
@@ -1219,15 +1267,15 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                   />
                 )}
                 <SpecRow
-                  label="Category"
+                  label={t("specCategory")}
                   value={product.category?.name ?? "—"}
                 />
                 <SpecRow
-                  label="Subcategory"
+                  label={t("specSubcategory")}
                   value={product.subcategory?.name ?? "—"}
                 />
                 <SpecRow
-                  label="Weight"
+                  label={t("specWeight")}
                   value={
                     variant?.weight !== null && variant?.weight !== undefined
                       ? `${variant.weight} g`
@@ -1236,12 +1284,12 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                 />
                 {dimensionLabel && (
                   <SpecRow
-                    label="Dimensions (L × W × H)"
+                    label={t("specDimensions")}
                     value={`${dimensionLabel} ${dimensionUnit}`.trim()}
                   />
                 )}
                 <SpecRow
-                  label="Processing time"
+                  label={t("specProcessingTime")}
                   value={
                     variant?.processingTime || product.processingTime || "—"
                   }
@@ -1264,15 +1312,15 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <p className="text-[10px] font-semibold tracking-widest text-rose-500/80 uppercase">
-                    Product Reviews
+                    {t("reviewsEyebrow")}
                   </p>
                   <h2 className="mt-1 text-lg font-semibold text-stone-900">
-                    What people are saying
+                    {t("reviewsHeading")}
                   </h2>
                 </div>
 
                 <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-700 uppercase">
-                  Reviews Coming Soon
+                  {t("reviewsComingSoon")}
                 </span>
               </div>
 
@@ -1280,10 +1328,12 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                 <ReviewStars
                   average={product.reviews.average}
                   count={product.reviews.count}
+                  oneReview={t("oneReview")}
+                  manyReviews={t("manyReviews")}
+                  noReviewsYet={t("noReviewsYet")}
                 />
                 <p className="text-[11px] text-stone-500">
-                  The review list, rating breakdown and review form will land
-                  here.
+                  {t("reviewsComingSoonBody")}
                 </p>
               </div>
             </section>
@@ -1298,13 +1348,15 @@ Product ID: ${variant?.sku ?? product?.code ?? code}`;
                 className="inline-flex items-center gap-1 font-semibold text-rose-600 hover:text-rose-700"
               >
                 <ArrowLeft className="h-3 w-3" />
-                Back to {product.category?.name ?? "collections"}
+                {product.category?.name
+                  ? t("backTo", { name: product.category.name })
+                  : t("backToCollections")}
               </Link>
               <Link
                 href="/collections"
                 className="font-semibold text-stone-600 hover:text-stone-900"
               >
-                All collections
+                {t("allCollections")}
               </Link>
             </div>
           </>

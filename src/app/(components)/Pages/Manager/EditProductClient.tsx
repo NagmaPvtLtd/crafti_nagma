@@ -1,9 +1,10 @@
 "use client";
 
 import axios from "axios";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Link } from "../../../../i18n/routing";
+import { useRouter } from "../../../../i18n/routing";
 import toast from "react-hot-toast";
 import {
   AlertCircle,
@@ -93,6 +94,7 @@ export default function EditProductClient({
 }: {
   productId: string;
 }) {
+  const t = useTranslations("manager.editProduct");
   const router = useRouter();
 
   const [product, setProduct] = useState<ProductDetailResponse | null>(null);
@@ -190,11 +192,11 @@ export default function EditProductClient({
       setCareInstructions(data.careInstructions.map((item) => item.value));
       setSelectedTags(data.tags ?? []);
     } catch (err) {
-      setLoadError(getAxiosErrorMessage(err, "Failed to load the product"));
+      setLoadError(getAxiosErrorMessage(err, t("loadFailed")));
     } finally {
       setLoading(false);
     }
-  }, [productId]);
+  }, [productId, t]);
 
   useEffect(() => {
     const run = () => {
@@ -218,18 +220,18 @@ export default function EditProductClient({
       setOptions(optionRes.data.options);
     } catch (err) {
       toast.error(
-        getAxiosErrorMessage(err, "Could not refresh categories and options"),
+        getAxiosErrorMessage(err, t("refreshPoolsFailed")),
       );
     } finally {
       setRefreshing(false);
     }
-  }, []);
+  }, [t]);
 
   const toggleOption = (option: GlobalOption) => {
     /* Unchecking a saved option would unselect every value already on the
        product, which needs the delete flow that is not implemented yet. */
     if ((existingValueIdsRef.current[option.id] ?? []).length > 0) {
-      toast.error("You cannot unselect an option right now");
+      toast.error(t("cannotUnselectOption"));
       return;
     }
     setSelectedValues((prev) => {
@@ -251,7 +253,7 @@ export default function EditProductClient({
      locked with a toast until then. Freshly ticked values still toggle. */
   const toggleValue = (optionId: string, valueId: string) => {
     if ((existingValueIdsRef.current[optionId] ?? []).includes(valueId)) {
-      toast.error("You cannot unselect an option value right now");
+      toast.error(t("cannotUnselectValue"));
       return;
     }
     setSelectedValues((prev) => {
@@ -388,7 +390,7 @@ export default function EditProductClient({
     if (!parsed.success) {
       const mapped = topLevelErrors(parsed.error.issues);
       setErrors(mapped);
-      const first = Object.values(mapped)[0] ?? "Please check the form";
+      const first = Object.values(mapped)[0] ?? t("checkForm");
       setFormError(first);
       toast.error(first);
       return;
@@ -426,7 +428,7 @@ export default function EditProductClient({
       });
 
       const saved = res.data.product;
-      toast.success("Product updated");
+      toast.success(t("updated"));
       setDisableOpen(false);
       setPendingSave(null);
       router.push(
@@ -447,7 +449,7 @@ export default function EditProductClient({
         : {};
 
       setErrors(mapped);
-      const message = getAxiosErrorMessage(err, "Could not update the product");
+      const message = getAxiosErrorMessage(err, t("updateFailed"));
       setFormError(message);
       setDisableOpen(false);
       toast.error(message);
@@ -462,15 +464,14 @@ export default function EditProductClient({
     <PageWrapper variant="content" position="fixed">
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
         <SectionEyebrow href={`/manager/product-studio/products/${productKey}`}>
-          PRODUCT STUDIO
+          {t("eyebrow")}
         </SectionEyebrow>
 
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
-          Edit product
+          {t("title")}
         </h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600 sm:text-base">
-          Change the shared details of this base product. Its variants, their
-          media and its slug are untouched.
+          {t("subtitle")}
         </p>
 
         <SectionDivider className="my-6" size={11} />
@@ -478,14 +479,14 @@ export default function EditProductClient({
         {loading && !product && (
           <CustomLoader
             fullScreen={false}
-            label="Loading the product…"
-            hint="Its details, categories and options."
+            label={t("loading")}
+            hint={t("loadingHint")}
           />
         )}
 
         {loadError && !loading && (
           <ErrorState
-            title="Couldn't load the product"
+            title={t("loadFailedTitle")}
             message={loadError}
             onRetry={() => void load()}
           />
@@ -495,66 +496,66 @@ export default function EditProductClient({
           <form onSubmit={handleSubmit} noValidate className="space-y-3">
             <SectionCard
               step="1"
-              eyebrow="The basics"
-              title="Product information"
-              hint="Tell shoppers what this product is. These details are shared by all of its variants."
+              eyebrow={t("basicsEyebrow")}
+              title={t("basicsTitle")}
+              hint={t("basicsHint")}
             >
               <div className="space-y-4">
                 <Field
-                  label="Product name"
+                  label={t("nameLabel")}
                   required
                   error={errors.name}
-                  hint="How the base is labelled in the studio and on the website."
+                  hint={t("nameHint")}
                 >
                   <TextInput
                     value={form.name}
                     onChange={(e) => setField("name", e.target.value)}
-                    placeholder="Crochet Bouquet"
+                    placeholder={t("namePlaceholder")}
                     maxLength={255}
                   />
                 </Field>
 
                 <Field
-                  label="Product code"
+                  label={t("codeLabel")}
                   error={errors.code}
-                  hint="Internal reference. Uppercase letters, digits, dash or underscore — must be unique."
+                  hint={t("codeHint")}
                 >
                   <TextInput
                     value={form.code}
                     onChange={(e) =>
                       setField("code", e.target.value.toUpperCase())
                     }
-                    placeholder="CROCHET-BOUQUET-4F2A"
+                    placeholder={t("codePlaceholder")}
                     maxLength={50}
                     className="font-mono"
                   />
                 </Field>
 
                 <Field
-                  label="Brief description"
+                  label={t("briefLabel")}
                   error={errors.briefDescription}
-                  hint="One or two lines for cards and listings — keep it short."
+                  hint={t("briefHint")}
                 >
                   <Textarea
                     value={form.briefDescription}
                     onChange={(e) =>
                       setField("briefDescription", e.target.value)
                     }
-                    placeholder="Hand-tied crochet flowers that never wilt."
+                    placeholder={t("briefPlaceholder")}
                     maxLength={500}
                     rows={2}
                   />
                 </Field>
 
                 <Field
-                  label="Description"
+                  label={t("descLabel")}
                   error={errors.description}
-                  hint="The full story — materials, size, care, anything the customer should know."
+                  hint={t("descHint")}
                 >
                   <Textarea
                     value={form.description}
                     onChange={(e) => setField("description", e.target.value)}
-                    placeholder="Made with soft cotton yarn, each bouquet is stitched by hand…"
+                    placeholder={t("descPlaceholder")}
                     rows={5}
                   />
                 </Field>
@@ -563,37 +564,37 @@ export default function EditProductClient({
 
             <SectionCard
               step="2"
-              eyebrow="Search & sharing"
-              title="Meta details"
-              hint="What search engines and link previews show. Leave blank to fall back to the product name and brief."
+              eyebrow={t("metaEyebrow")}
+              title={t("metaTitle2")}
+              hint={t("metaHint")}
             >
               <div className="space-y-4">
                 <Field
-                  label="Meta title"
+                  label={t("metaTitle")}
                   error={errors.metaTitle}
                   action={
                     <CopyButton
-                      label="Keep same as name"
+                      label={t("keepName")}
                       disabled={!form.name.trim()}
                       onClick={() => setField("metaTitle", form.name)}
                     />
                   }
-                  hint="The blue line in Google results. Around 60 characters is plenty."
+                  hint={t("metaTitleHint")}
                 >
                   <TextInput
                     value={form.metaTitle}
                     onChange={(e) => setField("metaTitle", e.target.value)}
-                    placeholder="Crochet Bouquet — handmade flowers"
+                    placeholder={t("metaTitlePlaceholder")}
                     maxLength={255}
                   />
                 </Field>
 
                 <Field
-                  label="Meta description"
+                  label={t("metaDesc")}
                   error={errors.metaDescription}
                   action={
                     <CopyButton
-                      label="Keep same as brief"
+                      label={t("keepBrief")}
                       disabled={
                         !(
                           form.briefDescription.trim() ||
@@ -609,14 +610,14 @@ export default function EditProductClient({
                       }
                     />
                   }
-                  hint="The grey snippet under the title in search results. Around 155 characters."
+                  hint={t("metaDescHint")}
                 >
                   <Textarea
                     value={form.metaDescription}
                     onChange={(e) =>
                       setField("metaDescription", e.target.value)
                     }
-                    placeholder="Hand-tied crochet flowers that never wilt."
+                    placeholder={t("briefPlaceholder")}
                     maxLength={500}
                     rows={2}
                   />
@@ -626,9 +627,9 @@ export default function EditProductClient({
 
             <SectionCard
               step="3"
-              eyebrow="Where it lives"
-              title="Categories"
-              hint="Pick at least one category or sub category. A product can sit in many, so shoppers can find it from more than one aisle."
+              eyebrow={t("catEyebrow")}
+              title={t("catTitle")}
+              hint={t("catHint")}
               error={errors.categoryIds}
               action={
                 <RefreshButton
@@ -641,8 +642,8 @@ export default function EditProductClient({
               {roots.length === 0 ? (
                 <PoolHint
                   href="/manager/product-studio/categories"
-                  label="Create your first category"
-                  text="No categories yet — a product needs at least one."
+                  label={t("createFirstCategory")}
+                  text={t("noCategories")}
                 />
               ) : (
                 <div className="space-y-2">
@@ -685,8 +686,10 @@ export default function EditProductClient({
 
                   <p className="pt-1 text-[11px] text-stone-500">
                     {selectedCategoryIds.length === 0
-                      ? "Nothing selected yet."
-                      : `${selectedCategoryIds.length} selected.`}
+                      ? t("nothingSelected")
+                      : t("categoriesSelected", {
+                          count: selectedCategoryIds.length,
+                        })}
                   </p>
                 </div>
               )}
@@ -694,24 +697,22 @@ export default function EditProductClient({
 
             <SectionCard
               step="4"
-              eyebrow="Discovery"
-              title="Product Tags"
-              hint="Add a few keywords so customers can find this product in search. All of its variants get these tags too."
+              eyebrow={t("tagsEyebrow")}
+              title={t("tagsTitle")}
+              hint={t("tagsHint")}
               error={errors.tagIds}
             >
               <TagInput value={selectedTags} onChange={setSelectedTags} />
               <p className="mt-2 text-[11px] text-stone-500">
-                Optional. Tags are shared across the whole catalogue — reuse an
-                existing one instead of creating a duplicate. Maximum 15 per
-                product.
+                {t("tagsNote")}
               </p>
             </SectionCard>
 
             <SectionCard
               step="5"
-              eyebrow="Choices"
-              title="Options & Values"
-              hint="Tick the options this product should have, then choose the values available. Removing a value turns off the variants that use it, or deletes them if they were never sold."
+              eyebrow={t("choicesEyebrow")}
+              title={t("choicesTitle")}
+              hint={t("choicesHint")}
               error={errors.options}
               action={
                 <RefreshButton
@@ -724,8 +725,8 @@ export default function EditProductClient({
               {(options ?? []).length === 0 ? (
                 <PoolHint
                   href="/manager/product-studio/options"
-                  label="Create an option"
-                  text="No options yet — create at least one option with a value first."
+                  label={t("createOption")}
+                  text={t("noOptions")}
                 />
               ) : (
                 <div className="space-y-2">
@@ -749,17 +750,18 @@ export default function EditProductClient({
                             <span className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-stone-800">
                               {option.name}
                               <span className="text-[10px] font-normal text-stone-400">
-                                {option.valueCount} value
-                                {option.valueCount === 1 ? "" : "s"}
+                                {t("valueCount", {
+                                  count: option.valueCount,
+                                })}
                               </span>
                             </span>
                             <span className="mt-0.5 block text-[11px] text-stone-500">
-                              {option.description || "No description yet"}
+                              {option.description || t("noDescription")}
                             </span>
                           </span>
                           {included && (
                             <span className="shrink-0 rounded-full border border-rose-200/70 bg-rose-50/60 px-2 py-0.5 text-[10px] font-medium text-rose-600">
-                              {chosen.length} picked
+                              {t("picked", { count: chosen.length })}
                             </span>
                           )}
                         </label>
@@ -768,8 +770,7 @@ export default function EditProductClient({
                           <div className="mt-2 flex flex-wrap gap-1.5 border-t border-dashed border-stone-100 pt-2">
                             {option.values.length === 0 ? (
                               <p className="text-[11px] text-amber-700">
-                                This option has no values yet — add them on the
-                                Options page.
+                                {t("optionNoValues")}
                               </p>
                             ) : (
                               option.values.map((value) => {
@@ -802,9 +803,10 @@ export default function EditProductClient({
 
                   {removedChoices.length > 0 && (
                     <p className="pt-1 text-[11px] font-medium text-rose-600">
-                      {removedChoices.length} choice
-                      {removedChoices.length === 1 ? "" : "s"} will be removed
-                      when you save: {removedChoices.join(", ")}
+                      {t("removedWarning", {
+                        count: removedChoices.length,
+                        list: removedChoices.join(", "),
+                      })}
                     </p>
                   )}
                 </div>
@@ -813,14 +815,14 @@ export default function EditProductClient({
 
             <SectionCard
               step="6"
-              eyebrow="Money & fulfilment"
-              title="Delivery, processing and status"
+              eyebrow={t("moneyEyebrow")}
+              title={t("moneyTitle")}
             >
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field
-                  label="Delivery charges (₹)"
+                  label={t("deliveryLabel")}
                   error={errors.deliveryCharges}
-                  hint="Added to the order total. Enter 0 for free delivery."
+                  hint={t("deliveryHint")}
                 >
                   <TextInput
                     type="number"
@@ -835,14 +837,14 @@ export default function EditProductClient({
                 </Field>
 
                 <Field
-                  label="Processing time"
+                  label={t("processingLabel")}
                   error={errors.processingTime}
-                  hint="How long it takes to get an order ready before it ships."
+                  hint={t("processingHint")}
                 >
                   <TextInput
                     value={form.processingTime}
                     onChange={(e) => setField("processingTime", e.target.value)}
-                    placeholder="3–5 business days"
+                    placeholder={t("processingPlaceholder")}
                     maxLength={100}
                   />
                 </Field>
@@ -853,9 +855,9 @@ export default function EditProductClient({
                       htmlFor="product-status"
                       className="text-xs font-semibold tracking-wider text-stone-700 uppercase"
                     >
-                      Status
+                      {t("statusLabel")}
                     </label>
-                    <Hint text="Active products are visible on the website. Inactive ones stay in the studio but disappear from the collections." />
+                    <Hint text={t("statusHint")} />
                   </div>
                   <select
                     id="product-status"
@@ -865,8 +867,8 @@ export default function EditProductClient({
                     }
                     className={`${inputClass(Boolean(errors.status))} cursor-pointer`}
                   >
-                    <option value="active">Active — visible</option>
-                    <option value="inactive">Inactive — hidden</option>
+                    <option value="active">{t("statusActive")}</option>
+                    <option value="inactive">{t("statusInactive")}</option>
                   </select>
                 </div>
               </div>
@@ -874,9 +876,9 @@ export default function EditProductClient({
 
             <SectionCard
               step="7"
-              eyebrow="Measurements"
-              title="Product dimensions"
-              hint="Optional. Existing variants keep their own sizes; new variants copy these the first time they are created."
+              eyebrow={t("dimEyebrow")}
+              title={t("dimTitle")}
+              hint={t("dimHint")}
               error={errors.dimensionUnit}
             >
               <DimensionFields value={dimensions} onChange={setDimensions} />
@@ -884,34 +886,34 @@ export default function EditProductClient({
 
             <SectionCard
               step="8"
-              eyebrow="What shoppers read"
-              title="Features & care instructions"
-              hint="These are the starting lists. Each variant gets them first and can be edited on its own variant page."
+              eyebrow={t("readEyebrow")}
+              title={t("readTitle")}
+              hint={t("readHint")}
             >
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                 <div>
                   <p className="mb-1.5 text-xs font-semibold tracking-wider text-stone-700 uppercase">
-                    Features
+                    {t("features")}
                   </p>
                   <ListEditor
                     items={features}
                     onChange={setFeatures}
-                    placeholder="Hand-stitched with soft cotton yarn"
-                    addLabel="Add a feature"
-                    emptyLabel="No features yet — add the highlights of this product."
+                    placeholder={t("featuresPlaceholder")}
+                    addLabel={t("featuresAdd")}
+                    emptyLabel={t("featuresEmpty")}
                   />
                 </div>
 
                 <div>
                   <p className="mb-1.5 text-xs font-semibold tracking-wider text-stone-700 uppercase">
-                    Care instructions
+                    {t("care")}
                   </p>
                   <ListEditor
                     items={careInstructions}
                     onChange={setCareInstructions}
-                    placeholder="Gentle hand wash, dry flat in shade"
-                    addLabel="Add an instruction"
-                    emptyLabel="No care instructions yet — tell shoppers how to look after it."
+                    placeholder={t("carePlaceholder")}
+                    addLabel={t("careAdd")}
+                    emptyLabel={t("careEmpty")}
                   />
                 </div>
               </div>
@@ -919,24 +921,24 @@ export default function EditProductClient({
 
             <SectionCard
               step="9"
-              eyebrow="Showcase"
-              title="Where this product is featured"
-              hint="Both are optional. They decide whether this product is pushed forward on the website."
+              eyebrow={t("showEyebrow")}
+              title={t("showTitle")}
+              hint={t("showHint")}
             >
               <div className="space-y-2">
                 <CheckboxRow
                   checked={form.isFeatured}
                   onChange={(checked) => setField("isFeatured", checked)}
-                  label="Is featured"
-                  hint="Ticked, this product appears in the featured picks at the top of the collections page."
-                  description="Extra visibility on the collections page."
+                  label={t("featuredLabel")}
+                  hint={t("featuredHint")}
+                  description={t("featuredDesc")}
                 />
                 <CheckboxRow
                   checked={form.mainShowcase}
                   onChange={(checked) => setField("mainShowcase", checked)}
-                  label="Main showcase"
-                  hint="Ticked, this product becomes the thumbnail of its category — the image shoppers see before they open the category."
-                  description="Represent its category on the website."
+                  label={t("showcaseLabel")}
+                  hint={t("showcaseHint")}
+                  description={t("showcaseDesc")}
                 />
               </div>
             </SectionCard>
@@ -951,9 +953,13 @@ export default function EditProductClient({
             <div className="sticky bottom-4 z-20 rounded-2xl border border-white/70 bg-white/95 px-3 py-3 shadow-lg shadow-rose-100/60 sm:rounded-3xl sm:px-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-[11px] text-stone-500">
-                  {selectedCategoryIds.length} categor
-                  {selectedCategoryIds.length === 1 ? "y" : "ies"} ·{" "}
-                  {form.status}
+                  {t("summaryCategories", {
+                    count: selectedCategoryIds.length,
+                  })}{" "}
+                  ·{" "}
+                  {form.status === "active"
+                    ? t("statusActive")
+                    : t("statusInactive")}
                 </p>
 
                 <div className="flex items-center gap-2">
@@ -961,7 +967,7 @@ export default function EditProductClient({
                     href={`/manager/product-studio/products/${productKey}`}
                     className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-1.5 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50"
                   >
-                    Cancel
+                    {t("cancel")}
                   </Link>
                   <button
                     type="submit"
@@ -973,7 +979,7 @@ export default function EditProductClient({
                     ) : (
                       <Check className="h-3.5 w-3.5" />
                     )}
-                    Save changes
+                    {t("save")}
                   </button>
                 </div>
               </div>
@@ -984,22 +990,17 @@ export default function EditProductClient({
 
       <ConfirmDialog
         open={removeOpen}
-        title="Remove these choices?"
+        title={t("removeTitle")}
         description={
           <>
             <span className="font-semibold">
-              {removedChoices.length} choice
-              {removedChoices.length === 1 ? "" : "s"}
+              {t("removeBodyCount", { count: removedChoices.length })}
             </span>{" "}
-            will be removed: {removedChoices.join(", ")}. Variants that never
-            sold are deleted together with their photos (linked photos are
-            unlinked and any variant left without photos is disabled). Variants
-            that already have orders are only disabled, and their value is
-            disabled instead of deleted. Photo sort order is renumbered
-            automatically.
+            {t("removeBodyRest", { list: removedChoices.join(", ") })}{" "}
+            {t("removeDetail")}
           </>
         }
-        confirmLabel="Remove choices"
+        confirmLabel={t("removeConfirm")}
         loading={saving}
         onConfirm={() => {
           setRemoveOpen(false);
@@ -1013,18 +1014,14 @@ export default function EditProductClient({
 
       <ConfirmDialog
         open={disableOpen}
-        title="Disable this product?"
+        title={t("disableTitle")}
         description={
           <>
-            <span className="font-semibold">{product?.product.name}</span> will
-            be hidden from the storefront together with every one of its
-            variants. All variant photos — original ImageKit uploads and shallow
-            links — will be removed to free up space, and every variant will be
-            marked inactive. Products whose variants appear in an order cannot
-            be disabled.
+            <span className="font-semibold">{product?.product.name}</span>{" "}
+            {t("disableBody")}
           </>
         }
-        confirmLabel="Disable product"
+        confirmLabel={t("disableConfirm")}
         loading={saving}
         onConfirm={() => {
           if (pendingSave) void submit(pendingSave);
@@ -1123,6 +1120,7 @@ function ListEditor({
   addLabel: string;
   emptyLabel: string;
 }) {
+  const t = useTranslations("manager.editProduct");
   /* Matches the VARCHAR(255) columns behind features and care instructions. */
   const maxLength = 255;
 
@@ -1166,7 +1164,7 @@ function ListEditor({
             <button
               type="button"
               onClick={() => onChange(items.filter((_, i) => i !== index))}
-              aria-label="Remove this line"
+              aria-label={t("removeLine")}
               className="mt-1.5 inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-stone-200 bg-white text-stone-400 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
             >
               <X className="h-3.5 w-3.5" />
@@ -1179,7 +1177,7 @@ function ListEditor({
         type="button"
         onClick={() => onChange([...items, ""])}
         disabled={!canAdd}
-        title={canAdd ? addLabel : "Fill the last line before adding another"}
+        title={canAdd ? addLabel : t("fillLast")}
         className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-medium text-stone-500 transition-colors hover:border-rose-200 hover:bg-rose-50/50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-stone-200 disabled:hover:bg-white disabled:hover:text-stone-500"
       >
         <Plus className="h-3 w-3" />
@@ -1190,11 +1188,12 @@ function ListEditor({
 }
 
 function Hint({ text }: { text: string }) {
+  const t = useTranslations("manager.editProduct");
   return (
     <span className="group relative inline-flex align-middle">
       <button
         type="button"
-        aria-label="What does this mean?"
+        aria-label={t("hintAria")}
         onClick={(e) => e.preventDefault()}
         className="inline-flex h-4 w-4 cursor-help items-center justify-center rounded-full text-stone-400 transition-colors hover:text-rose-500 focus-visible:text-rose-500 focus-visible:outline-none"
       >
@@ -1219,13 +1218,14 @@ function RefreshButton({
   busy: boolean;
   disabled: boolean;
 }) {
+  const t = useTranslations("manager.editProduct");
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      title="Reload categories"
-      aria-label="Reload categories"
+      title={t("refreshTitle")}
+      aria-label={t("refreshTitle")}
       className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-medium whitespace-nowrap text-stone-500 transition-colors hover:border-rose-200 hover:bg-rose-50/50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-50"
     >
       {busy ? (
@@ -1233,7 +1233,7 @@ function RefreshButton({
       ) : (
         <RefreshCw className="h-3 w-3" />
       )}
-      Refresh
+      {t("refresh")}
     </button>
   );
 }
@@ -1273,6 +1273,7 @@ function CategoryRow({
   checked: boolean;
   onToggle: () => void;
 }) {
+  const t = useTranslations("manager.editProduct");
   const isMain = kind === "main";
 
   return (
@@ -1329,7 +1330,7 @@ function CategoryRow({
               : "bg-white text-stone-400 ring-1 ring-stone-200"
           }`}
         >
-          {isMain ? "Main" : "Sub"}
+          {isMain ? t("main") : t("sub")}
         </span>
       </label>
     </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import axios from "axios";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import {
@@ -21,7 +22,6 @@ import getAxiosErrorMessage from "../../../../utils/Auth/Auth.axiosErrorHelper.u
 import PageWrapper from "../../utils/PageWrapper";
 import ErrorState from "../../utils/ErrorState";
 import { fieldErrors } from "../../utils/Form/formErrors";
-import { plural } from "../../../../utils/Formator/plural.util";
 import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
 import Field from "../../utils/Form/Field";
 import TextInput from "../../utils/Form/TextInput";
@@ -51,6 +51,7 @@ type ModalState =
 /* ------------------------------------------------------------------ */
 
 export default function GlobalCategoriesClient() {
+  const t = useTranslations("manager.categories");
   const [data, setData] = useState<GlobalCategoriesResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -72,11 +73,11 @@ export default function GlobalCategoriesClient() {
     try {
       setData(await fetchCategories());
     } catch (e) {
-      setError(getAxiosErrorMessage(e, "Failed to load categories"));
+      setError(getAxiosErrorMessage(e, t("loadFailed")));
     } finally {
       setLoading(false);
     }
-  }, [fetchCategories]);
+  }, [fetchCategories, t]);
 
   /* ---- initial load — state updates only after the request settles ---- */
   useEffect(() => {
@@ -88,7 +89,7 @@ export default function GlobalCategoriesClient() {
       })
       .catch((e: unknown) => {
         if (active)
-          setError(getAxiosErrorMessage(e, "Failed to load categories"));
+          setError(getAxiosErrorMessage(e, t("loadFailed")));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -97,7 +98,7 @@ export default function GlobalCategoriesClient() {
     return () => {
       active = false;
     };
-  }, [fetchCategories]);
+  }, [fetchCategories, t]);
 
   const categories = useMemo(() => data?.categories ?? [], [data]);
 
@@ -144,21 +145,19 @@ export default function GlobalCategoriesClient() {
           },
           { withCredentials: true },
         );
-        toast.success("Category updated");
+        toast.success(t("updated"));
       } else {
         await axios.post(
           BASE,
           { name: values.name, slug: values.slug, parentId: values.parentId },
           { withCredentials: true },
         );
-        toast.success(
-          values.parentId ? "Sub category created" : "Category created",
-        );
+        toast.success(values.parentId ? t("subCreated") : t("created"));
       }
       await load();
       return true;
     },
-    [load],
+    [load, t],
   );
 
   /* ---- delete ---- */
@@ -169,29 +168,29 @@ export default function GlobalCategoriesClient() {
       await axios.delete(`${BASE}?id=${encodeURIComponent(toDelete.id)}`, {
         withCredentials: true,
       });
-      toast.success("Category deleted");
+      toast.success(t("deleted"));
       setToDelete(null);
       await load();
     } catch (err) {
-      toast.error(getAxiosErrorMessage(err, "Could not delete category"));
+      toast.error(getAxiosErrorMessage(err, t("deleteFailed")));
     } finally {
       setDeleting(false);
     }
-  }, [toDelete, load]);
+  }, [toDelete, load, t]);
 
   return (
     <PageWrapper variant="content" position="fixed">
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
         <SectionEyebrow href="/manager/product-studio">
-          PRODUCT STUDIO
+          {t("eyebrow")}
         </SectionEyebrow>
         <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
-              Global Categories
+              {t("title")}
             </h1>
             <p className="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600 sm:text-base">
-              Create categories &amp; sub categories to assign to your products.
+              {t("desc")}
             </p>
           </div>
 
@@ -204,7 +203,7 @@ export default function GlobalCategoriesClient() {
               <RefreshCw
                 className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
               />
-              <span className="hidden sm:inline">Refresh</span>
+              <span className="hidden sm:inline">{t("refresh")}</span>
             </button>
 
             <button
@@ -212,7 +211,7 @@ export default function GlobalCategoriesClient() {
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-stone-900 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-stone-800"
             >
               <Plus className="h-3.5 w-3.5" />
-              New category
+              {t("newCategory")}
             </button>
           </div>
         </div>
@@ -222,14 +221,14 @@ export default function GlobalCategoriesClient() {
         {loading && !data && (
           <CustomLoader
             fullScreen={false}
-            label="Untangling the category tree…"
-            hint="Main categories and their sub categories."
+            label={t("loading")}
+            hint={t("loadingHint")}
           />
         )}
 
         {error && !loading && (
           <ErrorState
-            title="Couldn't load categories"
+            title={t("errorTitle")}
             message={error}
             onRetry={() => void load()}
           />
@@ -247,13 +246,13 @@ export default function GlobalCategoriesClient() {
               <div className="space-y-3">
                 <div className="mb-1 flex items-end justify-between gap-3">
                   <div>
-                    <SectionEyebrow>Your tree</SectionEyebrow>
+                    <SectionEyebrow>{t("yourTree")}</SectionEyebrow>
                     <h2 className="mt-2 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
-                      Categories
+                      {t("heading")}
                     </h2>
                   </div>
                   <p className="hidden text-xs text-stone-500 sm:block">
-                    {plural(categories.length, "entry", "entries")}
+                    {t("entries", { count: categories.length })}
                   </p>
                 </div>
 
@@ -275,12 +274,7 @@ export default function GlobalCategoriesClient() {
                 {orphanSubs.length > 0 && (
                   <div className="rounded-2xl border border-amber-200/70 bg-amber-50/70 p-4 text-xs text-amber-800 backdrop-blur-sm sm:rounded-3xl">
                     <p className="font-semibold">
-                      {plural(
-                        orphanSubs.length,
-                        "sub category",
-                        "sub categories",
-                      )}{" "}
-                      without a parent
+                      {t("orphanTitle", { count: orphanSubs.length })}
                     </p>
                     <ul className="mt-2 space-y-1">
                       {orphanSubs.map((c) => (
@@ -294,7 +288,7 @@ export default function GlobalCategoriesClient() {
                             }
                             className="cursor-pointer font-semibold underline decoration-amber-400 underline-offset-2"
                           >
-                            Fix parent
+                            {t("fixParent")}
                           </button>
                         </li>
                       ))}
@@ -341,23 +335,24 @@ export default function GlobalCategoriesClient() {
 /* ================================================================== */
 
 function StatStrip({ counts }: { counts: GlobalCategoriesResponse["counts"] }) {
+  const t = useTranslations("manager.categories");
   const items = [
     {
-      label: "Categories",
+      label: t("statCategories"),
       value: counts.total,
-      hint: `${counts.root} main · ${counts.sub} sub`,
+      hint: t("statCategoriesHint", { main: counts.root, sub: counts.sub }),
       icon: <FolderTree className="h-3.5 w-3.5" />,
     },
     {
-      label: "Sub categories",
+      label: t("statSub"),
       value: counts.sub,
-      hint: "Second level under a main category",
+      hint: t("statSubHint"),
       icon: <FolderPlus className="h-3.5 w-3.5" />,
     },
     {
-      label: "Assigned",
+      label: t("statAssigned"),
       value: counts.productsAssigned,
-      hint: "Product ↔ category links",
+      hint: t("statAssignedHint"),
       icon: <Package className="h-3.5 w-3.5" />,
     },
   ];
@@ -404,6 +399,7 @@ function CategoryCard({
   onDelete: (c: GlobalCategory) => void;
   onAddSub: (parentId: string) => void;
 }) {
+  const t = useTranslations("manager.categories");
   return (
     <div className="flex flex-col rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm transition-all hover:border-rose-200 hover:bg-white hover:shadow-lg hover:shadow-rose-100/60 sm:rounded-3xl sm:p-5">
       <div className="flex items-start justify-between gap-2">
@@ -423,12 +419,12 @@ function CategoryCard({
 
         <div className="flex shrink-0 items-center gap-1">
           <IconButton
-            label="Edit category"
+            label={t("editCategory")}
             onClick={() => onEdit(category)}
             icon={<Pencil className="h-3.5 w-3.5" />}
           />
           <IconButton
-            label="Delete category"
+            label={t("deleteCategory")}
             onClick={() => onDelete(category)}
             icon={<Trash2 className="h-3.5 w-3.5" />}
             danger
@@ -437,16 +433,14 @@ function CategoryCard({
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
-        <Chip>
-          {plural(category.subcategoryCount, "sub category", "sub categories")}
-        </Chip>
-        <Chip>{plural(category.productCount, "product")}</Chip>
+        <Chip>{t("subCount", { count: category.subcategoryCount })}</Chip>
+        <Chip>{t("productCount", { count: category.productCount })}</Chip>
       </div>
 
       <div className="mt-4 flex-1 space-y-1.5">
         {subcategories.length === 0 ? (
           <p className="rounded-xl border border-dashed border-stone-200 px-3 py-2.5 text-[11px] text-stone-400">
-            No sub categories yet.
+            {t("noSubs")}
           </p>
         ) : (
           subcategories.map((sub) => (
@@ -459,17 +453,17 @@ function CategoryCard({
                   {sub.name}
                 </p>
                 <p className="truncate font-mono text-[10px] text-stone-400">
-                  /{sub.slug} · {plural(sub.productCount, "product")}
+                  /{sub.slug} · {t("productCount", { count: sub.productCount })}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-1 opacity-60 transition-opacity group-hover:opacity-100">
                 <IconButton
-                  label="Edit sub category"
+                  label={t("editSub")}
                   onClick={() => onEdit(sub)}
                   icon={<Pencil className="h-3 w-3" />}
                 />
                 <IconButton
-                  label="Delete sub category"
+                  label={t("deleteSub")}
                   onClick={() => onDelete(sub)}
                   icon={<Trash2 className="h-3 w-3" />}
                   danger
@@ -485,7 +479,7 @@ function CategoryCard({
         className="mt-3 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-rose-200/70 bg-rose-50/60 px-3 py-1.5 text-[11px] font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50"
       >
         <Plus className="h-3 w-3" />
-        Add sub category
+        {t("addSub")}
       </button>
     </div>
   );
@@ -547,6 +541,7 @@ function CategoryModal({
     parentId: string | null;
   }) => Promise<boolean>;
 }) {
+  const t = useTranslations("manager.categories");
   const editing = state.mode === "edit" ? state.category : null;
 
   const [name, setName] = useState(editing?.name ?? "");
@@ -581,7 +576,7 @@ function CategoryModal({
       setErrors(details);
       const first = Object.values(details).flat()[0];
       setFormError(
-        first ?? getAxiosErrorMessage(err, "Could not save the category"),
+        first ?? getAxiosErrorMessage(err, t("saveFailed")),
       );
     } finally {
       setSaving(false);
@@ -599,21 +594,21 @@ function CategoryModal({
             <SectionEyebrow>
               {editing
                 ? editing.parentId
-                  ? "Sub category"
-                  : "Main category"
+                  ? t("eyebrowSub")
+                  : t("eyebrowMain")
                 : state.mode === "create" && state.parentId
-                  ? "New sub category"
-                  : "New category"}
+                  ? t("eyebrowNewSub")
+                  : t("eyebrowNew")}
             </SectionEyebrow>
             <h2 className="mt-1.5 text-lg font-semibold tracking-tight text-stone-900">
-              {editing ? "Edit category" : "Create category"}
+              {editing ? t("editTitle") : t("createTitle")}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             disabled={saving}
-            aria-label="Close"
+            aria-label={t("close")}
             className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-stone-200 text-stone-500 transition-colors hover:bg-stone-50 disabled:cursor-not-allowed"
           >
             <X className="h-4 w-4" />
@@ -622,10 +617,10 @@ function CategoryModal({
 
         <div className="space-y-4 px-5 py-4">
           <Field
-            label="Name"
+            label={t("nameLabel")}
             required
             error={errors.name?.[0]}
-            hint="Shown to customers, e.g. “Crochet Bouquets”."
+            hint={t("nameHint")}
           >
             <TextInput
               value={name}
@@ -637,9 +632,9 @@ function CategoryModal({
           </Field>
 
           <Field
-            label="Slug"
+            label={t("slugLabel")}
             error={errors.slug?.[0]}
-            hint="Leave blank to generate it from the name."
+            hint={t("slugHint")}
           >
             <TextInput
               value={slug}
@@ -655,7 +650,7 @@ function CategoryModal({
               htmlFor="category-parent"
               className="mb-1 block text-xs font-semibold tracking-wider text-stone-700 uppercase"
             >
-              Parent category
+              {t("parentLabel")}
             </label>
             <select
               id="category-parent"
@@ -664,7 +659,7 @@ function CategoryModal({
               disabled={parentLocked}
               className={`${inputClass(false)} cursor-pointer disabled:cursor-not-allowed`}
             >
-              <option value="">None — this is a main category</option>
+              <option value="">{t("parentNone")}</option>
               {roots.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.name}
@@ -672,9 +667,7 @@ function CategoryModal({
               ))}
             </select>
             <p className="mt-1 text-xs text-stone-500">
-              {parentLocked
-                ? "This category has sub categories, so it must stay at the top level."
-                : "Pick a main category to make this a sub category. Only two levels are allowed."}
+              {parentLocked ? t("parentLockedHint") : t("parentHint")}
             </p>
           </div>
 
@@ -693,7 +686,7 @@ function CategoryModal({
             disabled={saving}
             className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-1.5 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50 disabled:cursor-not-allowed"
           >
-            Cancel
+            {t("cancel")}
           </button>
           <button
             type="submit"
@@ -705,7 +698,7 @@ function CategoryModal({
             ) : (
               <Check className="h-3.5 w-3.5" />
             )}
-            {editing ? "Save changes" : "Create"}
+            {editing ? t("saveChanges") : t("create")}
           </button>
         </div>
       </form>
@@ -735,6 +728,7 @@ function ConfirmDelete({
    * the delete — the same rule the API applies. Sub categories nothing uses are
    * removed with the parent, so their presence alone must not stop it.
    */
+  const t = useTranslations("manager.categories");
   const usedChildren = subcategories.filter((sub) => sub.productCount > 0);
   const blocked = category.productCount > 0 || usedChildren.length > 0;
 
@@ -747,39 +741,34 @@ function ConfirmDelete({
               <Trash2 className="h-4 w-4" />
             </div>
             <h2 className="min-w-0 text-lg font-semibold tracking-tight text-stone-900">
-              Delete “{category.name}”?
+              {t("deleteTitle", { name: category.name })}
             </h2>
           </div>
           <p className="mt-3 text-sm leading-relaxed text-stone-600">
-            This permanently removes the category. Products keep their other
-            categories.
+            {t("deleteBody")}
           </p>
 
           {(category.subcategoryCount > 0 || blocked) && (
             <div className="mt-3 space-y-1 rounded-xl border border-amber-200/70 bg-amber-50 px-3 py-2 text-xs text-amber-800">
               {category.subcategoryCount > 0 && (
                 <p>
-                  Its{" "}
-                  {plural(
-                    category.subcategoryCount,
-                    "sub category",
-                    "sub categories",
-                  )}{" "}
-                  will be deleted with it — every one that no product uses.
+                  {t("deleteSubsWarning", { count: category.subcategoryCount })}
                 </p>
               )}
               {category.productCount > 0 && (
                 <p>
-                  It is assigned to {plural(category.productCount, "product")}.
-                  Remove it from those products first.
+                  {t("deleteProductsWarning", { count: category.productCount })}
                 </p>
               )}
               {usedChildren.length > 0 && (
                 <p>
-                  {usedChildren.map((sub) => `“${sub.name}”`).join(", ")}{" "}
-                  {usedChildren.length === 1 ? "is" : "are"} assigned to
-                  products. Reassign {usedChildren.length === 1 ? "it" : "them"}{" "}
-                  before deleting “{category.name}”.
+                  {t("deleteChildrenWarning", {
+                    names: usedChildren
+                      .map((sub) => `“${sub.name}”`)
+                      .join(", "),
+                    count: usedChildren.length,
+                    name: category.name,
+                  })}
                 </p>
               )}
             </div>
@@ -793,7 +782,7 @@ function ConfirmDelete({
             disabled={busy}
             className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-1.5 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50 disabled:cursor-not-allowed"
           >
-            Cancel
+            {t("cancel")}
           </button>
           <button
             type="button"
@@ -806,7 +795,7 @@ function ConfirmDelete({
             ) : (
               <Trash2 className="h-3.5 w-3.5" />
             )}
-            Delete
+            {t("delete")}
           </button>
         </div>
       </div>
@@ -841,24 +830,24 @@ function Overlay({
 /* ================================================================== */
 
 function EmptyState({ onCreate }: { onCreate: () => void }) {
+  const t = useTranslations("manager.categories");
   return (
     <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 bg-white/70 px-6 py-12 text-center backdrop-blur-sm sm:rounded-3xl">
       <div className="flex h-12 w-12 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-500">
         <FolderTree className="h-5 w-5" />
       </div>
       <h2 className="mt-3 text-base font-semibold text-stone-900">
-        No categories yet
+        {t("emptyTitle")}
       </h2>
       <p className="mt-1 max-w-sm text-sm text-stone-600">
-        Start with a main category like “Crochet Bouquets”, then add sub
-        categories under it.
+        {t("emptyBody")}
       </p>
       <button
         onClick={onCreate}
         className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-stone-900 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-stone-800"
       >
         <Plus className="h-3.5 w-3.5" />
-        Create the first category
+        {t("emptyAction")}
       </button>
     </div>
   );

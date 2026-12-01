@@ -1,8 +1,9 @@
 "use client";
 
 import axios from "axios";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
+import { Link } from "../../../../i18n/routing";
 import Image from "next/image";
 import {
   AlertCircle,
@@ -64,58 +65,58 @@ type OverviewPayload = {
 /* ------------------------------------------------------------------ */
 
 type MenuItem = {
-  title: string;
-  description: string;
+  titleKey: string;
+  descriptionKey: string;
   href: string;
   icon: React.ReactNode;
-  badge?: (d: OverviewPayload) => string | null;
+  /** A count plus the ICU key that renders it in the active language. */
+  badge?: (d: OverviewPayload) => {
+    key: "badgeProducts" | "badgeCategories" | "badgeOptions";
+    count: number;
+  } | null;
 };
 
 const MANAGE_ITEMS: MenuItem[] = [
   {
-    title: "Add a product",
-    description:
-      "Create a new product with its base info, categories, and showcase settings.",
+    titleKey: "addTitle",
+    descriptionKey: "addDesc",
     href: "/manager/product-studio/products/new",
     icon: <Sparkles className="h-5 w-5" />,
   },
   {
-    title: "All products",
-    description:
-      "Browse, search, and edit every product. Filter by status or category.",
+    titleKey: "allTitle",
+    descriptionKey: "allDesc",
     href: "/manager/product-studio/products",
     icon: <Package className="h-5 w-5" />,
-    badge: (d) =>
-      `${d.counts.products.total} product${d.counts.products.total === 1 ? "" : "s"}`,
+    badge: (d) => ({ key: "badgeProducts", count: d.counts.products.total }),
   },
 ];
 
 const GLOBAL_ITEMS: MenuItem[] = [
   {
-    title: "Global Categories",
-    description:
-      "Create categories & sub categories to assign to your products.",
+    titleKey: "categoriesTitle",
+    descriptionKey: "categoriesDesc",
     href: "/manager/product-studio/categories",
     icon: <FolderTree className="h-5 w-5" />,
     // Always the parent (main) categories — sub categories are counted inside them.
-    badge: (d) =>
-      `${d.counts.categories.root} categor${d.counts.categories.root === 1 ? "y" : "ies"}`,
+    badge: (d) => ({
+      key: "badgeCategories",
+      count: d.counts.categories.root,
+    }),
   },
   {
-    title: "Global Options",
-    description:
-      "Create the options you want your products to have, like Colour or Size.",
+    titleKey: "optionsTitle",
+    descriptionKey: "optionsDesc",
     href: "/manager/product-studio/options",
     icon: <ListChecks className="h-5 w-5" />,
     badge: (d) =>
       d.counts.options
-        ? `${d.counts.options.total} option${d.counts.options.total === 1 ? "" : "s"}`
+        ? { key: "badgeOptions", count: d.counts.options.total }
         : null,
   },
   {
-    title: "Global Tags",
-    description:
-      "One reusable tag master for search — rename or clean up tags in one place.",
+    titleKey: "tagsTitle",
+    descriptionKey: "tagsDesc",
     href: "/manager/product-studio/tags",
     icon: <Tag className="h-5 w-5" />,
   },
@@ -126,6 +127,7 @@ const GLOBAL_ITEMS: MenuItem[] = [
 /* ------------------------------------------------------------------ */
 
 export default function ProductManagerHubClient() {
+  const t = useTranslations("manager.studio");
   const [data, setData] = useState<OverviewPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -139,11 +141,11 @@ export default function ProductManagerHubClient() {
       });
       setData(res.data);
     } catch (e) {
-      setError(getAxiosErrorMessage(e, "Failed to load product overview"));
+      setError(getAxiosErrorMessage(e, t("loadFailed")));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     const ahem = () => {
@@ -158,10 +160,10 @@ export default function ProductManagerHubClient() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <SectionEyebrow href="/manager/dashboard">
-              Store Dashboard
+              {t("eyebrow")}
             </SectionEyebrow>
             <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
-              Product Studio
+              {t("title")}
             </h1>
           </div>
 
@@ -173,7 +175,7 @@ export default function ProductManagerHubClient() {
             <RefreshCw
               className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
             />
-            <span className="hidden sm:inline">Refresh</span>
+            <span className="hidden sm:inline">{t("refresh")}</span>
           </button>
         </div>
 
@@ -183,7 +185,7 @@ export default function ProductManagerHubClient() {
 
         {error && !loading && (
           <ErrorState
-            title="Couldn't load the product overview"
+            title={t("errorTitle")}
             message={error}
             onRetry={() => void load()}
           />
@@ -194,17 +196,17 @@ export default function ProductManagerHubClient() {
             <SnapshotStrip data={data} />
 
             <MenuSection
-              eyebrow="Build & maintain"
-              title="Manage products"
-              subtitle="The day-to-day work of keeping the catalogue healthy."
+              eyebrow={t("eyebrowBuild")}
+              title={t("titleManage")}
+              subtitle={t("subtitleManage")}
               items={MANAGE_ITEMS}
               data={data}
             />
 
             <MenuSection
-              eyebrow="Shape the catalogue"
-              title="Organise & curate"
-              subtitle="Shared categories and options every product uses."
+              eyebrow={t("eyebrowShape")}
+              title={t("titleOrganise")}
+              subtitle={t("subtitleOrganise")}
               items={GLOBAL_ITEMS}
               data={data}
             />
@@ -222,34 +224,41 @@ export default function ProductManagerHubClient() {
 /* ================================================================== */
 
 function SnapshotStrip({ data }: { data: OverviewPayload }) {
+  const t = useTranslations("manager.studio");
   const { counts } = data;
 
   const items = [
     {
-      label: "Products",
+      label: t("productsLabel"),
       value: counts.products.total.toLocaleString("en-IN"),
-      hint: `${counts.products.active} active · ${counts.products.inactive} inactive`,
+      hint: t("variantsHint", {
+        active: counts.products.active,
+        inactive: counts.products.inactive,
+      }),
       icon: <Boxes className="h-3.5 w-3.5" />,
     },
     {
-      label: "Variants",
+      label: t("variantsLabel"),
       value: counts.variants.total.toLocaleString("en-IN"),
       hint:
         counts.variants.lowStock > 0
-          ? `${counts.variants.lowStock} low · ${counts.variants.outOfStock} out`
-          : "All well-stocked",
+          ? t("variantsLowHint", {
+              low: counts.variants.lowStock,
+              out: counts.variants.outOfStock,
+            })
+          : t("allStocked"),
       icon: <Layers className="h-3.5 w-3.5" />,
     },
     {
-      label: "Categories",
+      label: t("categoriesLabel"),
       value: counts.categories.total.toLocaleString("en-IN"),
-      hint: `${counts.categories.root} root categor${counts.categories.root === 1 ? "y" : "ies"}`,
+      hint: t("categoriesHint", { count: counts.categories.root }),
       icon: <FolderTree className="h-3.5 w-3.5" />,
     },
     {
-      label: "Featured",
+      label: t("featuredLabel"),
       value: counts.products.featured.toLocaleString("en-IN"),
-      hint: "Showcased on landing",
+      hint: t("featuredHint"),
       icon: <Tag className="h-3.5 w-3.5" />,
     },
   ];
@@ -296,6 +305,7 @@ function MenuSection({
   items: MenuItem[];
   data: OverviewPayload;
 }) {
+  const t = useTranslations("manager.studio");
   return (
     <div>
       <div className="mb-4 max-w-2xl">
@@ -314,7 +324,7 @@ function MenuSection({
 
           return (
             <Link
-              key={it.title}
+              key={it.titleKey}
               href={it.href}
               className="group flex flex-col rounded-2xl border border-white/60 bg-white/85 p-5 backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-rose-200 hover:bg-white hover:shadow-lg hover:shadow-rose-100/60 sm:rounded-3xl sm:p-6"
             >
@@ -324,20 +334,20 @@ function MenuSection({
                 </div>
                 {badge && (
                   <span className="rounded-full border border-rose-200/70 bg-rose-50/60 px-2 py-0.5 text-[10px] font-medium text-rose-600">
-                    {badge}
+                    {t(badge.key, { count: badge.count })}
                   </span>
                 )}
               </div>
 
               <h3 className="mt-4 text-base font-semibold text-stone-900">
-                {it.title}
+                {t(it.titleKey as never)}
               </h3>
               <p className="mt-1.5 flex-1 text-sm leading-relaxed text-stone-600">
-                {it.description}
+                {t(it.descriptionKey as never)}
               </p>
 
               <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-rose-500 transition-colors group-hover:text-rose-600">
-                Open
+                {t("open")}
                 <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
               </span>
             </Link>
@@ -357,19 +367,20 @@ function RecentlyUpdated({
 }: {
   items: OverviewPayload["recentlyUpdated"];
 }) {
+  const t = useTranslations("manager.studio");
   return (
     <div>
       <div className="mb-4 max-w-2xl">
-        <SectionEyebrow>Last touched</SectionEyebrow>
+        <SectionEyebrow>{t("recentlyEyebrow")}</SectionEyebrow>
         <h2 className="mt-2 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
-          Recently updated
+          {t("recentlyTitle")}
         </h2>
       </div>
 
       {items.length === 0 ? (
         <div className="flex items-center gap-2 rounded-2xl border border-dashed border-stone-200 bg-white/70 px-4 py-6 text-xs text-stone-500 sm:rounded-3xl">
           <AlertCircle className="h-3.5 w-3.5 text-stone-900" />
-          No products yet.
+          {t("noProducts")}
         </div>
       ) : (
         <ul className="space-y-2.5">
@@ -377,7 +388,7 @@ function RecentlyUpdated({
             <li key={p.id}>
               <Link
                 href={`/manager/product-studio/products/${p.code || p.id}`}
-                aria-label={`Open ${p.name}`}
+                aria-label={t("openAria", { name: p.name })}
                 className="group flex items-start gap-3 rounded-2xl border border-white/60 bg-white/85 p-3 backdrop-blur-sm transition-all hover:border-rose-200 hover:bg-white hover:shadow-lg hover:shadow-rose-100/60 sm:items-center sm:gap-4 sm:rounded-3xl sm:p-4"
               >
                 <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-stone-100 sm:h-11 sm:w-11">
@@ -402,7 +413,7 @@ function RecentlyUpdated({
                     {p.name}
                   </p>
                   <p className="text-[10px] break-all text-stone-400">
-                    Code: <span className="font-mono">{p.code}</span>
+                    <span className="font-mono">{t("code", { code: p.code })}</span>
                   </p>
 
                   {/* Mobile: status sits under the name instead of squeezing
@@ -427,6 +438,7 @@ function RecentlyUpdated({
 }
 
 function StatusPill({ status }: { status: "active" | "inactive" }) {
+  const t = useTranslations("manager.studio");
   return (
     <span
       className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold capitalize ${
@@ -435,7 +447,7 @@ function StatusPill({ status }: { status: "active" | "inactive" }) {
           : "border-stone-200/70 bg-stone-50 text-stone-600"
       }`}
     >
-      {status}
+      {t(`status.${status}`)}
     </span>
   );
 }

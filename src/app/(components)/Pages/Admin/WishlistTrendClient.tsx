@@ -1,6 +1,7 @@
 "use client";
 
 import axios from "axios";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
@@ -66,6 +67,7 @@ const count = (n: number) => n.toLocaleString("en-IN");
 /* ------------------------------------------------------------------ */
 
 export default function AdminWishlistTrendClient() {
+  const t = useTranslations("admin.wishlist");
   const [range, setRange] = useState<RangeType>("90d");
   const [data, setData] = useState<Payload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -82,11 +84,11 @@ export default function AdminWishlistTrendClient() {
       });
       setData(res.data);
     } catch (e) {
-      setError(getAxiosErrorMessage(e, "Failed to load the wishlist trend"));
+      setError(getAxiosErrorMessage(e, t("loadFailed")));
     } finally {
       setLoading(false);
     }
-  }, [range]);
+  }, [range, t]);
 
   useEffect(() => {
     const run = () => {
@@ -100,23 +102,27 @@ export default function AdminWishlistTrendClient() {
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <SectionEyebrow>Admin</SectionEyebrow>
+            <SectionEyebrow>{t("eyebrow")}</SectionEyebrow>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <h1 className="text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
-                Wishlist trend
+                {t("title")}
               </h1>
               <span className="inline-flex items-center gap-1 rounded-full border border-stone-200/70 bg-stone-50 px-2.5 py-0.5 text-[10px] font-semibold tracking-wider text-stone-600 uppercase">
                 <Heart className="h-3 w-3" aria-hidden />
-                Read only
+                {t("readOnly")}
               </span>
             </div>
             {data && (
               <p className="mt-1.5 text-xs text-stone-500">
-                {count(data.summary.savesInRange)} saves in this range ·
-                updated {" "}
-                {new Date(data.generatedAt).toLocaleTimeString("en-IN", {
-                  hour: "2-digit",
-                  minute: "2-digit",
+                {t("savesInRange", {
+                  count: count(data.summary.savesInRange),
+                })}{" "}
+                ·{" "}
+                {t("updated", {
+                  time: new Date(data.generatedAt).toLocaleTimeString("en-IN", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  }),
                 })}
               </p>
             )}
@@ -135,7 +141,7 @@ export default function AdminWishlistTrendClient() {
                       : "text-stone-600 hover:bg-rose-50 hover:text-rose-600"
                   }`}
                 >
-                  {r.label}
+                  {t(`range.${r.value}`)}
                 </button>
               ))}
             </div>
@@ -148,7 +154,7 @@ export default function AdminWishlistTrendClient() {
               <RefreshCw
                 className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
               />
-              <span className="hidden sm:inline">Refresh</span>
+              <span className="hidden sm:inline">{t("refresh")}</span>
             </button>
           </div>
         </div>
@@ -157,7 +163,7 @@ export default function AdminWishlistTrendClient() {
 
         {error && !loading && (
           <ErrorState
-            title="Couldn't load the wishlist trend"
+            title={t("errorTitle")}
             message={error}
             onRetry={() => void load()}
           />
@@ -179,34 +185,34 @@ export default function AdminWishlistTrendClient() {
             {/* Store-wide totals, exact. */}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <KpiCard
-                label="Total saves"
+                label={t("totalSaves.label")}
                 value={count(data.summary.totalSaves)}
-                hint="Every saved version"
+                hint={t("totalSaves.hint")}
                 icon={<Heart className="h-3.5 w-3.5" />}
               />
               <KpiCard
-                label="Shoppers"
+                label={t("shoppers.label")}
                 value={count(data.summary.totalShoppers)}
-                hint="Distinct accounts"
+                hint={t("shoppers.hint")}
                 icon={<Users className="h-3.5 w-3.5" />}
               />
               <KpiCard
-                label="Saved versions"
+                label={t("savedVersions.label")}
                 value={count(data.summary.savedVariants)}
-                hint="Distinct variants"
+                hint={t("savedVersions.hint")}
                 icon={<Layers className="h-3.5 w-3.5" />}
               />
               <KpiCard
-                label="Saved products"
+                label={t("savedProducts.label")}
                 value={count(data.summary.savedProducts)}
-                hint="Distinct products"
+                hint={t("savedProducts.hint")}
                 icon={<Package className="h-3.5 w-3.5" />}
               />
             </div>
 
             <div className="rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-5">
               <MetricChartCard
-                title="Wishlist saves"
+                title={t("chartTitle")}
                 data={data.trend}
                 range={range}
                 color="#f43f5e"
@@ -216,36 +222,30 @@ export default function AdminWishlistTrendClient() {
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <RankCard
-                title="Most saved products"
-                subtitle="Ranked by distinct shoppers"
+                title={t("topProducts.title")}
+                subtitle={t("topProducts.subtitle")}
                 icon={<Package className="h-4 w-4" />}
-                empty="No product has been saved yet"
+                empty={t("topProducts.empty")}
                 rows={data.topProducts.map((product) => ({
                   key: product.id,
                   primary: product.name,
                   secondary: product.code,
-                  primaryValue: `${count(product.shoppers)} ${
-                    product.shoppers === 1 ? "shopper" : "shoppers"
-                  }`,
-                  secondaryValue: `${count(product.saves)} ${
-                    product.saves === 1 ? "save" : "saves"
-                  }`,
+                  primaryValue: t("shopperCount", { count: product.shoppers }),
+                  secondaryValue: t("saveCount", { count: product.saves }),
                 }))}
               />
               <RankCard
-                title="Most saved versions"
-                subtitle="One row per product variant"
+                title={t("topVariants.title")}
+                subtitle={t("topVariants.subtitle")}
                 icon={<Layers className="h-4 w-4" />}
-                empty="No version has been saved yet"
+                empty={t("topVariants.empty")}
                 rows={data.topVariants.map((variant) => ({
                   key: variant.variantId,
                   primary: variant.productName,
                   secondary: [variant.variantName, variant.sku]
                     .filter(Boolean)
                     .join(" · "),
-                  primaryValue: `${count(variant.saves)} ${
-                    variant.saves === 1 ? "save" : "saves"
-                  }`,
+                  primaryValue: t("saveCount", { count: variant.saves }),
                   secondaryValue: "",
                 }))}
               />

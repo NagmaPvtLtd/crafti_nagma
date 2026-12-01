@@ -1,5 +1,6 @@
+"use client";
+
 import Image from "next/image";
-import Link from "next/link";
 import {
   ArrowRight,
   CheckCircle2,
@@ -11,132 +12,127 @@ import {
   Sparkles,
   Truck,
 } from "lucide-react";
+import { useTranslations } from "next-intl";
 import CraftiNagma from "../../../assets/images/avatar_v1.png";
 import PageWrapper from "../utils/PageWrapper";
 import { SectionDivider, SectionEyebrow } from "../utils/SectionDiv";
+import { Link } from "../../../i18n/routing";
 
+/* Every text field is a `home.*` message key — the strings live in the
+   locale bundles, so this page follows the language switcher. Numbers,
+   icons and hrefs stay here. */
 const LANDING_CONTENT = {
   hero: {
-    badge: "Handmade in India",
-    brand: "Crafti Nagma",
-    tagline: "Stitch by stitch, made just for you.",
-    description:
-      "Cozy crochet gifts, embroidery hoops, and custom decor — every piece handcrafted in small batches by one pair of hands, never mass-produced.",
+    badge: "hero.badge",
+    brand: "hero.brand",
+    tagline: "hero.tagline",
+    description: "hero.description",
     rating: 5,
     ratingCount: "120+",
-    ratingCopy: "Happy {count} handcraft lovers!",
+    ratingCopy: "hero.ratingCopy",
   },
 
   stats: [
-    { value: "120+", label: "Happy customers" },
-    { value: "100%", label: "Handmade" },
-    { value: "1-2 week", label: "Avg. craft time" },
-    { value: "India-Wide", label: "Shipping to you!" },
+    { value: "120+", labelKey: "statCustomers" },
+    { value: "100%", labelKey: "statHandmade" },
+    { value: "1-2 week", labelKey: "statCraftTime" },
+    { value: "India-Wide", labelKey: "statShipping" },
   ] as const,
 
   story: {
-    eyebrow: "Crafti Nagma story",
-    heading: "Made by hand, made with heart.",
-    body: "Crafti Nagma started as a quiet hobby in a small room in India — and grew into a tiny homegrown startup. From amigurumi cuties to embroidered wall art, every piece is made to order, made slowly, and made to last.",
-    footnote:
-      "No factories. No shortcuts. Just one pair of hands, a hook, and a whole lot of love.",
+    eyebrow: "story.eyebrow",
+    heading: "story.heading",
+    body: "story.body",
+    footnote: "story.footnote",
   },
 
   offerings: [
     {
       icon: "heart" as const,
-      title: "Catalogue is ready!",
-      description:
-        "Our current collection — crochet plushies, keychains, hoops, and more.",
-      cta: "View collections",
+      titleKey: "offering1Title",
+      descriptionKey: "offering1Description",
+      ctaKey: "offering1Cta",
       href: "/collections",
     },
     {
       icon: "message" as const,
-      title: "Made to order",
-      description:
-        "Pick a base design and customise colours, size, or a name. Crafted just for you!",
-      cta: "Order custom",
+      titleKey: "offering2Title",
+      descriptionKey: "offering2Description",
+      ctaKey: "offering2Cta",
       href: "/dashboard/custom-order",
     },
     {
       icon: "gift" as const,
-      title: "Gift hampers",
-      description:
-        "Curated gift sets for birthdays, anniversaries, and baby showers — beautifully wrapped and ready to give.",
-      cta: "Explore gifts",
+      titleKey: "offering3Title",
+      descriptionKey: "offering3Description",
+      ctaKey: "offering3Cta",
       href: "/search?q=gift",
     },
   ] as const,
 
   process: {
-    eyebrow: "How an order flows",
-    heading: "From your click to your doorstep",
-    subheading: "Simple, transparent, and crafted at every step.",
+    eyebrow: "process.eyebrow",
+    heading: "process.heading",
+    subheading: "process.subheading",
     steps: [
       {
         step: "01",
         status: "pending",
         icon: "package" as const,
-        title: "Order placed",
-        description:
-          "You pick a piece or send a custom request. Payment is captured securely online.",
+        titleKey: "step1Title",
+        descriptionKey: "step1Description",
       },
       {
         step: "02",
         status: "accepted",
         icon: "check" as const,
-        title: "Order accepted",
-        description:
-          "Your order is checked and added to the crafting queue with a big smile.",
+        titleKey: "step2Title",
+        descriptionKey: "step2Description",
       },
       {
         step: "03",
         status: "crafting_in_progress",
         icon: "heart" as const,
-        title: "Crafting begins",
-        description:
-          "Your piece is being handmade. Progress updates land in your inbox.",
+        titleKey: "step3Title",
+        descriptionKey: "step3Description",
       },
       {
         step: "04",
         status: "shipped",
         icon: "truck" as const,
-        title: "Shipped to you",
-        description:
-          "Packed with care and dispatched. Tracking details sent via email & WhatsApp.",
+        titleKey: "step4Title",
+        descriptionKey: "step4Description",
       },
       {
         step: "05",
         status: "delivered",
         icon: "sparkle" as const,
-        title: "Delivered",
-        description:
-          "Check your order status anytime in the dashboard, or reach out directly.",
+        titleKey: "step5Title",
+        descriptionKey: "step5Description",
       },
     ] as const,
     footerNote: {
-      before: "Track your order anytime from your",
-      linkText: "account dashboard",
+      before: "process.noteBefore",
+      linkText: "process.noteLink",
       linkHref: "/dashboard/orders",
-      after: "— or reach out to us directly.",
+      after: "process.noteAfter",
     },
   },
 
   testimonials: {
-    eyebrow: "Kind words",
-    heading: "Loved by homes across India",
+    eyebrow: "testimonials.eyebrow",
+    heading: "testimonials.heading",
   },
 
   finalCta: {
-    heading: "Ready to bring handmade home?",
-    body: "Explore the collection or tell us your idea — either way, something special is about to begin.",
-    primaryCta: { label: "View collections", href: "/collections" },
+    heading: "finalCta.heading",
+    body: "finalCta.body",
+    primaryCta: { labelKey: "finalCta.primary", href: "/collections" },
     secondaryCta: {
-      label: "Start a custom order",
+      labelKey: "finalCta.secondary",
       href: "/dashboard/custom-order",
     },
-    footnote: "Free shipping on special occassions! · Ships India-wide",
+    footnote: "finalCta.footnote",
   },
 } as const;
 
@@ -178,6 +174,7 @@ const HERO_CSS = `
 export default function Landing() {
   const { hero, stats, story, offerings, process, testimonials, finalCta } =
     LANDING_CONTENT;
+  const t = useTranslations("home");
 
   return (
     <PageWrapper variant="content" position="fixed">
@@ -202,18 +199,18 @@ export default function Landing() {
             <div className="w-full flex-1 text-center md:text-left">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200/70 bg-white/70 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-widest text-rose-500 backdrop-blur-sm sm:px-4 sm:py-1.5 sm:text-[11px]">
                 <Heart className="h-2.5 w-2.5 fill-current sm:h-3 sm:w-3" />
-                {hero.badge}
+                {t(hero.badge)}
               </span>
 
               <h1 className="mt-5 text-[2rem] font-bold leading-[1.05] tracking-tight text-stone-900 sm:mt-7 sm:text-5xl md:text-6xl lg:text-7xl">
-                {hero.brand}
+                {t(hero.brand)}
                 <span className="mt-2 block text-lg font-normal leading-snug tracking-normal text-stone-600 sm:mt-3 sm:text-2xl md:text-3xl">
-                  {hero.tagline}
+                  {t(hero.tagline)}
                 </span>
               </h1>
 
               <p className="mx-auto mt-5 max-w-lg text-sm leading-relaxed text-stone-600 sm:mt-7 sm:text-base md:mx-0 md:text-lg">
-                {hero.description}
+                {t(hero.description)}
               </p>
 
               <div className="mt-7 flex flex-col gap-2.5 sm:mt-9 sm:flex-row sm:justify-center md:justify-start">
@@ -221,7 +218,7 @@ export default function Landing() {
                   href="/collections"
                   className="group inline-flex items-center justify-center gap-2 rounded-xl bg-rose-500 px-5 py-3.5 text-sm font-semibold text-white shadow-sm shadow-rose-500/25 transition-all hover:bg-rose-600 hover:shadow-md hover:shadow-rose-500/30 focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-rose-500 active:scale-[0.98] sm:px-7"
                 >
-                  View collections
+                  {t("heroPrimaryCta")}
                   <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                 </Link>
                 <Link
@@ -229,7 +226,7 @@ export default function Landing() {
                   className="inline-flex items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50/60 px-5 py-3.5 text-sm font-semibold text-rose-600 backdrop-blur-sm transition-colors hover:border-rose-300 hover:bg-rose-100 active:scale-[0.98] sm:px-7"
                 >
                   <MessageCircle className="h-4 w-4" />
-                  Request a custom piece
+                  {t("heroSecondaryCta")}
                 </Link>
               </div>
 
@@ -240,7 +237,7 @@ export default function Landing() {
                   ))}
                 </span>
                 <span>
-                  {hero.ratingCopy.replace("{count}", hero.ratingCount)}
+                  {t(hero.ratingCopy, { count: hero.ratingCount })}
                 </span>
               </p>
             </div>
@@ -309,7 +306,7 @@ export default function Landing() {
           <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10">
             <div className="grid grid-cols-2 gap-x-3 gap-y-5 rounded-2xl border border-white/60 bg-white/85 px-5 py-6 backdrop-blur-sm sm:grid-cols-4 sm:gap-x-4 sm:gap-y-6 sm:rounded-3xl sm:px-6 sm:py-8">
               {stats.map((s) => (
-                <Stat key={s.label} value={s.value} label={s.label} />
+                <Stat key={s.value} value={s.value} label={t(s.labelKey)} />
               ))}
             </div>
           </div>
@@ -319,15 +316,15 @@ export default function Landing() {
 
         <section className="relative">
           <div className="mx-auto w-full max-w-7xl px-4 py-12 text-center sm:px-6 sm:py-16 md:py-20">
-            <SectionEyebrow>{story.eyebrow}</SectionEyebrow>
+            <SectionEyebrow>{t(story.eyebrow)}</SectionEyebrow>
             <h2 className="mt-3 text-2xl font-semibold tracking-tight text-stone-900 sm:mt-4 sm:text-3xl md:text-4xl">
-              {story.heading}
+              {t(story.heading)}
             </h2>
             <p className="mt-4 text-sm leading-relaxed text-stone-600 sm:mt-6 sm:text-base md:text-lg">
-              {story.body}
+              {t(story.body)}
             </p>
             <p className="mt-3 text-xs leading-relaxed text-stone-500 sm:mt-4 sm:text-sm">
-              {story.footnote}
+              {t(story.footnote)}
             </p>
           </div>
         </section>
@@ -337,12 +334,12 @@ export default function Landing() {
         <section className="relative">
           <div className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 sm:py-16">
             <div className="mx-auto mb-8 max-w-2xl text-center sm:mb-12">
-              <SectionEyebrow>What you can shop</SectionEyebrow>
+              <SectionEyebrow>{t("offeringsEyebrow")}</SectionEyebrow>
               <h2 className="mt-3 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
-                Three ways to bring handmade home
+                {t("offeringsHeading")}
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-stone-600 sm:mt-4 sm:text-base">
-                A little warmth, stitched into every corner.
+                {t("offeringsBody")}
               </p>
             </div>
 
@@ -351,11 +348,11 @@ export default function Landing() {
                 const Icon = OFFERING_ICONS[o.icon];
                 return (
                   <OfferingCard
-                    key={o.title}
+                    key={o.href}
                     icon={<Icon className="h-5 w-5" />}
-                    title={o.title}
-                    description={o.description}
-                    cta={o.cta}
+                    title={t(o.titleKey)}
+                    description={t(o.descriptionKey)}
+                    cta={t(o.ctaKey)}
                     href={o.href}
                   />
                 );
@@ -369,12 +366,12 @@ export default function Landing() {
         <section className="relative">
           <div className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 sm:py-16">
             <div className="mx-auto mb-8 max-w-2xl text-center sm:mb-12">
-              <SectionEyebrow>{process.eyebrow}</SectionEyebrow>
+              <SectionEyebrow>{t(process.eyebrow)}</SectionEyebrow>
               <h2 className="mt-3 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
-                {process.heading}
+                {t(process.heading)}
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-stone-600 sm:mt-4 sm:text-base">
-                {process.subheading}
+                {t(process.subheading)}
               </p>
             </div>
 
@@ -387,22 +384,22 @@ export default function Landing() {
                     step={p.step}
                     status={p.status}
                     icon={<Icon className="h-5 w-5" />}
-                    title={p.title}
-                    description={p.description}
+                    title={t(p.titleKey)}
+                    description={t(p.descriptionKey)}
                   />
                 );
               })}
             </ol>
 
             <p className="mt-8 text-center text-xs text-stone-500 sm:mt-10 sm:text-sm">
-              {process.footerNote.before}{" "}
+              {t(process.footerNote.before)}{" "}
               <Link
                 href={process.footerNote.linkHref}
                 className="font-medium text-rose-500 underline decoration-rose-300 decoration-dashed underline-offset-4 transition-colors hover:text-rose-600"
               >
-                {process.footerNote.linkText}
+                {t(process.footerNote.linkText)}
               </Link>{" "}
-              {process.footerNote.after}
+              {t(process.footerNote.after)}
             </p>
           </div>
         </section>
@@ -412,16 +409,16 @@ export default function Landing() {
         <section className="relative">
           <div className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 sm:py-16">
             <div className="mx-auto mb-8 max-w-2xl text-center sm:mb-10">
-              <SectionEyebrow>{testimonials.eyebrow}</SectionEyebrow>
+              <SectionEyebrow>{t(testimonials.eyebrow)}</SectionEyebrow>
               <h2 className="mt-3 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
-                {testimonials.heading}
+                {t(testimonials.heading)}
               </h2>
             </div>
 
             <div className="mx-auto flex max-w-md items-center justify-center gap-2 rounded-2xl border border-white/60 bg-white/85 px-6 py-8 text-center backdrop-blur-sm sm:rounded-3xl">
               <Heart className="h-4 w-4 animate-pulse fill-rose-400 text-rose-400" />
               <span className="text-sm font-medium text-stone-600">
-                Reviews coming soon…
+                {t("reviewsComingSoon")}
               </span>
               <Sparkles className="h-4 w-4 animate-pulse text-rose-300" />
             </div>
@@ -446,10 +443,10 @@ export default function Landing() {
                 <SectionDivider className="mx-auto mb-4 max-w-xs" />
 
                 <h2 className="text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
-                  {finalCta.heading}
+                  {t(finalCta.heading)}
                 </h2>
                 <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-stone-600 sm:mt-4 sm:text-base">
-                  {finalCta.body}
+                  {t(finalCta.body)}
                 </p>
 
                 <div className="mt-7 flex flex-col items-center justify-center gap-2.5 sm:mt-9 sm:flex-row sm:gap-3">
@@ -457,7 +454,7 @@ export default function Landing() {
                     href={finalCta.primaryCta.href}
                     className="group inline-flex w-full items-center justify-center gap-2 rounded-xl bg-rose-500 px-5 py-3.5 text-sm font-semibold text-white shadow-sm shadow-rose-500/25 transition-all hover:bg-rose-600 hover:shadow-md hover:shadow-rose-500/30 focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-rose-500 active:scale-[0.98] sm:w-auto sm:px-7"
                   >
-                    {finalCta.primaryCta.label}
+                    {t(finalCta.primaryCta.labelKey)}
                     <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                   </Link>
                   <Link
@@ -465,12 +462,12 @@ export default function Landing() {
                     className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50/60 px-5 py-3.5 text-sm font-semibold text-rose-600 backdrop-blur-sm transition-colors hover:border-rose-300 hover:bg-rose-100 active:scale-[0.98] sm:w-auto sm:px-7"
                   >
                     <MessageCircle className="h-4 w-4" />
-                    {finalCta.secondaryCta.label}
+                    {t(finalCta.secondaryCta.labelKey)}
                   </Link>
                 </div>
 
                 <p className="mt-5 text-[11px] text-stone-500 sm:mt-6 sm:text-xs">
-                  {finalCta.footnote}
+                  {t(finalCta.footnote)}
                 </p>
               </div>
             </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import axios from "axios";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
@@ -33,6 +34,7 @@ import type {
 const BASE = "/api/manager/product-studio/tags";
 
 export default function GlobalTagsClient() {
+  const t = useTranslations("manager.tags");
   const [tags, setTags] = useState<TagListItem[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -67,11 +69,11 @@ export default function GlobalTagsClient() {
       });
       setTags(res.data.tags);
     } catch (err) {
-      setError(getAxiosErrorMessage(err, "Could not load the tags"));
+      setError(getAxiosErrorMessage(err, t("loadFailed")));
     } finally {
       setLoading(false);
     }
-  }, [search]);
+  }, [search, t]);
 
   useEffect(() => {
     const run = () => {
@@ -89,10 +91,10 @@ export default function GlobalTagsClient() {
     try {
       await axios.post(BASE, { name }, { withCredentials: true });
       setNewName("");
-      toast.success("Tag saved");
+      toast.success(t("toastSaved"));
       await load();
     } catch (err) {
-      toast.error(getAxiosErrorMessage(err, "Could not create the tag"));
+      toast.error(getAxiosErrorMessage(err, t("createFailed")));
     } finally {
       setCreating(false);
     }
@@ -110,11 +112,11 @@ export default function GlobalTagsClient() {
         { name },
         { withCredentials: true },
       );
-      toast.success("Tag renamed");
+      toast.success(t("toastRenamed"));
       setEditing(null);
       await load();
     } catch (err) {
-      toast.error(getAxiosErrorMessage(err, "Could not rename the tag"));
+      toast.error(getAxiosErrorMessage(err, t("renameFailed")));
     } finally {
       setSaving(false);
     }
@@ -126,11 +128,11 @@ export default function GlobalTagsClient() {
     setDeleteError(null);
     try {
       await axios.delete(`${BASE}/${deleting.id}`, { withCredentials: true });
-      toast.success("Tag deleted");
+      toast.success(t("toastDeleted"));
       setDeleting(null);
       await load();
     } catch (err) {
-      const message = getAxiosErrorMessage(err, "Could not delete the tag");
+      const message = getAxiosErrorMessage(err, t("deleteFailed"));
       setDeleteError(message);
       toast.error(message);
     } finally {
@@ -147,14 +149,13 @@ export default function GlobalTagsClient() {
     <PageWrapper variant="content" position="fixed">
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
         <SectionEyebrow href="/manager/product-studio">
-          PRODUCT STUDIO
+          {t("eyebrow")}
         </SectionEyebrow>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
-          Global Tags
+          {t("title")}
         </h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600 sm:text-base">
-          One tag master for the whole catalogue — rename a tag here and every
-          product, variant and search result follows.
+          {t("desc")}
         </p>
 
         <SectionDivider className="my-6" size={11} />
@@ -166,7 +167,7 @@ export default function GlobalTagsClient() {
               <input
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
-                placeholder="Create a tag — e.g. Mobile Accessory"
+                placeholder={t("createPlaceholder")}
                 maxLength={100}
                 className={`${inputClass(false)} pl-9`}
               />
@@ -181,7 +182,7 @@ export default function GlobalTagsClient() {
               ) : (
                 <Plus className="h-3.5 w-3.5" />
               )}
-              Add tag
+              {t("addTag")}
             </button>
           </form>
 
@@ -190,15 +191,15 @@ export default function GlobalTagsClient() {
             <input
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search tags"
-              aria-label="Search tags"
+              placeholder={t("searchPlaceholder")}
+              aria-label={t("searchAria")}
               className={`${inputClass(false)} pr-16 pl-9`}
             />
             {searchInput && (
               <button
                 type="button"
                 onClick={() => setSearchInput("")}
-                aria-label="Clear search"
+                aria-label={t("clearSearch")}
                 className="absolute top-1/2 right-8 -translate-y-1/2 cursor-pointer rounded-full p-0.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
               >
                 <X className="h-3 w-3" />
@@ -207,8 +208,8 @@ export default function GlobalTagsClient() {
             <button
               type="button"
               onClick={() => setSearch(searchInput.trim())}
-              aria-label="Search"
-              title="Search (Enter)"
+              aria-label={t("searchBtn")}
+              title={t("searchTitle")}
               className="absolute top-1/2 right-2 inline-flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center text-stone-400 transition-colors hover:text-rose-600"
             >
               <CornerDownLeft className="h-3.5 w-3.5" />
@@ -223,25 +224,24 @@ export default function GlobalTagsClient() {
             <RefreshCw
               className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
             />
-            Refresh
+            {t("refresh")}
           </button>
         </div>
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-stone-500">
           <span>
-            {(tags ?? []).length} tag{(tags ?? []).length === 1 ? "" : "s"}
-            {search ? ` matching “${search}”` : ""} · {totalUsage} total use
-            {totalUsage === 1 ? "" : "s"}
+            {t("summary", { tags: (tags ?? []).length, uses: totalUsage })}
+            {search ? ` ${t("matching", { search })}` : ""}
           </span>
-          <span>Unused tags can be deleted; in-use tags are protected.</span>
+          <span>{t("note")}</span>
         </div>
 
         <div className="mt-3">
           {loading && !tags ? (
-            <CustomLoader fullScreen={false} label="Loading the tag master…" />
+            <CustomLoader fullScreen={false} label={t("loading")} />
           ) : error ? (
             <ErrorState
-              title="Couldn't load the tags"
+              title={t("errorTitle")}
               message={error}
               onRetry={() => void load()}
             />
@@ -251,12 +251,10 @@ export default function GlobalTagsClient() {
                 <Tag className="h-5 w-5" />
               </div>
               <h2 className="mt-3 text-sm font-semibold text-stone-900">
-                {search ? "No tags match that search" : "No tags yet"}
+                {search ? t("emptySearchTitle") : t("emptyTitle")}
               </h2>
               <p className="mt-1 max-w-sm text-xs text-stone-600">
-                {search
-                  ? "Try another word, or clear the search."
-                  : "Create one above, or add tags while editing a product."}
+                {search ? t("emptySearchBody") : t("emptyBody")}
               </p>
             </div>
           ) : (
@@ -277,12 +275,10 @@ export default function GlobalTagsClient() {
 
                   <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
                     <span className="rounded-full border border-stone-200 bg-stone-50 px-2 py-0.5 font-medium text-stone-600">
-                      {tag.usage.productCount} product
-                      {tag.usage.productCount === 1 ? "" : "s"}
+                      {t("productCount", { count: tag.usage.productCount })}
                     </span>
                     <span className="rounded-full border border-stone-200 bg-stone-50 px-2 py-0.5 font-medium text-stone-600">
-                      {tag.usage.variantCount} variant
-                      {tag.usage.variantCount === 1 ? "" : "s"}
+                      {t("variantCount", { count: tag.usage.variantCount })}
                     </span>
                   </div>
 
@@ -296,7 +292,7 @@ export default function GlobalTagsClient() {
                       className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[10px] font-semibold text-stone-600 transition-colors hover:border-rose-200 hover:text-rose-600"
                     >
                       <Pencil className="h-3 w-3" />
-                      Rename
+                      {t("rename")}
                     </button>
                     <button
                       type="button"
@@ -307,13 +303,13 @@ export default function GlobalTagsClient() {
                       disabled={tag.usage.totalUsage > 0}
                       title={
                         tag.usage.totalUsage > 0
-                          ? "In use — remove it from products and variants first"
-                          : "Delete this unused tag"
+                          ? t("inUseTitle")
+                          : t("deleteTitle")
                       }
                       className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-rose-200/70 bg-rose-50/60 px-2.5 py-1 text-[10px] font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <Trash2 className="h-3 w-3" />
-                      Delete
+                      {t("delete")}
                     </button>
                   </div>
                 </li>
@@ -326,18 +322,15 @@ export default function GlobalTagsClient() {
           <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
             <button
               type="button"
-              aria-label="Close"
+              aria-label={t("cancel")}
               onClick={() => setEditing(null)}
               className="absolute inset-0 cursor-default bg-white/80"
             />
             <div className="relative w-full max-w-md rounded-2xl border border-white/70 bg-white p-5 shadow-xl shadow-rose-100/60 sm:rounded-3xl">
               <h2 className="text-base font-semibold text-stone-900">
-                Rename tag
+                {t("renameTitle")}
               </h2>
-              <p className="mt-1 text-xs text-stone-500">
-                Every product and variant using this tag shows the new name
-                immediately. Its URL slug is regenerated; no mapping is rebuilt.
-              </p>
+              <p className="mt-1 text-xs text-stone-500">{t("renameBody")}</p>
 
               <input
                 value={editName}
@@ -353,7 +346,7 @@ export default function GlobalTagsClient() {
                   onClick={() => setEditing(null)}
                   className="cursor-pointer rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50"
                 >
-                  Cancel
+                  {t("cancel")}
                 </button>
                 <button
                   type="button"
@@ -366,7 +359,7 @@ export default function GlobalTagsClient() {
                   ) : (
                     <Check className="h-3.5 w-3.5" />
                   )}
-                  Save name
+                  {t("saveName")}
                 </button>
               </div>
             </div>
@@ -375,11 +368,10 @@ export default function GlobalTagsClient() {
 
         <ConfirmDialog
           open={deleting !== null}
-          title={`Delete “${deleting?.name ?? ""}”?`}
+          title={t("deleteDialogTitle", { name: deleting?.name ?? "" })}
           description={
             <span>
-              This tag is unused, so nothing on the website will change.
-              Deleting is permanent.
+              {t("deleteDialogBody")}
               {deleteError && (
                 <span className="mt-2 flex items-start gap-1.5 text-rose-600">
                   <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -388,7 +380,7 @@ export default function GlobalTagsClient() {
               )}
             </span>
           }
-          confirmLabel="Delete tag"
+          confirmLabel={t("deleteConfirm")}
           loading={saving}
           onConfirm={() => void deleteTag()}
           onClose={() => setDeleting(null)}
