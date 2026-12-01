@@ -125,7 +125,11 @@ export default function NavbarClient({ user }: Props) {
     const query = typeof window !== "undefined" ? window.location.search : "";
     const target =
       next === routing.defaultLocale ? pathname : `/${next}${pathname}`;
-    window.location.assign(`${target}${query}`);
+    // Absolute URL keeps this a browser-level navigation: the new locale has
+    // to reach the server (see the comment above).
+    window.location.assign(
+      new URL(`${target}${query}`, window.location.origin).toString(),
+    );
   }
 
   /* Pausing after typing searches for them; every keystroke restarts the wait. */
