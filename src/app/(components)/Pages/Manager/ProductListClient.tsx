@@ -3,8 +3,9 @@
 import Image from "next/image";
 
 import axios from "axios";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { Link } from "../../../../i18n/routing";
 import {
   AlertCircle,
   Boxes,
@@ -36,6 +37,11 @@ import type {
 
 import { formatCurrency } from "../../../../utils/Formator/formatCurrency.util";
 
+const STATUS_KEYS: Record<string, string> = {
+  active: "status.active",
+  inactive: "status.inactive",
+};
+
 const LIST_URL = "/api/manager/product-studio/products";
 const CATEGORIES_URL = "/api/manager/product-studio/categories";
 const PAGE_LIMIT = 20;
@@ -51,6 +57,7 @@ type CategoryOption = {
 /* ------------------------------------------------------------------ */
 
 export default function ProductListClient() {
+  const t = useTranslations("manager.products");
   const [activeData, setActiveData] = useState<ProductListResponse | null>(
     null,
   );
@@ -123,11 +130,11 @@ export default function ProductListClient() {
       setActiveData(activeRes.data);
       setDisabledData(disabledRes.data);
     } catch (err) {
-      setError(getAxiosErrorMessage(err, "Failed to load products"));
+      setError(getAxiosErrorMessage(err, t("loadFailed")));
     } finally {
       setLoading(false);
     }
-  }, [query, categoryId, activePage, disabledPage]);
+  }, [query, categoryId, activePage, disabledPage, t]);
 
   useEffect(() => {
     const ahem = () => {
@@ -159,10 +166,10 @@ export default function ProductListClient() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <SectionEyebrow href="/manager/product-studio">
-              PRODUCT STUDIO
+              {t("studio")}
             </SectionEyebrow>
             <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
-              All products
+              {t("title")}
             </h1>
           </div>
 
@@ -172,7 +179,7 @@ export default function ProductListClient() {
               className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-rose-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600"
             >
               <Plus className="h-3.5 w-3.5" />
-              Add product
+              {t("addProduct")}
             </Link>
             <button
               onClick={() => void load()}
@@ -182,7 +189,7 @@ export default function ProductListClient() {
               <RefreshCw
                 className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
               />
-              <span className="hidden sm:inline">Refresh</span>
+              <span className="hidden sm:inline">{t("refresh")}</span>
             </button>
           </div>
         </div>
@@ -190,7 +197,7 @@ export default function ProductListClient() {
         <SectionDivider className="my-6" size={11} />
 
         {loading && !activeData && !disabledData && (
-          <CustomLoader fullScreen={false} label="Loading products…" />
+          <CustomLoader fullScreen={false} label={t("loading")} />
         )}
 
         {error && !loading && (
@@ -198,7 +205,7 @@ export default function ProductListClient() {
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
             <div className="flex-1">
               <p className="text-sm font-semibold text-rose-800">
-                Couldn&apos;t load the products
+                {t("errorTitle")}
               </p>
               <p className="mt-0.5 text-xs text-rose-700">{error}</p>
             </div>
@@ -206,7 +213,7 @@ export default function ProductListClient() {
               onClick={() => void load()}
               className="shrink-0 cursor-pointer rounded-full border border-rose-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100"
             >
-              Retry
+              {t("retry")}
             </button>
           </div>
         )}
@@ -216,27 +223,27 @@ export default function ProductListClient() {
             {/* Counts */}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <CountCard
-                label="Products"
+                label={t("counts.products.label")}
                 value={counts.total}
-                hint="In the catalogue"
+                hint={t("counts.products.hint")}
                 icon={<Package className="h-3.5 w-3.5" />}
               />
               <CountCard
-                label="Active"
+                label={t("counts.active.label")}
                 value={counts.active}
-                hint="Visible on the site"
+                hint={t("counts.active.hint")}
                 icon={<Boxes className="h-3.5 w-3.5" />}
               />
               <CountCard
-                label="Inactive"
+                label={t("counts.inactive.label")}
                 value={counts.inactive}
-                hint="Hidden from the site"
+                hint={t("counts.inactive.hint")}
                 icon={<Boxes className="h-3.5 w-3.5" />}
               />
               <CountCard
-                label="No variants"
+                label={t("counts.noVariants.label")}
                 value={counts.withoutVariants}
-                hint="Still need generating"
+                hint={t("counts.noVariants.hint")}
                 icon={<Layers className="h-3.5 w-3.5" />}
               />
             </div>
@@ -249,7 +256,7 @@ export default function ProductListClient() {
                 <input
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
-                  placeholder="Search name, code or slug…"
+                  placeholder={t("searchPlaceholder")}
                   className={`${inputClass()} h-10 w-full pr-10 pl-9 text-xs`}
                 />
                 <button
@@ -259,8 +266,8 @@ export default function ProductListClient() {
                     setActivePage(1);
                     setDisabledPage(1);
                   }}
-                  aria-label="Search"
-                  title="Search (Enter)"
+                  aria-label={t("searchAria")}
+                  title={t("searchTitle")}
                   className="absolute top-1/2 right-2 inline-flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center text-stone-400 transition-colors hover:text-rose-600"
                 >
                   <CornerDownLeft className="h-3.5 w-3.5" />
@@ -276,7 +283,7 @@ export default function ProductListClient() {
                 }}
                 className="h-10 w-full cursor-pointer rounded-xl border border-stone-200 bg-white px-3 text-xs text-stone-700 transition-colors focus:border-rose-300 focus:ring-1 focus:ring-rose-300 focus:outline-none sm:w-auto sm:min-w-44"
               >
-                <option value="">All categories</option>
+                <option value="">{t("allCategories")}</option>
                 {parentCategories.map((category) => (
                   <option key={category.id} value={category.id}>
                     {category.name}
@@ -290,36 +297,34 @@ export default function ProductListClient() {
                   className="inline-flex h-10 w-full shrink-0 cursor-pointer items-center justify-center gap-1 rounded-xl border border-rose-200/70 bg-rose-50/60 px-3 text-xs font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-100 sm:w-auto"
                 >
                   <X className="h-3 w-3" />
-                  Clear
+                  {t("clear")}
                 </button>
               )}
             </div>
 
             {/* Sections */}
             <ProductSection
-              title="Active products"
-              hint="Visible on the collections page."
+              title={t("activeTitle")}
+              hint={t("activeHint")}
               tone="active"
               data={activeData}
               loading={loading}
               emptyLabel={
-                hasFilters
-                  ? "No active products match your filters."
-                  : "No active products yet."
+                hasFilters ? t("emptyActiveFiltered") : t("emptyActiveNone")
               }
               onPage={setActivePage}
             />
 
             <ProductSection
-              title="Disabled products"
-              hint="Hidden from the storefront. Their variants are disabled too."
+              title={t("disabledTitle")}
+              hint={t("disabledHint")}
               tone="disabled"
               data={disabledData}
               loading={loading}
               emptyLabel={
                 hasFilters
-                  ? "No disabled products match your filters."
-                  : "No disabled products."
+                  ? t("emptyDisabledFiltered")
+                  : t("emptyDisabledNone")
               }
               onPage={setDisabledPage}
             />
@@ -351,6 +356,7 @@ function ProductSection({
   emptyLabel: string;
   onPage: (next: number) => void;
 }) {
+  const t = useTranslations("manager.products");
   const page = data?.pagination.page ?? 1;
   const totalPages = data?.pagination.totalPages ?? 1;
 
@@ -393,17 +399,17 @@ function ProductSection({
             className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-rose-200/70 bg-white/70 px-3 py-1 text-[11px] font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ChevronLeft className="h-3 w-3" />
-            Prev
+            {t("prev")}
           </button>
           <span className="text-[11px] text-stone-500">
-            Page {page} of {totalPages}
+            {t("pageOf", { page, total: totalPages })}
           </span>
           <button
             onClick={() => onPage(Math.min(totalPages, page + 1))}
             disabled={page >= totalPages || loading}
             className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-rose-200/70 bg-white/70 px-3 py-1 text-[11px] font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Next
+            {t("next")}
             <ChevronRight className="h-3 w-3" />
           </button>
         </div>
@@ -413,6 +419,10 @@ function ProductSection({
 }
 
 function ProductRow({ product }: { product: ProductListItem }) {
+  const t = useTranslations("manager.products");
+  const statusKey = STATUS_KEYS[product.status];
+  const statusLabel = statusKey ? t(statusKey) : product.status;
+
   const priceLabel =
     product.minPrice === null
       ? "—"
@@ -455,31 +465,30 @@ function ProductRow({ product }: { product: ProductListItem }) {
             </p>
             {product.isFeatured && (
               <span className="rounded-full border border-amber-200/70 bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-amber-700 uppercase">
-                Featured
+                {t("featured")}
               </span>
             )}
           </div>
           <p className="mt-1 text-[10px] break-all text-stone-400">
-            Code: <span className="font-mono">{product.code}</span>
+            {t("code")}: <span className="font-mono">{product.code}</span>
           </p>
 
           {/* Mobile: the row's facts stacked inside the card, so a long name
               wraps instead of being cut off. */}
           <div className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-stone-100 pt-2.5 sm:hidden">
-            <MobileStat label="Variants" value={`${product.variantCount}`} />
-            <MobileStat label="In stock" value={`${product.totalStock}`} />
-            <MobileStat label="Price" value={priceLabel} />
-            <MobileStat label="Status" value={product.status} capitalize />
+            <MobileStat label={t("variantsLabel")} value={`${product.variantCount}`} />
+            <MobileStat label={t("inStockLabel")} value={`${product.totalStock}`} />
+            <MobileStat label={t("priceLabel")} value={priceLabel} />
+            <MobileStat label={t("statusLabel")} value={statusLabel} />
           </div>
         </div>
 
         <div className="hidden shrink-0 text-right sm:block">
           <p className="text-xs font-semibold tabular-nums text-stone-900">
-            {product.variantCount} variant
-            {product.variantCount === 1 ? "" : "s"}
+            {t("variantCount", { count: product.variantCount })}
           </p>
           <p className="text-[10px] text-stone-500">
-            {product.totalStock} in stock
+            {t("inStockCount", { count: product.totalStock })}
           </p>
         </div>
 
@@ -487,13 +496,13 @@ function ProductRow({ product }: { product: ProductListItem }) {
           <p className="text-xs font-semibold tabular-nums text-stone-900">
             {priceLabel}
           </p>
-          <p className="text-[10px] text-stone-500">price</p>
+          <p className="text-[10px] text-stone-500">{t("priceLabel")}</p>
         </div>
 
         <span
           className={`hidden shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold capitalize sm:inline-flex ${statusClass}`}
         >
-          {product.status}
+          {statusLabel}
         </span>
 
         <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-stone-300 transition-transform group-hover:translate-x-0.5 group-hover:text-rose-500 sm:mt-0" />

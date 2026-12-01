@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useLocale, useTranslations } from "next-intl";
 import { signIn } from "next-auth/react";
 import { AlertCircle, AlertTriangle, Loader2 } from "lucide-react";
 import { GoogleIcon } from "../utils/SocialIcons";
@@ -38,8 +39,13 @@ function resolveLoginError(raw: string | null | undefined): LoginError | null {
 export default function LoginForm() {
   const router = useRouter();
   const sp = useSearchParams();
+  const t = useTranslations("login");
+  const locale = useLocale();
 
-  const callbackUrl = sp.get("callbackUrl") || "/";
+  /* Signed-in visitors land back where they started; a bare visit keeps the
+     language they were browsing in. */
+  const callbackUrl =
+    sp.get("callbackUrl") || (locale === "en" ? "/" : `/${locale}`);
   const queryError = resolveLoginError(sp.get("error"));
 
   const [email, setEmail] = useState("");
@@ -96,9 +102,9 @@ export default function LoginForm() {
     <PageWrapper variant="form">
       <div className="mx-auto w-full max-w-md  px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
         <div className="min-w-0">
-          <SectionEyebrow>Account</SectionEyebrow>
+          <SectionEyebrow>{t("eyebrow")}</SectionEyebrow>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
-            Welcome back
+            {t("title")}
           </h1>
         </div>
 
@@ -137,19 +143,19 @@ export default function LoginForm() {
             ) : (
               <GoogleIcon />
             )}
-            Continue with Google
+            {t("google")}
           </button>
 
           <div className="my-5 flex items-center gap-3">
             <span className="h-px flex-1 bg-stone-200" />
             <span className="text-[11px] font-medium tracking-wider text-stone-400 uppercase">
-              or
+              {t("or")}
             </span>
             <span className="h-px flex-1 bg-stone-200" />
           </div>
 
           <form onSubmit={handleCredentials} className="space-y-3" noValidate>
-            <Field label="Email" required>
+            <Field label={t("email")} required>
               <TextInput
                 type="email"
                 required
@@ -162,7 +168,7 @@ export default function LoginForm() {
               />
             </Field>
 
-            <Field label="Password" required>
+            <Field label={t("password")} required>
               <PasswordInput
                 required
                 autoComplete="current-password"
@@ -180,7 +186,7 @@ export default function LoginForm() {
               {busy === "credentials" && (
                 <Loader2 size={16} className="animate-spin" />
               )}
-              Login
+              {t("submit")}
             </button>
           </form>
 
@@ -193,8 +199,8 @@ export default function LoginForm() {
             {busy === "google" && (
               <Loader2 size={14} className="animate-spin" />
             )}
-            <span className="text-rose-600">New User?</span> Signup with Google
-            today!
+            <span className="text-rose-600">{t("newUser")}</span>{" "}
+            {t("signupHint")}
           </button>
         </div>
       </div>

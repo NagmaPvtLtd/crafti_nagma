@@ -2,6 +2,7 @@
 
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 type Props = {
   open: boolean;
@@ -26,6 +27,8 @@ export default function StudioModal({
   footer,
   wide = false,
 }: Props) {
+  const t = useTranslations("manager.common");
+
   /* The portal target only exists in the browser; during SSR there is nothing
      to render anyway, since a dialog is only ever opened from a click. */
   if (!open || typeof document === "undefined") return null;
@@ -57,7 +60,7 @@ export default function StudioModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t("close")}
             className="shrink-0 cursor-pointer rounded-full p-1.5 text-stone-400 transition-colors hover:bg-stone-100 hover:text-stone-700"
           >
             <X className="h-4 w-4" />

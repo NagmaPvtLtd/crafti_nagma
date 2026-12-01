@@ -8,8 +8,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* Devanagari glyphs come from Noto — Geist covers only Latin. */
+  --font-sans: var(--font-geist-sans), var(--font-noto-devanagari), sans-serif;
+  --font-mono: var(--font-geist-mono), var(--font-noto-devanagari), monospace;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -24,6 +25,30 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
+}
+
+/* --------------------------------------------------------------------------
+ * i18n typography — Devanagari needs more leading; matras clip when the
+ * line is too tight, and dense Devanagari headings read better un-tracked.
+ * ------------------------------------------------------------------------ */
+:lang(hi) {
+  --font-sans: var(--font-noto-devanagari), var(--font-geist-sans), sans-serif;
+}
+
+:lang(hi) h1,
+:lang(hi) h2,
+:lang(hi) h3 {
+  letter-spacing: 0;
+  line-height: 1.35;
+}
+
+:lang(hi) .tracking-widest,
+:lang(hi) .tracking-wide {
+  letter-spacing: 0;
+}
+
+:lang(hi) .uppercase {
+  text-transform: none;
 }
 
 /* ==========================================================================

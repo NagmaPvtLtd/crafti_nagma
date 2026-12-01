@@ -1,10 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
 import axios from "axios";
+import { useTranslations } from "next-intl";
 import {
   Flower2,
   Loader2,
@@ -20,13 +19,18 @@ import type {
 } from "../../../types/Collection.types";
 import { formatCurrency } from "../../../utils/Formator/formatCurrency.util";
 import getApiErrorMessage from "../../../utils/Auth/Auth.axiosErrorHelper.util";
+import { Link, useRouter } from "../../../i18n/routing";
 
 /* -------------------------------------------------------------------------- */
 /*  Price label — single price or a range across variants                     */
 /* -------------------------------------------------------------------------- */
 
-export function productPriceLabel(product: CollectionProduct): string {
-  if (product.priceFrom === null) return "Price on request";
+export function productPriceLabel(
+  product: CollectionProduct,
+  /** Translated label for products whose price is not public yet. */
+  priceOnRequestLabel = "Price on request",
+): string {
+  if (product.priceFrom === null) return priceOnRequestLabel;
   if (product.priceTo !== null && product.priceTo > product.priceFrom) {
     return `${formatCurrency(product.priceFrom)} – ${formatCurrency(
       product.priceTo,
@@ -96,6 +100,7 @@ export default function CollectionCard({
   eager?: boolean;
 }) {
   const router = useRouter();
+  const t = useTranslations("card");
   const [adding, setAdding] = useState(false);
   /* The photo area shows a spinner until the image is actually painted. */
   const [photoLoaded, setPhotoLoaded] = useState(false);
@@ -144,7 +149,7 @@ export default function CollectionCard({
 
       const variant = res.data.variant;
       if (!variant || variant.status !== "active" || variant.stock <= 0) {
-        toast.error("This item is not available right now");
+        toast.error(t("notAvailableRightNow"));
         return;
       }
 
@@ -154,7 +159,7 @@ export default function CollectionCard({
           quantity: 1,
         });
         window.dispatchEvent(new CustomEvent("cart:updated"));
-        toast.success("Added to cart");
+        toast.success(t("addedToCart"));
       } catch (err) {
         const status = axios.isAxiosError(err) ? err.response?.status : null;
 
@@ -171,9 +176,7 @@ export default function CollectionCard({
         throw err;
       }
     } catch (err) {
-      toast.error(
-        getApiErrorMessage(err, "Could not add this item to your cart"),
-      );
+      toast.error(getApiErrorMessage(err, t("couldNotAdd")));
     } finally {
       setAdding(false);
     }
@@ -184,7 +187,7 @@ export default function CollectionCard({
       {/* Card-wide link sits under the two buttons. */}
       <Link
         href={product.href}
-        aria-label={`View ${product.name}`}
+        aria-label={t("viewProduct", { name: product.name })}
         className="absolute inset-0 z-10"
       />
 
@@ -221,7 +224,7 @@ export default function CollectionCard({
 
         {product.isFeatured && (
           <span className="absolute top-2 left-2 z-20 rounded-md bg-white/95 px-1.5 py-0.5 text-[8px] leading-none font-bold tracking-[0.14em] text-rose-600 uppercase shadow-sm ring-1 ring-rose-100">
-            Best seller
+            {t("bestSeller")}
           </span>
         )}
       </div>
@@ -232,8 +235,7 @@ export default function CollectionCard({
         </h3>
 
         <p className="mt-1 line-clamp-1 text-[10px] leading-relaxed text-stone-500 sm:text-[11px]">
-          {product.briefDescription ??
-            "Handmade in small batches, made to order."}
+          {product.briefDescription ?? t("defaultBrief")}
         </p>
 
         <span
@@ -252,13 +254,13 @@ export default function CollectionCard({
           />
           {product.reviews.count > 0
             ? `${product.reviews.average.toFixed(1)} (${product.reviews.count})`
-            : "No reviews yet"}
+            : t("noReviewsYet")}
         </span>
 
         <div className="mt-auto flex items-end justify-between gap-2 pt-2.5 sm:pt-3">
           <div className="min-w-0">
             <p className="text-sm leading-none font-bold tracking-tight text-stone-900 tabular-nums sm:text-base">
-              {productPriceLabel(product)}
+              {productPriceLabel(product, t("priceOnRequest"))}
             </p>
 
             {comparePrice !== null && savings > 0 && (
@@ -268,7 +270,7 @@ export default function CollectionCard({
                 </span>
                 <span className="inline-flex items-center gap-0.5 rounded-full bg-rose-50 px-1.5 py-0.5 text-[8px] leading-none font-bold text-rose-600 tabular-nums">
                   <TrendingDown className="h-2.5 w-2.5" aria-hidden />
-                  {percentOff}% off
+                  {t("percentOff", { percent: percentOff })}
                 </span>
               </div>
             )}
@@ -278,10 +280,10 @@ export default function CollectionCard({
             /* Not a button: there is nothing to add, and a control that can
                only fail is worse than plain text. */
             <span
-              title="Every version of this piece is sold out"
+              title={t("soldOutTitle")}
               className="inline-flex shrink-0 items-center justify-center rounded-lg border border-stone-200 bg-stone-50 px-2 py-1.5 text-[10px] font-semibold text-stone-500"
             >
-              Out of stock
+              {t("soldOut")}
             </span>
           ) : (
             <button
@@ -295,7 +297,7 @@ export default function CollectionCard({
               ) : (
                 <ShoppingBag className="h-3 w-3" />
               )}
-              Add to Cart
+              {t("addToCart")}
             </button>
           )}
         </div>

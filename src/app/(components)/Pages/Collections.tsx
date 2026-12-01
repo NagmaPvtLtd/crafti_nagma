@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import { useTranslations } from "next-intl";
+import { Link } from "../../../i18n/routing";
 import axios from "axios";
 import useEmblaCarousel from "embla-carousel-react";
 import {
@@ -23,7 +24,7 @@ import { useDebouncedValue } from "../utils/Hooks/useDebouncedValue";
 import CollectionCard from "./CollectionCard";
 import CategoryCard from "./CategoryCard";
 import type { CollectionsResponse } from "../../../types/Collection.types";
-import { useRouter } from "next/navigation";
+import { useRouter } from "../../../i18n/routing";
 
 /* -------------------------------------------------------------------------- */
 /*  /collections — featured carousel, category thumbnails, search & product    */
@@ -34,6 +35,7 @@ const GRID_BATCH = 8;
 
 export default function Collections() {
   const router = useRouter();
+  const t = useTranslations("collections");
 
   const [data, setData] = useState<CollectionsResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -66,7 +68,7 @@ export default function Collections() {
         );
         if (!cancelled) setData(res.data);
       } catch {
-        if (!cancelled) setError("Could not load the collections right now.");
+        if (!cancelled) setError(t("loadError"));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -76,7 +78,7 @@ export default function Collections() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [t]);
 
   const featured = data?.featured ?? [];
   /* A category with nothing inside it is not worth a shelf. */
@@ -141,16 +143,16 @@ export default function Collections() {
   return (
     <PageWrapper variant="hero" position="fixed">
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
-        <SectionEyebrow>Browse our Collection</SectionEyebrow>
+        <SectionEyebrow>{t("browseEyebrow")}</SectionEyebrow>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
-          Our collection
+          {t("ourCollection")}
         </h1>
 
         <SectionDivider className="my-6" size={11} />
 
         {loading ? (
           <div className="pb-16">
-            <CustomLoader fullScreen={false} label="Loading the catalogue…" />
+            <CustomLoader fullScreen={false} label={t("loadingCatalogue")} />
           </div>
         ) : error ? (
           <div className="pb-16">
@@ -165,13 +167,12 @@ export default function Collections() {
               <section className="relative">
                 <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
                   <div className="min-w-0">
-                    <SectionEyebrow>Featured</SectionEyebrow>
+                    <SectionEyebrow>{t("featuredEyebrow")}</SectionEyebrow>
                     <h2 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">
-                      Featured products
+                      {t("featuredTitle")}
                     </h2>
                     <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-stone-600">
-                      The pieces we are proudest of right now — drag to browse
-                      the shelf.
+                      {t("featuredBody")}
                     </p>
                   </div>
 
@@ -180,7 +181,7 @@ export default function Collections() {
                       <button
                         type="button"
                         onClick={() => scrollFeatured(-1)}
-                        aria-label="Previous featured products"
+                        aria-label={t("previousFeatured")}
                         className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-rose-200/70 bg-white text-stone-600 transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
                       >
                         <ChevronLeft className="h-4 w-4" />
@@ -188,7 +189,7 @@ export default function Collections() {
                       <button
                         type="button"
                         onClick={() => scrollFeatured(1)}
-                        aria-label="Next featured products"
+                        aria-label={t("nextFeatured")}
                         className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-rose-200/70 bg-white text-stone-600 transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
                       >
                         <ChevronRight className="h-4 w-4" />
@@ -224,13 +225,12 @@ export default function Collections() {
               <section className="relative">
                 <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
                   <div className="min-w-0">
-                    <SectionEyebrow>Categories</SectionEyebrow>
+                    <SectionEyebrow>{t("categoriesEyebrow")}</SectionEyebrow>
                     <h2 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">
-                      Browse by category
+                      {t("categoriesTitle")}
                     </h2>
                     <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-stone-600">
-                      Each shelf holds its own story — pick a category to see
-                      every product inside it.
+                      {t("categoriesBody")}
                     </p>
                   </div>
 
@@ -239,7 +239,7 @@ export default function Collections() {
                       <button
                         type="button"
                         onClick={() => catApi?.scrollPrev()}
-                        aria-label="Previous categories"
+                        aria-label={t("previousCategories")}
                         className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-rose-200/70 bg-white text-stone-600 transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
                       >
                         <ChevronLeft className="h-4 w-4" />
@@ -247,7 +247,7 @@ export default function Collections() {
                       <button
                         type="button"
                         onClick={() => catApi?.scrollNext()}
-                        aria-label="Next categories"
+                        aria-label={t("nextCategories")}
                         className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-rose-200/70 bg-white text-stone-600 transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
                       >
                         <ChevronRight className="h-4 w-4" />
@@ -285,16 +285,16 @@ export default function Collections() {
                             <LayoutGrid className="h-4 w-4" />
                           </span>
                           <span className="text-xs font-semibold text-stone-800 group-hover:text-rose-600">
-                            All categories
+                            {t("allCategories")}
                           </span>
                           <span className="text-[10px] leading-relaxed text-stone-500">
-                            Every shelf in one place
+                            {t("allCategoriesBody")}
                           </span>
                         </div>
                         <div className="p-2.5">
                           <div className="flex items-center justify-between gap-1.5">
                             <span className="text-[10px] font-semibold tracking-wide text-rose-600 uppercase">
-                              See all
+                              {t("seeAll")}
                             </span>
                             <ArrowRight className="h-3 w-3 shrink-0 text-rose-500 transition-transform group-hover:translate-x-0.5" />
                           </div>
@@ -313,9 +313,9 @@ export default function Collections() {
             {/* ---------------- 3. Search + product grid ---------------- */}
             <section className="relative" id="all-products">
               <div className="mb-4">
-                <SectionEyebrow>All Products</SectionEyebrow>
+                <SectionEyebrow>{t("allProductsEyebrow")}</SectionEyebrow>
                 <h2 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">
-                  Find your next treasure
+                  {t("allProductsTitle")}
                 </h2>
               </div>
 
@@ -324,13 +324,13 @@ export default function Collections() {
                 <input
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search products, tags, categories…"
-                  aria-label="Search products"
+                  placeholder={t("searchPlaceholder")}
+                  aria-label={t("searchProducts")}
                   className={`${inputClass(false)} rounded-full py-3 pr-12 pl-10 text-sm`}
                 />
                 <button
                   type="submit"
-                  aria-label="Search"
+                  aria-label={t("search")}
                   title="Search (Enter)"
                   className="absolute top-1/2 right-2 inline-flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center text-stone-400 transition-colors hover:text-rose-600"
                 >
@@ -344,11 +344,10 @@ export default function Collections() {
                     <Flower2 className="h-5 w-5" />
                   </div>
                   <h3 className="mt-3 text-sm font-semibold text-stone-900">
-                    No products yet
+                    {t("noProductsYet")}
                   </h3>
                   <p className="mt-1 max-w-sm text-xs text-stone-600">
-                    Our shelves are being restocked — new handmade pieces will
-                    show up here soon. Please check back in a little while.
+                    {t("noProductsBody")}
                   </p>
                 </div>
               ) : (
@@ -368,7 +367,7 @@ export default function Collections() {
                       ref={sentinelRef}
                       className="flex items-center justify-center py-6 text-[11px] text-stone-400"
                     >
-                      Loading more products…
+                      {t("loadingMore")}
                     </div>
                   )}
                 </>
@@ -381,13 +380,13 @@ export default function Collections() {
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/60 bg-white/80 px-4 py-3 text-[11px] text-stone-500 backdrop-blur-sm sm:rounded-3xl">
             <span className="flex items-center gap-1.5">
               <Sparkles className="h-3 w-3 text-rose-400" />
-              Made to order · ships India-wide
+              {t("madeToOrder")}
             </span>
             <Link
               href="/"
               className="font-semibold text-rose-600 transition-colors hover:text-rose-700"
             >
-              Back to home
+              {t("backToHome")}
             </Link>
           </div>
         </div>

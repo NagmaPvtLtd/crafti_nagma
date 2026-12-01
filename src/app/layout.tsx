@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
+import { Noto_Sans_Devanagari } from "next/font/google";
 import { Toaster } from "react-hot-toast";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale, getMessages } from "next-intl/server";
 import "./globals.css";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
@@ -25,6 +28,36 @@ const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
 });
+
+/* Hindi (and any future Indic locale) renders through this fallback; Geist
+   has no Devanagari glyphs, so the stack must carry them. */
+const notoDevanagari = Noto_Sans_Devanagari({
+  variable: "--font-noto-devanagari",
+  subsets: ["devanagari"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
+});
+
+/**
+ * The document language follows the request's locale (path segment or
+ * `NEXT_LOCALE` cookie). Falls back to English when there is no request
+ * context at all — prerendered error pages, for example.
+ */
+async function documentLanguage(): Promise<string> {
+  try {
+    return await getLocale();
+  } catch {
+    return "en";
+  }
+}
+
+async function requestMessages(): Promise<Record<string, string>> {
+  try {
+    return (await getMessages()) as unknown as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
 
 const siteDescription =
   "Shop handmade crochet gifts, embroidery hoops, and custom decor. Made with love by Crafti Nagma";
@@ -81,28 +114,33 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const locale = await documentLanguage();
+  const messages = await requestMessages();
+
   return (
     <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      lang={locale}
+      className={`${geistSans.variable} ${geistMono.variable} ${notoDevanagari.variable} h-full antialiased`}
     >
       <body className="min-h-full">
-        <Suspense fallback={<CustomLoader label="Loading ..." />}>
-          <IKProvider>
-            <Navbar />
-            <HomePageHeartbeat />
-            {children}
-            <ScrollToTop />
+        <NextIntlClientProvider messages={messages} locale={locale}>
+          <Suspense fallback={<CustomLoader label="Loading ..." />}>
+            <IKProvider>
+              <Navbar />
+              <HomePageHeartbeat />
+              {children}
+              <ScrollToTop />
 
-            <WhatsAppFloat />
-            <Footer />
-          </IKProvider>
-        </Suspense>
+              <WhatsAppFloat />
+              <Footer />
+            </IKProvider>
+          </Suspense>
+        </NextIntlClientProvider>
 
-        <Analytics />
-        <SpeedInsights />
+          <Analytics />
+          <SpeedInsights />
 
-        <Toaster
+          <Toaster
           position="bottom-right"
           gutter={8}
           containerStyle={{ margin: "16px" }}
@@ -135,8 +173,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
               iconTheme: { primary: "#fb7185", secondary: "#ffffff" },
             },
           }}
-        />
-      </body>
-    </html>
-  );
+          />
+        </body>
+      </html>
+    );
 }

@@ -1,6 +1,7 @@
-import Link from "next/link";
 import Image from "next/image";
 import { Heart, Mail } from "lucide-react";
+import { getTranslations } from "next-intl/server";
+import { Link } from "../../i18n/routing";
 import CraftiNagmaLogo from "../../assets/images/logo_v1.png";
 import {
   instagramLink,
@@ -11,39 +12,40 @@ import {
 import { InstagramIcon, WhatsAppIcon } from "./utils/SocialIcons";
 import { SectionDivider } from "./utils/SectionDiv";
 
+/* Column titles and link labels are `footer.*` message keys — resolved at
+   render time so the footer follows the request's locale. */
 const FOOTER_CONTENT = {
-  tagline: "Handmade with love, stitched with care.",
   columns: [
     {
-      title: "Collections",
+      titleKey: "shop",
       links: [
-        { label: "All collections", href: "/collections" },
-        { label: "Custom orders", href: "/dashboard/custom-order" },
+        { labelKey: "viewAllCollections", href: "/collections" },
+        { labelKey: "customOrders", href: "/dashboard/custom-order" },
       ],
     },
     {
-      title: "About",
+      titleKey: "about",
       links: [
-        { label: "Our story", href: "/about" },
-        { label: "How it's made", href: "/how-it-is-made" },
-        { label: "Care guide", href: "/care-guide" },
+        { labelKey: "ourStory", href: "/about" },
+        { labelKey: "howMade", href: "/how-it-is-made" },
+        { labelKey: "careGuide", href: "/care-guide" },
       ],
     },
     {
-      title: "Support",
+      titleKey: "help",
       links: [
-        { label: "Track order", href: "/dashboard/orders" },
-        { label: "Shipping & returns", href: "/policy/cancellation-refund" },
-        { label: "Email support", href: `mailto:${supportMail}` },
+        { labelKey: "trackOrder", href: "/dashboard/orders" },
+        { labelKey: "cancellation", href: "/policy/cancellation-refund" },
+        { labelKey: "emailSupport", href: `mailto:${supportMail}` },
       ],
     },
     {
-      title: "Legal",
+      titleKey: "legal",
       links: [
-        { label: "Privacy policy", href: "/policy/privacy" },
-        { label: "Terms of service", href: "/policy/terms-of-service" },
+        { labelKey: "privacy", href: "/policy/privacy" },
+        { labelKey: "terms", href: "/policy/terms-of-service" },
         {
-          label: "Cancellation and Refunds",
+          labelKey: "cancellation",
           href: "/policy/cancellation-refund",
         },
       ],
@@ -67,8 +69,6 @@ const FOOTER_CONTENT = {
     },
   ],
   madeWith: {
-    before: "Made with",
-    after: "by",
     authorHandle: "@itsmeprince",
     authorHref: itsmeprinceWebsiteLink,
   },
@@ -80,8 +80,9 @@ const SOCIAL_ICONS = {
   mail: Mail,
 } as const;
 
-export default function Footer() {
+export default async function Footer() {
   const year = new Date().getFullYear();
+  const t = await getTranslations("footer");
 
   return (
     <footer className="relative w-full bg-white px-4 pb-6 pt-10">
@@ -105,7 +106,7 @@ export default function Footer() {
             </Link>
 
             <p className="mt-3 max-w-xs text-sm leading-relaxed text-stone-600">
-              {FOOTER_CONTENT.tagline}
+              {t("tagline")}
             </p>
 
             <a
@@ -137,14 +138,15 @@ export default function Footer() {
           </div>
 
           {FOOTER_CONTENT.columns.map((col) => (
-            <div key={col.title}>
+            <div key={col.titleKey}>
               <h3 className="text-xs font-semibold uppercase tracking-wider text-stone-900">
-                {col.title}
+                {t(col.titleKey)}
               </h3>
               <ul className="mt-3 space-y-2">
                 {col.links.map((link) => {
-                  /* Internal routes use next/link; mail and external links stay
-                     plain anchors so the router never handles them. */
+                  /* Internal routes use the locale-aware link; mail and
+                     external links stay plain anchors so the router never
+                     handles them. */
                   const isInternal = link.href.startsWith("/");
                   const linkClass =
                     "text-sm text-stone-600 transition-colors hover:text-rose-600";
@@ -153,11 +155,11 @@ export default function Footer() {
                     <li key={link.href}>
                       {isInternal ? (
                         <Link href={link.href} className={linkClass}>
-                          {link.label}
+                          {t(link.labelKey)}
                         </Link>
                       ) : (
                         <a href={link.href} className={linkClass}>
-                          {link.label}
+                          {t(link.labelKey)}
                         </a>
                       )}
                     </li>
@@ -179,16 +181,15 @@ export default function Footer() {
             >
               Crafti Nagma
             </Link>
-            . All rights reserved.
+            . {t("rights")}
           </p>
 
           <p className="flex items-center gap-1.5 text-xs text-stone-500">
-            {FOOTER_CONTENT.madeWith.before}
+            {t("madeWith")}
             <Heart
               aria-hidden
               className="h-3 w-3 fill-rose-500 text-rose-500"
             />
-            {FOOTER_CONTENT.madeWith.after}
             <Link
               href={FOOTER_CONTENT.madeWith.authorHref}
               target="_blank"

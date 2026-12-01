@@ -1,9 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { Pool } from "mysql2/promise";
 import { createIndexStatements, dropIndexStatements } from "./Index/Indexing";
+import { reportIndexUsage } from "./index.usage.db";
 import { getProduction } from "../../utils/ValueFetcher/getProduction.util";
 
-const manualSkipIndexing: boolean = true;
+const manualSkipIndexing: boolean = false;
 
 /**
  * @brief Checks if a specific index exists in the current database schema.
@@ -26,54 +27,6 @@ async function indexExists(
     [tableName, indexName],
   );
   return (rows as any)[0].count > 0;
-}
-
-/**
- * @brief Logs all indexes in the current database schema that have recorded **zero usage**
- * according to MySQL's `performance_schema.table_io_waits_summary_by_index_usage`.
- *
- * - Skips the PRIMARY index.
- * - Requires `performance_schema` to be enabled in MySQL.
- */
-async function logUnusedIndexes(connection: Pool) {
-  console.log("[INDEX - CHECKING] Detecting unused indexes");
-
-  try {
-    const [unusedRows] = await connection.query(
-      `
-      SELECT 
-      s.TABLE_NAME AS table_name,
-      s.INDEX_NAME AS index_name,
-      COALESCE(stat.COUNT_STAR, 0) AS usage_count
-      FROM information_schema.statistics s
-      LEFT JOIN performance_schema.table_io_waits_summary_by_index_usage stat
-      ON stat.OBJECT_SCHEMA = s.TABLE_SCHEMA
-      AND stat.OBJECT_NAME = s.TABLE_NAME
-      AND stat.INDEX_NAME = s.INDEX_NAME
-      WHERE s.TABLE_SCHEMA = DATABASE()
-      AND s.INDEX_NAME != 'PRIMARY'
-      ORDER BY s.TABLE_NAME, s.INDEX_NAME;
-      `,
-    );
-
-    const unusedIndexes = (unusedRows as any[]).filter(
-      (row) => row.usage_count === 0,
-    );
-
-    if (unusedIndexes.length > 0) {
-      console.warn("[INDEX] Unused indexes detected:");
-      unusedIndexes.forEach((row) => {
-        console.warn(`  - ${row.table_name}.${row.index_name} -> not used`);
-      });
-    } else {
-      console.log("[INDEX] No unused indexes detected.");
-    }
-  } catch (err: any) {
-    console.error(
-      "[INDEX] Failed to detect unused indexes:",
-      err.message || err,
-    );
-  }
 }
 
 /**
@@ -141,5 +94,5 @@ export async function setupIndexes(connection: Pool, isProduction: boolean) {
     console.log("[INDEX - SKIP] ➤ All indexes already exist in production.");
   }
 
-  await logUnusedIndexes(connection);
+  await reportIndexUsage(connection);
 }

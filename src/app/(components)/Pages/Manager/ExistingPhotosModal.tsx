@@ -3,6 +3,7 @@
 import Image from "next/image";
 
 import axios from "axios";
+import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { Check, ImagePlus, Link2, Loader2 } from "lucide-react";
@@ -29,6 +30,7 @@ export default function ExistingPhotosModal({
   variantId,
   onLinked,
 }: Props) {
+  const t = useTranslations("manager.photos");
   const [groups, setGroups] = useState<AvailableImageGroup[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
@@ -49,14 +51,14 @@ export default function ExistingPhotosModal({
         );
         setGroups(res.data.groups);
       } catch (err) {
-        setError(getAxiosErrorMessage(err, "Could not load existing photos"));
+        setError(getAxiosErrorMessage(err, t("loadFailed")));
       } finally {
         setLoading(false);
       }
     };
 
     void run();
-  }, [open, productId, variantId]);
+  }, [open, productId, variantId, t]);
 
   const photoCount = useMemo(
     () => groups.reduce((total, group) => total + group.images.length, 0),
@@ -85,14 +87,12 @@ export default function ExistingPhotosModal({
       );
       const linked = res.data.linkedCount;
       toast.success(
-        linked === 1
-          ? "Photo linked to this variant"
-          : `${linked} photos linked`,
+        linked === 1 ? t("toastOne") : t("toastMany", { count: linked }),
       );
       onLinked();
       onClose();
     } catch (err) {
-      setError(getAxiosErrorMessage(err, "Could not link the selected photos"));
+      setError(getAxiosErrorMessage(err, t("linkFailed")));
     } finally {
       setLinking(false);
     }
@@ -102,8 +102,8 @@ export default function ExistingPhotosModal({
     <StudioModal
       open={open}
       onClose={onClose}
-      title="Choose existing photos"
-      subtitle="Pick photos another variant already uploaded — they will show on this variant too."
+      title={t("title")}
+      subtitle={t("subtitle")}
       wide
       footer={
         <div className="flex items-center justify-end gap-2">
@@ -112,7 +112,7 @@ export default function ExistingPhotosModal({
             onClick={onClose}
             className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-1.5 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50"
           >
-            Cancel
+            {t("cancel")}
           </button>
           <button
             type="button"
@@ -126,8 +126,8 @@ export default function ExistingPhotosModal({
               <Link2 className="h-3.5 w-3.5" />
             )}
             {selected.length > 0
-              ? `Link ${selected.length} photo${selected.length === 1 ? "" : "s"}`
-              : "Link photos"}
+              ? t("linkCount", { count: selected.length })
+              : t("linkPhotos")}
           </button>
         </div>
       }
@@ -135,7 +135,7 @@ export default function ExistingPhotosModal({
       {loading ? (
         <div className="flex items-center justify-center gap-2 py-12 text-xs text-stone-500">
           <Loader2 className="h-4 w-4 animate-spin" />
-          Loading photos from this product…
+          {t("loading")}
         </div>
       ) : error ? (
         <div className="flex flex-col items-center gap-3 rounded-2xl border border-rose-200/70 bg-rose-50 py-9 text-center">
@@ -145,25 +145,23 @@ export default function ExistingPhotosModal({
             onClick={onClose}
             className="cursor-pointer rounded-full border border-rose-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100"
           >
-            Close
+            {t("close")}
           </button>
         </div>
       ) : groups.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-stone-200 bg-stone-50/60 py-12 text-center">
           <ImagePlus className="h-5 w-5 text-stone-300" />
           <p className="text-sm font-semibold text-stone-800">
-            No other variant has photos yet
+            {t("emptyTitle")}
           </p>
           <p className="max-w-sm text-[11px] leading-relaxed text-stone-500">
-            Upload photos on any variant first, then reuse them here.
+            {t("emptyBody")}
           </p>
         </div>
       ) : (
         <div className="space-y-5">
           <p className="text-xs text-stone-500">
-            {photoCount} photo{photoCount === 1 ? "" : "s"} across{" "}
-            {groups.length} variant{groups.length === 1 ? "" : "s"} · select the
-            ones this variant should show
+            {t("summary", { photos: photoCount, groups: groups.length })}
           </p>
 
           {groups.map((group) => (
@@ -206,7 +204,7 @@ export default function ExistingPhotosModal({
                         {image.alreadyLinked ? (
                           <span className="absolute top-1.5 right-1.5 inline-flex items-center gap-1 rounded-full bg-emerald-600/90 px-1.5 py-0.5 text-[9px] font-semibold text-white">
                             <Check className="h-2.5 w-2.5" />
-                            Linked
+                            {t("linked")}
                           </span>
                         ) : (
                           <span

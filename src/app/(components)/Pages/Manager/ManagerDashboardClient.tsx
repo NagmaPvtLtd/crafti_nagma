@@ -1,8 +1,9 @@
 "use client";
 
 import axios from "axios";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
+import { Link } from "../../../../i18n/routing";
 import {
   AlertTriangle,
   ArrowRight,
@@ -49,6 +50,7 @@ type OverviewPayload = {
  * listings), what is selling, and where to start working.
  */
 export default function ManagerDashboardClient() {
+  const t = useTranslations("manager.dashboard");
   const [data, setData] = useState<OverviewPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -62,11 +64,11 @@ export default function ManagerDashboardClient() {
       });
       setData(res.data);
     } catch (err) {
-      setError(getAxiosErrorMessage(err, "Could not load the dashboard"));
+      setError(getAxiosErrorMessage(err, t("loadFailed")));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     const run = () => {
@@ -83,27 +85,30 @@ export default function ManagerDashboardClient() {
     ? [
         {
           show: counts.variants.outOfStock > 0,
-          label: "Out of stock",
+          key: "outOfStock",
+          label: t("outOfStockLabel"),
           value: counts.variants.outOfStock,
-          hint: "Variants a customer cannot buy",
+          hint: t("outOfStockHint"),
           href: PRODUCTS_URL,
           icon: <PackageX className="h-4 w-4" />,
           tone: "rose" as const,
         },
         {
           show: counts.variants.lowStock > 0,
-          label: "Low stock",
+          key: "lowStock",
+          label: t("lowStockLabel"),
           value: counts.variants.lowStock,
-          hint: "Five or fewer left",
+          hint: t("lowStockHint"),
           href: PRODUCTS_URL,
           icon: <AlertTriangle className="h-4 w-4" />,
           tone: "amber" as const,
         },
         {
           show: counts.products.inactive > 0,
-          label: "Disabled products",
+          key: "disabled",
+          label: t("disabledLabel"),
           value: counts.products.inactive,
-          hint: "Hidden from the storefront",
+          hint: t("disabledHint"),
           href: PRODUCTS_URL,
           icon: <Boxes className="h-4 w-4" />,
           tone: "stone" as const,
@@ -116,9 +121,9 @@ export default function ManagerDashboardClient() {
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <SectionEyebrow>Manager</SectionEyebrow>
+            <SectionEyebrow>{t("eyebrow")}</SectionEyebrow>
             <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
-              Dashboard
+              {t("title")}
             </h1>
           </div>
 
@@ -130,19 +135,19 @@ export default function ManagerDashboardClient() {
             <RefreshCw
               className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
             />
-            <span className="hidden sm:inline">Refresh</span>
+            <span className="hidden sm:inline">{t("refresh")}</span>
           </button>
         </div>
 
         <SectionDivider className="my-6" size={11} />
 
         {loading && !data && (
-          <CustomLoader fullScreen={false} label="Loading the store…" />
+          <CustomLoader fullScreen={false} label={t("loading")} />
         )}
 
         {error && !loading && (
           <ErrorState
-            title="Couldn't load the dashboard"
+            title={t("errorTitle")}
             message={error}
             onRetry={() => void load()}
           />
@@ -152,21 +157,21 @@ export default function ManagerDashboardClient() {
           <div className="space-y-8">
             {/* 1. What needs you today */}
             <section>
-              <SectionEyebrow>Needs you</SectionEyebrow>
+              <SectionEyebrow>{t("needsYou")}</SectionEyebrow>
               <h2 className="mt-1 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
-                Fix these first
+                {t("fixFirst")}
               </h2>
 
               {attention.length === 0 ? (
                 <p className="mt-3 inline-flex items-center gap-2 rounded-2xl border border-emerald-200/70 bg-emerald-50/70 px-4 py-3 text-xs font-medium text-emerald-800">
                   <Boxes className="h-3.5 w-3.5" />
-                  Everything is stocked and live — nothing needs you right now.
+                  {t("allGood")}
                 </p>
               ) : (
                 <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
                   {attention.map((item) => (
                     <Link
-                      key={item.label}
+                      key={item.key}
                       href={item.href}
                       className="group flex items-start gap-3 rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-rose-200 hover:bg-white hover:shadow-lg hover:shadow-rose-100/60 sm:rounded-3xl"
                     >
@@ -201,9 +206,9 @@ export default function ManagerDashboardClient() {
 
             {/* 2. What is selling */}
             <section>
-              <SectionEyebrow>Selling</SectionEyebrow>
+              <SectionEyebrow>{t("selling")}</SectionEyebrow>
               <h2 className="mt-1 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
-                Best seller this month
+                {t("bestSeller")}
               </h2>
 
               {topProduct ? (
@@ -220,49 +225,47 @@ export default function ManagerDashboardClient() {
                         {topProduct.name}
                       </p>
                       <p className="mt-0.5 text-[11px] text-stone-500">
-                        {topProduct.units} unit
-                        {topProduct.units === 1 ? "" : "s"} sold in the last 30
-                        days
+                        {t("unitsSold", { count: topProduct.units })}
                       </p>
                     </div>
                   </div>
                   <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600">
-                    Open
+                    {t("open")}
                     <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
                   </span>
                 </Link>
               ) : (
                 <p className="mt-3 rounded-2xl border border-dashed border-stone-200 bg-white/70 px-4 py-3 text-xs text-stone-500">
-                  No sales in the last 30 days yet.
+                  {t("noSales")}
                 </p>
               )}
             </section>
 
             {/* 3. Where to start */}
             <section>
-              <SectionEyebrow>Start here</SectionEyebrow>
+              <SectionEyebrow>{t("startHere")}</SectionEyebrow>
               <h2 className="mt-1 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
-                Pick up the catalogue
+                {t("pickCatalogue")}
               </h2>
 
               <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <ActionCard
                   href="/manager/product-studio/products/new"
                   icon={<Plus className="h-4 w-4" />}
-                  title="Add a product"
-                  hint="Create a base product"
+                  title={t("addProductTitle")}
+                  hint={t("addProductHint")}
                 />
                 <ActionCard
                   href={PRODUCTS_URL}
                   icon={<Boxes className="h-4 w-4" />}
-                  title="All products"
-                  hint="Edit, add variants, fix photos"
+                  title={t("allProductsTitle")}
+                  hint={t("allProductsHint")}
                 />
                 <ActionCard
                   href="/manager/product-studio/categories"
                   icon={<FolderTree className="h-4 w-4" />}
-                  title="Categories"
-                  hint="Shape the shelves"
+                  title={t("categoriesTitle")}
+                  hint={t("categoriesHint")}
                 />
               </div>
             </section>
