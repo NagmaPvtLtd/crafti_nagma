@@ -1,0 +1,49 @@
+name: Staging to main checks
+
+# Vercel already skips every non-main ref (see the ignoreCommand in
+# vercel.json), so pull requests never get a preview deployment. This workflow
+# is the one check that runs before merging staging into main: lint and a
+# production build, with no deployment.
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  lint-and-build:
+    name: Lint and build
+    if: github.event.pull_request.head.ref == 'staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      # The build never opens a database connection, but getProduction()
+      # requires the flag to exist.
+      PRODUCTION: "false"
+      NEXT_TELEMETRY_DISABLED: "1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Production build
+        run: npm run build
