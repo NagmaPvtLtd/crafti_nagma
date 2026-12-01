@@ -10,6 +10,10 @@ import { getPool } from "../../../../../lib/Database/main.db";
 import { getCurrentDateTime } from "../../../../../utils/ValueFetcher/getDateTime.util";
 import { generateULID } from "../../../../../utils/generateULID.util";
 import { auditLog } from "../../../../../services/AuditLog.service";
+import {
+  LAST_IMAGE_DELETE_ERROR,
+  countVariantImages,
+} from "../../../../../utils/ProductStudio/productStudio.media.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row types — must extend RowDataPacket for mysql2's generic query()        */
@@ -533,6 +537,7 @@ export async function PUT(req: NextRequest) {
  * @throws {401} Unauthorized - No session, role too low, or session without a user id
  * @throws {403} Forbidden - Account not active or no role assigned
  * @throws {404} "Image not found" for this variant image purpose
+ * @throws {409} The image is the variant's last photo, so it is kept
  * @throws {500} "Could not delete the image" - Database failure
  * @throws {502} ImageKit deletion failed, so nothing was removed
  *
@@ -541,13 +546,14 @@ export async function PUT(req: NextRequest) {
  *   2. Read and length-check `?id=` (10-40)
  *   3. Initialize the database pool and take a connection
  *   4. Load the image row scoped to `product_variant_image` / `product_variant`
- *   5. For a link row (`source_image_id` set) delete only that row, audit it and return 200
- *   6. Count the link rows that reference the original
- *   7. Delete the ImageKit file with `deleteFileStrict`, returning 502 on failure
- *   8. Begin a transaction, delete the link rows then the original row, and commit
- *   9. Write a FILE_DELETED / IMAGEKIT_FILE audit entry, swallowing audit errors
- *   10. Return 200 response with the deleted id and link counts
- *   11. Release the connection in `finally`
+ *   5. Count the owning variant's photos and return 409 when this row is its only one
+ *   6. For a link row (`source_image_id` set) delete only that row, audit it and return 200
+ *   7. Count the link rows that reference the original
+ *   8. Delete the ImageKit file with `deleteFileStrict`, returning 502 on failure
+ *   9. Begin a transaction, delete the link rows then the original row, and commit
+ *   10. Write a FILE_DELETED / IMAGEKIT_FILE audit entry, swallowing audit errors
+ *   11. Return 200 response with the deleted id and link counts
+ *   12. Release the connection in `finally`
  */
 export async function DELETE(req: NextRequest) {
   const guard = await requireManager({
@@ -582,6 +588,16 @@ export async function DELETE(req: NextRequest) {
     const media = rows[0];
     if (!media) {
       return NextResponse.json({ error: "Image not found" }, { status: 404 });
+    }
+
+    /* A variant must never lose its last photo: the collection card and the
+       product page would show the product without an image. The manager has
+       to add another photo first, uploaded or linked. */
+    if ((await countVariantImages(conn, media.entity_id)) <= 1) {
+      return NextResponse.json(
+        { error: LAST_IMAGE_DELETE_ERROR },
+        { status: 409 },
+      );
     }
 
     /* A link row only references a sibling variant's upload. Removing it must

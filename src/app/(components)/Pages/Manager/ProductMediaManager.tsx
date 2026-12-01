@@ -264,6 +264,16 @@ export default function ProductMediaManager({
     }
   }
 
+  /* The backend keeps a variant's last photo, so explain the rule before
+     opening a delete dialog that could never succeed. */
+  function requestRemoval(media: ProductMediaItem) {
+    if (images.length <= 1) {
+      toast.error(t("lastImageError"));
+      return;
+    }
+    setPendingRemoval(media);
+  }
+
   async function remove(media: ProductMediaItem) {
     setDeletingId(media.id);
     try {
@@ -416,7 +426,7 @@ export default function ProductMediaManager({
                 )}
                 <button
                   type="button"
-                  onClick={() => setPendingRemoval(image)}
+                  onClick={() => requestRemoval(image)}
                   disabled={mediaBusy}
                   aria-label={
                     image.isLinked ? t("removeLinkedAria") : t("deleteAria")
