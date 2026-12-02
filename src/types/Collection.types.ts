@@ -79,6 +79,13 @@ export type CollectionProductImage = {
 export type CollectionOption = {
   id: string;
   name: string;
+  /**
+   * `false` when this option is only a choice — "Set of 3", "Gift wrap" — and
+   * never decides on its own whether a piece can be sold. Its values are
+   * still real chips; the stock that gates the sale comes from another
+   * option (usually the colour).
+   */
+  tracksStock: boolean;
   values: { id: string; value: string }[];
 };
 
@@ -147,6 +154,10 @@ export type CollectionVariantRef = {
   id: string;
   sku: string;
   status: "active" | "inactive";
+  /** Units that may still be sold — 0 means sold out right now. */
+  available: number;
+  /** Shorthand for `available <= 0`, so a chip can say it up front. */
+  soldOut: boolean;
   /** `product_option_values.id` this variant fills — one per option. */
   optionValueIds: string[];
 };

@@ -97,12 +97,19 @@ cannot drift from a normal cart add.
 
 `CartItemView` carries both the cart quantity and the variant's live state:
 
-- `available = status === "active" && stock > 0 && !hide_stock`. A variant the
-  manager hid (`product_variants.hide_stock = 1`) is unavailable to the shopper
-  even though its real stock count is untouched; the line stays in the list with
-  the "not counted in your subtotal" badge.
+- `available = status === "active" && units > 0`. A variant the manager hid
+  (`product_variants.hide_stock = 1`) is unavailable even though its real stock
+  count is untouched; the line stays in the list with the "not counted in your
+  subtotal" badge.
+- `units` is not always the variant's own number. When an option tracks stock
+  with a count per value ("Red: 14"), the sale is capped by it:
+  `readVariantUnits()` returns `min(variant.stock, every counted value the
+  variant stands on)` and 0 for an inactive or hidden variant. Options that only
+  describe the box ("Set of 3") never limit anything. The rule lives in
+  `src/utils/Cart/stockAvailability.util.ts` and is shared with the storefront,
+  so a version the product page calls sold out cannot be added here.
 - **Add / increment:** a missing or inactive variant is `409`; an active variant
-  with `stock <= 0` is `400 "Out of stock"`. Stock is **not** a quantity ceiling:
+  with `units <= 0` is `400 "Out of stock"`. Stock is **not** a quantity ceiling:
   a line may be taken past the stock count, because the maker reviews and
   approves every order before payment — only the variant's order limits bound it.
 - **Update:** a positive quantity is bounded only by the 0–100 schema and the
@@ -147,7 +154,8 @@ the `Flower2` placeholder for `null`, like the rest of the storefront.
 | File | Role |
 |---|---|
 | `src/types/Cart.types.ts` | `CartItemView`, `CartSummary`, `CartResponse` |
-| `src/utils/Cart/cart.util.ts` | `resolveUserCart`, `touchCart`, `loadCart`, `cartTotals` |
+| `src/utils/Cart/cart.util.ts` | `resolveUserCart`, `touchCart`, `loadCart`, `cartTotals`, `readVariantUnits` |
+| `src/utils/Cart/stockAvailability.util.ts` | `availableUnits` and the option/value stock rules (pure, shared with the storefront) |
 | `src/utils/zod/cart/cart.zod.ts` | `cartAddSchema`, `cartUpdateSchema` |
 | `src/app/api/user/cart/**` | Route handlers |
 | `src/app/cart/page.tsx` | Thin route, `metadata.title = "Cart · Crafti Nagma"` |

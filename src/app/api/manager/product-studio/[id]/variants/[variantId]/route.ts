@@ -76,6 +76,13 @@ interface VariantRow extends RowDataPacket {
 interface OptionValueRow extends RowDataPacket {
   option_name: string;
   value: string;
+  /** FALSE = a choice only (Set of 3); prices nothing, gates nothing. */
+  tracks_stock: number | boolean;
+  /** Pieces left for this choice, or NULL when the choice keeps no count. */
+  stock: number | string | null;
+  hide_stock: number | boolean;
+  /** Keeps the product's own option order (Colour before Set). */
+  position: number | string;
 }
 
 interface MediaRow extends RowDataPacket {
@@ -375,12 +382,17 @@ export async function GET(
     }
 
     const [optionValueRows] = await conn.query<OptionValueRow[]>(
-      `SELECT po.name AS option_name, pov.value
-         FROM variant_option_values vov
-         JOIN product_option_values pov ON pov.id = vov.option_value_id
-         JOIN product_options po       ON po.id = pov.option_id
-        WHERE vov.variant_id = ?
-        ORDER BY po.name ASC, pov.value ASC`,
+      `SELECT po.name AS option_name,
+            po.tracks_stock,
+            po.created_at AS position,
+            pov.value,
+            pov.stock,
+            pov.hide_stock
+       FROM variant_option_values vov
+       JOIN product_option_values pov ON pov.id = vov.option_value_id
+       JOIN product_options po ON po.id = pov.option_id
+      WHERE vov.variant_id = ?
+      ORDER BY po.created_at ASC, po.id ASC, pov.created_at ASC, pov.id ASC`,
       [variantId],
     );
 
@@ -494,6 +506,9 @@ export async function GET(
       optionValues: optionValueRows.map((row) => ({
         option: row.option_name,
         value: row.value,
+        tracksStock: Boolean(row.tracks_stock),
+        stock: row.stock === null ? null : Number(row.stock),
+        hideStock: Boolean(row.hide_stock),
       })),
       media,
       features: featureRows.map((row) => ({
