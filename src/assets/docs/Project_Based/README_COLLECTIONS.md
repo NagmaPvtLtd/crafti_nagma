@@ -337,12 +337,17 @@ commercial data so the card matches what the shopper can actually buy:
 | Name | base product name |
 | Brief / description | base product copy |
 | Reviews / stars | every approved review of the product, all variants combined (`{ average, count }`) |
-| Thumbnail | first photo of the **featured** variant (`product_variants.is_featured = 1`); fallback: the first variant's first photo |
-| Price / compare-at | the same **featured** variant; fallback: the first variant |
+| Thumbnail | first photo of the **display variant** (see below); fallback: any photo of the product |
+| Price / compare-at | the **display variant**'s own price and compare-at price |
+| Price range | `priceFrom` / `priceTo` are the **lowest and highest** price across the product's active variants, so a "Set of 3" that costs more than a single clip shows as a range instead of pretending to be one price |
 
-`/api/public/collections` computes all of this in SQL (`display_price`,
-`display_compare_at`, `variant_image`, `review_count`, `review_average`) and
-returns `priceFrom === priceTo` for a single-variant price.
+The **display variant** is the version the product page will open on, so the
+card and the page never quote different numbers: the featured variant first,
+then the *plainest* pack — the variant whose values are all the first value of
+their option (`Only 1`, not `Set of 3`).
+`/api/public/collections` ranks variants in SQL by `non_default_values` (how
+many of their values are not the option's first value) and returns
+`review_count` / `review_average` across every approved review.
 
 ## 7. Tag-aware search
 
@@ -427,6 +432,17 @@ line, then a grid of cards — **2 per row (1 below 360px)**, the same compact
   (`h-10 w-9`).
 - Reaching 100 pieces shows: **“Bulk orders above 99 pieces are subject to terms
   and conditions and take longer to deliver.”**
+- Option chips: a value whose every matching active variant is sold out keeps
+  its chip clickable but prints a small `· sold out` after the label
+  (`isChoiceSoldOut`), so the shopper learns it before the buy box explains it.
+  A value with no active variant at all stays struck through and disabled.
+- The buy box reads the API's computed `stock` for the open version — the
+  variant's own count, or the colour's when the pack is only a choice. See
+  `README_PRODUCT_STUDIO.md` → *Option stock tracking*.
+- The collection card's add-to-cart asks for `?buyable=1`, which makes the API
+  land on a version that can be bought right now (plainest pack first) instead
+  of one the cart would refuse.
+
 - The WhatsApp message is prefilled:
   `Hello, crafti nagma. I am interest in this product of yours!` + product name
   + product ID (the variant SKU).

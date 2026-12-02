@@ -338,11 +338,7 @@ export default function CollectionProduct({ code }: { code: string }) {
         if (cancelled) return;
         loadedKeyRef.current = null;
         const status = axios.isAxiosError(err) ? err.response?.status : null;
-        setError(
-          status === 404
-            ? t("notFoundError")
-            : t("loadError"),
-        );
+        setError(status === 404 ? t("notFoundError") : t("loadError"));
       } finally {
         if (!cancelled) {
           setLoading(false);
@@ -601,6 +597,20 @@ export default function CollectionProduct({ code }: { code: string }) {
   }
 
   /**
+   * True when every version that would answer this pick is out of stock. The
+   * chip stays clickable - a shopper still wants the price and the photos -
+   * but it says so up front instead of waiting for the buy box to explain.
+   */
+  function isChoiceSoldOut(optionId: string, valueId: string): boolean {
+    if (!product) return false;
+    const next = { ...selection, [optionId]: valueId };
+    const matches = variantRefs.filter(
+      (item) => item.status === "active" && matchesSelection(item, next),
+    );
+    return matches.length > 0 && matches.every((item) => item.soldOut);
+  }
+
+  /**
    * Picking a value resolves the matching variant's SKU and puts it in the
    * URL; the effect above then asks the backend for that variant's data.
    */
@@ -809,8 +819,8 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
                               type="button"
                               onClick={() => setViewerOpen(true)}
                               aria-label={t("viewPhotoFull", {
-                              index: index + 1,
-                            })}
+                                index: index + 1,
+                              })}
                               className="absolute inset-0 cursor-zoom-in"
                             >
                               <Image
@@ -1045,6 +1055,10 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
                           <div className="mt-1.5 flex flex-wrap gap-1.5">
                             {option.values.map((value) => {
                               const active = value.id === selectedValueId;
+                              const soldOutChoice = isChoiceSoldOut(
+                                option.id,
+                                value.id,
+                              );
                               const available = isValueAvailable(
                                 option.id,
                                 value.id,
@@ -1068,6 +1082,11 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
                                   }`}
                                 >
                                   {value.value}
+                                  {soldOutChoice && (
+                                    <span className="ml-1 text-[9px] font-normal text-stone-400">
+                                      · {t("soldOutChip")}
+                                    </span>
+                                  )}
                                 </button>
                               );
                             })}
@@ -1085,9 +1104,7 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
                       Out of stock | WhatsApp. sm and up: always one row. */}
                   <div
                     className={`flex items-stretch gap-2 ${
-                      soldOut
-                        ? ""
-                        : "flex-col gap-2.5 sm:flex-row sm:gap-2"
+                      soldOut ? "" : "flex-col gap-2.5 sm:flex-row sm:gap-2"
                     }`}
                   >
                     <div className="flex items-stretch gap-2 sm:contents">
@@ -1173,7 +1190,10 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
                       {maxOrder === null
                         ? t("minOrderNote", { min: minOrder })
                         : minOrder > 1
-                          ? t("rangeOrderNote", { min: minOrder, max: maxOrder })
+                          ? t("rangeOrderNote", {
+                              min: minOrder,
+                              max: maxOrder,
+                            })
                           : t("maxOrderNote", { max: maxOrder })}
                     </p>
                   )}
