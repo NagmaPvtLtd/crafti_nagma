@@ -8,6 +8,7 @@ import {
   addVariantToCart,
   cartTotals,
   loadCart,
+  readVariantUnits,
   type CartVariantRow,
 } from "../../../../../utils/Cart/cart.util";
 import { cartAddSchema } from "../../../../../utils/zod/cart/cart.zod";
@@ -134,7 +135,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const stock = Number(variant.stock ?? 0);
+    /* The variant's own stock, or the colour's when this pack is only a
+       choice. Same rule the product page and the cart show, one helper. */
+    const stock = await readVariantUnits(conn, variant);
     if (stock <= 0) {
       await conn.rollback();
       return NextResponse.json({ error: "Out of stock" }, { status: 400 });

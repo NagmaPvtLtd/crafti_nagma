@@ -104,6 +104,52 @@ Three of those fields are set on the variant page (`/manager/product-studio/prod
 - The product overview list shows a small **Hidden** chip on variants whose stock
   is hidden, so the manager can see the state without opening each one.
 
+## Option stock tracking (`tracks_stock`)
+
+A shop sells **versions** (Red / Set of 3, Blue / Set of 3 …), but the thing that
+actually runs out is often the colour, not the pack. Without this rule a maker
+who runs out of red must zero every red pack by hand and can never bring them
+back together.
+
+| Column | Meaning |
+|---|---|
+| `product_options.tracks_stock` | `BOOLEAN NOT NULL DEFAULT TRUE`. `TRUE` = this option decides stock. A `FALSE` option only describes the box ("Set of 3", "Gift wrap") and never limits a sale. |
+| `product_option_values.stock` | `INT NULL`. Pieces left for one value ("Red: 14"). `NULL` = this value keeps no count of its own. |
+| `product_option_values.hide_stock` | `BOOLEAN NOT NULL DEFAULT FALSE`. A hidden value reads as sold out while its real count is untouched. Read by the storefront; no editor toggle yet. |
+
+Migration: `20261202155001564_option_stock_tracking.sql` (mirrored in
+`LATEST_SCHEMA.sql`). The rule itself lives only in
+`src/utils/Cart/stockAvailability.util.ts`:
+
+| Situation | Units that may be sold |
+|---|---|
+| No tracking value carries a count | the variant's own `stock` — unchanged behaviour |
+| At least one tracking value carries a count | `min(variant.stock, every counted value the variant stands on)` |
+| The option is untracked | it never limits the sale |
+| The variant is inactive or `hide_stock` is set | `0` |
+
+- The recommended setup for "3 clips, 3 colours, Set of 3" is **Colour tracks
+  stock with a count per colour, Sets does not track stock**. The product then
+  keeps its four versions (three colours of one clip + one Set of 3) and the
+  colour decides availability for all of them: red at 0 empties every red pack
+  at once.
+- **`Only 1` must stay the first value of the Sets option.** The storefront
+  opens a product on the plain pack — the variant whose values are all the first
+  value of their option — so reordering throws the page onto the upgraded pack.
+- Where it is edited: **Edit product** shows, inside each ticked option, a
+  "This choice decides if it's in stock" switch and — while it is on — one count
+  box per chosen value. A blank box means "no count here", exactly like the DB
+  `NULL`. The **variant page** prints the same split in its "What makes up this
+  version" panel: *Decides if it's in stock* (with `{n} left`) and *Included in
+  the box* (choices that never run out). `hasNoTrackingOption()` tells the
+  manager screens when nothing on the product can ever say "sold out".
+- The public product API ships `available` / `soldOut` per variant and computes
+  the open version's `stock` with the same rule, and the cart reads
+  `readVariantUnits()`, so the page and the cart can never disagree.
+- **Nothing decrements these counts yet** — there is no checkout route. A future
+  checkout must decrement the colour's count inside the same `FOR UPDATE`
+  transaction that reserves the variant.
+
 ## Global tags
 
 - One reusable master: `global_tags(id, name UNIQUE, slug UNIQUE)`. A tag is

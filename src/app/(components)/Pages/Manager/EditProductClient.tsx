@@ -69,6 +69,18 @@ type FormState = {
   mainShowcase: boolean;
 };
 
+/**
+ * Reads a typed stock box. Blank means "no count here", anything else is
+ * floored at zero so a pasted "5 pcs" can never reach the database.
+ */
+function parseCount(raw: string | undefined): number | null {
+  const text = (raw ?? "").trim();
+  if (text === "") return null;
+  const value = Math.trunc(Number(text));
+  if (!Number.isFinite(value)) return null;
+  return value > 0 ? value : 0;
+}
+
 const EMPTY_FORM: FormState = {
   name: "",
   code: "",
@@ -105,6 +117,14 @@ export default function EditProductClient({
   const [selectedValues, setSelectedValues] = useState<
     Record<string, string[]>
   >({});
+  /**
+   * global option id → does this choice decide whether a piece can be sold?
+   * A missing entry means true, which is how every product worked before.
+   */
+  const [tracksStock, setTracksStock] = useState<Record<string, boolean>>({});
+  /** global value id → units left for that choice, as typed. */
+  const [valueStock, setValueStock] = useState<Record<string, string>>({});
+
   /** Choices already saved on the product today (global option id → its
       saved global value ids). Unselecting one needs the variant-link
       delete flow, which is not built yet — see the TODO in toggleValue. */
@@ -157,6 +177,22 @@ export default function EditProductClient({
           (value) => value.globalOptionValueId,
         );
       }
+      /* What each choice keeps today: which ones decide stock, and how many
+     pieces are left per value. An empty box is a real answer on an option
+     that keeps no count; on a counting option it means "none entered".
+     Both are written as-is, so reopening the form shows what is stored. */
+      const tracking: Record<string, boolean> = {};
+      const stocks: Record<string, string> = {};
+      for (const option of data.options) {
+        tracking[option.globalOptionId] = option.tracksStock;
+        for (const value of option.values) {
+          stocks[value.globalOptionValueId] =
+            value.stock === null ? "" : String(value.stock);
+        }
+      }
+      setTracksStock(tracking);
+      setValueStock(stocks);
+
       existingValueIdsRef.current = preselected;
       setSelectedValues(preselected);
 
@@ -219,9 +255,7 @@ export default function EditProductClient({
       setCategories(categoryRes.data.categories);
       setOptions(optionRes.data.options);
     } catch (err) {
-      toast.error(
-        getAxiosErrorMessage(err, t("refreshPoolsFailed")),
-      );
+      toast.error(getAxiosErrorMessage(err, t("refreshPoolsFailed")));
     } finally {
       setRefreshing(false);
     }
@@ -376,10 +410,20 @@ export default function EditProductClient({
       width: dimensions.width,
       height: dimensions.height,
       dimensionUnit: dimensions.unit,
-      options: Object.entries(selectedValues).map(([optionId, valueIds]) => ({
-        optionId,
-        valueIds,
-      })),
+      options: Object.entries(selectedValues).map(([optionId, valueIds]) => {
+        /* A choice that does not decide stock carries no counts: the
+           storefront never reads them and the API refuses them. */
+        const tracks = tracksStock[optionId] ?? true;
+        return {
+          optionId,
+          valueIds,
+          tracksStock: tracks,
+          values: valueIds.map((valueId) => ({
+            valueId,
+            stock: tracks ? parseCount(valueStock[valueId]) : null,
+          })),
+        };
+      }),
       features: features.map((item) => item.trim()).filter(Boolean),
       careInstructions: careInstructions
         .map((item) => item.trim())
@@ -703,9 +747,7 @@ export default function EditProductClient({
               error={errors.tagIds}
             >
               <TagInput value={selectedTags} onChange={setSelectedTags} />
-              <p className="mt-2 text-[11px] text-stone-500">
-                {t("tagsNote")}
-              </p>
+              <p className="mt-2 text-[11px] text-stone-500">{t("tagsNote")}</p>
             </SectionCard>
 
             <SectionCard
@@ -794,6 +836,76 @@ export default function EditProductClient({
                                   </button>
                                 );
                               })
+                            )}
+                          </div>
+                        )}
+                        {included && (
+                          <div className="mt-2 space-y-2 border-t border-dashed border-stone-100 pt-2">
+                            <label className="flex cursor-pointer items-start gap-2 rounded-lg bg-stone-50/70 px-2.5 py-2">
+                              <input
+                                type="checkbox"
+                                checked={tracksStock[option.id] ?? true}
+                                onChange={(e) =>
+                                  setTracksStock((prev) => ({
+                                    ...prev,
+                                    [option.id]: e.target.checked,
+                                  }))
+                                }
+                                className="mt-0.5 h-3.5 w-3.5 shrink-0 cursor-pointer accent-rose-500"
+                              />
+                              <span className="min-w-0">
+                                <span className="text-[11px] font-semibold text-stone-700">
+                                  {t("tracksStockTitle")}
+                                </span>
+                                <span className="mt-0.5 block text-[10px] leading-relaxed text-stone-500">
+                                  {t("tracksStockHint")}
+                                </span>
+                              </span>
+                            </label>
+
+                            {tracksStock[option.id] === false ? (
+                              <p className="rounded-lg border border-stone-200 bg-white px-2.5 py-2 text-[10px] leading-relaxed text-stone-500">
+                                {t("tracksStockOff")}
+                              </p>
+                            ) : (
+                              chosen.length > 0 && (
+                                <div className="rounded-lg border border-stone-200 bg-white p-2.5">
+                                  <p className="text-[10px] leading-relaxed text-stone-500">
+                                    {t("stockPerValueHint")}
+                                  </p>
+                                  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                                    {chosen.map((valueId) => {
+                                      const value = option.values.find(
+                                        (item) => item.id === valueId,
+                                      );
+                                      if (!value) return null;
+                                      return (
+                                        <label
+                                          key={valueId}
+                                          className="block min-w-0"
+                                        >
+                                          <span className="block truncate text-[10px] font-medium text-stone-500">
+                                            {value.value}
+                                          </span>
+                                          <TextInput
+                                            type="number"
+                                            min={0}
+                                            value={valueStock[valueId] ?? ""}
+                                            onChange={(e) =>
+                                              setValueStock((prev) => ({
+                                                ...prev,
+                                                [valueId]: e.target.value,
+                                              }))
+                                            }
+                                            placeholder={t("stockNone")}
+                                            className="mt-1"
+                                          />
+                                        </label>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )
                             )}
                           </div>
                         )}

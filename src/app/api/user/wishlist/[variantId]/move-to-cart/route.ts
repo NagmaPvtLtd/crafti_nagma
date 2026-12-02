@@ -4,7 +4,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { getPool } from "../../../../../../lib/Database/main.db";
 import { apiError } from "../../../../../../utils/Api/apiResponse.util";
 import { requireAuth } from "../../../../../../utils/Auth/Auth.requireRole.util";
-import { addVariantToCart } from "../../../../../../utils/Cart/cart.util";
+import {
+  addVariantToCart,
+  readVariantUnits,
+} from "../../../../../../utils/Cart/cart.util";
 import { MAX_CART_QUANTITY } from "../../../../../../utils/Cart/cartLimit.util";
 import { getCurrentDateTime } from "../../../../../../utils/ValueFetcher/getDateTime.util";
 import { loadWishlist } from "../../../../../../utils/Wishlist/wishlist.util";
@@ -130,7 +133,15 @@ export async function POST(_req: NextRequest, context: VariantRouteContext) {
       );
     }
 
-    if (Boolean(row.hide_stock) || Number(row.stock ?? 0) <= 0) {
+    /* The colour's stock counts too when this pack is only a choice — the same
+     rule the product page and the cart use. */
+    const units = await readVariantUnits(conn, {
+      id: variantId,
+      stock: row.stock,
+      hide_stock: row.hide_stock,
+      status: row.variant_status,
+    });
+    if (units <= 0) {
       await conn.rollback();
       return apiError(409, "OUT_OF_STOCK", "Out of stock");
     }

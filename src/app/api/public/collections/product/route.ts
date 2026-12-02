@@ -3,6 +3,11 @@ import { toNumber } from "../../../../../utils/Formator/toNumber.util";
 import type { RowDataPacket } from "mysql2";
 
 import { getPool } from "../../../../../lib/Database/main.db";
+import {
+  availableUnits,
+  type OptionTracking,
+  type ValueTracking,
+} from "../../../../../utils/Cart/stockAvailability.util";
 import { buildProductHref } from "../../../../../utils/Product/productHref.util";
 import { productWishlistCount } from "../../../../../utils/Wishlist/wishlist.util";
 import type {
@@ -91,12 +96,18 @@ interface GiftRow extends RowDataPacket {
 interface OptionRow extends RowDataPacket {
   id: string;
   name: string;
+  /** FALSE = this option is only a choice and never decides a sale. */
+  tracks_stock: number | boolean;
 }
 
 interface OptionValueRow extends RowDataPacket {
   id: string;
   option_id: string;
   value: string;
+  /** Pieces left for this value, or NULL when the option keeps no count. */
+  stock: number | string | null;
+  /** TRUE hides this count from shoppers even when it is above zero. */
+  hide_stock: number | boolean;
 }
 
 interface VariantValueRow extends RowDataPacket {
@@ -259,7 +270,7 @@ export async function GET(req: NextRequest) {
     );
 
     const [optionRows] = await conn.query<OptionRow[]>(
-      `SELECT o.id, o.name
+      `SELECT o.id, o.name, o.tracks_stock
          FROM product_options o
         WHERE o.product_id = ? AND o.status = 'active'
         ORDER BY o.created_at ASC, o.id ASC`,
@@ -267,7 +278,7 @@ export async function GET(req: NextRequest) {
     );
 
     const [optionValueRows] = await conn.query<OptionValueRow[]>(
-      `SELECT v.id, v.option_id, v.value
+    `SELECT v.id, v.option_id, v.value, v.stock, v.hide_stock
          FROM product_option_values v
          JOIN product_options o ON o.id = v.option_id
         WHERE o.product_id = ? AND v.status = 'active' AND o.status = 'active'
@@ -350,9 +361,76 @@ export async function GET(req: NextRequest) {
       .map((option) => ({
         id: option.id,
         name: option.name,
+        tracksStock: Boolean(option.tracks_stock),
         values: valuesByOption.get(option.id) ?? [],
       }))
       .filter((option) => option.values.length > 0);
+
+    /* ---------------- what may actually be bought? ---------------- */
+    /* "Red is sold out" is written once on the colour, so every pack built on
+   top of it (Set of 3, Gift wrap) stops selling at the same moment. The
+   decision is made here, once, and travels with every row so the page never
+   contradicts the cart. */
+    const optionTracking: OptionTracking[] = optionRows
+      .map((option) => ({
+        id: option.id,
+        name: option.name,
+        tracksStock: Boolean(option.tracks_stock),
+      }));
+
+    const valueTracking: ValueTracking[] = optionValueRows.map((value) => ({
+      id: value.id,
+      optionId: value.option_id,
+      value: value.value,
+      stock: value.stock === null ? null : toNumber(value.stock),
+      hideStock: Boolean(value.hide_stock),
+    }));
+
+    const trackingByOption = new Map(
+      optionTracking.map((option) => [option.id, option]),
+    );
+    const trackingByValue = new Map(
+      valueTracking.map((value) => [value.id, value]),
+    );
+
+    /* One entry per variant: the units it may sell, and whether every value it
+   carries is the FIRST value of its option — i.e. the plain "only 1" pack
+   the shop should land on, not the upgraded one. */
+    const availabilityByVariant = new Map<
+      string,
+      { available: number; isDefaultPack: boolean }
+    >();
+    for (const item of variantRefRows) {
+      const valueIds = valuesByVariant.get(item.id) ?? [];
+      const matches = valueIds.flatMap((valueId) => {
+        const value = trackingByValue.get(valueId);
+        const option = value ? trackingByOption.get(value.optionId) : undefined;
+        return option && value ? [{ option, values: [value] }] : [];
+      });
+
+      const isDefaultPack = valueIds.every((valueId) => {
+        const value = trackingByValue.get(valueId);
+        if (!value) return true;
+        return (valuesByOption.get(value.optionId) ?? [])[0]?.id === valueId;
+      });
+
+      availabilityByVariant.set(item.id, {
+        available: availableUnits(
+          {
+            stock: Number(item.stock ?? 0),
+            hideStock: Boolean(item.hide_stock),
+            status: item.status === "inactive" ? "inactive" : "active",
+          },
+          matches,
+        ),
+        isDefaultPack,
+      });
+    }
+
+    const unitsOf = (id: string) =>
+      availabilityByVariant.get(id)?.available ?? 0;
+    const isDefaultPack = (id: string) =>
+      availabilityByVariant.get(id)?.isDefaultPack ?? false;
 
     /* ---------------- which variant? ---------------- */
     const requestedMatch = variantRef
@@ -370,28 +448,29 @@ export async function GET(req: NextRequest) {
         : null;
 
     /* The featured variant is the one the storefront advertised, so it wins
-       over the cheapest-in-stock default even when another variant is cheaper. */
-    /* `hide_stock` only filters the buyable steps: an active version with its
-       stock hidden still lands the page, so it can say "Out of stock" instead of
-       "Currently unavailable". A switched-off version never lands it. */
+   over the plainest-pack default even when another variant is cheaper. */
     const defaultCandidates = variantRefRows.filter(
-      (item) => !Boolean(item.hide_stock),
+      (item) => item.status === "active" && unitsOf(item.id) > 0,
     );
 
-    const featuredVariant = defaultCandidates.find(
-      (item) => item.status === "active" && Boolean(item.is_featured),
-    );
+    /* Home is the plain pack ("Only 1"), never the upgraded one the shop
+   happens to have created first. `variantRefRows` already arrives
+   featured-first, and `sort` is stable, so equal ranks keep that order. */
+    const plainFirst = (a: VariantRefRow, b: VariantRefRow) =>
+      Number(isDefaultPack(b.id)) - Number(isDefaultPack(a.id));
 
-    /* `buyable=1` (the collection card's add-to-cart) only accepts a version that
-       can be bought right now, so the card never lands on one it must refuse. */
+    const featuredVariant = defaultCandidates
+      .filter((item) => Boolean(item.is_featured))
+      .sort(plainFirst)[0];
+
+    /* `buyable=1` (the collection card's add-to-cart) only accepts a version
+   that can be bought right now, so the card never lands on one it must
+   refuse. "Can be bought" now means the colour has stock too. */
     const buyableOnly = searchParams.get("buyable") === "1";
-    const buyable = defaultCandidates.filter(
-      (item) => item.status === "active" && Number(item.stock) > 0,
-    );
+    const buyable = [...defaultCandidates].sort(plainFirst);
 
     const chosen = buyableOnly
       ? (buyable.find((item) => item.id === requested?.id) ??
-        buyable.find((item) => Boolean(item.is_featured)) ??
         buyable[0] ??
         null)
       : (requested ??
@@ -458,9 +537,11 @@ export async function GET(req: NextRequest) {
           description: full.description,
           price: Number(full.price ?? 0),
           compareAtPrice: toNumber(full.compare_at_price),
-          /* A hidden variant reports zero stock — that is exactly how the
-             storefront already renders "Out of stock". */
-          stock: Boolean(full.hide_stock) ? 0 : Number(full.stock ?? 0),
+          /* What may actually be sold: the variant's own number, or the
+         colour's when this pack is only a choice. A hidden variant and a
+         sold-out colour both come back as 0, which is how the storefront
+         already renders "Out of stock". */
+          stock: unitsOf(full.id),
           processingTime: full.processing_time?.trim() || null,
           minOrderQty: toNumber(full.min_order_qty),
           maxOrderQty: toNumber(full.max_order_qty),
@@ -511,6 +592,8 @@ export async function GET(req: NextRequest) {
       sku: item.sku,
       status: item.status === "inactive" ? "inactive" : "active",
       optionValueIds: valuesByVariant.get(item.id) ?? [],
+      available: unitsOf(item.id),
+      soldOut: unitsOf(item.id) <= 0,
     }));
 
     /* ---------------- category path ---------------- */

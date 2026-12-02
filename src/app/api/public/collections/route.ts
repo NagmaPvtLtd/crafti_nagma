@@ -61,6 +61,25 @@ interface RangeRow extends RowDataPacket {
   max_price: number | string | null;
 }
 
+/**
+ * One active variant of a listed product, ranked so the plainest pack
+ * ("Only 1") comes first — the same version the product page opens on.
+ */
+interface DisplayVariantRow extends RowDataPacket {
+  product_id: string;
+  id: string;
+  price: number | string;
+  compare_at_price: number | string | null;
+  is_featured: number | boolean;
+  non_default_values: number | string;
+}
+
+interface VariantImageRow extends RowDataPacket {
+  product_id: string;
+  entity_id: string;
+  url: string;
+}
+
 /* -------------------------------------------------------------------------- */
 /*  SQL                                                                      */
 /* -------------------------------------------------------------------------- */
@@ -107,6 +126,39 @@ const PRODUCT_SELECT = `
    WHERE p.status = 'active'
      AND ${ACTIVE_VARIANT_EXISTS}
    ORDER BY p.is_featured DESC, p.orders_count DESC, p.created_at DESC`;
+
+/*
+ * The card shows one version's price, compare-at price and photo. That must be
+ * the version the product page will open on, or the card and the page quote
+ * different numbers. The product page prefers a featured variant, then the
+ * plain pack — the one whose values are all the FIRST value of their option
+ * ("Only 1", not "Set of 3"). `non_default_values` counts the values that
+ * break that rule, so ordering it ascending ranks the plain pack first.
+ */
+const DISPLAY_VARIANT_SELECT = `
+  SELECT v.product_id, v.id, v.price, v.compare_at_price, v.is_featured,
+    (SELECT COUNT(*)
+       FROM variant_option_values vov
+       JOIN product_option_values pov ON pov.id = vov.option_value_id
+      WHERE vov.variant_id = v.id
+        AND pov.id <> (SELECT plain_value.id
+                         FROM product_option_values plain_value
+                        WHERE plain_value.option_id = pov.option_id
+                        ORDER BY plain_value.created_at ASC, plain_value.id ASC
+                        LIMIT 1)) AS non_default_values
+  FROM product_variants v
+  WHERE v.product_id IN (?) AND v.status = 'active'
+  ORDER BY v.product_id ASC, v.is_featured DESC, non_default_values ASC,
+           v.created_at ASC, v.id ASC`;
+
+const VARIANT_IMAGE_SELECT = `
+  SELECT v.product_id, f.entity_id, f.url
+  FROM imagekit_files f
+  JOIN product_variants v ON v.id = f.entity_id
+  WHERE f.entity_type = 'product_variant'
+    AND f.file_purpose = 'product_variant_image'
+    AND v.product_id IN (?)
+  ORDER BY v.product_id ASC, f.sort_order ASC, f.created_at ASC, f.id ASC`;
 
 /* A root's storefront total counts every distinct product reachable through
    the root itself OR any of its subcategories, so a product linked to both
@@ -307,6 +359,46 @@ export async function GET(req: NextRequest) {
     );
     const [rangeRows] = await conn.query<RangeRow[]>(PRICE_RANGE_SELECT);
 
+    const productIds = productRows.map((row) => row.id);
+    const [displayRows] = productIds.length
+      ? await conn.query<DisplayVariantRow[]>(DISPLAY_VARIANT_SELECT, [
+          productIds,
+        ])
+      : [[] as DisplayVariantRow[], []];
+    const [variantImageRows] = productIds.length
+      ? await conn.query<VariantImageRow[]>(VARIANT_IMAGE_SELECT, [productIds])
+      : [[] as VariantImageRow[], []];
+
+    /* The query already orders each product's variants plainest-first, so the
+       first row seen for a product is the version its page opens on. */
+    const displayByProduct = new Map<string, DisplayVariantRow>();
+    const priceRangeByProduct = new Map<string, { min: number; max: number }>();
+    for (const variant of displayRows) {
+      if (!displayByProduct.has(variant.product_id)) {
+        displayByProduct.set(variant.product_id, variant);
+      }
+      const price = toNumber(variant.price);
+      if (price === null) continue;
+      const seen = priceRangeByProduct.get(variant.product_id);
+      priceRangeByProduct.set(variant.product_id, {
+        min: seen === undefined ? price : Math.min(seen.min, price),
+        max: seen === undefined ? price : Math.max(seen.max, price),
+      });
+    }
+
+    /* The card's photo follows the same version, so it never shows one pack
+       while quoting another pack's price. */
+    const imageByVariant = new Map<string, string>();
+    const firstImageByProduct = new Map<string, string>();
+    for (const image of variantImageRows) {
+      if (!imageByVariant.has(image.entity_id)) {
+        imageByVariant.set(image.entity_id, image.url);
+      }
+      if (!firstImageByProduct.has(image.product_id)) {
+        firstImageByProduct.set(image.product_id, image.url);
+      }
+    }
+
     /* product id → its category links */
     const linksByProduct = new Map<string, ProductCategoryRow[]>();
     for (const link of linkRows) {
@@ -342,7 +434,25 @@ export async function GET(req: NextRequest) {
         };
       }
 
-      const price = toNumber(row.display_price);
+      const display = displayByProduct.get(row.id);
+      /* The plainest pack's price, falling back to the vault's old pick only
+       when no active variant survived the join. */
+      const displayPrice =
+        toNumber(display?.price ?? null) ?? toNumber(row.display_price);
+      const range = priceRangeByProduct.get(row.id);
+      const priceFrom =
+        range && displayPrice !== null
+          ? Math.min(range.min, displayPrice)
+          : (range?.min ?? displayPrice);
+      const priceTo =
+        range && displayPrice !== null
+          ? Math.max(range.max, displayPrice)
+          : (range?.max ?? displayPrice);
+      const imageUrl =
+        (display ? imageByVariant.get(display.id) : null) ??
+        firstImageByProduct.get(row.id) ??
+        row.variant_image ??
+        null;
 
       return {
         id: row.id,
@@ -351,10 +461,12 @@ export async function GET(req: NextRequest) {
         slug: row.slug,
         briefDescription: row.brief_description,
         isFeatured: Boolean(row.is_featured),
-        imageUrl: row.variant_image ?? null,
-        priceFrom: price,
-        priceTo: price,
-        compareAtPrice: toNumber(row.display_compare_at),
+        imageUrl,
+        priceFrom,
+        priceTo,
+        compareAtPrice:
+          toNumber(display?.compare_at_price ?? null) ??
+          toNumber(row.display_compare_at),
         totalStock: Number(row.total_stock ?? 0),
         reviews: {
           average: Number(row.review_average ?? 0),
