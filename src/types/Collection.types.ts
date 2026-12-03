@@ -127,6 +127,8 @@ export type CollectionVariant = {
   images: CollectionProductImage[];
   /** `product_option_values.id` this variant fills — one per option. */
   optionValueIds: string[];
+  /** Approved reviews of this exact version (2-decimal average). */
+  reviews: CollectionReviewSummary;
 };
 
 export type CollectionReviewSummary = {

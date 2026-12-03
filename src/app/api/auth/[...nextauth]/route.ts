@@ -554,6 +554,12 @@ const authOptions: NextAuthOptions = {
     },
 
     async redirect({ url, baseUrl }) {
+      /* A relative callback is the page the visitor was reading before signing
+         in (`/collection/…?variant=…`), so it is resolved against this site.
+         An absolute one must stay on this origin; anything else goes home. */
+      if (url.startsWith("/") && !url.startsWith("//")) {
+        return `${baseUrl}${url}`;
+      }
       if (url.startsWith(baseUrl)) return url;
       return baseUrl + "/";
     },

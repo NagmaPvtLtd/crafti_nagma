@@ -2,7 +2,7 @@ import {
   OG_CONTENT_TYPE,
   OG_SIZE,
   renderOG,
-} from "@/app/(components)/utils/ogImage";
+} from "../../(components)/utils/ogImage";
 
 export const alt = "Cancellation & Refund Policy — Crafti Nagma";
 export const size = OG_SIZE;

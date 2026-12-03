@@ -17,6 +17,7 @@ import CraftiNagma from "../../../assets/images/avatar_v1.png";
 import PageWrapper from "../utils/PageWrapper";
 import { SectionDivider, SectionEyebrow } from "../utils/SectionDiv";
 import { Link } from "../../../i18n/routing";
+import LandingReviews from "./LandingReviews";
 
 /* Every text field is a `home.*` message key — the strings live in the
    locale bundles, so this page follows the language switcher. Numbers,
@@ -236,9 +237,7 @@ export default function Landing() {
                     <Star key={i} className="h-3 w-3 fill-current" />
                   ))}
                 </span>
-                <span>
-                  {t(hero.ratingCopy, { count: hero.ratingCount })}
-                </span>
+                <span>{t(hero.ratingCopy, { count: hero.ratingCount })}</span>
               </p>
             </div>
 
@@ -415,13 +414,7 @@ export default function Landing() {
               </h2>
             </div>
 
-            <div className="mx-auto flex max-w-md items-center justify-center gap-2 rounded-2xl border border-white/60 bg-white/85 px-6 py-8 text-center backdrop-blur-sm sm:rounded-3xl">
-              <Heart className="h-4 w-4 animate-pulse fill-rose-400 text-rose-400" />
-              <span className="text-sm font-medium text-stone-600">
-                {t("reviewsComingSoon")}
-              </span>
-              <Sparkles className="h-4 w-4 animate-pulse text-rose-300" />
-            </div>
+            <LandingReviews />
           </div>
         </section>
 

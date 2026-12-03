@@ -13,17 +13,20 @@ import {
   SlidersHorizontal,
   Trash2,
 } from "lucide-react";
+import PageWrapper from "../../../(components)/utils/PageWrapper";
+import ConfirmDialog from "../../../(components)/utils/ConfirmDialog";
+import {
+  SectionDivider,
+  SectionEyebrow,
+} from "../../../(components)/utils/SectionDiv";
+import { useDebouncedValue } from "../../../(components)/utils/Hooks/useDebouncedValue";
 import {
   createSettingSchema,
-  type Setting,
-  type SettingsListResponse,
-  type SettingResponse,
-} from "@/utils/zod/setting.validator.zod";
-import getAxiosErrorMessage from "@/utils/Auth/Auth.axiosErrorHelper.util";
-import PageWrapper from "@/app/(components)/utils/PageWrapper";
-import ConfirmDialog from "@/app/(components)/utils/ConfirmDialog";
-import { SectionDivider, SectionEyebrow } from "@/app/(components)/utils/SectionDiv";
-import { useDebouncedValue } from "@/app/(components)/utils/Hooks/useDebouncedValue";
+  Setting,
+  SettingResponse,
+  SettingsListResponse,
+} from "../../../../utils/zod/setting.validator.zod";
+import getApiErrorMessage from "../../../../utils/Auth/Auth.axiosErrorHelper.util";
 
 const BASE = "/api/admin/settings";
 
@@ -78,7 +81,7 @@ export default function SettingsClient() {
       });
       setRows(sortRows(data.settings));
     } catch (e) {
-      setError(getAxiosErrorMessage(e, t("loadFailed")));
+      setError(getApiErrorMessage(e, t("loadFailed")));
     } finally {
       setLoading(false);
     }
@@ -114,9 +117,7 @@ export default function SettingsClient() {
 
     if (!parsed.success) {
       const fieldErrs = parsed.error.flatten().fieldErrors;
-      setNewNameError(
-        fieldErrs.field_name?.[0] ?? t("validationMsg"),
-      );
+      setNewNameError(fieldErrs.field_name?.[0] ?? t("validationMsg"));
       return;
     }
 
@@ -132,7 +133,7 @@ export default function SettingsClient() {
       setNewRedis(true);
       setToast(t("created", { name: data.setting.field_name }));
     } catch (e) {
-      setToast(getAxiosErrorMessage(e, t("createFailed")));
+      setToast(getApiErrorMessage(e, t("createFailed")));
     } finally {
       setCreating(false);
     }
@@ -179,7 +180,7 @@ export default function SettingsClient() {
       );
     } catch (e) {
       setRows(previous);
-      setToast(getAxiosErrorMessage(e, t("updateFailed")));
+      setToast(getApiErrorMessage(e, t("updateFailed")));
     } finally {
       markBusy(fieldName, false);
     }
@@ -201,7 +202,7 @@ export default function SettingsClient() {
       setToast(t("deleted", { name: fieldName }));
     } catch (e) {
       setRows(previous);
-      setToast(getAxiosErrorMessage(e, t("deleteFailed")));
+      setToast(getApiErrorMessage(e, t("deleteFailed")));
     } finally {
       markBusy(fieldName, false);
     }
@@ -502,9 +503,7 @@ export default function SettingsClient() {
                           <tr
                             key={row.field_name}
                             className={`group transition ${
-                              isBusy
-                                ? "opacity-50"
-                                : "hover:bg-stone-50/60"
+                              isBusy ? "opacity-50" : "hover:bg-stone-50/60"
                             }`}
                           >
                             <td className="px-5 py-4">
@@ -512,9 +511,7 @@ export default function SettingsClient() {
                                 <input
                                   autoFocus
                                   value={draftName}
-                                  onChange={(e) =>
-                                    setDraftName(e.target.value)
-                                  }
+                                  onChange={(e) => setDraftName(e.target.value)}
                                   onBlur={() =>
                                     void commitRename(row.field_name)
                                   }
@@ -565,9 +562,7 @@ export default function SettingsClient() {
 
                             <td className="px-5 py-4 text-right">
                               <button
-                                onClick={() =>
-                                  setPendingDelete(row.field_name)
-                                }
+                                onClick={() => setPendingDelete(row.field_name)}
                                 disabled={isBusy}
                                 title={t("deleteToggle")}
                                 className="inline-flex h-8 w-8 cursor-pointer items-center justify-center text-stone-400 transition hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40"

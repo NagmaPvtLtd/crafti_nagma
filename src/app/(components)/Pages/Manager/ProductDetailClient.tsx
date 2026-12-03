@@ -31,12 +31,15 @@ import PageWrapper from "../../utils/PageWrapper";
 import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
 import CustomLoader from "../../CustomLoader";
 import Field from "../../utils/Form/Field";
+import UserAvatar from "../../utils/UserAvatar";
+import PhotoViewer from "../../utils/PhotoViewer";
 import TextInput from "../../utils/Form/TextInput";
 import StudioModal from "./StudioModal";
 import PricingQuizButton from "./PricingQuizModal";
 import { suggestPrice } from "../../../../utils/Pricing/pricing.util";
 import { formatCurrency } from "../../../../utils/Formator/formatCurrency.util";
 import { formatDateTime } from "../../../../utils/Formator/formatDateTime.util";
+import { formatRating } from "../../../../utils/Review/formatRating.util";
 import type {
   ProductDetailResponse,
   ProductVariantSummary,
@@ -917,69 +920,124 @@ function ReviewsSection({
   reviewCount: number;
 }) {
   const t = useTranslations("manager.product");
-  return (
-    <section className="rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-5">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <SectionEyebrow>{t("reviewsEyebrow")}</SectionEyebrow>
-          <h2 className="mt-1 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
-            {t("reviewsTitle")}{" "}
-            <span className="font-normal text-stone-400">({reviewCount})</span>
-          </h2>
-        </div>
-        {averageRating !== null && (
-          <span className="inline-flex items-center gap-1.5 text-xs text-stone-600">
-            <Stars rating={averageRating} />
-            <span className="font-semibold tabular-nums text-stone-900">
-              {averageRating.toFixed(1)}
-            </span>
-          </span>
-        )}
-      </div>
+  const [viewerPhoto, setViewerPhoto] = useState<number | null>(null);
 
-      {reviews.length === 0 ? (
-        <div className="mt-3 flex flex-col items-center gap-2 rounded-2xl border border-dashed border-stone-200 bg-stone-50/60 py-9 text-center">
-          <Star className="h-5 w-5 text-stone-300" />
-          <p className="text-sm font-semibold text-stone-800">
-            {t("noReviews")}
-          </p>
-          <p className="max-w-sm text-[11px] leading-relaxed text-stone-500">
-            {t("noReviewsBody")}
-          </p>
+  /* One photo per review, in list order, so the full-screen viewer can swipe
+     from one review's photo to the next. */
+  const photos = useMemo(
+    () =>
+      reviews
+        .filter((review) => review.photoUrl)
+        .map((review) => ({
+          id: review.id,
+          url: review.photoUrl!,
+          altText: review.title || review.reviewerName,
+        })),
+    [reviews],
+  );
+
+  return (
+    <>
+      <section className="rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-5">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <SectionEyebrow>{t("reviewsEyebrow")}</SectionEyebrow>
+            <h2 className="mt-1 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
+              {t("reviewsTitle")}{" "}
+              <span className="font-normal text-stone-400">
+                ({reviewCount})
+              </span>
+            </h2>
+          </div>
+          {averageRating !== null && (
+            <span className="inline-flex items-center gap-1.5 text-xs text-stone-600">
+              <Stars rating={averageRating} />
+              <span className="font-semibold tabular-nums text-stone-900">
+                {formatRating(averageRating)}
+              </span>
+            </span>
+          )}
         </div>
-      ) : (
-        <ul className="mt-3 divide-y divide-stone-100">
-          {reviews.map((review) => (
-            <li key={review.id} className="py-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-xs font-semibold text-stone-900">
-                  {review.reviewerName}
-                </p>
-                <Stars rating={review.rating} />
-                {!review.isApproved && (
-                  <span className="rounded-full border border-amber-200/70 bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700 uppercase">
-                    {t("pending")}
+
+        {reviews.length === 0 ? (
+          <div className="mt-3 flex flex-col items-center gap-2 rounded-2xl border border-dashed border-stone-200 bg-stone-50/60 py-9 text-center">
+            <Star className="h-5 w-5 text-stone-300" />
+            <p className="text-sm font-semibold text-stone-800">
+              {t("noReviews")}
+            </p>
+            <p className="max-w-sm text-[11px] leading-relaxed text-stone-500">
+              {t("noReviewsBody")}
+            </p>
+          </div>
+        ) : (
+          <ul className="mt-3 divide-y divide-stone-100">
+            {reviews.map((review) => (
+              <li key={review.id} className="py-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-xs font-semibold text-stone-900">
+                    {review.reviewerName}
+                  </p>
+                  <UserAvatar
+                    name={review.reviewerName}
+                    image={review.reviewerImage}
+                    size={20}
+                  />
+                  <Stars rating={review.rating} />
+                  {!review.isApproved && (
+                    <span className="rounded-full border border-amber-200/70 bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700 uppercase">
+                      {t("pending")}
+                    </span>
+                  )}
+                  <span className="ml-auto text-[10px] text-stone-400">
+                    {formatDateTime(review.createdAt, { format: "date-long" })}
                   </span>
+                </div>
+                {review.title && (
+                  <p className="mt-1 text-xs font-medium text-stone-800">
+                    {review.title}
+                  </p>
                 )}
-                <span className="ml-auto text-[10px] text-stone-400">
-                  {formatDateTime(review.createdAt, { format: "date-long" })}
-                </span>
-              </div>
-              {review.title && (
-                <p className="mt-1 text-xs font-medium text-stone-800">
-                  {review.title}
-                </p>
-              )}
-              {review.comment && (
-                <p className="mt-0.5 text-[11px] leading-relaxed text-stone-600">
-                  {review.comment}
-                </p>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+                {review.comment && (
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-stone-600">
+                    {review.comment}
+                  </p>
+                )}
+                {review.photoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const index = photos.findIndex(
+                        (photo) => photo.id === review.id,
+                      );
+                      setViewerPhoto(index >= 0 ? index : 0);
+                    }}
+                    aria-label={t("openPhoto")}
+                    className="mt-1.5 cursor-pointer overflow-hidden rounded-lg border border-stone-200 transition-opacity hover:opacity-90"
+                  >
+                    <Image
+                      src={review.photoUrl}
+                      alt={review.title ?? review.reviewerName}
+                      width={56}
+                      height={56}
+                      className="h-14 w-14 object-cover"
+                    />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <PhotoViewer
+        open={viewerPhoto !== null}
+        onClose={() => setViewerPhoto(null)}
+        images={photos}
+        index={viewerPhoto ?? 0}
+        onIndexChange={(index) => setViewerPhoto(index)}
+        title={t("reviewsTitle")}
+      />
+    </>
   );
 }
 

@@ -1,4 +1,4 @@
-import GlobalOptionsClient from "@/app/(components)/Pages/Manager/GlobalOptionsClient";
+import GlobalOptionsClient from "../../../../(components)/Pages/Manager/GlobalOptionsClient";
 
 export default function GlobalOptionsPage() {
   return <GlobalOptionsClient />;

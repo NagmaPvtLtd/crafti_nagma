@@ -146,7 +146,9 @@ export default function NavbarClient({ user }: Props) {
   }, [debouncedSearch, router]);
 
   function handleSignIn() {
-    router.push(`/login`);
+    /* Return to the page the visitor was reading, not to the home page. */
+    const back = `${pathname}${window.location.search}`;
+    router.push(`/login?callbackUrl=${encodeURIComponent(back)}`);
   }
 
   /**

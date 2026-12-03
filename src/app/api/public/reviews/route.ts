@@ -1,0 +1,264 @@
+import { NextRequest, NextResponse } from "next/server";
+import type { RowDataPacket } from "mysql2/promise";
+import { publicReviewsQuerySchema } from "../../../../utils/zod-schema/review.schemas.zod";
+import { invalidInput } from "../../../../utils/Api/apiResponse.util";
+import { getPool } from "../../../../lib/Database/main.db";
+import {
+  fetchReviewPhotos,
+  fetchUserAvatars,
+  fetchVariantReviewSummary,
+} from "../../../../utils/Review/review.util";
+import {
+  PublicReview,
+  PublicReviewsResponse,
+} from "../../../../types/Review/review.types";
+import { requireAuth } from "../../../../utils/Auth/Auth.requireRole.util";
+
+/* -------------------------------------------------------------------------- */
+/* Row shapes */
+/* -------------------------------------------------------------------------- */
+
+interface VariantContextRow extends RowDataPacket {
+  id: string;
+  sku: string;
+  name: string | null;
+  variant_status: string;
+  product_id: string;
+  product_code: string;
+  product_name: string;
+  product_slug: string;
+  product_status: string;
+}
+
+interface ReviewListRow extends RowDataPacket {
+  id: string;
+  rating: number | string;
+  title: string | null;
+  comment: string | null;
+  reviewer_name: string;
+  user_id: string | null;
+  created_at: string;
+}
+
+interface CountRow extends RowDataPacket {
+  total: number | string;
+}
+
+interface OwnReviewRow extends RowDataPacket {
+  is_hidden: number | boolean;
+}
+
+/* -------------------------------------------------------------------------- */
+/* GET /api/public/reviews */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Returns one version's approved reviews, paged, with its rating summary.
+ *
+ * @async
+ * @function GET
+ * @description The storefront section under a version: only `is_hidden = 0` rows leave the
+ *              building, newest first, and the 5-to-1 breakdown covers those same approved
+ *              rows. The answer is version-scoped, not product-scoped, and a version id or its
+ *              SKU are both accepted so an old link keeps working. Reviews outlive a disabled
+ *              version, so a disabled version still lists its reviews. No auth is required — a
+ *              signed-out request is the normal case and simply reports `signedIn: false`; when
+ *              a session exists the response also says whether the shopper already reviewed the
+ *              version and whether that review still waits for an admin. Read-only: no writes,
+ *              no transaction.
+ *
+ * @param {NextRequest} req - The incoming HTTP request with query parameters
+ *
+ * @query {string} variantId - Version id or SKU (2-100 chars); the legacy `sku` parameter is
+ *                accepted for the same value and one of the two is required
+ * @query {number} [page] - Reviews page to return (1-10000, default: 1)
+ * @query {number} [limit] - Reviews per page (1-50, default: 10)
+ *
+ * @returns {Promise<NextResponse>} JSON response with:
+ *   - ok: always `true`
+ *   - variant: `id`, `sku`, `name`, `productId`, `productCode`, `productName`, `productSlug`
+ *   - summary: `average`, `count` and the 5-to-1 `breakdown`, approved reviews only
+ *   - reviews: newest first, each with `id`, `rating`, `title`, `comment`, `reviewerName`,
+ *     `reviewerImage`, `photo` and `createdAt`
+ *   - pagination: `page`, `limit`, `total` approved reviews and `totalPages`
+ *   - viewer: `signedIn`, `hasReview` and `reviewPending`
+ *
+ * @throws {400} Validation error - no version reference sent, or `page`/`limit` out of range
+ * @throws {404} Version not found - no version matches the id or SKU
+ * @throws {404} Product not found - the version's product is `inactive`
+ * @throws {500} Could not load the reviews - a database query failed
+ *
+ * @description Workflow:
+ *   1. Initialize server and database connection
+ *   2. Read `variantId`, falling back to the legacy `sku`, plus `page` and `limit`
+ *   3. Validate them with `publicReviewsQuerySchema` and answer `400` when no reference is sent
+ *   4. Load the version by id or SKU with its product and the product status
+ *   5. Return `404 Version not found` when nothing matches
+ *   6. Return `404 Product not found` when the version's product is `inactive`
+ *   7. Read the page of approved reviews (`is_hidden = 0`), newest first
+ *   8. Count the approved reviews of the version
+ *   9. In parallel, read the approved rating summary, the reviews' photos and the reviewers'
+ *      profile pictures
+ *   10. Map the rows to reviews, normalising `rating` and `createdAt`
+ *   11. Call the auth guard without failing the request; when signed in, load the shopper's
+ *       review of this version to fill `hasReview` and `reviewPending`
+ *   12. Return `200` with the variant, summary, reviews, pagination and viewer state, marked
+ *       `Cache-Control: no-store`
+ */
+export async function GET(req: NextRequest) {
+  const url = new URL(req.url);
+  const variantRef =
+    url.searchParams.get("variantId") ?? url.searchParams.get("sku") ?? "";
+
+  const parsed = publicReviewsQuerySchema.safeParse({
+    variantId: variantRef || undefined,
+    sku: variantRef || undefined,
+    page: url.searchParams.get("page") ?? undefined,
+    limit: url.searchParams.get("limit") ?? undefined,
+  });
+  if (!parsed.success || !variantRef) {
+    return invalidInput(
+      parsed.success
+        ? { variantId: ["variantId is required"] }
+        : parsed.error.flatten().fieldErrors,
+    );
+  }
+
+  const { page, limit } = parsed.data;
+
+  const pool = await getPool();
+
+  try {
+    /* Version ids and SKUs are both accepted, so an old link keeps working. */
+    const [variantRows] = await pool.query<VariantContextRow[]>(
+      `SELECT v.id, v.sku, v.name, v.status AS variant_status,
+        p.id AS product_id, p.code AS product_code,
+        p.name AS product_name, p.slug AS product_slug,
+        p.status AS product_status
+        FROM product_variants v
+        JOIN products p ON p.id = v.product_id
+        WHERE v.id = ? OR v.sku = ?
+        LIMIT 1`,
+      [variantRef, variantRef],
+    );
+
+    const variant = variantRows[0];
+    if (!variant) {
+      return NextResponse.json({ error: "Version not found" }, { status: 404 });
+    }
+    if (variant.product_status === "inactive") {
+      return NextResponse.json({ error: "Product not found" }, { status: 404 });
+    }
+
+    /* Reviews outlive a disabled version: the page keeps them, it just stops
+offering the form (see the submit route). */
+
+    const offset = (page - 1) * limit;
+
+    const [reviewRows] = await pool.query<ReviewListRow[]>(
+      `SELECT r.id, r.rating, r.title, r.comment, r.reviewer_name,
+        r.user_id, r.created_at
+        FROM product_reviews r
+        WHERE r.variant_id = ? AND r.is_hidden = 0
+        ORDER BY r.created_at DESC, r.id DESC
+        LIMIT ? OFFSET ?`,
+      [variant.id, limit, offset],
+    );
+
+    const [countRows] = await pool.query<CountRow[]>(
+      `SELECT COUNT(*) AS total
+        FROM product_reviews
+        WHERE variant_id = ? AND is_hidden = 0`,
+      [variant.id],
+    );
+
+    const total = Number(countRows[0]?.total ?? 0);
+
+    const [summary, photos, avatars] = await Promise.all([
+      fetchVariantReviewSummary(pool, variant.id, false),
+      fetchReviewPhotos(
+        pool,
+        reviewRows.map((row) => row.id),
+      ),
+      fetchUserAvatars(
+        pool,
+        reviewRows.map((row) => row.user_id),
+      ),
+    ]);
+
+    const reviews: PublicReview[] = reviewRows.map((row) => ({
+      id: row.id,
+      rating: Number(row.rating),
+      title: row.title,
+      comment: row.comment,
+      reviewerName: row.reviewer_name,
+      reviewerImage: row.user_id ? (avatars.get(row.user_id) ?? null) : null,
+      photo: photos.get(row.id) ?? null,
+      createdAt: new Date(row.created_at).toISOString(),
+    }));
+
+    /* A signed-out shopper is the normal case here, so a failed guard is not an
+error — it just means there is form to offer yet. */
+    let signedIn = false;
+    let hasReview = false;
+    /* TRUE while the shopper's own review still waits for an admin; the form is
+   closed either way, but only a pending review gets the "once approved" note. */
+    let reviewPending = false;
+
+    const guard = await requireAuth({
+      label: "GET /api/public/reviews",
+      allowHigherRoles: true,
+    });
+    if (guard.ok) {
+      const userId = guard.session.user.id;
+      if (userId) {
+        signedIn = true;
+        const [ownRows] = await pool.query<OwnReviewRow[]>(
+          `SELECT is_hidden
+            FROM product_reviews
+            WHERE variant_id = ? AND user_id = ?
+            LIMIT 1`,
+          [variant.id, userId],
+        );
+        hasReview = ownRows.length > 0;
+        reviewPending = Boolean(ownRows[0]?.is_hidden);
+      }
+    }
+
+    const payload: PublicReviewsResponse = {
+      ok: true,
+      variant: {
+        id: variant.id,
+        sku: variant.sku,
+        name: variant.name,
+        productId: variant.product_id,
+        productCode: variant.product_code,
+        productName: variant.product_name,
+        productSlug: variant.product_slug,
+      },
+      summary,
+      reviews,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+      viewer: { signedIn, hasReview, reviewPending },
+    };
+
+    return NextResponse.json(payload, {
+      headers: {
+        /* A review can be approved or removed at any moment; a stale page would
+keep showing something an admin just hid. */
+        "Cache-Control": "no-store",
+      },
+    });
+  } catch (err) {
+    console.error("[PUBLIC REVIEWS - LIST]", err);
+    return NextResponse.json(
+      { error: "Could not load the reviews" },
+      { status: 500 },
+    );
+  }
+}

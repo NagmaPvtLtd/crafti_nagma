@@ -18,6 +18,7 @@ import type {
   CollectionProductResponse,
 } from "../../../types/Collection.types";
 import { formatCurrency } from "../../../utils/Formator/formatCurrency.util";
+import { formatRating } from "../../../utils/Review/formatRating.util";
 import getApiErrorMessage from "../../../utils/Auth/Auth.axiosErrorHelper.util";
 import { Link, useRouter } from "../../../i18n/routing";
 
@@ -59,7 +60,7 @@ export function ProductStars({
       className={`inline-flex items-center gap-1 ${className}`}
       aria-label={
         count > 0
-          ? `${average.toFixed(1)} out of 5 from ${count} reviews`
+          ? `${formatRating(average)} out of 5 from ${count} reviews`
           : "No reviews yet"
       }
     >
@@ -76,7 +77,7 @@ export function ProductStars({
         ))}
       </span>
       <span className="text-[10px] font-medium text-stone-500">
-        {count > 0 ? `${average.toFixed(1)} (${count})` : "No reviews"}
+        {count > 0 ? `${formatRating(average)} (${count})` : "No reviews"}
       </span>
     </span>
   );
@@ -242,7 +243,7 @@ export default function CollectionCard({
           className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-stone-500 sm:text-[11px]"
           aria-label={
             product.reviews.count > 0
-              ? `${product.reviews.average.toFixed(1)} out of 5 from ${
+              ? `${formatRating(product.reviews.average)} out of 5 from ${
                   product.reviews.count
                 } reviews`
               : "No reviews yet"
@@ -253,7 +254,7 @@ export default function CollectionCard({
             aria-hidden
           />
           {product.reviews.count > 0
-            ? `${product.reviews.average.toFixed(1)} (${product.reviews.count})`
+            ? `${formatRating(product.reviews.average)} (${product.reviews.count})`
             : t("noReviewsYet")}
         </span>
 
