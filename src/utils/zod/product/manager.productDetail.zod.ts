@@ -423,7 +423,12 @@ export interface ProductReviewItem {
   rating: number;
   title: string;
   comment: string;
+  /** `false` while the review is hidden from the storefront: every new review starts hidden. */
   isApproved: boolean;
+  /** The reviewer's Google profile picture, when the account has one. */
+  reviewerImage: string | null;
+  /** The single photo attached to the review, when there is one. */
+  photoUrl: string | null;
   createdAt: string;
   variantId: string | null;
 }

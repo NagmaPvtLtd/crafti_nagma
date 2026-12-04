@@ -1,4 +1,4 @@
-import WishlistTrendClient from "@/app/(components)/Pages/Admin/WishlistTrendClient";
+import WishlistTrendClient from "../../../(components)/Pages/Admin/WishlistTrendClient";
 
 export const metadata = { title: "Wishlist trend · Store Manager" };
 

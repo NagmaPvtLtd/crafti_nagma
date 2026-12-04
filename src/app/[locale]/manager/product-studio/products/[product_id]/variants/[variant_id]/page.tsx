@@ -1,6 +1,6 @@
 "use client";
 
-import VariantDetailClient from "@/app/(components)/Pages/Manager/VariantDetailClient";
+import VariantDetailClient from "../../../../../../../(components)/Pages/Manager/VariantDetailClient";
 import { useParams } from "next/navigation";
 
 export default function VariantOverviewPage() {

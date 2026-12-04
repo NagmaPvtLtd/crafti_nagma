@@ -1,4 +1,4 @@
-import AdminDashboardClient from "@/app/(components)/Pages/Admin/DashboardClient";
+import AdminDashboardClient from "../../../(components)/Pages/Admin/DashboardClient";
 
 export const metadata = { title: "Dashboard · Admin" };
 

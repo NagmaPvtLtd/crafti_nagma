@@ -122,6 +122,13 @@ const RATE_LIMIT_RULES: readonly RateLimitRule[] = [
     failOpen: true,
   },
   {
+    prefix: `${API_PUBLIC}/reviews/submit`,
+    maxRequests: 10,
+    windowMs: 60_000,
+    blockTimeMs: 5 * 60_000,
+    failOpen: true,
+  },
+  {
     prefix: API_PUBLIC,
     maxRequests: 60,
     windowMs: 60_000,
@@ -352,12 +359,38 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
   const pagePath = stripLocalePath(path);
 
   /* `/login` is checked on the stripped path too, so `/hi/login` behaves
-     exactly like `/login`: signed-in staff are bounced to their home panel,
-     everyone else gets the locale-aware login page. */
+     exactly like `/login`: a signed-in visitor is bounced away from the login
+     page, everyone else gets the locale-aware login page. */
   if (pagePath === "/login") {
     if (!user) return handleI18nRouting(req);
+
+    /* Coming back from sign-in with a `callbackUrl`, the visitor returns to
+       the page they were reading (`/collection/…?variant=…`); otherwise staff
+       get their panel and customers their dashboard. */
+    const callback = req.nextUrl.searchParams.get("callbackUrl");
     const url = req.nextUrl.clone();
+    url.search = "";
     url.pathname = homePageFor(user);
+
+    if (callback) {
+      try {
+        const target = new URL(callback, req.nextUrl.origin);
+        const targetPath = stripLocalePath(
+          target.pathname.replace(/\/+$/, "") || "/",
+        );
+        if (
+          target.origin === req.nextUrl.origin &&
+          targetPath !== "/" &&
+          targetPath !== "/login"
+        ) {
+          url.pathname = target.pathname;
+          url.search = target.search;
+        }
+      } catch {
+        /* A malformed callback falls back to the visiting role's home. */
+      }
+    }
+
     return NextResponse.redirect(url);
   }
   const denied = pageGuard(req, pagePath, user);

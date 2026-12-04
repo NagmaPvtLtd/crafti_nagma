@@ -1,35 +1,41 @@
 # Storefront collections — routes, data flow and UI/UX structure
 
 This document explains how the public **collections** area works end to end: the
-four routes, the two public APIs feeding them, the components that render them,
-and the UI decisions behind each screen. It describes the code as it stands
-today; nothing here is planned work except the section marked **TODO**.
+routes, the public APIs feeding them, the variant-scoped review module, the
+components that render them, and the UI decisions behind each screen. It
+describes the code as it stands today; nothing here is planned work except the
+section marked **TODO**.
 
 Related files:
 
-| Layer | File |
-| --- | --- |
-| Landing page | `src/app/(components)/Pages/Collections.tsx` |
-| Category / subcategory page | `src/app/(components)/Pages/CollectionBrowse.tsx` |
-| Single product page | `src/app/(components)/Pages/CollectionProduct.tsx` |
-| Shared product card | `src/app/(components)/Pages/CollectionCard.tsx` |
-| Full-screen photo viewer | `src/app/(components)/utils/PhotoViewer.tsx` |
-| API — list / tree | `src/app/api/public/collections/route.ts` |
-| API — one product | `src/app/api/public/collections/product/route.ts` |
-| Shared DTOs | `src/types/Collection.types.ts` |
+| Layer                       | File                                                                                |
+| --------------------------- | ----------------------------------------------------------------------------------- |
+| Landing page                | `src/app/(components)/Pages/Collections.tsx`                                        |
+| Category / subcategory page | `src/app/(components)/Pages/CollectionBrowse.tsx`                                   |
+| Single product page         | `src/app/(components)/Pages/CollectionProduct.tsx`                                  |
+| Shared product card         | `src/app/(components)/Pages/CollectionCard.tsx`                                     |
+| Full-screen photo viewer    | `src/app/(components)/utils/PhotoViewer.tsx`                                        |
+| Reviews section             | `src/app/(components)/Pages/Reviews/ProductReviews.tsx`                             |
+| Review composer             | `src/app/(components)/Pages/Reviews/ReviewForm.tsx`                                 |
+| Review queries / formatter  | `src/utils/Review/review.util.ts`, `src/utils/Review/formatRating.util.ts`          |
+| API — list / tree           | `src/app/api/public/collections/route.ts`                                           |
+| API — one product           | `src/app/api/public/collections/product/route.ts`                                   |
+| API — reviews list / submit | `src/app/api/public/reviews/route.ts`, `src/app/api/public/reviews/submit/route.ts` |
+| API — random reviews        | `src/app/api/public/reviews/random/route.ts`                                        |
+| Shared DTOs                 | `src/types/Collection.types.ts`                                                     |
 
 ---
 
 ## 1. Routes
 
-| Route | File | Renders |
-| --- | --- | --- |
-| `/collections` | `src/app/collections/page.tsx` | `Collections` |
-| `/categories` | `src/app/categories/page.tsx` | `CategoryList` — every category with products, as a grid |
-| `/collections/[category]` | `src/app/collections/[category]/page.tsx` | `CollectionBrowse` |
-| `/collections/[category]/[subcategory]` | `src/app/collections/[category]/[subcategory]/page.tsx` | `CollectionBrowse` (with `subcategory`) |
-| `/collections/[category]/[subcategory]/[product]` | `src/app/collections/[category]/[subcategory]/[product]/page.tsx` | `CollectionProduct` |
-| `/search` | `src/app/search/page.tsx` | `SearchProducts` |
+| Route                                             | File                                                              | Renders                                                  |
+| ------------------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------- |
+| `/collections`                                    | `src/app/collections/page.tsx`                                    | `Collections`                                            |
+| `/categories`                                     | `src/app/categories/page.tsx`                                     | `CategoryList` — every category with products, as a grid |
+| `/collections/[category]`                         | `src/app/collections/[category]/page.tsx`                         | `CollectionBrowse`                                       |
+| `/collections/[category]/[subcategory]`           | `src/app/collections/[category]/[subcategory]/page.tsx`           | `CollectionBrowse` (with `subcategory`)                  |
+| `/collections/[category]/[subcategory]/[product]` | `src/app/collections/[category]/[subcategory]/[product]/page.tsx` | `CollectionProduct`                                      |
+| `/search`                                         | `src/app/search/page.tsx`                                         | `SearchProducts`                                         |
 
 Route files stay thin: they `await params` (Next 16 async params), pass the
 segments through, and nothing else. All fetching, state and layout live in the
@@ -86,10 +92,10 @@ exact URL is opened directly.
 
 Query params (all optional):
 
-| Param | Meaning |
-| --- | --- |
-| `category` | root category **slug**; `all` or empty means "everything" |
-| `subcategory` | subcategory **slug**; if present it wins over `category` |
+| Param         | Meaning                                                   |
+| ------------- | --------------------------------------------------------- |
+| `category`    | root category **slug**; `all` or empty means "everything" |
+| `subcategory` | subcategory **slug**; if present it wins over `category`  |
 
 Response (`CollectionsResponse`):
 
@@ -226,17 +232,17 @@ Amazon-style reading order, all of it top-to-bottom in one column:
      badge.
 3. **Availability wording** (only stock counts are public):
 
-   | Stock | Badge |
-   | --- | --- |
-   | ≥ 15 | `Only 20 left in stock!` |
-   | 5 – 14 | `Only a few left in stock!` |
-   | 1 – 4 | `Low stock! Hurry up!` |
-   | 0 | `Out of stock` |
-   | no active variant (`variant: null`) | `Currently unavailable` |
-   | `hide_stock = 1` | `Out of stock` (the API sends `stock: 0`, the real count stays in the studio) |
+   | Stock                               | Badge                                                                         |
+   | ----------------------------------- | ----------------------------------------------------------------------------- |
+   | ≥ 15                                | `Only 20 left in stock!`                                                      |
+   | 5 – 14                              | `Only a few left in stock!`                                                   |
+   | 1 – 4                               | `Low stock! Hurry up!`                                                        |
+   | 0                                   | `Out of stock`                                                                |
+   | no active variant (`variant: null`) | `Currently unavailable`                                                       |
+   | `hide_stock = 1`                    | `Out of stock` (the API sends `stock: 0`, the real count stays in the studio) |
 
    The default pick is `featured active → active in stock → any active variant
-   (even with its stock hidden)`, so a product whose only active version is marked
+(even with its stock hidden)`, so a product whose only active version is marked
    "show as out of stock" opens on it and reads `Out of stock`. A switched-off
    (inactive) variant is **never served**: a `?variant=` naming one is ignored in
    favour of the live default, and a product with no active variant comes back as
@@ -272,9 +278,13 @@ Amazon-style reading order, all of it top-to-bottom in one column:
    the maker approves the order before payment. A one-line hint under the stepper
    states the minimum and maximum when either is set; the existing 99-piece bulk
    note is unchanged.
-9. **Reviews** — a dashed "Under construction" panel that still shows the live
-   average/count. **TODO(reviews):** replace it with paginated approved reviews
-   from `product_reviews`, a rating breakdown, helpful votes and a submit form.
+
+9. **Reviews** — variant-scoped: the average, rating breakdown and paginated
+   approved reviews for the version on screen, then the composer. Only
+   `is_hidden = 0` rows are public. Signed-in shoppers who have not reviewed the
+   version get the form (5 stars by default, optional title/comment and one
+   photo); the submitted row is stored hidden and answered with the fixed
+   24-hour moderation message. A shopper may review each version once.
 10. **Footer strip** — "Back to {category}" and "All collections".
 
 Loading uses `CustomLoader fullScreen={false}`; a 404 shows "This product does
@@ -300,7 +310,25 @@ Add to Cart requests the product with `buyable=1` and adds the version it gets
 back, so the card never adds the page's default version when that one is sold
 out and another version is in stock.
 
-### 3.5 `PhotoViewer`
+### 3.5 `ProductReviews` and `ReviewForm`
+
+The section is keyed by the open variant, so switching version remounts it and
+never leaves the previous version's reviews on screen. It reads
+`GET /api/public/reviews?variantId=…` and renders the summary, the five rating
+buckets, approved review cards and "load more" pagination. Signed-out shoppers
+see a `/login?callbackUrl=…` link that returns them to the same variant after
+signing in; a shopper who already reviewed the variant sees the
+"already reviewed" note instead of the form. The composer sends
+`multipart/form-data` to `POST /api/public/reviews/submit`, validates one image
+(≤ 15 MB, not SVG) client-side, and shows the exact acknowledgement line:
+"Your review has been submitted, it'll appear on the product page in less than
+24 hours, thank you for your support".
+
+Root averages and counts are shared with the cards through `formatRating()`,
+which trims to at most two decimals (`4.6666 → "4.67"`, `4.5 → "4.5"`, no
+reviews → `"0"`).
+
+### 3.6 `PhotoViewer`
 
 Shared full-screen viewer used by the storefront gallery and the manager's
 `MediaGallery`. Props: `open`, `onClose`, `images`, `index`, `onIndexChange`,
@@ -317,7 +345,7 @@ handles horizontal swipe for touch, and keeps a thumbnail strip at the bottom.
   `mx-auto max-w-7xl px-4 sm:px-6` rhythm from the landing page.
 - `CustomLoader` only — no bespoke spinners or skeletons.
 - Cards/panels: `rounded-2xl sm:rounded-3xl`, `border-rose-100 bg-white/85
-  backdrop-blur-sm`, rose accents (`rose-500/600`, `rose-50`), stone text.
+backdrop-blur-sm`, rose accents (`rose-500/600`, `rose-50`), stone text.
 - Prices always go through `formatCurrency()`.
 - Images are `<Image />` from `next/image` (`fill` inside a `relative` box,
   with `sizes`); internal links are `<Link />`. See `README_PROJECT_HABIT.md`.
@@ -332,18 +360,18 @@ The collection cards, the browse grids and the search results always show a
 **base product** — never a raw variant name — but they borrow one variant's
 commercial data so the card matches what the shopper can actually buy:
 
-| Field | Source |
-| --- | --- |
-| Name | base product name |
-| Brief / description | base product copy |
-| Reviews / stars | every approved review of the product, all variants combined (`{ average, count }`) |
-| Thumbnail | first photo of the **display variant** (see below); fallback: any photo of the product |
-| Price / compare-at | the **display variant**'s own price and compare-at price |
-| Price range | `priceFrom` / `priceTo` are the **lowest and highest** price across the product's active variants, so a "Set of 3" that costs more than a single clip shows as a range instead of pretending to be one price |
+| Field               | Source                                                                                                                                                                                                       |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Name                | base product name                                                                                                                                                                                            |
+| Brief / description | base product copy                                                                                                                                                                                            |
+| Reviews / stars     | every approved review of the product, all variants combined (`{ average, count }`)                                                                                                                           |
+| Thumbnail           | first photo of the **display variant** (see below); fallback: any photo of the product                                                                                                                       |
+| Price / compare-at  | the **display variant**'s own price and compare-at price                                                                                                                                                     |
+| Price range         | `priceFrom` / `priceTo` are the **lowest and highest** price across the product's active variants, so a "Set of 3" that costs more than a single clip shows as a range instead of pretending to be one price |
 
 The **display variant** is the version the product page will open on, so the
 card and the page never quote different numbers: the featured variant first,
-then the *plainest* pack — the variant whose values are all the first value of
+then the _plainest_ pack — the variant whose values are all the first value of
 their option (`Only 1`, not `Set of 3`).
 `/api/public/collections` ranks variants in SQL by `non_default_values` (how
 many of their values are not the option's first value) and returns
@@ -353,18 +381,18 @@ many of their values are not the option's first value) and returns
 
 `GET /api/public/collections` accepts:
 
-| Param | Meaning |
-| --- | --- |
-| `search` (or `q`) | matches name, slug, code, brief description, base-product tags and variant-specific tags |
-| `minPrice` / `maxPrice` | filters by the displayed variant price |
-| `category` / `subcategory` | unchanged scope filters |
+| Param                      | Meaning                                                                                  |
+| -------------------------- | ---------------------------------------------------------------------------------------- |
+| `search` (or `q`)          | matches name, slug, code, brief description, base-product tags and variant-specific tags |
+| `minPrice` / `maxPrice`    | filters by the displayed variant price                                                   |
+| `category` / `subcategory` | unchanged scope filters                                                                  |
 
 The response also carries `priceRange` (catalogue-wide active-variant min/max,
 for the search slider) and `query` (the term served). Ranking is strict, so a
 weak tag match never outranks a name match:
 
 1. exact product name · 2. name prefix · 3. name contains · 4. exact tag ·
-5. tag contains · 6. slug/code · 7. description.
+2. tag contains · 6. slug/code · 7. description.
 
 Tags are never returned on the public product page — they only improve
 discovery.
@@ -384,7 +412,7 @@ discovery.
    `/search?q=<term>`; below it the products render as a square-card grid —
    **2 per row on mobile (1 below 360px), 3 from `sm`, 4 from `lg`, 5 from
    `xl`** (`max-[359px]:grid-cols-1 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4
-   xl:grid-cols-5`) — and the next batch of 8 is revealed by an
+xl:grid-cols-5`) — and the next batch of 8 is revealed by an
    `IntersectionObserver` sentinel well before the shopper reaches the bottom,
    so scrolling never waits. The Featured carousel shows the same compact card
    at `basis-[47%] sm:basis-1/3 lg:basis-1/4 xl:basis-1/5` per slide.
@@ -395,14 +423,14 @@ A section that has nothing to show is not rendered at all: no placeholder card,
 no "nothing here yet" note, and no `SectionDivider` left behind to float in
 space.
 
-| Situation | What renders |
-| --- | --- |
-| `featured.length === 0` | The whole **Featured** section (heading, controls, divider) is skipped. |
-| No categories, or categories exist but every one has `totalProductCount === 0` | The whole **Categories** section is skipped — `categories` is filtered to `totalProductCount > 0` before rendering. |
-| `products.length === 0` | The search field stays, followed by a single centred card: "No products yet" + a shopper-facing line ("Our shelves are being restocked — new handmade pieces will show up here soon."). No internal/studio wording. |
+| Situation                                                                      | What renders                                                                                                                                                                                                        |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `featured.length === 0`                                                        | The whole **Featured** section (heading, controls, divider) is skipped.                                                                                                                                             |
+| No categories, or categories exist but every one has `totalProductCount === 0` | The whole **Categories** section is skipped — `categories` is filtered to `totalProductCount > 0` before rendering.                                                                                                 |
+| `products.length === 0`                                                        | The search field stays, followed by a single centred card: "No products yet" + a shopper-facing line ("Our shelves are being restocked — new handmade pieces will show up here soon."). No internal/studio wording. |
 
 The dividers between sections are conditional for the same reason: the
-Featured→Categories divider only renders when *both* sections do, and the
+Featured→Categories divider only renders when _both_ sections do, and the
 Categories→All-products divider only when Categories renders.
 
 ## 9. `/search` page
@@ -438,14 +466,14 @@ line, then a grid of cards — **2 per row (1 below 360px)**, the same compact
   A value with no active variant at all stays struck through and disabled.
 - The buy box reads the API's computed `stock` for the open version — the
   variant's own count, or the colour's when the pack is only a choice. See
-  `README_PRODUCT_STUDIO.md` → *Option stock tracking*.
+  `README_PRODUCT_STUDIO.md` → _Option stock tracking_.
 - The collection card's add-to-cart asks for `?buyable=1`, which makes the API
   land on a version that can be bought right now (plainest pack first) instead
   of one the cart would refuse.
 
 - The WhatsApp message is prefilled:
   `Hello, crafti nagma. I am interest in this product of yours!` + product name
-  + product ID (the variant SKU).
+  - product ID (the variant SKU).
 
 ---
 
@@ -463,5 +491,7 @@ line, then a grid of cards — **2 per row (1 below 360px)**, the same compact
   therefore produce different prefixes on different creations (e.g. `CHARGER COVER` may give
   `AGE-...` instead of `CHAR-...`).
 - **Delivery charges are intentionally not shown** on the storefront product page
-even though the API returns them.
-- **Reviews module** is a placeholder (see the TODO in `CollectionProduct.tsx`).
+  even though the API returns them.
+- Reviews are moderated after the fact: every submission is hidden until an
+  admin ticks it in `/admin/reviews`, so a just-submitted review never appears on
+  the product page immediately. Deletion removes the review and its one photo.

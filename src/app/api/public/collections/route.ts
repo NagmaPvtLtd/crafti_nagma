@@ -119,9 +119,9 @@ const PRODUCT_SELECT = `
                     f.sort_order ASC, f.created_at ASC, f.id ASC
            LIMIT 1)                                                   AS variant_image,
          (SELECT COUNT(*) FROM product_reviews r
-           WHERE r.product_id = p.id AND r.is_approved = 1)           AS review_count,
-         (SELECT AVG(r.rating) FROM product_reviews r
-           WHERE r.product_id = p.id AND r.is_approved = 1)           AS review_average
+           WHERE r.product_id = p.id AND r.is_hidden = 0)           AS review_count,
+         (SELECT ROUND(AVG(r.rating), 2) FROM product_reviews r
+           WHERE r.product_id = p.id AND r.is_hidden = 0)           AS review_average
     FROM products p
    WHERE p.status = 'active'
      AND ${ACTIVE_VARIANT_EXISTS}

@@ -36,7 +36,8 @@ export type AuditEntityType =
   | "ORDER_ITEM"
   | "PAYMENT"
   | "TAG"
-  | "SYSTEM";
+  | "SYSTEM"
+  | "PRODUCT_REVIEW";
 
 export interface AuditLogRow extends RowDataPacket {
   id: string;

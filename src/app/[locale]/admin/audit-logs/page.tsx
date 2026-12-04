@@ -1,4 +1,4 @@
-import AdminAuditLogsClient from "@/app/(components)/Pages/Admin/AuditLogClient";
+import AdminAuditLogsClient from "../../../(components)/Pages/Admin/AuditLogClient";
 
 export default function Page() {
   return <AdminAuditLogsClient />;

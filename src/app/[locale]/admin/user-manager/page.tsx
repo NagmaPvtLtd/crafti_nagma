@@ -1,4 +1,4 @@
-import AdminUserManagerClient from "@/app/(components)/Pages/Admin/UserManagerClient";
+import AdminUserManagerClient from "../../../(components)/Pages/Admin/UserManagerClient";
 
 export const metadata = { title: "User Manager · Crafti Nagma" };
 

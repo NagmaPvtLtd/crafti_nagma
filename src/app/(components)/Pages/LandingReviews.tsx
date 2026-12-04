@@ -1,0 +1,363 @@
+"use client";
+
+import { createPortal } from "react-dom";
+import { useCallback, useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
+import axios from "axios";
+import useEmblaCarousel from "embla-carousel-react";
+import {
+  ArrowUpRight,
+  ChevronLeft,
+  ChevronRight,
+  Heart,
+  Sparkles,
+  X,
+} from "lucide-react";
+
+import UserAvatar from "../utils/UserAvatar";
+import { Stars } from "../utils/ReviewBits";
+import { Link } from "../../../i18n/routing";
+import { formatDateTime } from "../../../utils/Formator/formatDateTime.util";
+import {
+  buildProductHref,
+  buildVariantHref,
+} from "../../../utils/Product/productHref.util";
+import { spotlightReviewsResponseSchema } from "../../../utils/zod-schema/review.schemas.zod";
+import type {
+  PublicSpotlightReview,
+  SpotlightReviewsResponse,
+} from "../../../types/Review/review.types";
+
+/* -------------------------------------------------------------------------- */
+/* Landing testimonial strip: a random draw of approved reviews, looping in */
+/* Embla, each card opening the review full-screen on a white canvas. */
+/* -------------------------------------------------------------------------- */
+
+/** How many cards the strip asks the random endpoint for. */
+const CARD_COUNT = 10;
+
+/** The version the review is about, falling back to its product. */
+function productLine(review: PublicSpotlightReview): string | null {
+  return review.variantName ?? review.productName ?? null;
+}
+
+/** The product URL behind `Open product`, version preselected when we can. */
+function reviewHref(review: PublicSpotlightReview): string | null {
+  if (!review.productCode) return null;
+  if (review.variantSku) {
+    return buildVariantHref(review.productCode, null, null, review.variantSku);
+  }
+  return buildProductHref(review.productCode, null, null);
+}
+
+export default function LandingReviews() {
+  const [reviews, setReviews] = useState<PublicSpotlightReview[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [active, setActive] = useState<PublicSpotlightReview | null>(null);
+
+  const closeOverlay = useCallback(() => setActive(null), []);
+
+  /* One random draw per mount, so a refresh never replays the same faces. */
+  useEffect(() => {
+    let cancelled = false;
+
+    void axios
+      .get<SpotlightReviewsResponse>("/api/public/reviews/random", {
+        params: { limit: CARD_COUNT },
+      })
+      .then((response) => {
+        if (cancelled) return;
+        const parsed = spotlightReviewsResponseSchema.safeParse(response.data);
+        if (!parsed.success) {
+          setFailed(true);
+          return;
+        }
+        setReviews(parsed.data.reviews);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (!reviews) {
+    return failed ? <ComingSoon /> : <SkeletonStrip />;
+  }
+
+  if (reviews.length === 0) {
+    return <ComingSoon />;
+  }
+
+  return (
+    <>
+      <ReviewStrip reviews={reviews} onOpen={setActive} />
+      <ReviewOverlay review={active} onClose={closeOverlay} />
+    </>
+  );
+}
+
+/** The pre-review placeholder, kept for an empty table or a failed read. */
+function ComingSoon() {
+  const t = useTranslations("home");
+
+  return (
+    <div className="mx-auto flex max-w-md items-center justify-center gap-2 rounded-2xl border border-white/60 bg-white/85 px-6 py-8 text-center backdrop-blur-sm sm:rounded-3xl">
+      <Heart className="h-4 w-4 animate-pulse fill-rose-400 text-rose-400" />
+      <span className="text-sm font-medium text-stone-600">
+        {t("reviewsComingSoon")}
+      </span>
+      <Sparkles className="h-4 w-4 animate-pulse text-rose-300" />
+    </div>
+  );
+}
+
+/** Three placeholder rectangles, sized like the real cards. */
+function SkeletonStrip() {
+  return (
+    <div
+      className="mx-auto grid max-w-5xl gap-3 sm:grid-cols-2 lg:grid-cols-3"
+      aria-hidden
+    >
+      {[0, 1, 2].map((key) => (
+        <div
+          key={key}
+          className="rounded-2xl border border-white/60 bg-white/85 p-5 backdrop-blur-sm sm:rounded-3xl"
+        >
+          <div className="h-3 w-24 animate-pulse rounded-full bg-rose-100" />
+          <div className="mt-3 h-3 w-full animate-pulse rounded-full bg-stone-100" />
+          <div className="mt-2 h-3 w-4/5 animate-pulse rounded-full bg-stone-100" />
+          <div className="mt-8 flex items-center gap-3">
+            <div className="h-9 w-9 animate-pulse rounded-full bg-rose-100" />
+            <div className="h-3 w-24 animate-pulse rounded-full bg-stone-100" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ReviewStrip({
+  reviews,
+  onOpen,
+}: {
+  reviews: PublicSpotlightReview[];
+  onOpen: (review: PublicSpotlightReview) => void;
+}) {
+  const t = useTranslations("home.testimonials");
+  /* Loop whenever there is more than one card, so the strip never dead-ends
+     in either direction; a single review has nowhere to loop to. */
+  const [emblaRef, emblaApi] = useEmblaCarousel({
+    loop: reviews.length > 1,
+    align: "start",
+    duration: 30,
+  });
+
+  return (
+    <div className="relative">
+      {reviews.length > 1 && (
+        <div className="mb-3 flex items-center justify-end gap-1.5">
+          <button
+            type="button"
+            onClick={() => emblaApi?.scrollPrev()}
+            aria-label={t("previousReviews")}
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-rose-200/70 bg-white text-stone-600 transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => emblaApi?.scrollNext()}
+            aria-label={t("nextReviews")}
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-rose-200/70 bg-white text-stone-600 transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      <div className="relative -mx-4">
+        <div className="-my-6 overflow-hidden px-4 py-6" ref={emblaRef}>
+          <div className="-ml-3 flex touch-pan-y select-none">
+            {reviews.map((review) => (
+              <div
+                key={review.id}
+                className="min-w-0 shrink-0 grow-0 basis-[85%] pl-3 sm:basis-1/2 lg:basis-1/3"
+              >
+                <ReviewCard review={review} onOpen={onOpen} />
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Edge fades: cards dissolve into the white page instead of being cut
+            off at the viewport, which reads as a soft scroll hint. */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-y-0 left-0 w-10 bg-linear-to-r from-white via-white/60 to-transparent sm:w-14"
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-linear-to-l from-white via-white/60 to-transparent sm:w-14"
+        />
+      </div>
+    </div>
+  );
+}
+
+function ReviewCard({
+  review,
+  onOpen,
+}: {
+  review: PublicSpotlightReview;
+  onOpen: (review: PublicSpotlightReview) => void;
+}) {
+  const line = productLine(review);
+
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(review)}
+      className="flex h-full w-full cursor-pointer flex-col rounded-2xl border border-white/60 bg-white/85 p-5 text-left backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-rose-200 hover:bg-white hover:shadow-lg hover:shadow-rose-100/60 sm:rounded-3xl"
+    >
+      <Stars value={review.rating} size={14} />
+
+      {/* Long reviews are clamped to three lines with a trailing ellipsis; the
+          full words are one click away, in the full-screen view below. */}
+      {review.comment && (
+        <p className="mt-3 line-clamp-3 wrap-break-word whitespace-pre-line text-sm leading-relaxed text-stone-600">
+          {review.comment}
+        </p>
+      )}
+
+      <div className="mt-auto flex items-center gap-3 pt-4">
+        <UserAvatar
+          name={review.reviewerName}
+          image={review.reviewerImage}
+          size={36}
+        />
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-stone-900">
+            {review.reviewerName}
+          </p>
+          {line && (
+            <p className="truncate text-[11px] text-stone-500">{line}</p>
+          )}
+        </div>
+      </div>
+    </button>
+  );
+}
+
+/**
+ * The review, full-screen, on a white canvas.
+ *
+ * Rendered through a portal so fixed page chrome cannot cover it, body scroll
+ * locked while open, Esc and the cross both close it. The top right carries the
+ * product link first and the cross last, so the cross is the utmost control.
+ */
+function ReviewOverlay({
+  review,
+  onClose,
+}: {
+  review: PublicSpotlightReview | null;
+  onClose: () => void;
+}) {
+  const t = useTranslations("home.testimonials");
+
+  useEffect(() => {
+    if (!review) return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [review, onClose]);
+
+  if (!review || typeof document === "undefined") {
+    return null;
+  }
+
+  const href = reviewHref(review);
+  const line = productLine(review);
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={review.reviewerName}
+      className="fixed inset-0 z-80 overflow-y-auto bg-white"
+    >
+      <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-5 py-6 sm:px-8 sm:py-10">
+        <header className="flex items-center justify-end gap-2">
+          {href && (
+            <Link
+              href={href}
+              onClick={onClose}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-rose-500 px-4 py-2.5 text-xs font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600 sm:text-sm"
+            >
+              {t("openProduct")}
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+          )}
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t("close")}
+            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-stone-200 bg-white text-stone-500 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </header>
+
+        <div className="mt-8 sm:mt-12">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <UserAvatar
+              name={review.reviewerName}
+              image={review.reviewerImage}
+              size={48}
+            />
+
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-stone-900 sm:text-base">
+                {review.reviewerName}
+              </p>
+              <p className="text-[11px] text-stone-400">
+                {formatDateTime(review.createdAt, { format: "date-long" })}
+              </p>
+            </div>
+
+            <div className="ml-auto">
+              <Stars value={review.rating} size={18} />
+            </div>
+          </div>
+
+          {review.title && (
+            <h2 className="mt-6 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
+              {review.title}
+            </h2>
+          )}
+
+          {review.comment && (
+            <p className="mt-3 wrap-break-word whitespace-pre-line text-sm leading-relaxed text-stone-600 sm:text-base">
+              {review.comment}
+            </p>
+          )}
+
+          {line && <p className="mt-8 text-xs text-stone-500">{line}</p>}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
