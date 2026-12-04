@@ -256,8 +256,6 @@
     "specProcessingTime": "Processing time",
     "reviewsEyebrow": "Product Reviews",
     "reviewsHeading": "What people are saying",
-    "reviewsComingSoon": "Reviews Coming Soon",
-    "reviewsComingSoonBody": "The review list, rating breakdown and review form will land here.",
     "whatsappIntro": "Hello, crafti nagma. I am interested in this product of yours!",
     "whatsappName": "Product Name",
     "whatsappId": "Product ID",
@@ -269,7 +267,7 @@
       "oneReview": "1 review",
       "manyReviews": "{count} reviews",
       "starShort": "{rating}★",
-      "emptyBody": "No reviews to show yet. Be the first to share yours.",
+      "emptyBody": "Be the first to review this piece — your words help other shoppers discover it.",
       "loadMore": "Load more reviews",
       "openPhoto": "Open review photo",
       "photoAlt": "Photo from a customer review",
@@ -430,7 +428,9 @@
       "eyebrow": "Kind words",
       "heading": "Loved by homes across India"
     },
-    "reviewsComingSoon": "Reviews coming soon…",
+    "reviewsEmptyTitle": "Be the first to review us",
+    "reviewsEmptyBody": "Tell other shoppers how your piece feels in person — your words help other homes discover handmade they will love.",
+    "reviewsUnavailable": "Reviews could not be loaded right now. Please try again in a moment.",
     "finalCta": {
       "heading": "Ready to bring handmade home?",
       "body": "Explore the collection or tell us your idea — either way, something special is about to begin.",

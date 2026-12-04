@@ -6,23 +6,23 @@ Server Components that only render.
 
 Related files:
 
-| Layer | File |
-| --- | --- |
-| Shared shell + card | `src/app/(components)/About/AboutLayout.tsx` |
-| Our story | `src/app/about/page.tsx` |
-| How it is made | `src/app/how-it-is-made/page.tsx` |
-| Care guide | `src/app/care-guide/page.tsx` |
-| Footer links | `src/app/(components)/Footer.tsx` (`FOOTER_CONTENT.columns` → "About") |
+| Layer               | File                                                                   |
+| ------------------- | ---------------------------------------------------------------------- |
+| Shared shell + card | `src/app/(components)/About/AboutLayout.tsx`                           |
+| Our story           | `src/app/about/page.tsx`                                               |
+| How it is made      | `src/app/how-it-is-made/page.tsx`                                      |
+| Care guide          | `src/app/care-guide/page.tsx`                                          |
+| Footer links        | `src/app/(components)/Footer.tsx` (`FOOTER_CONTENT.columns` → "About") |
 
 ---
 
 ## 1. Routes
 
-| Route | Page | Reads from |
-| --- | --- | --- |
-| `/about` | story, stats strip, values, what we make, personal note | `about/page.tsx` |
-| `/how-it-is-made` | five numbered craft steps, materials, why 1–2 weeks | `how-it-is-made/page.tsx` |
-| `/care-guide` | four quick rules, per-material care lists, repair contact | `care-guide/page.tsx` |
+| Route             | Page                                                      | Reads from                |
+| ----------------- | --------------------------------------------------------- | ------------------------- |
+| `/about`          | story, stats strip, values, what we make, personal note   | `about/page.tsx`          |
+| `/how-it-is-made` | five numbered craft steps, materials, why 1–2 weeks       | `how-it-is-made/page.tsx` |
+| `/care-guide`     | four quick rules, per-material care lists, repair contact | `care-guide/page.tsx`     |
 
 Each `page.tsx` exports its own `metadata` (title + description) and renders
 `AboutLayout` with content as children. Anything that needs a browser feature
@@ -43,26 +43,26 @@ would go in the client layout, not in the pages — the pages stay server-side.
 - `SectionEyebrow` → `h1` → lead paragraph → `SectionDivider size={11}`, then the
   children inside a `space-y-6` stack.
 - The page container is `mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6
-  sm:pt-10 sm:pb-16`, per `README_UI_UX.md`.
+sm:pt-10 sm:pb-16`, per `README_UI_UX.md`.
 
 Two shared exports keep the pages free of duplicated chrome:
 
 - `AboutCard({ icon, title, children })` — the rounded `border-white/60
-  bg-white/85 backdrop-blur-sm` card with an icon chip and heading.
+bg-white/85 backdrop-blur-sm` card with an icon chip and heading.
 - `AboutFooterLinks({ primary, secondary })` — the closing two-link strip that
   walks the reader to the next page in the set.
 
 ### Icons cross the boundary as names
 
 `AboutLayout.tsx` is a **Client Component** (`"use client"`), so a Server
-Component page cannot hand it a lucide component — React throws *"Functions
-cannot be passed directly to Client Components"*. `AboutCard` therefore takes an
+Component page cannot hand it a lucide component — React throws _"Functions
+cannot be passed directly to Client Components"_. `AboutCard` therefore takes an
 icon **name** (`AboutIcon`: `droplets | heart | message | package | scissors |
 shirt | sparkles | spool | star | sun | wind`) and resolves it from an internal
 `CARD_ICONS` map. To use a new icon, add it to that map and to the union rather
 than passing the component down.
 
-Icons rendered *inside* a page (the quick-rule grid in the care guide, the step
+Icons rendered _inside_ a page (the quick-rule grid in the care guide, the step
 list in how-it-is-made) stay as components, because they never leave the server
 tree.
 
@@ -75,7 +75,7 @@ tree.
   `database`) and no statistics that do not change what they do next.
 - Wording stays warm but concrete: real materials, real timings, real care
   steps. No promises the workshop cannot keep.
-- No emoji anywhere — lucide icons only (`README_PROJECT_HABIT.md`).
+- No emoji anywhere — lucide icons only (`README_GENERIC_PROJECT_INSTRUCTIONS.md`).
 - Apostrophes inside JSX text are written as `&apos;` / avoided; long dashes are
   the em dash (`—`) as in the rest of the storefront.
 
