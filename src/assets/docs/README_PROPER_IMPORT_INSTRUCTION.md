@@ -68,4 +68,4 @@ So: **do not copy an import depth from another file unless you have checked that
 
 ---
 
-*This file is an AI instruction note. It is intentionally short. It is not a full codebase import catalogue.*
+_This file is an AI instruction note. It is intentionally short. It is not a full codebase import catalogue._

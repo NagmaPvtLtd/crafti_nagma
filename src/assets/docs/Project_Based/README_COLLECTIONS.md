@@ -348,7 +348,7 @@ handles horizontal swipe for touch, and keeps a thumbnail strip at the bottom.
 backdrop-blur-sm`, rose accents (`rose-500/600`, `rose-50`), stone text.
 - Prices always go through `formatCurrency()`.
 - Images are `<Image />` from `next/image` (`fill` inside a `relative` box,
-  with `sizes`); internal links are `<Link />`. See `README_PROJECT_HABIT.md`.
+  with `sizes`); internal links are `<Link />`. See `README_GENERIC_PROJECT_INSTRUCTIONS.md`.
 - Errors are human sentences rendered as-is; the API never leaks SQL or stack
   details to the storefront.
 

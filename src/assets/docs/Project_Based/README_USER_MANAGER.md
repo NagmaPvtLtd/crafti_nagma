@@ -6,14 +6,14 @@ changing `users.role`. Reached from the navbar's Admin section (`User Manager`, 
 
 ## Files
 
-| File | Purpose |
-| --- | --- |
-| `src/app/[locale]/admin/user-manager/page.tsx` | Route shell and page metadata |
+| File                                                     | Purpose                                                                                              |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `src/app/[locale]/admin/user-manager/page.tsx`           | Route shell and page metadata                                                                        |
 | `src/app/(components)/Pages/Admin/UserManagerClient.tsx` | List UI, filters, pagination, role select, contact modal — copy lives in the `admin.users` namespace |
-| `src/app/(components)/utils/ContactModal.tsx` | Reusable Call / WhatsApp popup for a selected phone number |
-| `src/app/api/admin/users/route.ts` | `GET` — searchable, filterable, paginated user list |
-| `src/app/api/admin/users/[userId]/route.ts` | `PATCH` — role change / access removal |
-| `src/utils/zod/admin/userManager.zod.ts` | `USER_ROLES`, `USER_STATUSES`, `userRoleUpdateSchema` |
+| `src/app/(components)/utils/ContactModal.tsx`            | Reusable Call / WhatsApp popup for a selected phone number                                           |
+| `src/app/api/admin/users/route.ts`                       | `GET` — searchable, filterable, paginated user list                                                  |
+| `src/app/api/admin/users/[userId]/route.ts`              | `PATCH` — role change / access removal                                                               |
+| `src/utils/zod/admin/userManager.zod.ts`                 | `USER_ROLES`, `USER_STATUSES`, `userRoleUpdateSchema`                                                |
 
 ## Roles
 
@@ -53,4 +53,4 @@ Every accepted role change writes a `ROLE_CHANGED` row in `audit_logs`
 
 - `carts.session_id` remains reserved and unused; nothing here touches sessions.
 - Runtime behaviour (sign-in, hitting the API, 403/409 paths) is manually tested by
-  the owner, per `README_PROJECT_HABIT.md`.
+  the owner, per `README_GENERIC_PROJECT_INSTRUCTIONS.md`.
