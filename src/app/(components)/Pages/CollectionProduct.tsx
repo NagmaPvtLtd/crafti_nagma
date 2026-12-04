@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import axios from "axios";
-import useEmblaCarousel from "embla-carousel-react";
+import useEmblaCarousel, {
+  type UseEmblaCarouselType,
+} from "embla-carousel-react";
 import {
   AlertCircle,
   ArrowLeft,
@@ -44,6 +46,7 @@ import {
 import type {
   CollectionOption,
   CollectionProductDetail,
+  CollectionProductImage,
   CollectionProductResponse,
   CollectionVariant,
   CollectionVariantRef,
@@ -251,6 +254,129 @@ function selectionForVariant(
   return next;
 }
 
+/** Embla's slider API, exactly as `useEmblaCarousel` hands it back. */
+type GallerySlider = NonNullable<UseEmblaCarouselType[1]>;
+/** Every stacked square's slider, keyed by slot, so one call moves them all. */
+type SquareSliders = RefObject<Map<number, GallerySlider>>;
+
+/* -------------------------------------------------------------------------- */
+/*  One square of the stacked gallery (phones and tablets).                    */
+/*  Its own Embla slider, always parked on one photo of the run; dragging it   */
+/*  reports where it landed and the page slides every other square by the same */
+/*  amount, so the squares show consecutive photos and never repeat one.       */
+/* -------------------------------------------------------------------------- */
+
+function GallerySquare({
+  photos,
+  slot,
+  index,
+  maxBase,
+  registry,
+  alt,
+  sizes,
+  label,
+  onSlide,
+  onOpen,
+}: {
+  photos: CollectionProductImage[];
+  /** Place in the stack: 1 is the square just under the big photo. */
+  slot: number;
+  /** The page's list of squares, so it can move them without re-rendering. */
+  registry: SquareSliders;
+  /** The photo this square must show right now. */
+  index: number;
+  /** Furthest photo the first square may sit on, so the stack never runs dry. */
+  maxBase: number;
+  alt: string;
+  sizes: string;
+  label: (position: number) => string;
+  onSlide: (base: number) => void;
+  onOpen: (position: number) => void;
+}) {
+  /* Read once at mount so a moving `index` never re-initialises the slider
+     mid-glide (it would snap), and so the square opens on its own photo. */
+  const [startIndex] = useState(index);
+  const [viewportRef, emblaApi] = useEmblaCarousel({
+    loop: false,
+    align: "start",
+    startIndex,
+    /* Embla's default tween is 25 frames and reads as a snap; a longer one
+       glides, which is what a linked row of squares needs to move as one. */
+    duration: 40,
+  });
+
+  /* Publish ourselves: the page moves every square in one tick so the whole
+     run glides together, instead of each square waiting for a re-render. */
+  useEffect(() => {
+    if (!emblaApi) return;
+    const squares = registry.current;
+    squares.set(slot, emblaApi);
+    return () => {
+      squares.delete(slot);
+    };
+  }, [emblaApi, registry, slot]);
+
+  /* Ride along with the rest of the run — gliding, never jumping. */
+  useEffect(() => {
+    if (!emblaApi) return;
+    if (emblaApi.selectedScrollSnap() !== index) emblaApi.scrollTo(index);
+  }, [emblaApi, index]);
+
+  /* Hand a drag back to the page, and spring back when there is no photo left
+     for this square to move onto. */
+  useEffect(() => {
+    if (!emblaApi) return;
+
+    const onSelect = () => {
+      const landed = emblaApi.selectedScrollSnap();
+      if (landed === index) return;
+
+      const base = Math.min(Math.max(landed - slot, 0), maxBase);
+      const target = base + slot;
+      if (target !== landed) emblaApi.scrollTo(target, true);
+      onSlide(base);
+    };
+
+    emblaApi.on("select", onSelect);
+    return () => {
+      emblaApi.off("select", onSelect);
+    };
+  }, [emblaApi, index, maxBase, onSlide, slot]);
+
+  return (
+    <div className="relative aspect-square w-full shrink-0 overflow-hidden rounded-2xl border border-rose-100 bg-linear-to-br from-rose-100 via-rose-50 to-amber-50 sm:rounded-3xl">
+      <div className="h-full overflow-hidden" ref={viewportRef}>
+        <div className="flex h-full touch-pan-y select-none will-change-transform">
+          {photos.map((photo, position) => (
+            <div
+              key={photo.id}
+              className="relative h-full min-w-0 shrink-0 grow-0 basis-full"
+            >
+              <button
+                type="button"
+                tabIndex={position === index ? 0 : -1}
+                onClick={() => onOpen(position)}
+                aria-label={label(position)}
+                className="absolute inset-0 cursor-zoom-in"
+              >
+                <Image
+                  src={photo.url}
+                  alt={photo.altText ?? alt}
+                  fill
+                  loading="lazy"
+                  sizes={sizes}
+                  className="object-cover"
+                  draggable={false}
+                />
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 /*  /collections/[category]/[subcategory]/[product code]?variant=[sku]        */
 /*  One variant per request: the URL's SKU picks what the server sends, so a  */
@@ -270,6 +396,8 @@ export default function CollectionProduct({ code }: { code: string }) {
   const [selection, setSelection] = useState<Record<string, string>>({});
   const [imageIndex, setImageIndex] = useState(0);
   const [viewerOpen, setViewerOpen] = useState(false);
+  /** Photo the full-screen viewer opened on — a square can differ from the run. */
+  const [viewerIndex, setViewerIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [switching, setSwitching] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -410,23 +538,70 @@ export default function CollectionProduct({ code }: { code: string }) {
     return product.images;
   }, [product, variant]);
 
+  /* Narrow screens put the square photo beside a much taller data card, which
+     leaves a long empty column. The rest of the variant's photos are stacked
+     into it, so `photoSlots` counts the squares that actually fit — measured
+     from the card, never guessed, so it holds for any product and any font. */
+  const [photoSlots, setPhotoSlots] = useState(1);
+  const galleryColumnRef = useRef<HTMLDivElement | null>(null);
+  const detailsCardRef = useRef<HTMLDivElement | null>(null);
+  const detailsFillerRef = useRef<HTMLDivElement | null>(null);
+  const galleryStripRef = useRef<HTMLDivElement | null>(null);
+  const buyRowRef = useRef<HTMLDivElement | null>(null);
+  /** Read inside the slider's own listener, so it never re-binds. */
+  const maxBaseRef = useRef(0);
+
   /* Main slider + its thumbnail strip, both Embla. Dragging the main slider
      updates the active thumbnail; tapping a thumbnail scrolls the main one. */
   const [emblaRef, emblaApi] = useEmblaCarousel({
-    loop: gallery.length > 1,
+    /* The squares under the photo ride along with this slider, so it must stop
+       at the end of the run instead of looping back to the first photo. */
+    loop: gallery.length > 1 && photoSlots < 2,
     align: "start",
+    /* Matched to the stacked squares so one swipe moves every photo in step. */
+    duration: 40,
   });
   const [thumbsRef, thumbsApi] = useEmblaCarousel({
     containScroll: "keepSnaps",
     dragFree: true,
     align: "start",
+    duration: 40,
   });
+
+  /** Every stacked square's slider, so one call moves the whole run. */
+  const squareApisRef = useRef<Map<number, GallerySlider>>(new Map());
+
+  /** Slide the stacked squares to the photos that belong with `base`.
+   *
+   *  This is called straight from the slider handlers — synchronously, before
+   *  React re-renders — because the page is heavy enough that a re-render
+   *  lands several frames later. Waiting for it made the big photo start
+   *  gliding while the squares stood still and then jumped after it. */
+  const moveSquares = useCallback(
+    (base: number) => {
+      const last = gallery.length - 1;
+      squareApisRef.current.forEach((api, slot) => {
+        const target = Math.min(base + slot, last);
+        if (api.selectedScrollSnap() !== target) api.scrollTo(target);
+      });
+    },
+    [gallery.length],
+  );
 
   useEffect(() => {
     if (!emblaApi) return;
 
     const onSelect = () => {
       const next = emblaApi.selectedScrollSnap();
+
+      /* Every square under the photo needs a photo of its own, so the run
+         stops before the shortest one would run out. */
+      if (next > maxBaseRef.current) {
+        emblaApi.scrollTo(maxBaseRef.current);
+        return;
+      }
+
+      moveSquares(next);
       setImageIndex(next);
       thumbsApi?.scrollTo(next);
     };
@@ -435,7 +610,7 @@ export default function CollectionProduct({ code }: { code: string }) {
     return () => {
       emblaApi.off("select", onSelect);
     };
-  }, [emblaApi, thumbsApi]);
+  }, [emblaApi, moveSquares, thumbsApi]);
 
   /* The gallery is replaced when the variant changes, so re-measure and go
      back to the first photo. */
@@ -447,6 +622,95 @@ export default function CollectionProduct({ code }: { code: string }) {
     };
     reset();
   }, [gallery, emblaApi, thumbsApi]);
+
+  /* How many squares fit beside the card. The details end where the filler
+     starts and the buy row is pinned under it, so together they give the
+     card's own bottom — a line that does not move when the photo column
+     grows. The strip is reserved first: it always closes the column. */
+  useEffect(() => {
+    const column = galleryColumnRef.current;
+    const card = detailsCardRef.current;
+    const filler = detailsFillerRef.current;
+    const buyRow = buyRowRef.current;
+    const strip = galleryStripRef.current;
+    if (!column || !card) return;
+
+    const gap = 8; // mt-2 / gap-2 between the squares
+
+    const measure = () => {
+      const box = column.getBoundingClientRect();
+      if (!box.width) return;
+
+      /* Only the phone/tablet split stacks photos; the stacked and the wide
+         layouts keep the one big slider. */
+      const compact = window.matchMedia(
+        "(min-width: 360px) and (max-width: 1023px)",
+      ).matches;
+      if (!compact) {
+        setPhotoSlots(1);
+        return;
+      }
+
+      const contentEnd = filler
+        ? filler.getBoundingClientRect().top +
+          (buyRow?.getBoundingClientRect().height ?? 0) +
+          (Number.parseFloat(getComputedStyle(card).paddingBottom) || 0)
+        : card.getBoundingClientRect().bottom;
+
+      const stripBlock = strip ? strip.getBoundingClientRect().height + gap : 0;
+      const available = contentEnd - box.top - stripBlock;
+      const fits = Math.floor((available + gap) / (box.width + gap));
+      const slots = Math.max(1, Math.min(gallery.length, fits));
+
+      setPhotoSlots(slots);
+
+      /* A narrower layout leaves fewer squares, so the run has to move back
+         far enough that every square still has a photo. */
+      const limit = Math.max(0, gallery.length - slots);
+      if (emblaApi && emblaApi.selectedScrollSnap() > limit) {
+        emblaApi.scrollTo(limit, true);
+      }
+    };
+
+    const frame = window.requestAnimationFrame(measure);
+    const observer = new ResizeObserver(measure);
+    observer.observe(column);
+    observer.observe(card);
+    window.addEventListener("resize", measure);
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [gallery, emblaApi]);
+
+  /* The squares show a run of consecutive photos, so the big slider may only
+     travel far enough to keep the last one busy. */
+  const maxBase = Math.max(0, gallery.length - Math.max(photoSlots, 1));
+  const galleryBase = Math.min(imageIndex, maxBase);
+
+  useEffect(() => {
+    maxBaseRef.current = maxBase;
+  }, [maxBase]);
+
+  /** Move the whole run to `base`, clamped so no square ever runs dry. */
+  const goTo = (base: number) => {
+    const next = Math.min(Math.max(base, 0), maxBase);
+
+    /* Every slider is told in the same tick, squares first, so they all start
+       gliding together; state comes last because it is the slow part. */
+    moveSquares(next);
+    if (emblaApi && emblaApi.selectedScrollSnap() !== next) {
+      emblaApi.scrollTo(next);
+    }
+    setImageIndex(next);
+  };
+
+  const openViewer = (position: number) => {
+    setViewerIndex(Math.min(Math.max(position, 0), gallery.length - 1));
+    setViewerOpen(true);
+  };
 
   const activeImage = gallery[imageIndex] ?? gallery[0] ?? null;
 
@@ -806,17 +1070,29 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            {/* Side by side from 360px up: the square photo simply keeps
+                shrinking with its column, so a phone never opens on a
+                full-screen photo and never needs a sideways scroll. Only
+                the very narrowest screens fall back to photo-over-data,
+                and then the photo is capped and centred instead of filling
+                the width. */}
+            <div className="grid grid-cols-1 gap-4 min-[360px]:grid-cols-[minmax(0,38%)_minmax(0,1fr)] sm:gap-5 sm:grid-cols-[minmax(0,42%)_minmax(0,1fr)] lg:grid-cols-2">
               {/* ---------------- Gallery — selected variant's photos ---------------- */}
-              <div>
-                <div className="relative overflow-hidden rounded-2xl border border-rose-100 bg-linear-to-br from-rose-100 via-rose-50 to-amber-50 sm:rounded-3xl">
+              {/* A flex column that fills its cell: the squares run down from
+                  the photo and the strip closes the column on the card's own
+                  baseline. `photoSlots` (measured) says how many fit. */}
+              <div
+                ref={galleryColumnRef}
+                className="mx-auto flex w-full min-w-0 max-w-[85%] flex-col min-[360px]:max-w-none"
+              >
+                <div className="relative shrink-0 overflow-hidden rounded-2xl border border-rose-100 bg-linear-to-br from-rose-100 via-rose-50 to-amber-50 sm:rounded-3xl">
                   {gallery.length === 0 ? (
                     <div className="flex aspect-square items-center justify-center">
                       <Flower2 className="h-14 w-14 text-rose-300" />
                     </div>
                   ) : (
                     <div className="overflow-hidden" ref={emblaRef}>
-                      <div className="flex touch-pan-y select-none">
+                      <div className="flex touch-pan-y select-none will-change-transform">
                         {gallery.map((image, index) => (
                           <div
                             key={image.id}
@@ -824,7 +1100,7 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
                           >
                             <button
                               type="button"
-                              onClick={() => setViewerOpen(true)}
+                              onClick={() => openViewer(index)}
                               aria-label={t("viewPhotoFull", {
                                 index: index + 1,
                               })}
@@ -835,7 +1111,7 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
                                 alt={image.altText ?? product.name}
                                 fill
                                 loading={"eager"}
-                                sizes="(max-width: 1024px) 100vw, 50vw"
+                                sizes="(min-width: 1024px) 50vw, (min-width: 640px) 42vw, (min-width: 360px) 40vw, 75vw"
                                 className="object-cover"
                                 draggable={false}
                                 priority={index === 0}
@@ -850,7 +1126,7 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
                   {activeImage && (
                     <button
                       type="button"
-                      onClick={() => setViewerOpen(true)}
+                      onClick={() => openViewer(imageIndex)}
                       aria-label={t("viewPhotoFullSingle")}
                       className="absolute top-3 right-3 z-10 cursor-pointer rounded-full bg-white/90 p-1.5 text-stone-700 shadow-md ring-1 ring-stone-200/60 transition-colors hover:bg-white"
                     >
@@ -883,9 +1159,50 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
                   )}
                 </div>
 
+                {/* Phones and tablets: the data card runs well past the square
+                    photo, so the run of photos carries on down the otherwise
+                    empty column. Every square is linked to the others — slide
+                    one and the rest follow — so no two ever show the same
+                    photo, and a single-photo variant stacks nothing at all. */}
+                {photoSlots > 1 && (
+                  <div className="mt-2 flex flex-col gap-2 lg:hidden">
+                    {Array.from({ length: photoSlots - 1 }, (_, offset) => {
+                      const slot = offset + 1;
+                      return (
+                        <GallerySquare
+                          key={gallery[offset]?.id ?? slot}
+                          photos={gallery}
+                          slot={slot}
+                          index={Math.min(
+                            galleryBase + slot,
+                            gallery.length - 1,
+                          )}
+                          maxBase={maxBase}
+                          registry={squareApisRef}
+                          alt={product.name}
+                          sizes="(min-width: 640px) 42vw, 38vw"
+                          label={(position) =>
+                            t("viewPhotoFull", { index: position + 1 })
+                          }
+                          onSlide={goTo}
+                          onOpen={openViewer}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
+
                 {gallery.length > 1 && (
-                  <div className="mt-2 overflow-hidden" ref={thumbsRef}>
-                    <div className="flex touch-pan-y gap-2 pb-1">
+                  <div
+                    ref={(node) => {
+                      galleryStripRef.current = node;
+                      if (typeof thumbsRef === "function") thumbsRef(node);
+                    }}
+                    className={`overflow-hidden ${
+                      photoSlots > 1 ? "mt-auto lg:mt-2" : "mt-2"
+                    }`}
+                  >
+                    <div className="flex touch-pan-y gap-2 pb-1 will-change-transform">
                       {gallery.map((image, index) => (
                         <button
                           key={image.id}
@@ -896,7 +1213,7 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
                           }}
                           aria-label={t("showPhoto", { index: index + 1 })}
                           aria-pressed={index === imageIndex}
-                          className={`relative h-16 w-16 shrink-0 cursor-pointer overflow-hidden rounded-xl border-2 transition-colors ${
+                          className={`relative h-11 w-11 shrink-0 cursor-pointer overflow-hidden rounded-lg border-2 transition-colors sm:h-16 sm:w-16 sm:rounded-xl ${
                             index === imageIndex
                               ? "border-rose-400"
                               : "border-transparent hover:border-rose-200"
@@ -919,13 +1236,14 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
 
               {/* ---------------- Details ---------------- */}
               <div
+                ref={detailsCardRef}
                 aria-busy={switching}
-                className={`rounded-2xl border border-rose-100 bg-white/85 p-4 backdrop-blur-sm transition-opacity sm:rounded-3xl sm:p-5 ${
+                className={`flex flex-col rounded-2xl border border-rose-100 bg-white/85 p-3 backdrop-blur-sm transition-opacity sm:rounded-3xl sm:p-5 ${
                   switching ? "opacity-70" : ""
                 }`}
               >
                 <div className="mt-2 flex items-start justify-between gap-3">
-                  <h1 className="min-w-0 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">
+                  <h1 className="min-w-0 text-base font-semibold leading-snug tracking-tight text-stone-900 sm:text-2xl sm:leading-tight lg:text-3xl">
                     {displayName}
                   </h1>
 
@@ -992,14 +1310,14 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
                 )}
 
                 {brief && (
-                  <p className="mt-3 text-sm leading-relaxed text-stone-600">
+                  <p className="mt-3 line-clamp-3 text-[13px] leading-relaxed text-stone-600 sm:line-clamp-none sm:text-sm">
                     {brief}
                   </p>
                 )}
 
                 {/* Price */}
                 <div className="mt-4 flex flex-wrap items-end gap-2">
-                  <p className="text-3xl font-semibold tabular-nums text-emerald-700">
+                  <p className="text-2xl font-semibold tabular-nums text-emerald-700 sm:text-3xl">
                     {price === null
                       ? t("priceOnRequest")
                       : formatCurrency(price)}
@@ -1104,17 +1422,17 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
                   </div>
                 )}
 
-                <div className="mt-4 border-t border-stone-100 pt-4">
-                  {/* Mobile, in stock: quantity with WhatsApp at its right,
-                      cart button full width below both. Mobile, sold out:
-                      no stepper, so everything sits on one line — heart |
-                      Out of stock | WhatsApp. sm and up: always one row. */}
-                  <div
-                    className={`flex items-stretch gap-2 ${
-                      soldOut ? "" : "flex-col gap-2.5 sm:flex-row sm:gap-2"
-                    }`}
-                  >
-                    <div className="flex items-stretch gap-2 sm:contents">
+                {/* Absorbs the card's leftover height, so the buy row sits at the
+                    end of the div — its buttons line up with the 1:1 photo. */}
+                <div ref={detailsFillerRef} className="mt-4 flex-1" />
+
+                <div ref={buyRowRef} className="border-t border-stone-100 pt-4">
+                  {/* Narrow: heart (or stepper) and WhatsApp share one line,
+                      the buy button runs full width underneath. From md up,
+                      where there is a real second column: stepper | buy |
+                      WhatsApp on a single line. */}
+                  <div className="flex flex-col items-stretch gap-2.5 md:flex-row md:gap-2">
+                    <div className="flex items-stretch justify-between gap-2 md:contents">
                       {soldOut ? (
                         <WishlistHeart
                           saved={savedToWishlist}
@@ -1125,17 +1443,17 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
                           removeLabel={t("removeFromWishlist")}
                         />
                       ) : (
-                        <div className="flex min-w-0 flex-1 items-center justify-between rounded-xl border border-stone-200 bg-white sm:w-auto sm:flex-none">
+                        <div className="flex min-w-0 flex-1 items-center justify-between rounded-xl border border-stone-200 bg-white md:w-auto md:flex-none">
                           <button
                             type="button"
                             onClick={() => changeQuantity(-1)}
                             disabled={effectiveQuantity <= minOrder}
                             aria-label={t("decreaseQuantity")}
-                            className="inline-flex h-11 w-12 cursor-pointer items-center justify-center rounded-l-xl text-stone-600 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40 sm:h-10 sm:w-9"
+                            className="inline-flex h-11 w-12 cursor-pointer items-center justify-center rounded-l-xl text-stone-600 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40 md:h-10 md:w-9"
                           >
                             <Minus className="h-3.5 w-3.5" />
                           </button>
-                          <span className="inline-flex h-11 flex-1 items-center justify-center border-x border-stone-100 text-sm font-semibold tabular-nums text-stone-900 sm:h-10 sm:w-9 sm:flex-none">
+                          <span className="inline-flex h-11 flex-1 items-center justify-center border-x border-stone-100 text-sm font-semibold tabular-nums text-stone-900 md:h-10 md:w-9 md:flex-none">
                             {effectiveQuantity}
                           </span>
                           <button
@@ -1143,7 +1461,7 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
                             onClick={() => changeQuantity(1)}
                             disabled={effectiveQuantity >= quantityCeiling}
                             aria-label={t("increaseQuantity")}
-                            className="inline-flex h-11 w-12 cursor-pointer items-center justify-center rounded-r-xl text-stone-600 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40 sm:h-10 sm:w-9"
+                            className="inline-flex h-11 w-12 cursor-pointer items-center justify-center rounded-r-xl text-stone-600 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40 md:h-10 md:w-9"
                           >
                             <Plus className="h-3.5 w-3.5" />
                           </button>
@@ -1156,7 +1474,7 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
                         rel="noopener noreferrer"
                         aria-label={t("askOnWhatsApp")}
                         title={t("askOnWhatsApp")}
-                        className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-600 transition-colors hover:border-emerald-300 hover:bg-emerald-100 sm:order-3 sm:h-10 sm:w-10"
+                        className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-600 transition-colors hover:border-emerald-300 hover:bg-emerald-100 md:order-3 md:h-10 md:w-10"
                       >
                         <WhatsAppIcon className="h-4 w-4" />
                       </a>
@@ -1171,11 +1489,7 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
                         soldOut ||
                         adding
                       }
-                      className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-rose-500 px-3 py-2.5 text-sm font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-60 ${
-                        soldOut
-                          ? "min-w-0 flex-1"
-                          : "w-full sm:order-2 sm:w-auto sm:min-w-0 sm:flex-1"
-                      } sm:py-2`}
+                      className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-rose-500 px-3 py-2.5 text-sm font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-60 md:order-2 md:w-auto md:min-w-0 md:flex-1 md:py-2"
                     >
                       {adding ? (
                         <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
@@ -1366,10 +1680,10 @@ composer, all swapped together when the shopper picks another piece. */}
           open={viewerOpen}
           onClose={() => setViewerOpen(false)}
           images={gallery}
-          index={imageIndex}
+          index={viewerIndex}
           onIndexChange={(next) => {
-            setImageIndex(next);
-            emblaApi?.scrollTo(next);
+            setViewerIndex(next);
+            goTo(next);
           }}
           title={product?.name}
         />

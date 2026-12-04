@@ -501,14 +501,36 @@ export default function VariantDetailClient({
                               </span>{" "}
                               {choice.value}
                             </span>
-                            <span className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                            <span
+                              className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                                choice.hideStock
+                                  ? "border-rose-200 bg-white text-rose-700"
+                                  : choice.stock === null
+                                    ? "border-stone-200 bg-white text-stone-500"
+                                    : "border-emerald-200 bg-white text-emerald-700"
+                              }`}
+                            >
                               {choice.hideStock
                                 ? t("partsHidden")
-                                : t("partsLeft", { count: choice.stock ?? 0 })}
+                                : choice.stock === null
+                                  ? t("partsCounted")
+                                  : t("partsLeft", { count: choice.stock })}
                             </span>
                           </li>
                         ))}
                       </ul>
+                      {/* Never entered is not the same as zero: a value with no
+                        count of its own leaves the sale to the version's own
+                        stock, exactly what the storefront and cart do. */}
+                      {trackingChoices.some(
+                        (choice) => choice.stock === null,
+                      ) && (
+                        <p className="mt-2 text-[10px] leading-relaxed text-emerald-700/80">
+                          {t("partsNoCountHint", {
+                            count: data.variant.stock,
+                          })}
+                        </p>
+                      )}
                     </div>
                   )}
 
@@ -533,6 +555,12 @@ export default function VariantDetailClient({
                               {choice.option}:
                             </span>{" "}
                             {choice.value}
+                            <span className="ml-1 text-stone-400">
+                              ·{" "}
+                              {choice.stock === null
+                                ? t("partsUncounted")
+                                : t("partsLeft", { count: choice.stock })}
+                            </span>
                           </li>
                         ))}
                       </ul>
