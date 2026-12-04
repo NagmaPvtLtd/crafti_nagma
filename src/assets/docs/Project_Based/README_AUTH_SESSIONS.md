@@ -24,7 +24,7 @@ The migration creates `user_sessions`, then drops the old shared
    fresh `sess_<ulid>`, prunes this user's rows older than the JWT max age, inserts
    the new `user_sessions` row, and stores the id in the token's `session_id`
    claim. The `session` callback also exposes it as `session.user.session_id`.
-2. `requireRole` and its wrappers validate the token against the database with:
+2. `requireRole` and its wrappers (including `requireOnlyRole`, the exact-role / no-hierarchy check) validate the token against the database with:
 
    ```sql
    SELECT session_id FROM user_sessions

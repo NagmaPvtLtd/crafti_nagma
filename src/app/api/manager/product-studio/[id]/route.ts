@@ -149,7 +149,10 @@ interface ReviewRow extends RowDataPacket {
   rating: number | string;
   title: string | null;
   comment: string | null;
-  is_approved: number | boolean;
+  is_hidden: number | boolean;
+  user_id: string | null;
+  reviewer_image: string | null;
+  photo_url: string | null;
   variant_id: string | null;
   created_at: string;
 }
@@ -431,7 +434,7 @@ export async function GET(
     );
 
     const [variantValueRows] = await conn.query<VariantValueRow[]>(
-    `SELECT vov.variant_id, vov.option_value_id,
+      `SELECT vov.variant_id, vov.option_value_id,
             po.name AS option_name,
             po.tracks_stock AS option_tracks_stock,
             pov.value,
@@ -495,17 +498,26 @@ export async function GET(
 
     const [reviewStatsRows] = await conn.query<ReviewStatsRow[]>(
       `SELECT COUNT(*)          AS total,
-              AVG(rating)       AS average_rating
+              ROUND(AVG(rating), 2)       AS average_rating
          FROM product_reviews
-        WHERE product_id = ? AND is_approved = 1`,
+        WHERE product_id = ? AND is_hidden = 0`,
       [id],
     );
 
     const [reviewRows] = await conn.query<ReviewRow[]>(
       `SELECT id, reviewer_name, rating, title, comment,
-              is_approved, variant_id, created_at
+              is_hidden, variant_id, created_at, user_id,
+              (SELECT u.google_profile_picture FROM users u
+              WHERE u.id = product_reviews.user_id) AS reviewer_image,
+              (SELECT f.url FROM imagekit_files f
+              WHERE f.entity_type = 'product_review'
+              AND f.file_purpose = 'customer_review_photo'
+              AND f.entity_id = product_reviews.id
+              ORDER BY f.sort_order ASC, f.created_at ASC, f.id ASC
+              LIMIT 1) AS photo_url
          FROM product_reviews
         WHERE product_id = ?
+        AND variant_id IS NOT NULL
         ORDER BY created_at DESC
         LIMIT 20`,
       [id],
@@ -546,28 +558,28 @@ export async function GET(
     const variantsById = new Map(variantRows.map((v) => [v.id, v]));
     const valuesByVariant = new Map<
       string,
-  {
-    option: string;
-    value: string;
-    id: string;
-    tracksStock: boolean;
-    stock: number | null;
-    hideStock: boolean;
-  }[]
+      {
+        option: string;
+        value: string;
+        id: string;
+        tracksStock: boolean;
+        stock: number | null;
+        hideStock: boolean;
+      }[]
     >();
     for (const row of variantValueRows) {
       if (!variantsById.has(row.variant_id)) continue;
       const list = valuesByVariant.get(row.variant_id) ?? [];
       list.push({
-    id: row.option_value_id,
-    option: row.option_name,
-    value: row.value,
-    tracksStock: Boolean(row.option_tracks_stock),
-    stock: row.value_stock === null ? null : Number(row.value_stock),
-    hideStock: Boolean(row.value_hide_stock),
-  });
-  valuesByVariant.set(row.variant_id, list);
-  }
+        id: row.option_value_id,
+        option: row.option_name,
+        value: row.value,
+        tracksStock: Boolean(row.option_tracks_stock),
+        stock: row.value_stock === null ? null : Number(row.value_stock),
+        hideStock: Boolean(row.value_hide_stock),
+      });
+      valuesByVariant.set(row.variant_id, list);
+    }
 
     const variantStats = variantStatsRows[0];
     const orderStats = orderStatsRows[0];
@@ -636,12 +648,12 @@ export async function GET(
         maxOrderQty: v.max_order_qty === null ? null : Number(v.max_order_qty),
         status: v.status,
         optionValues: (valuesByVariant.get(v.id) ?? []).map((value) => ({
-        option: value.option,
-        value: value.value,
-        tracksStock: value.tracksStock,
-        stock: value.stock,
-        hideStock: value.hideStock,
-      })),
+          option: value.option,
+          value: value.value,
+          tracksStock: value.tracksStock,
+          stock: value.stock,
+          hideStock: value.hideStock,
+        })),
         optionValueIds: (valuesByVariant.get(v.id) ?? []).map(
           (value) => value.id,
         ),
@@ -694,7 +706,9 @@ export async function GET(
         rating: Number(r.rating),
         title: r.title ?? "",
         comment: r.comment ?? "",
-        isApproved: Boolean(r.is_approved),
+        isApproved: !Boolean(r.is_hidden),
+        reviewerImage: r.reviewer_image ?? null,
+        photoUrl: r.photo_url ?? null,
         createdAt: r.created_at,
         variantId: r.variant_id,
       })),

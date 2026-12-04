@@ -16,6 +16,9 @@ export const requireManager = (opts?: GuardOptions) =>
 
 export const requireAuth = (opts?: GuardOptions) =>
   requireRole(["customer"], opts);
+
+export const requireOnlyRole = (allowed: UserRole[], opts?: GuardOptions) =>
+ requireRole(allowed, { ...opts, allowHigherRoles: false });
 ```
 
 Note: If we use the requireSuperAdmin then all the perms will be bypassed, if we require for example Manager, then admin can also bypass:
@@ -27,6 +30,35 @@ Note: If we use the requireSuperAdmin then all the perms will be bypassed, if we
  *   requireAuth()         →  any active logged-in user
 ```
 
+### Reverse check — a role that must not inherit
+
+Every wrapper above is a **minimum rank** check, so a higher role inherits it. Some
+actions are the opposite: they belong to one role and nobody above it may perform
+them. `requireOnlyRole` bypasses the hierarchy entirely and matches the role exactly:
+
+```
+ * requireOnlyRole(["customer"]) → role === customer only
+ * (a manager, admin or super_admin is refused)
+```
+
+`POST /api/public/reviews/submit` is the existing example: it calls
+`requireOnlyRole(["customer"])`, so staff accounts cannot submit a customer review
+even though their rank is higher. Use it whenever the requirement says "only this
+role" instead of "this role and up".
+
+Pass `forbiddenMessage` when the refused role is a real user who can read the `403`
+body: it replaces the bare `"Forbidden"` the guard sends by default, and the client
+forms display it verbatim. The review submit endpoint uses it to tell staff which
+account type is allowed to review:
+
+```ts
+const guard = await requireOnlyRole(["customer"], {
+  label: "POST /api/public/reviews",
+  forbiddenMessage:
+    "Only customer accounts can submit a review. Manager, admin and super admin accounts cannot post reviews.",
+});
+```
+
 So keep this in mind:
 
 ### Picking the guard: the nav list decides it
@@ -35,12 +67,12 @@ So keep this in mind:
 decides the guard for the API behind them. Find the page that consumes the endpoint and
 use the list it lives in (`getSectionsForRole` shows how the lists stack):
 
-| List | Who sees it | Guard in the route |
-|---|---|---|
-| `CUSTOMER_LINKS` | every active user | `requireAuth()` |
-| `MANAGER_LINKS` | manager, admin, super_admin | `requireManager()` (rank check - admins inherit) |
-| `ADMIN_LINKS` | admin, super_admin | `requireAdmin()` |
-| `SUPER_ADMIN_LINKS` | super_admin only | `requireSuperAdmin()` |
+| List                | Who sees it                 | Guard in the route                               |
+| ------------------- | --------------------------- | ------------------------------------------------ |
+| `CUSTOMER_LINKS`    | every active user           | `requireAuth()`                                  |
+| `MANAGER_LINKS`     | manager, admin, super_admin | `requireManager()` (rank check - admins inherit) |
+| `ADMIN_LINKS`       | admin, super_admin          | `requireAdmin()`                                 |
+| `SUPER_ADMIN_LINKS` | super_admin only            | `requireSuperAdmin()`                            |
 
 Two consequences that catch people out:
 
@@ -98,6 +130,6 @@ Two consequences that catch people out:
 - `parseRange(v, fallback)` normalises a query-string range value. Unknown/empty values fall back to `fallback`. Each consumer passes its own fallback because the two admin features historically used different defaults:
   - dashboard fallback → `"90d"`
   - audit-logs fallback → `"30d"`
-  Keep that difference explicit by passing the fallback at the call site, not by duplicating the parse logic.
+    Keep that difference explicit by passing the fallback at the call site, not by duplicating the parse logic.
 - The shared `RANGES` label map is: `{30d: "30d", 90d: "90d", 365d: "1y", lifetime: "All"}`. Use it for the range-picker UI if you need labels; the raw value is the `RangeType` itself.
 - **Do not** re-export `RangeType` from the individual admin route files as if it were the source of truth — the source of truth is `adminRange.types.ts`. If a new admin feature needs the same range concept, import from the shared module; do not copy the union again.

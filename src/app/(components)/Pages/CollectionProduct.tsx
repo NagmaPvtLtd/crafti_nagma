@@ -25,6 +25,7 @@ import {
 import toast from "react-hot-toast";
 
 import CustomLoader from "../CustomLoader";
+import ProductReviews from "./Reviews/ProductReviews";
 import PhotoViewer from "../utils/PhotoViewer";
 import PageWrapper from "../utils/PageWrapper";
 import { SectionDivider } from "../utils/SectionDiv";
@@ -34,6 +35,7 @@ import getApiErrorMessage from "../../../utils/Auth/Auth.axiosErrorHelper.util";
 import { formatCurrency } from "../../../utils/Formator/formatCurrency.util";
 import { formatCompactCount } from "../../../utils/Formator/formatCompactCount.util";
 import { MAX_CART_QUANTITY } from "../../../utils/Cart/cartLimit.util";
+import { formatRating } from "../../../utils/Review/formatRating.util";
 import { useWishlist } from "../utils/Hooks/useWishlist";
 import {
   addToWishlist,
@@ -85,7 +87,7 @@ function ReviewStars({
       {count > 0 ? (
         <>
           <span className="text-xs font-semibold text-stone-700">
-            {average.toFixed(1)}
+            {formatRating(average)}
           </span>
           <span className="text-[11px] text-stone-500">
             {(count === 1 ? oneReview : manyReviews).replace(
@@ -740,6 +742,11 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
     }
   }
 
+  /* After signing in from the review CTA, come back to the variant on screen. */
+  const reviewLoginCallbackUrl = variant
+    ? `${pathname}?variant=${encodeURIComponent(variant.sku)}`
+    : pathname;
+
   return (
     <PageWrapper variant="hero" position="fixed">
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
@@ -950,8 +957,8 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
                 </div>
 
                 <ReviewStars
-                  average={product.reviews.average}
-                  count={product.reviews.count}
+                  average={variant?.reviews.average ?? product.reviews.average}
+                  count={variant?.reviews.count ?? product.reviews.count}
                   oneReview={t("oneReview")}
                   manyReviews={t("manyReviews")}
                   noReviewsYet={t("noReviewsYet")}
@@ -1317,46 +1324,19 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
               </dl>
             </div>
 
-            {/* ---------------------------------------------------------------- */}
-            {/* TODO(reviews): replace this placeholder with the real reviews      */}
-            {/* module — paginated approved reviews from `product_reviews`, a      */}
-            {/* rating breakdown, helpful votes and a submit form. The summary     */}
-            {/* above already comes from the live review average.                  */}
-            {/* ---------------------------------------------------------------- */}
+            {/* Reviews for the version on screen — summary, approved cards and the
+composer, all swapped together when the shopper picks another piece. */}
             <SectionDivider className="mx-auto max-w-7xl py-8" />
 
-            <section
-              id="reviews"
-              className="rounded-2xl border border-dashed border-rose-200 bg-white/70 p-5 backdrop-blur-sm sm:rounded-3xl"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="text-[10px] font-semibold tracking-widest text-rose-500/80 uppercase">
-                    {t("reviewsEyebrow")}
-                  </p>
-                  <h2 className="mt-1 text-lg font-semibold text-stone-900">
-                    {t("reviewsHeading")}
-                  </h2>
-                </div>
-
-                <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-700 uppercase">
-                  {t("reviewsComingSoon")}
-                </span>
-              </div>
-
-              <div className="mt-3 flex flex-wrap items-center gap-3">
-                <ReviewStars
-                  average={product.reviews.average}
-                  count={product.reviews.count}
-                  oneReview={t("oneReview")}
-                  manyReviews={t("manyReviews")}
-                  noReviewsYet={t("noReviewsYet")}
-                />
-                <p className="text-[11px] text-stone-500">
-                  {t("reviewsComingSoonBody")}
-                </p>
-              </div>
-            </section>
+            <ProductReviews
+              key={variant?.id ?? "none"}
+              variantId={variant?.id ?? null}
+              variantName={
+                selectedValueLabels.join(" / ") || variant?.name || null
+              }
+              canReview={variant?.status === "active"}
+              loginCallbackUrl={reviewLoginCallbackUrl}
+            />
 
             <div className="mt-8 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-100 bg-white/80 px-4 py-3 text-[11px] text-stone-500 backdrop-blur-sm">
               <Link

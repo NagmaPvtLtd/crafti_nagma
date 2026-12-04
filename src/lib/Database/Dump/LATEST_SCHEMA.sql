@@ -303,10 +303,12 @@ CREATE TABLE IF NOT EXISTS product_reviews (
     rating TINYINT UNSIGNED NOT NULL,
     title VARCHAR(200) DEFAULT NULL,
     comment TEXT DEFAULT NULL,
-    is_approved BOOLEAN NOT NULL DEFAULT TRUE,
+    is_hidden BOOLEAN NOT NULL DEFAULT TRUE,
     created_at DATETIME NOT NULL,
     updated_at DATETIME DEFAULT NULL,
     KEY idx_product_reviews_product (product_id),
+    KEY idx_product_reviews_variant (variant_id),
+    UNIQUE KEY uq_product_reviews_user_variant (user_id, variant_id),
     CONSTRAINT fk_product_reviews_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
     CONSTRAINT fk_product_reviews_variant FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE
     SET NULL,
@@ -326,7 +328,8 @@ CREATE TABLE imagekit_files (
     file_purpose ENUM(
         'product_variant_image',
         'category_thumbnail',
-        'discount_picture'
+        'discount_picture',
+        'customer_review_photo'
     ) DEFAULT NULL,
     file_name VARCHAR(255) DEFAULT NULL,
     alt_text VARCHAR(255) DEFAULT NULL,
@@ -339,12 +342,18 @@ CREATE TABLE imagekit_files (
     CONSTRAINT chk_imagekit_files_entity_type CHECK (
         entity_type = 'product_variant'
         OR entity_type = 'product'
+        OR entity_type = 'product_review'
     ),
     CONSTRAINT chk_imagekit_files_file_purpose_variant CHECK (
         (file_purpose IS NULL)
         OR (
             file_purpose = 'product_variant_image'
             AND entity_type = 'product_variant'
+            AND entity_id <> ''
+        )
+        OR (
+            file_purpose = 'customer_review_photo'
+            AND entity_type = 'product_review'
             AND entity_id <> ''
         )
     ),
@@ -526,7 +535,8 @@ CREATE TABLE audit_logs (
         'ORDER_ITEM',
         'PAYMENT',
         'TAG',
-        'SYSTEM'
+        'SYSTEM',
+        'PRODUCT_REVIEW'
     ) NOT NULL,
     entity_id CHAR(40) DEFAULT NULL,
     description TEXT NOT NULL,

@@ -1,4 +1,4 @@
-import LoginForm from "@/app/(components)/Pages/LoginClient";
+import LoginForm from "../../(components)/Pages/LoginClient";
 
 export const metadata = { title: "Sign in · Crafti Nagma" };
 

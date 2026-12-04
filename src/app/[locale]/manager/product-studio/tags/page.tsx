@@ -1,4 +1,4 @@
-import GlobalTagsClient from "@/app/(components)/Pages/Manager/GlobalTagsClient";
+import GlobalTagsClient from "../../../../(components)/Pages/Manager/GlobalTagsClient";
 
 export default function Page() {
   return <GlobalTagsClient />;

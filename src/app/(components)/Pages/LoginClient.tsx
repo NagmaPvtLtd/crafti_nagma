@@ -43,9 +43,15 @@ export default function LoginForm() {
   const locale = useLocale();
 
   /* Signed-in visitors land back where they started; a bare visit keeps the
-     language they were browsing in. */
+     language they were browsing in. Only an in-app path is accepted as a
+     callback, so a stray query string cannot bounce anyone off the site. */
+  const requestedCallback = sp.get("callbackUrl") ?? "";
   const callbackUrl =
-    sp.get("callbackUrl") || (locale === "en" ? "/" : `/${locale}`);
+    requestedCallback.startsWith("/") && !requestedCallback.startsWith("//")
+      ? requestedCallback
+      : locale === "en"
+        ? "/"
+        : `/${locale}`;
   const queryError = resolveLoginError(sp.get("error"));
 
   const [email, setEmail] = useState("");
@@ -83,8 +89,9 @@ export default function LoginForm() {
          sign-in; forget it so the next heart asks for this shopper's ids. */
       window.dispatchEvent(new CustomEvent("wishlist:reset"));
 
-      const destination = result.url ?? callbackUrl;
-      router.replace(destination);
+      /* The page the shopper came from wins over NextAuth's own guess, which
+         can only see `baseUrl` and would send a relative callback home. */
+      router.replace(callbackUrl);
       router.refresh();
     } catch {
       setFormError({ message: FALLBACK_ERROR, tone: "error" });

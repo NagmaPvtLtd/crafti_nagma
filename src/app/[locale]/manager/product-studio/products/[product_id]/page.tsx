@@ -1,6 +1,6 @@
 "use client";
 
-import ProductDetailClient from "@/app/(components)/Pages/Manager/ProductDetailClient";
+import ProductDetailClient from "../../../../../(components)/Pages/Manager/ProductDetailClient";
 import { useParams } from "next/navigation";
 
 export default function ProductOverviewPage() {

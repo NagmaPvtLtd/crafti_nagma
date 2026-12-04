@@ -111,7 +111,9 @@ export class ImageKitService {
       .filter(Boolean)
       .join("/");
 
-    return tail ? `/${ImageKitService.environmentFolder()}/${tail}` : `/${ImageKitService.environmentFolder()}`;
+    return tail
+      ? `/${ImageKitService.environmentFolder()}/${tail}`
+      : `/${ImageKitService.environmentFolder()}`;
   }
 
   /**
@@ -394,6 +396,42 @@ export class ImageKitService {
       await imagekit.folders.delete({ folderPath });
     } catch (err: unknown) {
       console.error("[IMAGEKIT - DELETE] ✕ Failed to delete folder :", err);
+    }
+  }
+
+  /**
+   * Delete a folder by its ImageKit path.
+   *
+   * @description
+   * For callers that already know the folder they own — e.g. a review's own
+   * photo folder built with `envFolder()` — so nothing is guessed from a file
+   * URL. A folder that is already gone counts as success; a folder that still
+   * holds files is a real failure, logged and reported so the caller decides.
+   *
+   * @param folderPath - Folder path, with or without a leading slash
+   * @returns TRUE when the folder is gone, FALSE when it could not be removed
+   */
+  static async deleteFolderPath(folderPath: string): Promise<boolean> {
+    const clean = folderPath.replace(/^\/+|\/+$/g, "");
+    if (!clean) return true;
+
+    try {
+      console.log(`[IMAGEKIT - DELETE FOLDER] >_ /${clean}`);
+      const imagekit = imagekitClient();
+      await imagekit.folders.delete({ folderPath: `/${clean}` });
+      return true;
+    } catch (err: unknown) {
+      if (isAlreadyDeleted(err)) {
+        console.log(
+          `[IMAGEKIT - DELETE FOLDER] ➤ /${clean} was already deleted`,
+        );
+        return true;
+      }
+      console.error(
+        `[IMAGEKIT - DELETE FOLDER] ✕ Failed to delete /${clean} :`,
+        err,
+      );
+      return false;
     }
   }
 }

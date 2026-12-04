@@ -19,6 +19,10 @@
  *   requireManager()      →  rank >= manager
  *   requireAuth()         →  any active logged-in user
  *
+ * // Reverse check — EXACTLY one of these roles, never a higher one:
+ * requireOnlyRole(["customer"]) → role === customer
+ * (a manager, admin or super_admin is refused)
+ *
  * OPTIONS
  * ───────
  *   label             string   Override the auto-derived route label
@@ -27,6 +31,11 @@
  *
  *   allowHigherRoles  boolean  Default true. Set false to require an
  *                              EXACT role match (no hierarchy).
+ *
+ * forbiddenMessage string Optional body of the 403 when the role
+ * check fails (default "Forbidden").
+ * Use it on customer-facing actions so the error
+ * explains why the action was refused.
  *
  * DECISION FLOW (in order)
  * ────────────────────────
@@ -80,6 +89,8 @@ export type GuardResult = GuardOk | GuardFail;
 export interface GuardOptions {
   label?: string;
   allowHigherRoles?: boolean;
+  /** Optional human-readable body of the 403 when the role check fails. */
+  forbiddenMessage?: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -121,7 +132,7 @@ export async function requireRole(
   allowed: UserRole[],
   options: GuardOptions = {},
 ): Promise<GuardResult> {
-  const { label = deriveRouteLabel(), allowHigherRoles = true } = options;
+  const { label = deriveRouteLabel(), allowHigherRoles = true, forbiddenMessage } = options;
 
   /* ---- 0. sanity check the caller -------------------------------- */
   if (!Array.isArray(allowed) || allowed.length === 0) {
@@ -205,7 +216,7 @@ export async function requireRole(
     );
     return {
       ok: false,
-      response: NextResponse.json({ error: "Forbidden" }, { status: 403 }),
+      response: NextResponse.json({ error: forbiddenMessage ?? "Forbidden" }, { status: 403 }),
     };
   }
 
@@ -234,9 +245,7 @@ export async function requireRole(
     );
 
     if (!rows[0]) {
-      console.warn(
-        `[AUTH - DENY] ✕ ${label} — session revoked | ${who}`,
-      );
+      console.warn(`[AUTH - DENY] ✕ ${label} — session revoked | ${who}`);
       return {
         ok: false,
         response: NextResponse.json(
@@ -246,10 +255,7 @@ export async function requireRole(
       };
     }
   } catch (err) {
-    console.error(
-      `[AUTH - FAILED] ✕ ${label} — session lookup failed :`,
-      err,
-    );
+    console.error(`[AUTH - FAILED] ✕ ${label} — session lookup failed :`, err);
     return {
       ok: false,
       response: NextResponse.json(
@@ -280,3 +286,24 @@ export const requireManager = (opts?: GuardOptions) =>
 
 export const requireAuth = (opts?: GuardOptions) =>
   requireRole(["customer"], opts);
+
+/**
+ * Reverse-hierarchy guard — only the listed roles pass.
+ *
+ * The other wrappers are minimum-rank checks, so a higher role inherits
+ * them: `requireManager()` also admits an admin, `requireAdmin()` also
+ * admits the super admin. Some actions are the opposite — they belong to
+ * one role and a higher role must NOT inherit them. `requireOnlyRole(["customer"])`
+ * admits a customer and refuses a manager, admin or super_admin.
+ *
+ * `allowHigherRoles` is forced to `false` after the caller's options, so the
+ * hierarchy cannot be switched back on by accident.
+ *
+ * @param {UserRole[]} allowed - Exactly the roles allowed; every other role is refused
+ * @param {GuardOptions} [opts] - Same options as `requireRole`; the role check is exact
+ *
+ * @returns {Promise<GuardResult>} `{ ok: true, session }` for an exact match, otherwise the
+ * `401` / `403` / `500` response to return
+ */
+export const requireOnlyRole = (allowed: UserRole[], opts?: GuardOptions) =>
+  requireRole(allowed, { ...opts, allowHigherRoles: false });

@@ -10,6 +10,7 @@ import {
 } from "../../../../../utils/Cart/stockAvailability.util";
 import { buildProductHref } from "../../../../../utils/Product/productHref.util";
 import { productWishlistCount } from "../../../../../utils/Wishlist/wishlist.util";
+import { fetchVariantReviewSummary } from "../../../../../utils/Review/review.util";
 import type {
   CollectionCategoryRef,
   CollectionOption,
@@ -278,7 +279,7 @@ export async function GET(req: NextRequest) {
     );
 
     const [optionValueRows] = await conn.query<OptionValueRow[]>(
-    `SELECT v.id, v.option_id, v.value, v.stock, v.hide_stock
+      `SELECT v.id, v.option_id, v.value, v.stock, v.hide_stock
          FROM product_option_values v
          JOIN product_options o ON o.id = v.option_id
         WHERE o.product_id = ? AND v.status = 'active' AND o.status = 'active'
@@ -320,9 +321,9 @@ export async function GET(req: NextRequest) {
     );
 
     const [reviewRows] = await conn.query<ReviewRow[]>(
-      `SELECT COUNT(*) AS review_count, AVG(rating) AS review_average
+      `SELECT COUNT(*) AS review_count, ROUND(AVG(rating), 2) AS review_average
          FROM product_reviews
-        WHERE product_id = ? AND is_approved = 1`,
+        WHERE product_id = ? AND is_hidden = 0`,
       [row.id],
     );
 
@@ -371,12 +372,11 @@ export async function GET(req: NextRequest) {
    top of it (Set of 3, Gift wrap) stops selling at the same moment. The
    decision is made here, once, and travels with every row so the page never
    contradicts the cart. */
-    const optionTracking: OptionTracking[] = optionRows
-      .map((option) => ({
-        id: option.id,
-        name: option.name,
-        tracksStock: Boolean(option.tracks_stock),
-      }));
+    const optionTracking: OptionTracking[] = optionRows.map((option) => ({
+      id: option.id,
+      name: option.name,
+      tracksStock: Boolean(option.tracks_stock),
+    }));
 
     const valueTracking: ValueTracking[] = optionValueRows.map((value) => ({
       id: value.id,
@@ -522,6 +522,11 @@ export async function GET(req: NextRequest) {
       );
 
       const full = fullRows[0];
+      const variantReviews = await fetchVariantReviewSummary(
+        conn,
+        full.id,
+        false,
+      );
       if (full) {
         const ownImages: CollectionProductImage[] = imageRows.map((image) => ({
           id: image.id,
@@ -583,6 +588,10 @@ export async function GET(req: NextRequest) {
                   altText: image.alt_text ?? null,
                 })),
           optionValueIds: valuesByVariant.get(full.id) ?? [],
+          reviews: {
+            average: variantReviews.average,
+            count: variantReviews.count,
+          },
         };
       }
     }
