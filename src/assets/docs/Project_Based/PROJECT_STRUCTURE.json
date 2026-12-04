@@ -1,0 +1,2694 @@
+{
+  "name": "crafti_nagma",
+  "path": "c:\\Users\\itsmeprince\\Documents\\GitHub\\crafti_nagma",
+  "type": "directory",
+  "children": [
+    {
+      "name": ".freebuff",
+      "type": "folder",
+      "icon": "📁",
+      "children": [
+        {
+          "name": ".gitignore",
+          "type": "file",
+          "icon": "📁"
+        },
+        {
+          "name": "project-id",
+          "type": "file",
+          "icon": "📄"
+        }
+      ]
+    },
+    {
+      "name": ".github",
+      "type": "folder",
+      "icon": "📁",
+      "children": [
+        {
+          "name": "workflows",
+          "type": "folder",
+          "icon": "📁",
+          "children": [
+            {
+              "name": "staging-main-checks.yml",
+              "type": "file",
+              "icon": "⚙️"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": ".kilo",
+      "type": "folder",
+      "icon": "📁",
+      "children": [
+        {
+          "name": "plans",
+          "type": "folder",
+          "icon": "📁"
+        }
+      ]
+    },
+    {
+      "name": "public",
+      "type": "folder",
+      "icon": "📁",
+      "children": [
+        {
+          "name": "assets",
+          "type": "folder",
+          "icon": "📁",
+          "children": [
+            {
+              "name": "avatar_v1.png",
+              "type": "file",
+              "icon": "🖼️"
+            },
+            {
+              "name": "bg_white.jpg",
+              "type": "file",
+              "icon": "🖼️"
+            },
+            {
+              "name": "logo_v1.png",
+              "type": "file",
+              "icon": "🖼️"
+            }
+          ]
+        },
+        {
+          "name": "Flow.md",
+          "type": "file",
+          "icon": "📝"
+        },
+        {
+          "name": "admin_product_management_flow.docx",
+          "type": "file",
+          "icon": "📄"
+        },
+        {
+          "name": "dynamic-product.md",
+          "type": "file",
+          "icon": "📝"
+        },
+        {
+          "name": "rbac.excalidraw",
+          "type": "file",
+          "icon": "📄"
+        }
+      ]
+    },
+    {
+      "name": "scripts",
+      "type": "folder",
+      "icon": "📁",
+      "children": [
+        {
+          "name": "i18n-check.mjs",
+          "type": "file",
+          "icon": "📄"
+        }
+      ]
+    },
+    {
+      "name": "src",
+      "type": "folder",
+      "icon": "📁",
+      "children": [
+        {
+          "name": "app",
+          "type": "folder",
+          "icon": "📁",
+          "children": [
+            {
+              "name": "(components)",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "About",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "AboutLayout.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    }
+                  ]
+                },
+                {
+                  "name": "Navbar",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "CartBadge.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "Navbar.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "NavbarClient.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "navLinks.ts",
+                      "type": "file",
+                      "icon": "📘"
+                    }
+                  ]
+                },
+                {
+                  "name": "Pages",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "Admin",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "AuditLogClient.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "DashboardClient.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "ReviewDetailClient.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "ReviewManagerClient.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "UserManagerClient.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "WishlistTrendClient.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "Dashboard",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "OrdersClient.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "ProfileClient.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "WishlistClient.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "Manager",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "AddProductClient.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "EditProductClient.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "ExistingPhotosModal.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "GlobalCategoriesClient.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "GlobalOptionsClient.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "GlobalTagsClient.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "ManagerDashboardClient.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "PricingQuizModal.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "ProductDetailClient.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "ProductListClient.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "ProductManagerClient.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "ProductMediaManager.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "StudioModal.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "VariantDetailClient.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "Reviews",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "ProductReviews.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "ReviewForm.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "CartClient.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "CategoryCard.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "CategoryList.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "CollectionBrowse.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "CollectionCard.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "CollectionProduct.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "Collections.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "Landing.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "LandingReviews.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "LoginClient.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "SearchProducts.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    }
+                  ]
+                },
+                {
+                  "name": "Policy",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "PolicyLayout.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    }
+                  ]
+                },
+                {
+                  "name": "Providers",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "Imagekit.Provider.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    }
+                  ]
+                },
+                {
+                  "name": "utils",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "Form",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "DimensionFields.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "Field.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "PasswordInput.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "TextInput.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "Textarea.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "fieldStyles.ts",
+                          "type": "file",
+                          "icon": "📘"
+                        },
+                        {
+                          "name": "formErrors.ts",
+                          "type": "file",
+                          "icon": "📘"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "Hooks",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "useDebouncedValue.ts",
+                          "type": "file",
+                          "icon": "📘"
+                        },
+                        {
+                          "name": "useWishlist.ts",
+                          "type": "file",
+                          "icon": "📘"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "ConfirmDialog.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "ContactModal.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "ErrorState.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "PageWrapper.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "PhotoViewer.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "ReviewBits.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "ScrollToTop.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "SectionDiv.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "SocialIcons.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "TagInput.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "TrendChart.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "UserAvatar.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "WhatsappFloating.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "ogImage.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    }
+                  ]
+                },
+                {
+                  "name": "CustomLoader.tsx",
+                  "type": "file",
+                  "icon": "⚛️"
+                },
+                {
+                  "name": "Footer.tsx",
+                  "type": "file",
+                  "icon": "⚛️"
+                },
+                {
+                  "name": "GoBack.tsx",
+                  "type": "file",
+                  "icon": "⚛️"
+                },
+                {
+                  "name": "MetricChartCard.tsx",
+                  "type": "file",
+                  "icon": "⚛️"
+                }
+              ]
+            },
+            {
+              "name": "[locale]",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "about",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "page.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    }
+                  ]
+                },
+                {
+                  "name": "admin",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "audit-logs",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "page.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "dashboard",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "page.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "reviews",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "[variantId]",
+                          "type": "folder",
+                          "icon": "📁",
+                          "children": [
+                            {
+                              "name": "page.tsx",
+                              "type": "file",
+                              "icon": "⚛️"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "page.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "settings",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "page.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "user-manager",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "page.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "page.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    }
+                  ]
+                },
+                {
+                  "name": "care-guide",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "page.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    }
+                  ]
+                },
+                {
+                  "name": "cart",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "page.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    }
+                  ]
+                },
+                {
+                  "name": "categories",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "page.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    }
+                  ]
+                },
+                {
+                  "name": "collections",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "[category]",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "[subcategory]",
+                          "type": "folder",
+                          "icon": "📁",
+                          "children": [
+                            {
+                              "name": "[product]",
+                              "type": "folder",
+                              "icon": "📁",
+                              "children": [
+                                {
+                                  "name": "page.tsx",
+                                  "type": "file",
+                                  "icon": "⚛️"
+                                }
+                              ]
+                            },
+                            {
+                              "name": "page.tsx",
+                              "type": "file",
+                              "icon": "⚛️"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "page.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "page.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    }
+                  ]
+                },
+                {
+                  "name": "dashboard",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "custom-order",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "page.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "orders",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "page.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "profile",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "page.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "wishlist",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "page.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "page.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    }
+                  ]
+                },
+                {
+                  "name": "how-it-is-made",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "page.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    }
+                  ]
+                },
+                {
+                  "name": "login",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "opengraph-image.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "page.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    }
+                  ]
+                },
+                {
+                  "name": "manager",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "dashboard",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "page.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "product-studio",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "categories",
+                          "type": "folder",
+                          "icon": "📁",
+                          "children": [
+                            {
+                              "name": "page.tsx",
+                              "type": "file",
+                              "icon": "⚛️"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "options",
+                          "type": "folder",
+                          "icon": "📁",
+                          "children": [
+                            {
+                              "name": "page.tsx",
+                              "type": "file",
+                              "icon": "⚛️"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "products",
+                          "type": "folder",
+                          "icon": "📁",
+                          "children": [
+                            {
+                              "name": "[product_id]",
+                              "type": "folder",
+                              "icon": "📁",
+                              "children": [
+                                {
+                                  "name": "edit",
+                                  "type": "folder",
+                                  "icon": "📁",
+                                  "children": [
+                                    {
+                                      "name": "page.tsx",
+                                      "type": "file",
+                                      "icon": "⚛️"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "name": "variants",
+                                  "type": "folder",
+                                  "icon": "📁",
+                                  "children": [
+                                    {
+                                      "name": "[variant_id]",
+                                      "type": "folder",
+                                      "icon": "📁",
+                                      "children": [
+                                        {
+                                          "name": "page.tsx",
+                                          "type": "file",
+                                          "icon": "⚛️"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "name": "page.tsx",
+                                  "type": "file",
+                                  "icon": "⚛️"
+                                }
+                              ]
+                            },
+                            {
+                              "name": "new",
+                              "type": "folder",
+                              "icon": "📁",
+                              "children": [
+                                {
+                                  "name": "page.tsx",
+                                  "type": "file",
+                                  "icon": "⚛️"
+                                }
+                              ]
+                            },
+                            {
+                              "name": "page.tsx",
+                              "type": "file",
+                              "icon": "⚛️"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "tags",
+                          "type": "folder",
+                          "icon": "📁",
+                          "children": [
+                            {
+                              "name": "page.tsx",
+                              "type": "file",
+                              "icon": "⚛️"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "page.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "wishlist-trend",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "page.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "name": "policy",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "cancellation-refund",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "opengraph-image.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "page.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "privacy",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "opengraph-image.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "page.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "terms-of-service",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "opengraph-image.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "page.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "name": "search",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "page.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    }
+                  ]
+                },
+                {
+                  "name": "layout.tsx",
+                  "type": "file",
+                  "icon": "⚛️"
+                },
+                {
+                  "name": "page.tsx",
+                  "type": "file",
+                  "icon": "⚛️"
+                }
+              ]
+            },
+            {
+              "name": "api",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "admin",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "audit-logs",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "route.ts",
+                          "type": "file",
+                          "icon": "📘"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "dashboard",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "route.ts",
+                          "type": "file",
+                          "icon": "📘"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "reviews",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "[variantId]",
+                          "type": "folder",
+                          "icon": "📁",
+                          "children": [
+                            {
+                              "name": "[reviewId]",
+                              "type": "folder",
+                              "icon": "📁",
+                              "children": [
+                                {
+                                  "name": "route.ts",
+                                  "type": "file",
+                                  "icon": "📘"
+                                }
+                              ]
+                            },
+                            {
+                              "name": "route.ts",
+                              "type": "file",
+                              "icon": "📘"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "route.ts",
+                          "type": "file",
+                          "icon": "📘"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "settings",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "[fieldName]",
+                          "type": "folder",
+                          "icon": "📁",
+                          "children": [
+                            {
+                              "name": "route.ts",
+                              "type": "file",
+                              "icon": "📘"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "route.ts",
+                          "type": "file",
+                          "icon": "📘"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "users",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "[userId]",
+                          "type": "folder",
+                          "icon": "📁",
+                          "children": [
+                            {
+                              "name": "route.ts",
+                              "type": "file",
+                              "icon": "📘"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "route.ts",
+                          "type": "file",
+                          "icon": "📘"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "name": "admin-super",
+                  "type": "folder",
+                  "icon": "📁"
+                },
+                {
+                  "name": "auth",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "[...nextauth]",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "route.ts",
+                          "type": "file",
+                          "icon": "📘"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "profile",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "update",
+                          "type": "folder",
+                          "icon": "📁",
+                          "children": [
+                            {
+                              "name": "route.ts",
+                              "type": "file",
+                              "icon": "📘"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "route.ts",
+                          "type": "file",
+                          "icon": "📘"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "name": "manager",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "product-studio",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "[id]",
+                          "type": "folder",
+                          "icon": "📁",
+                          "children": [
+                            {
+                              "name": "variants",
+                              "type": "folder",
+                              "icon": "📁",
+                              "children": [
+                                {
+                                  "name": "[variantId]",
+                                  "type": "folder",
+                                  "icon": "📁",
+                                  "children": [
+                                    {
+                                      "name": "available-images",
+                                      "type": "folder",
+                                      "icon": "📁",
+                                      "children": [
+                                        {
+                                          "name": "route.ts",
+                                          "type": "file",
+                                          "icon": "📘"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "name": "linked-images",
+                                      "type": "folder",
+                                      "icon": "📁",
+                                      "children": [
+                                        {
+                                          "name": "route.ts",
+                                          "type": "file",
+                                          "icon": "📘"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "name": "route.ts",
+                                      "type": "file",
+                                      "icon": "📘"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "name": "route.ts",
+                                  "type": "file",
+                                  "icon": "📘"
+                                }
+                              ]
+                            },
+                            {
+                              "name": "route.ts",
+                              "type": "file",
+                              "icon": "📘"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "categories",
+                          "type": "folder",
+                          "icon": "📁",
+                          "children": [
+                            {
+                              "name": "route.ts",
+                              "type": "file",
+                              "icon": "📘"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "media",
+                          "type": "folder",
+                          "icon": "📁",
+                          "children": [
+                            {
+                              "name": "route.ts",
+                              "type": "file",
+                              "icon": "📘"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "options",
+                          "type": "folder",
+                          "icon": "📁",
+                          "children": [
+                            {
+                              "name": "values",
+                              "type": "folder",
+                              "icon": "📁",
+                              "children": [
+                                {
+                                  "name": "route.ts",
+                                  "type": "file",
+                                  "icon": "📘"
+                                }
+                              ]
+                            },
+                            {
+                              "name": "route.ts",
+                              "type": "file",
+                              "icon": "📘"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "overview",
+                          "type": "folder",
+                          "icon": "📁",
+                          "children": [
+                            {
+                              "name": "route.ts",
+                              "type": "file",
+                              "icon": "📘"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "products",
+                          "type": "folder",
+                          "icon": "📁",
+                          "children": [
+                            {
+                              "name": "route.ts",
+                              "type": "file",
+                              "icon": "📘"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "tags",
+                          "type": "folder",
+                          "icon": "📁",
+                          "children": [
+                            {
+                              "name": "[tagId]",
+                              "type": "folder",
+                              "icon": "📁",
+                              "children": [
+                                {
+                                  "name": "route.ts",
+                                  "type": "file",
+                                  "icon": "📘"
+                                }
+                              ]
+                            },
+                            {
+                              "name": "route.ts",
+                              "type": "file",
+                              "icon": "📘"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "route.ts",
+                          "type": "file",
+                          "icon": "📘"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "wishlist-trend",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "route.ts",
+                          "type": "file",
+                          "icon": "📘"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "name": "public",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "collections",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "product",
+                          "type": "folder",
+                          "icon": "📁",
+                          "children": [
+                            {
+                              "name": "route.ts",
+                              "type": "file",
+                              "icon": "📘"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "route.ts",
+                          "type": "file",
+                          "icon": "📘"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "heartbeat",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "route.ts",
+                          "type": "file",
+                          "icon": "📘"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "reviews",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "random",
+                          "type": "folder",
+                          "icon": "📁",
+                          "children": [
+                            {
+                              "name": "route.ts",
+                              "type": "file",
+                              "icon": "📘"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "submit",
+                          "type": "folder",
+                          "icon": "📁",
+                          "children": [
+                            {
+                              "name": "route.ts",
+                              "type": "file",
+                              "icon": "📘"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "route.ts",
+                          "type": "file",
+                          "icon": "📘"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "name": "user",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "cart",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "items",
+                          "type": "folder",
+                          "icon": "📁",
+                          "children": [
+                            {
+                              "name": "[variantId]",
+                              "type": "folder",
+                              "icon": "📁",
+                              "children": [
+                                {
+                                  "name": "route.ts",
+                                  "type": "file",
+                                  "icon": "📘"
+                                }
+                              ]
+                            },
+                            {
+                              "name": "route.ts",
+                              "type": "file",
+                              "icon": "📘"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "route.ts",
+                          "type": "file",
+                          "icon": "📘"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "wishlist",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "[variantId]",
+                          "type": "folder",
+                          "icon": "📁",
+                          "children": [
+                            {
+                              "name": "move-to-cart",
+                              "type": "folder",
+                              "icon": "📁",
+                              "children": [
+                                {
+                                  "name": "route.ts",
+                                  "type": "file",
+                                  "icon": "📘"
+                                }
+                              ]
+                            },
+                            {
+                              "name": "route.ts",
+                              "type": "file",
+                              "icon": "📘"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "ids",
+                          "type": "folder",
+                          "icon": "📁",
+                          "children": [
+                            {
+                              "name": "route.ts",
+                              "type": "file",
+                              "icon": "📘"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "route.ts",
+                          "type": "file",
+                          "icon": "📘"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "favicon.ico",
+              "type": "file",
+              "icon": "📄"
+            },
+            {
+              "name": "globals.css",
+              "type": "file",
+              "icon": "🎨"
+            },
+            {
+              "name": "layout.tsx",
+              "type": "file",
+              "icon": "⚛️"
+            },
+            {
+              "name": "not-found.tsx",
+              "type": "file",
+              "icon": "⚛️"
+            },
+            {
+              "name": "opengraph-image.tsx",
+              "type": "file",
+              "icon": "⚛️"
+            }
+          ]
+        },
+        {
+          "name": "assets",
+          "type": "folder",
+          "icon": "📁",
+          "children": [
+            {
+              "name": "TODO",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "Brainstorming",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "README_PROJECT_SPECIFIC_INSTRUCTIONS.md",
+                      "type": "file",
+                      "icon": "📝"
+                    },
+                    {
+                      "name": "smart-invoice-storage-saving-idea.md",
+                      "type": "file",
+                      "icon": "📝"
+                    }
+                  ]
+                },
+                {
+                  "name": "README.md",
+                  "type": "file",
+                  "icon": "📝"
+                }
+              ]
+            },
+            {
+              "name": "docs",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "Project_Based",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "PROJECT_STRUCTURE.md",
+                      "type": "file",
+                      "icon": "📝"
+                    },
+                    {
+                      "name": "README_ABOUT_PAGES.md",
+                      "type": "file",
+                      "icon": "📝"
+                    },
+                    {
+                      "name": "README_API_STRUCTURE.md",
+                      "type": "file",
+                      "icon": "📝"
+                    },
+                    {
+                      "name": "README_AUTH_SESSIONS.md",
+                      "type": "file",
+                      "icon": "📝"
+                    },
+                    {
+                      "name": "README_CART.md",
+                      "type": "file",
+                      "icon": "📝"
+                    },
+                    {
+                      "name": "README_COLLECTIONS.md",
+                      "type": "file",
+                      "icon": "📝"
+                    },
+                    {
+                      "name": "README_INTERNATIONALIZATION.md",
+                      "type": "file",
+                      "icon": "📝"
+                    },
+                    {
+                      "name": "README_MIGRATIONS.md",
+                      "type": "file",
+                      "icon": "📝"
+                    },
+                    {
+                      "name": "README_PRODUCT_STUDIO.md",
+                      "type": "file",
+                      "icon": "📝"
+                    },
+                    {
+                      "name": "README_THUMBNAILS.md",
+                      "type": "file",
+                      "icon": "📝"
+                    },
+                    {
+                      "name": "README_UI_UX.md",
+                      "type": "file",
+                      "icon": "📝"
+                    },
+                    {
+                      "name": "README_USER_MANAGER.md",
+                      "type": "file",
+                      "icon": "📝"
+                    },
+                    {
+                      "name": "README_WISHLIST_PLAN.md",
+                      "type": "file",
+                      "icon": "📝"
+                    },
+                    {
+                      "name": "README_WISHLIST_WORKING.md",
+                      "type": "file",
+                      "icon": "📝"
+                    }
+                  ]
+                },
+                {
+                  "name": "README.md",
+                  "type": "file",
+                  "icon": "📝"
+                },
+                {
+                  "name": "README_API_DOCUMENTATION.md",
+                  "type": "file",
+                  "icon": "📝"
+                },
+                {
+                  "name": "README_GENERIC_PROJECT_INSTRUCTIONS.md",
+                  "type": "file",
+                  "icon": "📝"
+                },
+                {
+                  "name": "README_PROPER_IMPORT_INSTRUCTION.md",
+                  "type": "file",
+                  "icon": "📝"
+                },
+                {
+                  "name": "README_TYPESAFETY.md",
+                  "type": "file",
+                  "icon": "📝"
+                },
+                {
+                  "name": "README_UPDATE_INDEXES_DB.md",
+                  "type": "file",
+                  "icon": "📝"
+                }
+              ]
+            },
+            {
+              "name": "images",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "avatar_png_v1.png",
+                  "type": "file",
+                  "icon": "🖼️"
+                },
+                {
+                  "name": "avatar_ty_png_v1.png",
+                  "type": "file",
+                  "icon": "🖼️"
+                },
+                {
+                  "name": "avatar_ty_v1.png",
+                  "type": "file",
+                  "icon": "🖼️"
+                },
+                {
+                  "name": "avatar_v1.png",
+                  "type": "file",
+                  "icon": "🖼️"
+                },
+                {
+                  "name": "logo_png_v1.png",
+                  "type": "file",
+                  "icon": "🖼️"
+                },
+                {
+                  "name": "logo_svg_v1.svg",
+                  "type": "file",
+                  "icon": "🖼️"
+                },
+                {
+                  "name": "logo_v1.png",
+                  "type": "file",
+                  "icon": "🖼️"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "hooks",
+          "type": "folder",
+          "icon": "📁",
+          "children": [
+            {
+              "name": "Heartbeat.hook.tsx",
+              "type": "file",
+              "icon": "⚛️"
+            }
+          ]
+        },
+        {
+          "name": "i18n",
+          "type": "folder",
+          "icon": "📁",
+          "children": [
+            {
+              "name": "messages",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "en.json",
+                  "type": "file",
+                  "icon": "⚙️"
+                },
+                {
+                  "name": "hi.json",
+                  "type": "file",
+                  "icon": "⚙️"
+                }
+              ]
+            },
+            {
+              "name": "global.d.ts",
+              "type": "file",
+              "icon": "📘"
+            },
+            {
+              "name": "request.ts",
+              "type": "file",
+              "icon": "📘"
+            },
+            {
+              "name": "routing.ts",
+              "type": "file",
+              "icon": "📘"
+            }
+          ]
+        },
+        {
+          "name": "lib",
+          "type": "folder",
+          "icon": "📁",
+          "children": [
+            {
+              "name": "Database",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "Dump",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "Important",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "setting_toggle.csv",
+                          "type": "file",
+                          "icon": "📄"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "LATEST_SCHEMA.sql",
+                      "type": "file",
+                      "icon": "📄"
+                    }
+                  ]
+                },
+                {
+                  "name": "Index",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "Indexing.ts",
+                      "type": "file",
+                      "icon": "📘"
+                    },
+                    {
+                      "name": "README.md",
+                      "type": "file",
+                      "icon": "📝"
+                    }
+                  ]
+                },
+                {
+                  "name": "Migrations",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "20261125103548610_initial_schema.sql",
+                      "type": "file",
+                      "icon": "📄"
+                    },
+                    {
+                      "name": "20261126170032282_variant_visibility_and_order_limits.sql",
+                      "type": "file",
+                      "icon": "📄"
+                    },
+                    {
+                      "name": "20261127200835897_user_sessions.sql",
+                      "type": "file",
+                      "icon": "📄"
+                    },
+                    {
+                      "name": "20261128101121314_password_attempt_state.sql",
+                      "type": "file",
+                      "icon": "📄"
+                    },
+                    {
+                      "name": "20261128111741402_remove_duplicate_variant_tags.sql",
+                      "type": "file",
+                      "icon": "📄"
+                    },
+                    {
+                      "name": "20261128112945308_mark_completed_profiles.sql",
+                      "type": "file",
+                      "icon": "📄"
+                    },
+                    {
+                      "name": "20261128194126425_variant_copy_limits_parity.sql",
+                      "type": "file",
+                      "icon": "📄"
+                    },
+                    {
+                      "name": "20261129094512000_wishlist_items.sql",
+                      "type": "file",
+                      "icon": "📄"
+                    },
+                    {
+                      "name": "20261202155001564_option_stock_tracking.sql",
+                      "type": "file",
+                      "icon": "📄"
+                    },
+                    {
+                      "name": "20261203133739152_product_reviews_module.sql",
+                      "type": "file",
+                      "icon": "📄"
+                    },
+                    {
+                      "name": "20261203140643261_drop_product_reviews_is_approved.sql",
+                      "type": "file",
+                      "icon": "📄"
+                    }
+                  ]
+                },
+                {
+                  "name": "README.md",
+                  "type": "file",
+                  "icon": "📝"
+                },
+                {
+                  "name": "connection.db.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "create.index.db.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "init.db.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "main.db.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "migration.runner.db.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "migration.table.db.ts",
+                  "type": "file",
+                  "icon": "📘"
+                }
+              ]
+            },
+            {
+              "name": "ImageKit",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "imagekit.config.ts",
+                  "type": "file",
+                  "icon": "📘"
+                }
+              ]
+            },
+            {
+              "name": "Redis",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "rateLimiter.redis.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "redis.config.ts",
+                  "type": "file",
+                  "icon": "📘"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "services",
+          "type": "folder",
+          "icon": "📁",
+          "children": [
+            {
+              "name": "AuditLog.service.ts",
+              "type": "file",
+              "icon": "📘"
+            },
+            {
+              "name": "Imagekit.service.ts",
+              "type": "file",
+              "icon": "📘"
+            },
+            {
+              "name": "RedisKey.service.ts",
+              "type": "file",
+              "icon": "📘"
+            },
+            {
+              "name": "Setting.service.ts",
+              "type": "file",
+              "icon": "📘"
+            }
+          ]
+        },
+        {
+          "name": "types",
+          "type": "folder",
+          "icon": "📁",
+          "children": [
+            {
+              "name": "AuditLog",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "auditLog.types.ts",
+                  "type": "file",
+                  "icon": "📘"
+                }
+              ]
+            },
+            {
+              "name": "Imagekit",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "Imagekit.types.ts",
+                  "type": "file",
+                  "icon": "📘"
+                }
+              ]
+            },
+            {
+              "name": "Review",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "review.types.ts",
+                  "type": "file",
+                  "icon": "📘"
+                }
+              ]
+            },
+            {
+              "name": "Setting",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "setting.types.ts",
+                  "type": "file",
+                  "icon": "📘"
+                }
+              ]
+            },
+            {
+              "name": "User",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "JWT.types.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "ProfileClient.types.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "UserRow.types.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "UserSession.types.ts",
+                  "type": "file",
+                  "icon": "📘"
+                }
+              ]
+            },
+            {
+              "name": "Cart.types.ts",
+              "type": "file",
+              "icon": "📘"
+            },
+            {
+              "name": "Collection.types.ts",
+              "type": "file",
+              "icon": "📘"
+            },
+            {
+              "name": "Heartbeat.types.ts",
+              "type": "file",
+              "icon": "📘"
+            },
+            {
+              "name": "Wishlist.types.ts",
+              "type": "file",
+              "icon": "📘"
+            }
+          ]
+        },
+        {
+          "name": "utils",
+          "type": "folder",
+          "icon": "📁",
+          "children": [
+            {
+              "name": "AdminRange",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "adminRange.types.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "adminRange.utils.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "adminTrend.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                }
+              ]
+            },
+            {
+              "name": "Api",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "apiResponse.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                }
+              ]
+            },
+            {
+              "name": "Auth",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "Auth.axiosErrorHelper.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "Auth.isFromIndia.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "Auth.loginCooldown.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "Auth.loginGuard.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "Auth.requireRole.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "AuthErrors.ts",
+                  "type": "file",
+                  "icon": "📘"
+                }
+              ]
+            },
+            {
+              "name": "Cart",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "cart.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "cartLimit.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "cartNotice.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "stockAvailability.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                }
+              ]
+            },
+            {
+              "name": "Formator",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "capitalize.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "formatCompactCount.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "formatCurrency.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "formatDateTime.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "productIdentity.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "toNumber.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "toPascalCase.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                }
+              ]
+            },
+            {
+              "name": "Heartbeat",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "Heartbeat.session.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "Heartbeat.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                }
+              ]
+            },
+            {
+              "name": "Imagekit",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "imagekit.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                }
+              ]
+            },
+            {
+              "name": "Pricing",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "pricing.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                }
+              ]
+            },
+            {
+              "name": "Product",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "productHref.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                }
+              ]
+            },
+            {
+              "name": "ProductStudio",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "productDraft.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "productStudio.lookup.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "productStudio.media.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                }
+              ]
+            },
+            {
+              "name": "Review",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "formatRating.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "review.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "reviewLimit.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                }
+              ]
+            },
+            {
+              "name": "Slug",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "slug.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                }
+              ]
+            },
+            {
+              "name": "Tags",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "tag.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                }
+              ]
+            },
+            {
+              "name": "ValueFetcher",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "getDBName.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "getDateTime.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "getProduction.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                }
+              ]
+            },
+            {
+              "name": "Wishlist",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "wishlist.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "wishlistLimit.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "wishlistStore.ts",
+                  "type": "file",
+                  "icon": "📘"
+                }
+              ]
+            },
+            {
+              "name": "zod",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "admin",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "userManager.zod.ts",
+                      "type": "file",
+                      "icon": "📘"
+                    }
+                  ]
+                },
+                {
+                  "name": "cart",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "cart.zod.ts",
+                      "type": "file",
+                      "icon": "📘"
+                    }
+                  ]
+                },
+                {
+                  "name": "product",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "manager.category.zod.ts",
+                      "type": "file",
+                      "icon": "📘"
+                    },
+                    {
+                      "name": "manager.option.zod.ts",
+                      "type": "file",
+                      "icon": "📘"
+                    },
+                    {
+                      "name": "manager.product.zod.ts",
+                      "type": "file",
+                      "icon": "📘"
+                    },
+                    {
+                      "name": "manager.productDetail.zod.ts",
+                      "type": "file",
+                      "icon": "📘"
+                    },
+                    {
+                      "name": "manager.tag.zod.ts",
+                      "type": "file",
+                      "icon": "📘"
+                    }
+                  ]
+                },
+                {
+                  "name": "wishlist",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "wishlist.zod.ts",
+                      "type": "file",
+                      "icon": "📘"
+                    }
+                  ]
+                },
+                {
+                  "name": "auth.credentialsLogin.schemas.zod.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "auth.profile.zod.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "auth.setPassword.zod.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "auth.valildator.zod.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "setting.validator.zod.ts",
+                  "type": "file",
+                  "icon": "📘"
+                }
+              ]
+            },
+            {
+              "name": "zod-schema",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "imagekit.schemas.zod.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "review.schemas.zod.ts",
+                  "type": "file",
+                  "icon": "📘"
+                }
+              ]
+            },
+            {
+              "name": "TTL.util.ts",
+              "type": "file",
+              "icon": "📘"
+            },
+            {
+              "name": "generateULID.util.ts",
+              "type": "file",
+              "icon": "📘"
+            },
+            {
+              "name": "main.util.ts",
+              "type": "file",
+              "icon": "📘"
+            }
+          ]
+        },
+        {
+          "name": "proxy.ts",
+          "type": "file",
+          "icon": "📘"
+        }
+      ]
+    },
+    {
+      "name": ".env.prince",
+      "type": "file",
+      "icon": "📄"
+    },
+    {
+      "name": ".gitignore",
+      "type": "file",
+      "icon": "📁"
+    },
+    {
+      "name": "AGENTS.md",
+      "type": "file",
+      "icon": "📝"
+    },
+    {
+      "name": "CLAUDE.md",
+      "type": "file",
+      "icon": "📝"
+    },
+    {
+      "name": "README.md",
+      "type": "file",
+      "icon": "📝"
+    },
+    {
+      "name": "eslint.config.mjs",
+      "type": "file",
+      "icon": "📄"
+    },
+    {
+      "name": "next.config.ts",
+      "type": "file",
+      "icon": "📘"
+    },
+    {
+      "name": "package-lock.json",
+      "type": "file",
+      "icon": "⚙️"
+    },
+    {
+      "name": "package.json",
+      "type": "file",
+      "icon": "📦"
+    },
+    {
+      "name": "postcss.config.mjs",
+      "type": "file",
+      "icon": "📄"
+    },
+    {
+      "name": "tsconfig.json",
+      "type": "file",
+      "icon": "⚙️"
+    },
+    {
+      "name": "vercel.json",
+      "type": "file",
+      "icon": "⚙️"
+    }
+  ],
+  "metadata": {
+    "generated": "2026-12-04T15:52:37.965Z",
+    "generator": "FileTree Pro Extension",
+    "version": "0.2.0",
+    "showIcons": true,
+    "maxDepth": 15
+  }
+}

@@ -10,7 +10,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Heart,
-  Sparkles,
   X,
 } from "lucide-react";
 
@@ -84,11 +83,11 @@ export default function LandingReviews() {
   }, []);
 
   if (!reviews) {
-    return failed ? <ComingSoon /> : <SkeletonStrip />;
+    return failed ? <ReviewFallback /> : <SkeletonStrip />;
   }
 
   if (reviews.length === 0) {
-    return <ComingSoon />;
+    return <ReviewInvite />;
   }
 
   return (
@@ -99,17 +98,32 @@ export default function LandingReviews() {
   );
 }
 
-/** The pre-review placeholder, kept for an empty table or a failed read. */
-function ComingSoon() {
+/** Honest stand-in when the random draw itself cannot be read. */
+function ReviewFallback() {
   const t = useTranslations("home");
 
   return (
-    <div className="mx-auto flex max-w-md items-center justify-center gap-2 rounded-2xl border border-white/60 bg-white/85 px-6 py-8 text-center backdrop-blur-sm sm:rounded-3xl">
-      <Heart className="h-4 w-4 animate-pulse fill-rose-400 text-rose-400" />
-      <span className="text-sm font-medium text-stone-600">
-        {t("reviewsComingSoon")}
+    <p className="mx-auto max-w-md rounded-2xl border border-white/60 bg-white/85 px-6 py-8 text-center text-sm text-stone-600 backdrop-blur-sm sm:rounded-3xl">
+      {t("reviewsUnavailable")}
+    </p>
+  );
+}
+
+/** The invitation shown while no approved review exists yet. */
+function ReviewInvite() {
+  const t = useTranslations("home");
+
+  return (
+    <div className="mx-auto max-w-md rounded-2xl border border-white/60 bg-white/85 px-6 py-8 text-center backdrop-blur-sm sm:rounded-3xl">
+      <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-rose-50">
+        <Heart className="h-5 w-5 fill-rose-400 text-rose-400" />
       </span>
-      <Sparkles className="h-4 w-4 animate-pulse text-rose-300" />
+      <p className="mt-3 text-sm font-semibold text-stone-900">
+        {t("reviewsEmptyTitle")}
+      </p>
+      <p className="mt-1 text-sm leading-relaxed text-stone-600">
+        {t("reviewsEmptyBody")}
+      </p>
     </div>
   );
 }
