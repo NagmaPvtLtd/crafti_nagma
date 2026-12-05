@@ -1,14 +1,15 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import type { RowDataPacket } from "mysql2/promise";
 
 import { getPool } from "../../../../../lib/Database/main.db";
-import { invalidInput } from "../../../../../utils/Api/apiResponse.util";
 import { fetchUserAvatars } from "../../../../../utils/Review/review.util";
-import { spotlightReviewsQuerySchema } from "../../../../../utils/zod-schema/review.schemas.zod";
 import {
   PublicSpotlightReview,
   SpotlightReviewsResponse,
 } from "../../../../../types/Review/review.types";
+
+/** The strip always shows ten cards; the query string cannot change it. */
+const SPOTLIGHT_LIMIT = 10;
 
 /* -------------------------------------------------------------------------- */
 /* Row shapes */
@@ -38,86 +39,81 @@ interface SpotlightRow extends RowDataPacket {
  *
  * @async
  * @function GET
- * @description Picks at most `limit` approved reviews (`is_hidden = 0`) in random order, so
- * every page load shows a different handful. Each row carries the reviewer, their Google
- * profile picture, the stars and the words, plus the product code and version SKU behind
- * `Open product` — that is the exact URL the product page reads its preselected version from.
- * One shopper may have reviewed several versions, so the draw is de-duplicated by reviewer and
- * over-fetches `limit * 2` rows to still fill the strip. Avatars come from
- * `users.google_profile_picture`; a shopper without one maps to `null` and the UI falls back
- * to initials. No auth is required — this is public storefront copy. Read-only: no writes, no
- * transaction. The draw is never cached.
+ * @description Picks up to ten approved reviews (`is_hidden = 0`) in random order,
+ * so every page load shows a different handful. The count is fixed at `SPOTLIGHT_LIMIT`
+ * and any `limit` query parameter is ignored: the strip is built around ten cards.
  *
- * @param {NextRequest} req - The incoming HTTP request with query parameters
+ * While more than ten approved reviews exist, every card belongs to a different
+ * shopper (matched on `user_id`, falling back to `reviewer_name`), so someone who
+ * reviewed twenty versions still takes one card. With ten reviews or fewer there is
+ * nothing to spread out, so all of them are returned and a name may repeat.
  *
- * @query {number} [limit] - Reviews to draw (1-20, default: 10)
+ * Each row carries the reviewer, their Google profile picture, the stars and the
+ * words, plus the product code and version SKU behind `Open product` — that is the
+ * exact URL the product page reads its preselected version from. Avatars come from
+ * `users.google_profile_picture`; a shopper without one maps to `null` and the UI
+ * falls back to initials. No auth is required — this is public storefront copy.
+ * Read-only: no writes, no transaction. The draw is never cached.
  *
  * @returns {Promise<NextResponse>} JSON response with:
  * - ok: always `true`
- * - reviews: random, de-duplicated, each with `id`, `rating`, `title`, `comment`,
- *   `reviewerName`, `reviewerImage`, `productCode`, `productName`, `variantId`,
+ * - reviews: at most ten random reviews, one per shopper when there are more than
+ *   ten, each with `id`, `rating`, `title`, `comment`, `reviewerName`,
+ *   `reviewerImage`, `productCode`, `productName`, `variantId`,
  *   `variantName` (name, else SKU), `variantSku` and `createdAt`
  *
- * @throws {400} Validation error - `limit` out of range
  * @throws {500} Could not load the reviews - a database query failed
  *
  * @description Workflow:
  * 1. Initialize server and database connection
- * 2. Read `limit` and validate it with `spotlightReviewsQuerySchema`
- * 3. Read `limit * 2` random approved reviews joined to their version and product
- * 4. Keep the first row per reviewer (user id, else name) until `limit` is reached
- * 5. Read the reviewers' Google profile pictures in one query
- * 6. Map the rows to reviews, normalising `rating`, the version label and `createdAt`
- * 7. Return `200` with `Cache-Control: no-store`
+ * 2. Rank the approved reviews, one random row per shopper, and count them
+ * 3. Keep every rank-1 row when there are more than ten reviews; keep all rows
+ *    when there are ten or fewer
+ * 4. Read the reviewers' Google profile pictures in one query
+ * 5. Map the rows to reviews, normalising `rating`, the version label and `createdAt`
+ * 6. Return `200` with `Cache-Control: no-store`
  */
-export async function GET(req: NextRequest) {
-  const url = new URL(req.url);
-  const parsed = spotlightReviewsQuerySchema.safeParse({
-    limit: url.searchParams.get("limit") ?? undefined,
-  });
-  if (!parsed.success) {
-    return invalidInput(parsed.error.flatten().fieldErrors);
-  }
-
-  const { limit } = parsed.data;
-
+export async function GET() {
   const pool = await getPool();
 
   try {
-    /* `ORDER BY RAND()` is fine at this table's size, and a fresh draw on every
+    /* `reviewer_rank` collapses each shopper to one random review, so a single
+       person cannot fill the strip. `approved_total` decides whether that spread
+       is in force: above ten reviews only rank 1 survives, at ten or below every
+       review is kept so the strip is never left half empty.
+
+       `ORDER BY RAND()` is fine at this table's size, and a fresh draw on every
        request is the whole point: a cached strip would repeat the same faces. */
     const [rows] = await pool.query<SpotlightRow[]>(
       `SELECT r.id, r.rating, r.title, r.comment, r.reviewer_name,
               r.user_id, r.created_at,
               v.id AS variant_id, v.sku AS variant_sku, v.name AS variant_name,
               p.code AS product_code, p.name AS product_name
-       FROM product_reviews r
+       FROM (
+         SELECT id,
+                ROW_NUMBER() OVER (
+                  PARTITION BY COALESCE(user_id, reviewer_name)
+                  ORDER BY RAND()
+                ) AS reviewer_rank,
+                COUNT(*) OVER () AS approved_total
+         FROM product_reviews
+         WHERE is_hidden = 0
+       ) ranked
+       JOIN product_reviews r ON r.id = ranked.id
        LEFT JOIN product_variants v ON v.id = r.variant_id
        LEFT JOIN products p ON p.id = r.product_id
-       WHERE r.is_hidden = 0
+       WHERE ranked.approved_total <= ? OR ranked.reviewer_rank = 1
        ORDER BY RAND()
        LIMIT ?`,
-      [limit * 2],
+      [SPOTLIGHT_LIMIT, SPOTLIGHT_LIMIT],
     );
-
-    /* One card per shopper: the same person reviewing three versions should not
-       fill the strip, so the over-fetched rows are collapsed here. */
-    const picked: SpotlightRow[] = [];
-    const seenReviewers = new Set<string>();
-    for (const row of rows) {
-      const key = row.user_id ?? row.reviewer_name;
-      if (seenReviewers.has(key)) continue;
-      seenReviewers.add(key);
-      picked.push(row);
-      if (picked.length === limit) break;
-    }
 
     const avatars = await fetchUserAvatars(
       pool,
-      picked.map((row) => row.user_id),
+      rows.map((row) => row.user_id),
     );
 
-    const reviews: PublicSpotlightReview[] = picked.map((row) => ({
+    const reviews: PublicSpotlightReview[] = rows.map((row) => ({
       id: row.id,
       rating: Number(row.rating),
       title: row.title,

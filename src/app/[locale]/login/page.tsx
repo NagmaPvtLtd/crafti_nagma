@@ -1,6 +1,6 @@
 import LoginForm from "../../(components)/Pages/LoginClient";
 
-export const metadata = { title: "Sign in · Crafti Nagma" };
+export const metadata = { title: "Login · Crafti Nagma" };
 
 export default function LoginPage() {
   return <LoginForm />;
