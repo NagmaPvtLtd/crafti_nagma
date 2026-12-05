@@ -1869,6 +1869,27 @@
       "emptyBody": "Start shopping to see your orders here and track your journey from crafting to delivery."
     }
   },
+  "installBanner": {
+    "title": "Get our app",
+    "subtitle": "Shop faster, right from your home screen",
+    "install": "Install",
+    "close": "Close install banner",
+    "ios": {
+      "title": "Install this app on your iPhone",
+      "stepShare": "Tap the Share button in Safari’s toolbar",
+      "stepAddToHome": "Scroll down and tap “Add to Home Screen”",
+      "stepConfirm": "Tap “Add” in the top right corner",
+      "gotIt": "Got it"
+    }
+  },
+  "offline": {
+    "title": "You’re offline",
+    "subtitle": "No internet on this device right now.",
+    "checking": "Checking your connection…",
+    "hint": "Check your connection and try again. Your cart and wishlist are safe.",
+    "retry": "Try again",
+    "home": "Go home"
+  },
   "errors": {
     "generic": "Something went wrong. Please try again.",
     "network": "Could not reach the server. Check your connection and try again."

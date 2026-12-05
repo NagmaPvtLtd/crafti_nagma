@@ -54,6 +54,7 @@ export const LOCALE_SCOPED_PREFIXES = [
   "/care-guide",
   "/how-it-is-made",
   "/policy",
+  "/offline",
   "/cart",
   "/dashboard",
   "/login",
