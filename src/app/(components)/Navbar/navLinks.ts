@@ -81,6 +81,25 @@ export const CUSTOMER_LINKS: NavLink[] = [
 ];
 
 /* ------------------------------------------------------------------ */
+/*  GUEST — logged-out visitors                                        */
+/* ------------------------------------------------------------------ */
+export const GUEST_LINKS: NavLink[] = [
+  { href: "/", label: "Home", labelKey: "home", icon: Home, exact: true },
+  {
+    href: "/categories",
+    label: "Categories",
+    labelKey: "categories",
+    icon: LayoutGrid,
+  },
+  {
+    href: "/collections",
+    label: "Collections",
+    labelKey: "collections",
+    icon: ShoppingBag,
+  },
+];
+
+/* ------------------------------------------------------------------ */
 /*  MANAGER — A-Z                                                      */
 /* ------------------------------------------------------------------ */
 export const MANAGER_LINKS: NavLink[] = [

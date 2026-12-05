@@ -17,6 +17,9 @@ import CraftiNagma from "../../../assets/images/avatar_v1.png";
 import PageWrapper from "../utils/PageWrapper";
 import { SectionDivider, SectionEyebrow } from "../utils/SectionDiv";
 import { Link } from "../../../i18n/routing";
+import SlotNumber from "../utils/SlotNumber";
+import { useHappyCustomers } from "../utils/useHappyCustomers";
+import LandingProducts from "./LandingProducts";
 import LandingReviews from "./LandingReviews";
 
 /* Every text field is a `home.*` message key — the strings live in the
@@ -29,12 +32,13 @@ const LANDING_CONTENT = {
     tagline: "hero.tagline",
     description: "hero.description",
     rating: 5,
-    ratingCount: "120+",
-    ratingCopy: "hero.ratingCopy",
+    /* Split around the live number, which rolls in its own slot reels. */
+    ratingCopyBefore: "hero.ratingCopy1",
+    ratingCopyAfter: "hero.ratingCopy2",
   },
 
+  /* The customer figure is live: base 120 + completed orders (see Stat). */
   stats: [
-    { value: "120+", labelKey: "statCustomers" },
     { value: "100%", labelKey: "statHandmade" },
     { value: "1-2 week", labelKey: "statCraftTime" },
     { value: "India-Wide", labelKey: "statShipping" },
@@ -177,6 +181,9 @@ export default function Landing() {
     LANDING_CONTENT;
   const t = useTranslations("home");
 
+  /* Base + completed orders, in slot reels; see useHappyCustomers. */
+  const { value: happyCustomers, ready: ordersCounted } = useHappyCustomers();
+
   return (
     <PageWrapper variant="content" position="fixed">
       <style dangerouslySetInnerHTML={{ __html: HERO_CSS }} />
@@ -214,6 +221,11 @@ export default function Landing() {
                 {t(hero.description)}
               </p>
 
+              {/* Phones: the product loop sits right above View collections. */}
+              <div className="mt-6 text-left sm:hidden">
+                <LandingProducts />
+              </div>
+
               <div className="mt-7 flex flex-col gap-2.5 sm:mt-9 sm:flex-row sm:justify-center md:justify-start">
                 <Link
                   href="/collections"
@@ -237,7 +249,16 @@ export default function Landing() {
                     <Star key={i} className="h-3 w-3 fill-current" />
                   ))}
                 </span>
-                <span>{t(hero.ratingCopy, { count: hero.ratingCount })}</span>
+                <span className="inline-flex flex-wrap items-center gap-1">
+                  {t(hero.ratingCopyBefore)}
+                  <SlotNumber
+                    value={happyCustomers}
+                    animate={ordersCounted}
+                    suffix="+"
+                    className="font-semibold text-stone-700"
+                  />
+                  {t(hero.ratingCopyAfter)}
+                </span>
               </p>
             </div>
 
@@ -299,11 +320,31 @@ export default function Landing() {
           </div>
         </section>
 
-        <SectionDivider className="mx-auto max-w-7xl px-4 sm:px-6" />
+        <section className="relative">
+          <SectionDivider className="mx-auto max-w-7xl px-4 sm:px-6" />
+        </section>
+
+        {/* Products sit above the info strip on desktop … */}
+        <section className="relative hidden sm:block">
+          <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+            <LandingProducts />
+          </div>
+          <SectionDivider className="mx-auto max-w-7xl px-4 sm:px-6" />
+        </section>
 
         <section className="relative">
-          <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10">
+          <div className="mx-auto max-w-7xl px-4 py-8 pb-4 sm:px-6 sm:py-10">
             <div className="grid grid-cols-2 gap-x-3 gap-y-5 rounded-2xl border border-white/60 bg-white/85 px-5 py-6 backdrop-blur-sm sm:grid-cols-4 sm:gap-x-4 sm:gap-y-6 sm:rounded-3xl sm:px-6 sm:py-8">
+              <Stat
+                value={
+                  <SlotNumber
+                    value={happyCustomers}
+                    animate={ordersCounted}
+                    suffix="+"
+                  />
+                }
+                label={t("statCustomers")}
+              />
               {stats.map((s) => (
                 <Stat key={s.value} value={s.value} label={t(s.labelKey)} />
               ))}
@@ -311,7 +352,9 @@ export default function Landing() {
           </div>
         </section>
 
-        <SectionDivider className="mx-auto max-w-7xl px-4 sm:px-6" />
+        <section className="relative">
+          <SectionDivider className="mx-auto max-w-7xl px-4 sm:px-6" />
+        </section>
 
         <section className="relative">
           <div className="mx-auto w-full max-w-7xl px-4 py-12 text-center sm:px-6 sm:py-16 md:py-20">
@@ -328,7 +371,9 @@ export default function Landing() {
           </div>
         </section>
 
-        <SectionDivider className="mx-auto max-w-7xl px-4 sm:px-6" />
+        <section className="relative">
+          <SectionDivider className="mx-auto max-w-7xl px-4 sm:px-6" />
+        </section>
 
         <section className="relative">
           <div className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 sm:py-16">
@@ -360,7 +405,9 @@ export default function Landing() {
           </div>
         </section>
 
-        <SectionDivider className="mx-auto max-w-7xl px-4 sm:px-6" />
+        <section className="relative">
+          <SectionDivider className="mx-auto max-w-7xl px-4 sm:px-6" />
+        </section>
 
         <section className="relative">
           <div className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 sm:py-16">
@@ -403,7 +450,9 @@ export default function Landing() {
           </div>
         </section>
 
-        <SectionDivider className="mx-auto max-w-7xl px-4 sm:px-6" />
+        <section className="relative">
+          <SectionDivider className="mx-auto max-w-7xl px-4 sm:px-6" />
+        </section>
 
         <section className="relative">
           <div className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 sm:py-16">
@@ -418,7 +467,9 @@ export default function Landing() {
           </div>
         </section>
 
-        <SectionDivider className="mx-auto max-w-7xl px-4 sm:px-6" />
+        <section className="relative">
+          <SectionDivider className="mx-auto max-w-7xl px-4 sm:px-6" />
+        </section>
 
         <section className="relative">
           <div className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 sm:py-16 md:py-20">
@@ -433,8 +484,6 @@ export default function Landing() {
               />
 
               <div className="relative">
-                <SectionDivider className="mx-auto mb-4 max-w-xs" />
-
                 <h2 className="text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
                   {t(finalCta.heading)}
                 </h2>
@@ -467,16 +516,18 @@ export default function Landing() {
           </div>
         </section>
 
-        <SectionDivider className="mx-auto max-w-7xl px-4 pb-8 sm:px-6" />
+        <section className="relative">
+          <SectionDivider className="mx-auto max-w-7xl px-4 pb-8 sm:px-6" />
+        </section>
       </div>
     </PageWrapper>
   );
 }
 
-function Stat({ value, label }: { value: string; label: string }) {
+function Stat({ value, label }: { value: React.ReactNode; label: string }) {
   return (
     <div className="text-center">
-      <p className="text-base font-semibold tracking-tight text-stone-900 sm:text-xl md:text-2xl">
+      <p className="flex justify-center text-base font-semibold tracking-tight text-stone-900 tabular-nums sm:text-xl md:text-2xl">
         {value}
       </p>
       <p className="mt-1 text-[10px] font-medium uppercase tracking-wider text-rose-500/80 sm:text-[11px]">

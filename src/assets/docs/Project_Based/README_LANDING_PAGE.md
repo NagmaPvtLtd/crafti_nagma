@@ -1,0 +1,233 @@
+# Landing page — product loop, reviews and live happy-customer count
+
+This document describes the public home page at `/` (and its `/hi` locale
+counterpart) as it stands today: the components, the landing-only API tree,
+how the product and review strips choose their cards, and how the customer
+figure stays live without blocking the first paint.
+
+> Every landing-specific API lives under
+> `src/app/api/public/landing-page/`. Do not add a new landing request to the
+> heavy `/api/public/collections` route, and do not put a landing-only route
+> somewhere else in `src/app/api/public/`.
+
+## 1. Related files
+
+| Layer | File |
+| --- | --- |
+| Route | `src/app/[locale]/page.tsx` |
+| Page composition | `src/app/(components)/Pages/Landing.tsx` |
+| Product strip | `src/app/(components)/Pages/LandingProducts.tsx` |
+| Review strip + overlay | `src/app/(components)/Pages/LandingReviews.tsx` |
+| Product picker / DTO mapper | `src/utils/Product/landingProducts.util.ts` |
+| Shared strip slot count | `src/utils/Product/landingProducts.constants.ts` |
+| Live customer hook | `src/app/(components)/utils/useHappyCustomers.ts` |
+| About-page wrapper | `src/app/(components)/utils/HappyCustomersValue.tsx` |
+| Slot-machine number | `src/app/(components)/utils/SlotNumber.tsx` |
+| Landing DTOs | `src/types/Collection.types.ts`, `src/types/Order.types.ts` |
+| API — products | `src/app/api/public/landing-page/slider-hero-products/route.ts` |
+| API — reviews | `src/app/api/public/landing-page/reviews-hero-random/route.ts` |
+| API — completed orders | `src/app/api/public/landing-page/total-orders-completed/route.ts` |
+
+## 2. Page composition and strip placement
+
+`Landing.tsx` owns all copy and section order. Text comes from the `home.*`
+message namespace; icons, numbers and hrefs stay in code.
+
+`LandingProducts` is mounted twice because the strip sits in two different
+places depending on viewport:
+
+- **Phones** (`sm:hidden`): inside the hero copy, directly above the
+  **View collections** button, after the hero description.
+- **Tablet / desktop** (`hidden sm:block`): a section between the hero divider
+  and the four-info strip (`120+ customers`, `100% handmade`, `1-2 week`,
+  `India-Wide`).
+
+Both copies are separate React trees and React Strict Mode mounts each effect
+twice in development. `LandingProducts.tsx` keeps one module-level in-flight
+promise, so the four mounts result in one network request and both layouts
+show the same random draw. The promise clears when it settles, so a later
+navigation draws again.
+
+## 3. Landing API tree
+
+All three endpoints are public `GET` routes, run on the Node runtime, set
+`dynamic = "force-dynamic"`, and return `Cache-Control: no-store` — a just-
+featured product, a new review, or a delivered order must show on the next
+page load. Each catches database errors and returns a JSON `500`; the client
+treats failure as a decorative, non-blocking failure.
+
+| Endpoint | Returns | Used by |
+| --- | --- | --- |
+| `/api/public/landing-page/slider-hero-products` | `{ ok: true, products: LandingProduct[] }` | `LandingProducts` |
+| `/api/public/landing-page/reviews-hero-random` | `{ ok: true, reviews: PublicSpotlightReview[] }` | `LandingReviews` |
+| `/api/public/landing-page/total-orders-completed` | `{ ok: true, count: number }` | `useHappyCustomers` |
+
+The global `/api/public/heartbeat` remains outside this folder because it is
+not landing-specific.
+
+## 4. Product strip
+
+### 4.1 Picking the cards
+
+`getLandingProducts()` in `landingProducts.util.ts` does the selection; the
+client only renders the returned order. `LANDING_STRIP_SLOTS = 20` is shared by
+the route and the client.
+
+Candidates must be `products.status = 'active'` and have at least one active
+`product_variants` row.
+
+1. **Featured first.** Every active, sellable product with
+   `COALESCE(is_featured, 0) = 1`, ordered like the catalogue:
+   `orders_count DESC, created_at DESC`.
+2. **Random fillers.** Remaining slots are filled from products with
+   `COALESCE(is_featured, 0) = 0` using `ORDER BY RAND()`. The `= 0` filter
+   is what guarantees a featured product cannot be picked twice.
+3. **Hard cap.** At most 20 products. A defensive `Set` removes duplicates
+   if `is_featured` changes between the two queries.
+
+The result can be shorter than 20 when the catalogue does not have that many
+sellable products. The client slices to 20 again only as a guard.
+
+### 4.2 Card data
+
+The payload is deliberately flat and smaller than the collections payload:
+
+```json
+{
+  "id": "prod_...",
+  "name": "Hand Embroidered Floral Hair Clips – Set of 3",
+  "briefDescription": "Set of 3 hand-embroidered floral ...",
+  "imageUrl": "https://ik.imagekit.io/.../clips.webp",
+  "reviews": { "average": 4.5, "count": 2 },
+  "href": "/collections/embroidered-floral-clip/all/LISD-P2600-8BY3",
+  "variantHref": "/collections/...?...variant=HLRF-P2601-4XDK"
+}
+```
+
+No price, code, stock, description HTML, category tree, search metadata, or
+review list is sent. `priceFrom` was removed when the card dropped its price.
+
+The display variant follows the same rule as the collections page: featured
+variant first, then the variant with the fewest non-default option values
+(the plain pack), then oldest / id. The image is the first image of that
+variant, falling back to any variant image. `variantHref` carries the SKU as
+`?variant=...`, so a card click opens the exact version shown.
+
+### 4.3 Card UI and Embla
+
+- Photo is 56px (`sm:68px`), title is clamped to two lines.
+- If the product has reviews: five stars plus `4.5 (2)`.
+- If it has none: the rating line is replaced by the product's
+  `briefDescription`, one line, ellipsised (`truncate`; full text is in the
+  `title` attribute).
+- Price is never shown.
+- Cards are 1/2 width on phones, 1/3 at `sm`, 1/4 at `lg`, 1/5 at `xl`.
+- Embla uses `loop: true`, `align: "start"`, `containScroll: false`,
+  `dragFree: true`.
+- Autoplay advances every 2600ms only when there are at least four items; it
+  pauses on hover, pointer down/up and when the tab is hidden.
+- The overflow viewport has `py-2` so the card's `shadow-sm` is not clipped.
+  White-to-transparent fades sit over both ends (`w-6`, `sm:w-20`).
+- A failed or empty request returns `null`, leaving no gap.
+
+> Keep `DISPLAY_VARIANT_SELECT` in this module in sync with the one in
+> `/api/public/collections/route.ts`. They intentionally quote the same version.
+
+## 5. Review strip
+
+`LandingReviews.tsx` fetches `/api/public/landing-page/reviews-hero-random`.
+The endpoint is fixed at **10 cards**; no `limit` query parameter exists.
+
+### 5.1 Selection
+
+- Only approved reviews (`is_hidden = 0`).
+- Random order, new draw on every request (`ORDER BY RAND()`).
+- When more than 10 approved reviews exist, a window function ranks reviews
+  per shopper (`COALESCE(user_id, reviewer_name)`) and keeps only rank 1, so
+  one person cannot fill the strip. With 10 or fewer, all reviews are kept so
+  the strip is not half empty.
+- Reviewer avatars come from `users.google_profile_picture`; a missing image
+  falls back to initials in `UserAvatar`.
+
+### 5.2 Cards and overlay
+
+The card shows only stars, the optional title, the comment clamped to three
+lines, and the reviewer avatar/name. The product/version and price line stays
+out of the card. Clicking opens the full-screen overlay, which carries the
+full comment and the `Open product` link (version preselected when possible).
+The overlay is portaled, locks body scroll, and closes on Esc or the cross.
+
+The strip loops when there is more than one review and exposes previous / next
+buttons; edge fades dissolve cards into the page. It does not autoplay.
+
+While loading it shows a skeleton; a failed request shows the localized
+`reviewsUnavailable` message; an empty draw shows the review invitation.
+
+## 6. Live happy-customer figure
+
+`baseHappyCustomers = 120` lives in `src/utils/main.util.ts`. The displayed
+number is:
+
+```text
+baseHappyCustomers + completed orders
+```
+
+`useHappyCustomers` shares one in-flight request across all mounted consumers
+(landing hero, landing stats, About stats, and Strict Mode duplicates). A
+missing/failed response leaves the figure at 120. Only a positive count marks
+the value `ready`, which is what starts the slot animation — the first paint
+does not spin when there is nothing to roll.
+
+`SlotNumber` splits the number into digit reels, exposes the real value once
+to screen readers, and respects `prefers-reduced-motion`. The same number is
+used in the hero rating line, the four-stat strip, and the About page
+(`HappyCustomersValue`). The old hardcoded `about.stats.customers.value` in
+`en.json` / `hi.json` must not come back.
+
+`completed` currently means `orders.order_status = 'delivered'`. When the
+orders module grows, revisit whether a shopper with several orders should
+count once (`COUNT(DISTINCT user_id)`) — keep the `{ ok, count }` shape stable.
+
+## 7. Copy and translations
+
+- Page copy: `home.*`.
+- Strip aria label, rating label, no-review fallback: `homeStrip.*`.
+- Review section headings and fallback messages: `home.testimonials.*` and
+  `home.reviews*`.
+
+Keep `en.json` and `hi.json` at parity:
+
+```bash
+node scripts/i18n-check.mjs
+```
+
+Product names, review text and brief descriptions come from the database and
+are not translated.
+
+## 8. Adding or changing a landing endpoint
+
+1. Create `src/app/api/public/landing-page/<name>/route.ts`.
+2. Keep it a public `GET`; add `dynamic = "force-dynamic"` and
+   `runtime = "nodejs"`.
+3. Select only the columns the card needs. Do not proxy the collections
+   payload.
+4. Return `Cache-Control: no-store`; on failure return a readable JSON `500`
+   and log with a `[PUBLIC ...]` prefix.
+5. Dedupe client requests when two layouts mount the same data.
+6. Update this document if the contract or selection rule changes.
+
+## 9. Verification
+
+```bash
+npx tsc --noEmit
+npx eslint "src/app/(components)/Pages/Landing*.tsx" \
+  "src/app/(components)/utils/useHappyCustomers.ts" \
+  "src/utils/Product/landingProducts.util.ts" \
+  "src/app/api/public/landing-page"
+node scripts/i18n-check.mjs
+```
+
+On `/`, the network panel should show one slider request, one completed-
+orders request, and the reviews request — even though two product strips are
+mounted. The strip should have no `₹`, show `4.5 (2)` for reviewed products,
+and show a truncated description when there are no reviews.

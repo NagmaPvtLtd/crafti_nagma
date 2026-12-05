@@ -10,7 +10,7 @@ Related files:
 
 | Layer                       | File                                                                                |
 | --------------------------- | ----------------------------------------------------------------------------------- |
-| Landing page                | `src/app/(components)/Pages/Collections.tsx`                                        |
+| Collections landing         | `src/app/(components)/Pages/Collections.tsx`                                        |
 | Category / subcategory page | `src/app/(components)/Pages/CollectionBrowse.tsx`                                   |
 | Single product page         | `src/app/(components)/Pages/CollectionProduct.tsx`                                  |
 | Shared product card         | `src/app/(components)/Pages/CollectionCard.tsx`                                     |
@@ -21,7 +21,7 @@ Related files:
 | API — list / tree           | `src/app/api/public/collections/route.ts`                                           |
 | API — one product           | `src/app/api/public/collections/product/route.ts`                                   |
 | API — reviews list / submit | `src/app/api/public/reviews/route.ts`, `src/app/api/public/reviews/submit/route.ts` |
-| API — random reviews        | `src/app/api/public/reviews/random/route.ts`                                        |
+| API — home review strip     | `src/app/api/public/landing-page/reviews-hero-random/route.ts`                       |
 | Shared DTOs                 | `src/types/Collection.types.ts`                                                     |
 
 ---

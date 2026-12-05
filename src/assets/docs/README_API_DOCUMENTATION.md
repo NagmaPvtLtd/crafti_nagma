@@ -2,9 +2,7 @@
 
 > **Purpose:** This file is the standard for documenting API route handlers in this
 > repository. Give this file to an AI (or a developer) together with a route file and
-> the instruction _"read these instructions and write the API documentation for this
-> route"_ — the result must look like the JSDoc block in
-> `src/app/api/admin/manual-booking/create/route.ts`.
+> the instruction \_"read these instructions and write the API documentation for this
 
 ---
 
