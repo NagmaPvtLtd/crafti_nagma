@@ -31,7 +31,7 @@ interface SpotlightRow extends RowDataPacket {
 }
 
 /* -------------------------------------------------------------------------- */
-/* GET /api/public/reviews/random */
+/* GET /api/public/landing-page/reviews-hero-random */
 /* -------------------------------------------------------------------------- */
 
 /**
@@ -74,9 +74,9 @@ interface SpotlightRow extends RowDataPacket {
  * 6. Return `200` with `Cache-Control: no-store`
  */
 export async function GET() {
-  const pool = await getPool();
-
   try {
+    const pool = await getPool();
+
     /* `reviewer_rank` collapses each shopper to one random review, so a single
        person cannot fill the strip. `approved_total` decides whether that spread
        is in force: above ten reviews only rank 1 survives, at ten or below every
@@ -138,7 +138,7 @@ export async function GET() {
       },
     });
   } catch (err) {
-    console.error("[PUBLIC REVIEWS - RANDOM]", err);
+    console.error("[PUBLIC REVIEWS - HERO RANDOM]", err);
     return NextResponse.json(
       { error: "Could not load the reviews" },
       { status: 500 },

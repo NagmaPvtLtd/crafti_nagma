@@ -34,7 +34,7 @@ export async function GET() {
       },
     });
   } catch (err) {
-    console.error("[PUBLIC LANDING COLLECTIONS - GET]", err);
+    console.error("[PUBLIC LANDING PRODUCTS - GET]", err);
     return NextResponse.json(
       { error: "Could not load the landing products" },
       { status: 500 },

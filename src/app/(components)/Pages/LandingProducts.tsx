@@ -39,7 +39,7 @@ type StripItem = {
 
 /**
  * Builds one slide's model from a landing product. The link is `variantHref`
- * so the click lands on the exact version the photo and price belong to.
+ * so the click lands on the exact version the photo and rating belong to.
  */
 function toStripItem(product: LandingProduct): StripItem {
   return {
@@ -85,8 +85,8 @@ function loadLandingItems(): Promise<StripItem[]> {
  *
  * The loop is carried by `loop` plus a gentle autoplay timer that advances one
  * slide at a time and pauses while the shopper presses, hovers or drags the
- * strip, so a card is never whisked away mid-tap. Cards are 72px (88px from
- * `sm`) tall, so the strip reads as a shelf and never takes over the page.
+ * strip, so a card is never whisked away mid-tap. Photos are 56px (68px from
+ * `sm`), so the strip reads as a shelf and never takes over the page.
  * Classic autoplay is used rather than Embla's Tween plugin because the repo
  * ships only `embla-carousel-react`. The API failures are silent on purpose:
  * a decorative strip that cannot load simply is not there.

@@ -64,7 +64,7 @@ const ACTIVE_VARIANT_EXISTS = `
              AND v.status = 'active')`;
 
 /*
- * A product with no active variant has no price or photo to show, so it is
+ * A product with no active variant has no card version to show, so it is
  * never a candidate for the strip. is_featured is nullable in older rows;
  * COALESCE keeps those rows in the random pool instead of dropping them.
  */
