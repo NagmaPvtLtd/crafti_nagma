@@ -1,3 +1,8 @@
+# IMPORT
+
+- First check if the zod is installed in this project and if this project is actually running on the typescript types or zod. It could be possible that zod was never used in it so in that case ask for confirmation before integrating zod by mistake when in reality the project had nothing to do with zod.
+- Confirm before executing this zod documentation
+
 # Notes
 
 - We are using zod to make frontend and backend validation easy
