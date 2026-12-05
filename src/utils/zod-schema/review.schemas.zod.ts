@@ -155,15 +155,6 @@ export const publicReviewsQuerySchema = z.object({
 
 export type PublicReviewsQueryInput = z.infer<typeof publicReviewsQuerySchema>;
 
-/** `GET /api/public/reviews/random` — how many cards the landing strip wants. */
-export const spotlightReviewsQuerySchema = z.object({
-  limit: z.coerce.number().int().min(1).max(20).default(10),
-});
-
-export type SpotlightReviewsQueryInput = z.infer<
-  typeof spotlightReviewsQuerySchema
->;
-
 /** `GET /api/admin/reviews` — the review manager's search and paging. */
 export const reviewListQuerySchema = z.object({
   search: z
@@ -260,7 +251,7 @@ export const publicReviewsResponseSchema = z.object({
   }),
 });
 
-/** `GET /api/public/reviews/random` */
+/** `GET /api/public/landing-page/reviews-hero-random` */
 export const spotlightReviewsResponseSchema = z.object({
   ok: z.literal(true),
   reviews: z.array(

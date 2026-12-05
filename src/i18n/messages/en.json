@@ -376,7 +376,8 @@
       "brand": "Crafti Nagma",
       "tagline": "Stitch by stitch, made just for you.",
       "description": "Cozy crochet gifts, embroidery hoops, and custom decor — every piece handcrafted in small batches by one pair of hands, never mass-produced.",
-      "ratingCopy": "Happy {count} handcraft lovers!"
+      "ratingCopy1": "Happy",
+      "ratingCopy2": "handcraft lovers!"
     },
     "heroPrimaryCta": "View collections",
     "heroSecondaryCta": "Request a custom piece",
@@ -439,6 +440,11 @@
       "footnote": "Free shipping on special occasions! · Ships India-wide"
     }
   },
+  "homeStrip": {
+    "label": "Featured handmade pieces",
+    "ratingLabel": "{average} out of 5 from {count} reviews",
+    "noReviews": "No reviews yet"
+  },
   "category": {
     "productsAvailable": "{count, plural, =1 {1 product available!} other {# products available!}}"
   },
@@ -466,7 +472,6 @@
     "lead": "Crafti Nagma started as a quiet hobby in a small room in India — and grew into a tiny homegrown startup. From amigurumi cuties to embroidered wall art, every piece is made to order, made slowly, and made to last.",
     "stats": {
       "customers": {
-        "value": "120+",
         "label": "Happy customers"
       },
       "handmade": {

@@ -21,7 +21,7 @@ Related files:
 | API — list / tree           | `src/app/api/public/collections/route.ts`                                           |
 | API — one product           | `src/app/api/public/collections/product/route.ts`                                   |
 | API — reviews list / submit | `src/app/api/public/reviews/route.ts`, `src/app/api/public/reviews/submit/route.ts` |
-| API — random reviews        | `src/app/api/public/reviews/random/route.ts`                                        |
+| API — random reviews        | `/api/public/landing-page/reviews-hero-random`                                      |
 | Shared DTOs                 | `src/types/Collection.types.ts`                                                     |
 
 ---

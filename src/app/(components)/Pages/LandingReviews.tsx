@@ -32,9 +32,6 @@ import type {
 /* Embla, each card opening the review full-screen on a white canvas. */
 /* -------------------------------------------------------------------------- */
 
-/** How many cards the strip asks the random endpoint for. */
-const CARD_COUNT = 10;
-
 /** The version the review is about, falling back to its product. */
 function productLine(review: PublicSpotlightReview): string | null {
   return review.variantName ?? review.productName ?? null;
@@ -56,14 +53,15 @@ export default function LandingReviews() {
 
   const closeOverlay = useCallback(() => setActive(null), []);
 
-  /* One random draw per mount, so a refresh never replays the same faces. */
+  /* One random draw per mount, so a refresh never replays the same faces.
+     The endpoint is fixed at ten cards, so there is no limit to send. */
   useEffect(() => {
     let cancelled = false;
 
     void axios
-      .get<SpotlightReviewsResponse>("/api/public/reviews/random", {
-        params: { limit: CARD_COUNT },
-      })
+      .get<SpotlightReviewsResponse>(
+        "/api/public/landing-page/reviews-hero-random",
+      )
       .then((response) => {
         if (cancelled) return;
         const parsed = spotlightReviewsResponseSchema.safeParse(response.data);
@@ -228,8 +226,6 @@ function ReviewCard({
   review: PublicSpotlightReview;
   onOpen: (review: PublicSpotlightReview) => void;
 }) {
-  const line = productLine(review);
-
   return (
     <button
       type="button"
@@ -238,10 +234,20 @@ function ReviewCard({
     >
       <Stars value={review.rating} size={14} />
 
+      {review.title && (
+        <p className="mt-3 line-clamp-2 wrap-break-word text-sm font-semibold leading-snug text-stone-900">
+          {review.title}
+        </p>
+      )}
+
       {/* Long reviews are clamped to three lines with a trailing ellipsis; the
-          full words are one click away, in the full-screen view below. */}
+          full words, and the piece they are about, are one click away. */}
       {review.comment && (
-        <p className="mt-3 line-clamp-3 wrap-break-word whitespace-pre-line text-sm leading-relaxed text-stone-600">
+        <p
+          className={`${
+            review.title ? "mt-1.5" : "mt-3"
+          } line-clamp-3 wrap-break-word whitespace-pre-line text-sm leading-relaxed text-stone-600`}
+        >
           {review.comment}
         </p>
       )}
@@ -252,14 +258,9 @@ function ReviewCard({
           image={review.reviewerImage}
           size={36}
         />
-        <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-stone-900">
-            {review.reviewerName}
-          </p>
-          {line && (
-            <p className="truncate text-[11px] text-stone-500">{line}</p>
-          )}
-        </div>
+        <p className="min-w-0 truncate text-sm font-semibold text-stone-900">
+          {review.reviewerName}
+        </p>
       </div>
     </button>
   );

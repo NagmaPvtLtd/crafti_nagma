@@ -4,6 +4,7 @@ import AboutLayout, {
   AboutCard,
   AboutFooterLinks,
 } from "../../(components)/About/AboutLayout";
+import HappyCustomersValue from "../../(components)/utils/HappyCustomersValue";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("about");
@@ -28,8 +29,12 @@ export default async function AboutPage() {
       <section className="grid grid-cols-2 gap-x-3 gap-y-5 rounded-2xl border border-white/60 bg-white/85 px-5 py-6 backdrop-blur-sm sm:grid-cols-4 sm:rounded-3xl sm:px-6 sm:py-8">
         {STATS.map((stat) => (
           <div key={stat} className="text-center">
-            <p className="text-lg font-semibold text-stone-900 sm:text-xl">
-              {t(`stats.${stat}.value`)}
+            <p className="flex justify-center text-lg font-semibold text-stone-900 tabular-nums sm:text-xl">
+              {stat === "customers" ? (
+                <HappyCustomersValue />
+              ) : (
+                t(`stats.${stat}.value`)
+              )}
             </p>
             <p className="mt-1 text-[11px] text-stone-500 sm:text-xs">
               {t(`stats.${stat}.label`)}
