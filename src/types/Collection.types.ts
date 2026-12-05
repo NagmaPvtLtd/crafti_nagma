@@ -29,6 +29,37 @@ export type CollectionProduct = {
   subcategory: CollectionCategoryRef | null;
   /** `/collections/{category}/{subcategory}/{code}` */
   href: string;
+  /**
+   * `href` with the card's display variant preselected
+   * (`?variant=<sku>`), so opening a card starts on the version whose photo
+   * and price it quoted. Falls back to `href` when no active variant exists.
+   */
+  variantHref: string;
+};
+
+/**
+ * One card's worth of data for the landing product loop. Deliberately smaller
+ * than `CollectionProduct`: the strip shows a photo, a name, a from-price and
+ * a link, so the landing endpoint does not need to ship the collections
+ * page's descriptions, stock, review totals or category tree.
+ */
+export type LandingProduct = {
+  id: string;
+  name: string;
+  briefDescription: string | null;
+  imageUrl: string | null;
+  /** Rating across every review of the product (all variants combined). */
+  reviews: { average: number; count: number };
+  /** `/collections/{category}/{subcategory}/{code}` */
+  href: string;
+  /** `href` with the card's display variant preselected. */
+  variantHref: string;
+};
+
+export type LandingCollectionsResponse = {
+  ok: true;
+  /** Featured products first, then a random draw of the rest, max 20. */
+  products: LandingProduct[];
 };
 
 export type CollectionCategory = {

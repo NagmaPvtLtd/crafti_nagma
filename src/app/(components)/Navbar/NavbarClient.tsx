@@ -26,7 +26,7 @@ import {
   useRouter,
 } from "../../../i18n/routing";
 import CartBadge from "./CartBadge";
-import { getSectionsForRole, type NavLink } from "./navLinks";
+import { getSectionsForRole, GUEST_LINKS, type NavLink } from "./navLinks";
 import CraftiNagmaPNG from "../../../assets/images/logo_png_v1.png";
 import { SectionDivider } from "../utils/SectionDiv";
 import UserAvatar from "../utils/UserAvatar";
@@ -407,7 +407,7 @@ export default function NavbarClient({ user }: Props) {
       </header>
 
       <div
-        className={`fixed inset-x-0 top-16 bottom-0 z-30 overflow-y-auto bg-white transition-all duration-200 sm:hidden ${
+        className={`fixed inset-x-0 top-16 bottom-0 z-30 overflow-x-hidden overflow-y-auto bg-white transition-all duration-200 sm:hidden ${
           mobileOpen
             ? "visible translate-y-0 opacity-100"
             : "pointer-events-none invisible -translate-y-2 opacity-0"
@@ -443,42 +443,56 @@ export default function NavbarClient({ user }: Props) {
 
           <SectionDivider size={11} />
 
-          {user &&
-            sections.map((section, idx) => {
-              const isLast = idx === sections.length - 1;
-              return (
-                <div key={idx}>
-                  {section.label && (
-                    <p className="mb-1.5 px-3 text-[10px] font-semibold tracking-wider text-rose-400 uppercase">
-                      {section.labelKey ? menu(section.labelKey) : section.label}
-                    </p>
-                  )}
-                  <div className="space-y-0.5">
-                    {section.links.map((link) => (
-                      <MobileLink
-                        key={link.href}
-                        href={link.href}
-                        onClose={() => setMobileOpen(false)}
-                        icon={link.icon}
-                      >
-                        {link.labelKey ? menu(link.labelKey) : link.label}
-                      </MobileLink>
-                    ))}
-
-                    {isLast && (
-                      <MobileLink
-                        href="/notifications"
-                        onClose={() => setMobileOpen(false)}
-                        icon={Bell}
-                      >
-                        {menu("notifications")}
-                        {/* TODO: add notification count badge here */}
-                      </MobileLink>
+          {user
+            ? sections.map((section, idx) => {
+                const isLast = idx === sections.length - 1;
+                return (
+                  <div key={idx}>
+                    {section.label && (
+                      <p className="mb-1.5 px-3 text-[10px] font-semibold tracking-wider text-rose-400 uppercase">
+                        {section.labelKey ? menu(section.labelKey) : section.label}
+                      </p>
                     )}
+                    <div className="space-y-0.5">
+                      {section.links.map((link) => (
+                        <MobileLink
+                          key={link.href}
+                          href={link.href}
+                          onClose={() => setMobileOpen(false)}
+                          icon={link.icon}
+                        >
+                          {link.labelKey ? menu(link.labelKey) : link.label}
+                        </MobileLink>
+                      ))}
+
+                      {isLast && (
+                        <MobileLink
+                          href="/notifications"
+                          onClose={() => setMobileOpen(false)}
+                          icon={Bell}
+                        >
+                          {menu("notifications")}
+                          {/* TODO: add notification count badge here */}
+                        </MobileLink>
+                      )}
+                    </div>
                   </div>
+                );
+              })
+            : (
+                <div className="space-y-0.5">
+                  {GUEST_LINKS.map((link) => (
+                    <MobileLink
+                      key={link.href}
+                      href={link.href}
+                      onClose={() => setMobileOpen(false)}
+                      icon={link.icon}
+                    >
+                      {link.labelKey ? menu(link.labelKey) : link.label}
+                    </MobileLink>
+                  ))}
                 </div>
-              );
-            })}
+              )}
 
           <LanguageSwitcher
             locale={locale}

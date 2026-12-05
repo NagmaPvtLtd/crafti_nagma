@@ -3,7 +3,10 @@ import { toNumber } from "../../../../utils/Formator/toNumber.util";
 import type { RowDataPacket } from "mysql2";
 
 import { getPool } from "../../../../lib/Database/main.db";
-import { buildProductHref } from "../../../../utils/Product/productHref.util";
+import {
+  buildProductHref,
+  buildVariantHref,
+} from "../../../../utils/Product/productHref.util";
 import type {
   CollectionCategory,
   CollectionCategoryRef,
@@ -68,6 +71,7 @@ interface RangeRow extends RowDataPacket {
 interface DisplayVariantRow extends RowDataPacket {
   product_id: string;
   id: string;
+  sku: string;
   price: number | string;
   compare_at_price: number | string | null;
   is_featured: number | boolean;
@@ -136,7 +140,7 @@ const PRODUCT_SELECT = `
  * break that rule, so ordering it ascending ranks the plain pack first.
  */
 const DISPLAY_VARIANT_SELECT = `
-  SELECT v.product_id, v.id, v.price, v.compare_at_price, v.is_featured,
+  SELECT v.product_id, v.id, v.sku, v.price, v.compare_at_price, v.is_featured,
     (SELECT COUNT(*)
        FROM variant_option_values vov
        JOIN product_option_values pov ON pov.id = vov.option_value_id
@@ -306,7 +310,7 @@ function relevance(
  *   - ok: `true`
  *   - featured: up to 8 featured products (empty when a scope is applied)
  *   - categories: the root category tree with `productCount`, `totalProductCount`, `thumbnailUrl`, `subcategories` and `href`
- *   - products: the scoped / searched / price-filtered list, each with `id`, `code`, `name`, `slug`, `briefDescription`, `isFeatured`, `imageUrl`, `priceFrom`, `priceTo`, `compareAtPrice`, `totalStock`, `reviews { average, count }`, `category`, `subcategory` and `href`
+ *   - products: the scoped / searched / price-filtered list, each with `id`, `code`, `name`, `slug`, `briefDescription`, `isFeatured`, `imageUrl`, `priceFrom`, `priceTo`, `compareAtPrice`, `totalStock`, `reviews { average, count }`, `category`, `subcategory`, `href` and `variantHref` (the same URL with its display variant preselected)
  *   - totalProducts: number of active products before scoping, search or price filters
  *   - priceRange: `{ min, max }` bounds of active variant prices across the whole catalogue
  *   - query: the search term that was served, or `null`
@@ -321,7 +325,7 @@ function relevance(
  *   4. Select categories with their active product counts and a thumbnail from a product inside each category
  *   5. Select product-category links joined to category and parent names
  *   6. Select the catalogue-wide active variant price bounds
- *   7. Group the links by product and map each product (preferring a subcategory link, falling back to a root link), building each `href` with `buildProductHref()`
+ *   7. Group the links by product and map each product (preferring a subcategory link, falling back to a root link), building each `href` with `buildProductHref()` and `variantHref` with `buildVariantHref()`
  *   8. When searching, load the matching tag names per product from both mapping tables
  *   9. Apply the scope: subcategory match first, otherwise root category match, building `scope` with its `found` flag
  *   10. Apply the price filter against each product's displayed price
@@ -453,6 +457,7 @@ export async function GET(req: NextRequest) {
         firstImageByProduct.get(row.id) ??
         row.variant_image ??
         null;
+      const href = buildProductHref(row.code, category, subcategory);
 
       return {
         id: row.id,
@@ -474,7 +479,11 @@ export async function GET(req: NextRequest) {
         },
         category,
         subcategory,
-        href: buildProductHref(row.code, category, subcategory),
+        href,
+        /* The card's links open the version it just quoted. */
+        variantHref: display
+          ? buildVariantHref(row.code, category, subcategory, display.sku)
+          : href,
       };
     });
 

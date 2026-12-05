@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Noto_Sans_Devanagari } from "next/font/google";
@@ -10,6 +10,11 @@ import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
 import { websiteLink } from "../utils/main.util";
+import {
+  PWA_APPLE_ICON_PATH,
+  PWA_MANIFEST_PATH,
+  PWA_THEME_COLOR,
+} from "../utils/pwa.util";
 
 import HomePageHeartbeat from "../hooks/Heartbeat.hook";
 import CustomLoader from "./(components)/CustomLoader";
@@ -18,6 +23,7 @@ import IKProvider from "./(components)/Providers/Imagekit.Provider";
 import Footer from "./(components)/Footer";
 import ScrollToTop from "./(components)/utils/ScrollToTop";
 import WhatsAppFloat from "./(components)/utils/WhatsappFloating";
+import InstallBanner from "./(components)/InstallBanner";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -110,7 +116,21 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: "/assets/avatar_v1.png",
+    apple: PWA_APPLE_ICON_PATH,
   },
+  manifest: PWA_MANIFEST_PATH,
+  appleWebApp: {
+    capable: true,
+    title: "Crafti Nagma",
+    statusBarStyle: "default",
+  },
+  other: {
+    "apple-mobile-web-app-capable": "yes",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: PWA_THEME_COLOR,
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
@@ -132,6 +152,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
               <ScrollToTop />
 
               <WhatsAppFloat />
+              <InstallBanner />
               <Footer />
             </IKProvider>
           </Suspense>
