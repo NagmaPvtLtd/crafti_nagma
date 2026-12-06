@@ -3,11 +3,26 @@ import PolicyLayout from "../../../(components)/Policy/PolicyLayout";
 import { SectionDivider } from "../../../(components)/utils/SectionDiv";
 import { supportMail } from "../../../../utils/main.util";
 
-export const metadata: Metadata = {
-  title: "Cancellation & Refund Policy — Crafti Nagma",
-  description:
-    "How cancellations and refunds work at Crafti Nagma for handmade orders.",
-};
+import { buildPageMetadata } from "../../../../utils/Seo/seo.util";
+
+const TITLE = "Cancellation & Refund Policy — Crafti Nagma";
+const DESCRIPTION =
+  "How cancellations and refunds work at Crafti Nagma for handmade orders.";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+
+  return buildPageMetadata({
+    locale,
+    path: "/policy/cancellation-refund",
+    title: TITLE,
+    description: DESCRIPTION,
+  });
+}
 
 const h2 = "text-base font-semibold text-stone-900 sm:text-lg";
 const p = "text-[15px] leading-7 text-stone-600";

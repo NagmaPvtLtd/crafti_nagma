@@ -302,6 +302,8 @@
     }
   },
   "collections": {
+    "metaTitle": "Collections — Crafti Nagma",
+    "metaDescription": "Browse every handmade collection at Crafti Nagma — crochet plushies, amigurumi, keychains, embroidery hoops, gift sets and custom decor.",
     "browseEyebrow": "Browse our Collection",
     "ourCollection": "Our collection",
     "loadingCatalogue": "Loading the catalogue…",
@@ -331,6 +333,8 @@
     "backToHome": "Back to home"
   },
   "categoryList": {
+    "metaTitle": "Categories — Crafti Nagma",
+    "metaDescription": "Every handmade shelf at Crafti Nagma in one place — pick a category to see all the crochet, embroidery and custom decor inside it.",
     "home": "Home",
     "collections": "Collections",
     "categories": "Categories",
@@ -449,6 +453,8 @@
     "productsAvailable": "{count, plural, =1 {1 product available!} other {# products available!}}"
   },
   "login": {
+    "metaTitle": "Login — Crafti Nagma",
+    "metaDescription": "Log in to your Crafti Nagma account to track orders, save a wishlist and check out faster.",
     "eyebrow": "Account",
     "title": "Welcome back",
     "google": "Continue with Google",
@@ -465,7 +471,8 @@
     "nav": {
       "story": "Our story",
       "how": "How it is made",
-      "care": "Care guide"
+      "care": "Care guide",
+      "contact": "Contact"
     },
     "eyebrow": "About Crafti Nagma",
     "title": "A small handmade studio, built one stitch at a time.",
@@ -609,6 +616,89 @@
     },
     "primaryCta": "Back to our story",
     "secondaryCta": "Browse the collection"
+  },
+  "contact": {
+    "metaTitle": "Contact Us — Crafti Nagma",
+    "metaDescription": "Questions about an order, a custom piece or gifting? Reach Crafti Nagma on WhatsApp, email or Instagram — a real person replies, usually within a working day.",
+    "eyebrow": "Contact Crafti Nagma",
+    "title": "Say hello — a real person answers.",
+    "lead": "Order questions, custom ideas, gifting help, or just a hello. Pick whichever way feels easiest; every message lands with the person who makes your piece, not a support queue.",
+    "whatsappGreeting": "Hello Crafti Nagma! I had a question about…",
+    "emailSubject": "Question for Crafti Nagma",
+    "ogSubtitle": "WhatsApp, email or Instagram — a real person answers.",
+    "channels": {
+      "email": {
+        "label": "Email",
+        "action": "Write to us",
+        "hint": "Best for order details, address changes and anything with a photo attached."
+      },
+      "whatsapp": {
+        "label": "WhatsApp",
+        "action": "Chat with us",
+        "hint": "Quickest for small questions, custom ideas and order updates."
+      },
+      "instagram": {
+        "label": "Instagram",
+        "action": "Send a DM",
+        "hint": "Say hi, see new pieces first, or send an inspiration picture."
+      },
+      "youtube": {
+        "label": "YouTube",
+        "action": "Watch the channel",
+        "hint": "Studio vlogs, packing timelapses and a closer look at how each piece is really made."
+      },
+      "custom": {
+        "label": "Custom order",
+        "action": "Start a custom piece",
+        "hint": "Names, couples, baby showers or bulk gifting — tell us the idea."
+      }
+    },
+    "help": {
+      "eyebrow": "How we can help",
+      "title": "What people write to us about",
+      "items": {
+        "order": {
+          "title": "An order or delivery",
+          "body": "Status, a change of address, a late parcel or something that arrived wrong — send the order ID and it gets looked at."
+        },
+        "custom": {
+          "title": "A custom or bulk piece",
+          "body": "Share the occasion, quantity, colours and deadline, and you will get a price and a timeline back."
+        },
+        "care": {
+          "title": "Care, repair or a small fix",
+          "body": "A loose thread, a cleaning question or a hoop that needs attention — a photo is enough to start."
+        },
+        "gifting": {
+          "title": "Gifting and hampers",
+          "body": "Gift hampers, note cards or personalised wrapping — tell us the budget and date and it can be put together."
+        }
+      }
+    },
+    "details": {
+      "title": "Studio details",
+      "phoneLabel": "Call or WhatsApp",
+      "emailLabel": "Email",
+      "basedLabel": "Based in",
+      "basedValue": "India — shipping nationwide",
+      "replyLabel": "Replies",
+      "replyValue": "Usually within one working day, Mon–Sat"
+    },
+    "note": {
+      "title": "A small note",
+      "body": "Crafti Nagma is one person with a hook, a needle and rather a lot of yarn, so replies can take a little longer on busy weeks. Every message is still read and answered personally."
+    },
+    "prep": {
+      "title": "Before you write",
+      "body": "Two small details save a round trip: your order ID if the question is about an order, and a photo or reference if it is about a custom piece.",
+      "links": {
+        "care": "Read the care guide",
+        "refund": "Shipping & refund policy",
+        "made": "How a piece is made"
+      }
+    },
+    "primaryCta": "Browse the collection",
+    "secondaryCta": "How it is made"
   },
   "admin": {
     "dashboard": {
@@ -1837,6 +1927,8 @@
     }
   },
   "search": {
+    "metaTitle": "Search — Crafti Nagma",
+    "metaDescription": "Search the Crafti Nagma catalogue by product name, tag or category, and filter handmade pieces by price.",
     "eyebrow": "Search",
     "title": "Find handmade treasures.",
     "placeholder": "Search products, tags, categories…",

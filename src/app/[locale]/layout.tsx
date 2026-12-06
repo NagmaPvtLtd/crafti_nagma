@@ -15,6 +15,10 @@ export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));
 }
 
+/* A layout cannot see the pathname, so the canonical URL and its hreflang
+   twins belong to each page (they are built with `buildPageMetadata()`). The
+   layout only carries what is true for every page of the locale: the Open
+   Graph language pair. */
 export async function generateMetadata({
   params,
 }: {
@@ -24,15 +28,9 @@ export async function generateMetadata({
   const isHi = locale === "hi";
 
   return {
-    alternates: {
-      languages: {
-        en: "/",
-        hi: "/hi",
-        "x-default": "/",
-      },
-    },
     openGraph: {
       locale: isHi ? "hi_IN" : "en_US",
+      alternateLocale: isHi ? "en_US" : "hi_IN",
     },
   };
 }

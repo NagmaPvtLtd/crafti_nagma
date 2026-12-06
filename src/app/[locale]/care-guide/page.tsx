@@ -6,10 +6,22 @@ import AboutLayout, {
   AboutFooterLinks,
 } from "../../(components)/About/AboutLayout";
 import { supportMail } from "../../../utils/main.util";
+import { buildPageMetadata } from "../../../utils/Seo/seo.util";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations("careGuide");
-  return { title: t("metaTitle"), description: t("metaDescription") };
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: "careGuide" });
+
+  return buildPageMetadata({
+    locale,
+    path: "/care-guide",
+    title: t("metaTitle"),
+    description: t("metaDescription"),
+  });
 }
 
 const QUICK_RULES = [
