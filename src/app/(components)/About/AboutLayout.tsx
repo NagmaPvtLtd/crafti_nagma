@@ -28,6 +28,7 @@ const ABOUT_NAV = [
   { key: "story", href: "/about" },
   { key: "how", href: "/how-it-is-made" },
   { key: "care", href: "/care-guide" },
+  { key: "contact", href: "/contact" },
 ] as const;
 
 type Props = {

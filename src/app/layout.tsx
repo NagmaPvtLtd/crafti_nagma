@@ -84,6 +84,25 @@ export const metadata: Metadata = {
     "Crafti Nagma",
     "crochet India",
     "embroidery art",
+    "crochet plushies",
+    "amigurumi",
+    "crochet keychains",
+    "crochet bag charms",
+    "crochet flowers",
+    "crochet bouquet",
+    "embroidered hoop art",
+    "hand embroidered wall art",
+    "handmade home decor",
+    "handmade nursery decor",
+    "personalised gifts",
+    "custom name gifts",
+    "baby shower gifts",
+    "handmade wedding gifts",
+    "gift hampers",
+    "crochet accessories",
+    "small batch handmade",
+    "handmade gifts online India",
+    "made to order gifts",
   ],
   authors: [{ name: "Crafti Nagma", url: websiteLink }],
   creator: "Crafti Nagma",
@@ -114,8 +133,29 @@ export const metadata: Metadata = {
     title: "Crafti Nagma — Handmade Crochet & Embroidery",
     description: siteDescription,
   },
+  /* The tab icon is the transparent black brand mark (derived from
+     `public/assets/logo_v1.png`), so every public page — English and Hindi —
+     shows the same logo. `src/app/favicon.ico` holds the same artwork for
+     browsers that ask for it directly. */
   icons: {
-    icon: "/assets/avatar_v1.png",
+    icon: [
+      {
+        url: "/assets/logo_v1-icon-32.png",
+        type: "image/png",
+        sizes: "32x32",
+      },
+      {
+        url: "/assets/logo_v1-icon-192.png",
+        type: "image/png",
+        sizes: "192x192",
+      },
+      {
+        url: "/assets/logo_v1-icon-512.png",
+        type: "image/png",
+        sizes: "512x512",
+      },
+    ],
+    shortcut: "/assets/logo_v1-icon-32.png",
     apple: PWA_APPLE_ICON_PATH,
   },
   manifest: PWA_MANIFEST_PATH,

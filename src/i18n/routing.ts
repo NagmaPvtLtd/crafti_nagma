@@ -53,6 +53,7 @@ export const LOCALE_SCOPED_PREFIXES = [
   "/about",
   "/care-guide",
   "/how-it-is-made",
+  "/contact",
   "/policy",
   "/offline",
   "/cart",
