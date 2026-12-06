@@ -13,6 +13,12 @@ type FieldProps = {
   error?: string | null;
   hint?: ReactNode;
   action?: ReactNode;
+  /**
+   * Fixed text drawn inside the control, like the leading "/" of a slug. The
+   * control keeps its own id and ARIA wiring — the wrapper only paints the
+   * prefix, so the label still focuses the input.
+   */
+  prefix?: ReactNode;
   required?: boolean;
   children: ReactElement<{
     id?: string;
@@ -27,6 +33,7 @@ export default function Field({
   error,
   hint,
   action,
+  prefix,
   required,
   children,
   className = "",
@@ -65,7 +72,19 @@ export default function Field({
         {action}
       </div>
 
-      {child}
+      {prefix ? (
+        <div className="relative">
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 left-3 flex items-center font-mono text-sm text-stone-400 select-none"
+          >
+            {prefix}
+          </span>
+          {child}
+        </div>
+      ) : (
+        child
+      )}
 
       {error ? (
         <p id={errorId} role="alert" className="mt-1 text-xs text-rose-600">

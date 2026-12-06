@@ -136,7 +136,6 @@ CREATE TABLE product_options (
     name VARCHAR(100) NOT NULL,
     description VARCHAR(255) DEFAULT NULL,
     status ENUM('active', 'inactive') DEFAULT 'active',
-    tracks_stock BOOLEAN NOT NULL DEFAULT TRUE,
     created_by CHAR(40) NOT NULL,
     updated_by CHAR(40) DEFAULT NULL,
     created_at DATETIME NOT NULL,
@@ -152,8 +151,6 @@ CREATE TABLE product_option_values (
     option_id CHAR(40) NOT NULL,
     global_option_value_id CHAR(40) NOT NULL,
     value VARCHAR(100) NOT NULL,
-    stock INT DEFAULT NULL,
-    hide_stock BOOLEAN NOT NULL DEFAULT FALSE,
     status ENUM('active', 'inactive') DEFAULT 'active',
     created_by CHAR(40) NOT NULL,
     updated_by CHAR(40) DEFAULT NULL,
@@ -203,6 +200,19 @@ CREATE TABLE variant_option_values (
     PRIMARY KEY (variant_id, option_value_id),
     FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE CASCADE,
     FOREIGN KEY (option_value_id) REFERENCES product_option_values(id) ON DELETE CASCADE
+);
+-- ===========================================================
+-- Variant Stock Sync
+-- One row per source variant. No row = the variant owns its stock.
+-- ===========================================================
+CREATE TABLE product_variant_stock_syncs (
+    variant_id CHAR(40) NOT NULL,
+    source_variant_id CHAR(40) NOT NULL,
+    created_at DATETIME NOT NULL,
+    PRIMARY KEY (variant_id, source_variant_id),
+    KEY idx_pvss_source (source_variant_id),
+    FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE CASCADE,
+    FOREIGN KEY (source_variant_id) REFERENCES product_variants(id) ON DELETE CASCADE
 );
 -- ===========================================================
 -- Product Personalizations
@@ -451,7 +461,8 @@ CREATE TABLE orders (
 CREATE TABLE order_items (
     id CHAR(40) NOT NULL PRIMARY KEY,
     order_id CHAR(40) NOT NULL,
-    variant_id CHAR(40) NOT NULL,
+    product_id CHAR(40) DEFAULT NULL,
+    variant_id CHAR(40) DEFAULT NULL,
     product_name VARCHAR(255) NOT NULL,
     variant_name VARCHAR(150) DEFAULT NULL,
     sku VARCHAR(100) NOT NULL,
@@ -461,8 +472,23 @@ CREATE TABLE order_items (
     personalization_data JSON DEFAULT NULL,
     created_at DATETIME NOT NULL,
     updated_at DATETIME DEFAULT NULL,
+    KEY idx_order_items_product (product_id),
     FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
     FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE RESTRICT
+);
+-- ===========================================================
+-- Order Item Categories (immutable category snapshots for revenue)
+-- ===========================================================
+CREATE TABLE order_item_categories (
+    id CHAR(40) NOT NULL PRIMARY KEY,
+    order_item_id CHAR(40) NOT NULL,
+    category_id CHAR(40) DEFAULT NULL,
+    category_name VARCHAR(100) NOT NULL,
+    category_slug VARCHAR(120) NOT NULL,
+    created_at DATETIME NOT NULL,
+    UNIQUE KEY uq_order_item_category (order_item_id, category_slug),
+    KEY idx_order_item_categories_item (order_item_id),
+    KEY idx_order_item_categories_category (category_id)
 );
 -- ===========================================================
 -- Payments (Razorpay and future gateways)

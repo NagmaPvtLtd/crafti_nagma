@@ -12,6 +12,12 @@ type Props = {
   children: React.ReactNode;
   footer?: React.ReactNode;
   wide?: boolean;
+  /**
+   * Work is in flight and leaving would interrupt it: the close button locks
+   * and the backdrop stops dismissing the dialog. The footer's own actions
+   * decide their own disabled state.
+   */
+  busy?: boolean;
 };
 
 /**
@@ -26,6 +32,7 @@ export default function StudioModal({
   children,
   footer,
   wide = false,
+  busy = false,
 }: Props) {
   const t = useTranslations("manager.common");
 
@@ -38,8 +45,10 @@ export default function StudioModal({
       role="dialog"
       aria-modal="true"
       aria-label={title}
+      aria-busy={busy}
       className="fixed inset-0 z-70 flex items-center justify-center overflow-hidden bg-white/80 p-3 sm:p-6"
       onMouseDown={(e) => {
+        if (busy) return;
         if (e.target === e.currentTarget) onClose();
       }}
     >
@@ -60,8 +69,13 @@ export default function StudioModal({
           <button
             type="button"
             onClick={onClose}
+            disabled={busy}
             aria-label={t("close")}
-            className="shrink-0 cursor-pointer rounded-full p-1.5 text-stone-400 transition-colors hover:bg-stone-100 hover:text-stone-700"
+            className={`shrink-0 rounded-full p-1.5 transition-colors ${
+              busy
+                ? "cursor-not-allowed text-stone-300"
+                : "cursor-pointer text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+            }`}
           >
             <X className="h-4 w-4" />
           </button>

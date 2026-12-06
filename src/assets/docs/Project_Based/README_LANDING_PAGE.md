@@ -12,21 +12,21 @@ figure stays live without blocking the first paint.
 
 ## 1. Related files
 
-| Layer | File |
-| --- | --- |
-| Route | `src/app/[locale]/page.tsx` |
-| Page composition | `src/app/(components)/Pages/Landing.tsx` |
-| Product strip | `src/app/(components)/Pages/LandingProducts.tsx` |
-| Review strip + overlay | `src/app/(components)/Pages/LandingReviews.tsx` |
-| Product picker / DTO mapper | `src/utils/Product/landingProducts.util.ts` |
-| Shared strip slot count | `src/utils/Product/landingProducts.constants.ts` |
-| Live customer hook | `src/app/(components)/utils/useHappyCustomers.ts` |
-| About-page wrapper | `src/app/(components)/utils/HappyCustomersValue.tsx` |
-| Slot-machine number | `src/app/(components)/utils/SlotNumber.tsx` |
-| Landing DTOs | `src/types/Collection.types.ts`, `src/types/Order.types.ts` |
-| API — products | `src/app/api/public/landing-page/slider-hero-products/route.ts` |
-| API — reviews | `src/app/api/public/landing-page/reviews-hero-random/route.ts` |
-| API — completed orders | `src/app/api/public/landing-page/total-orders-completed/route.ts` |
+| Layer                       | File                                                              |
+| --------------------------- | ----------------------------------------------------------------- |
+| Route                       | `src/app/[locale]/page.tsx`                                       |
+| Page composition            | `src/app/(components)/Pages/Landing.tsx`                          |
+| Product strip               | `src/app/(components)/Pages/LandingProducts.tsx`                  |
+| Review strip + overlay      | `src/app/(components)/Pages/LandingReviews.tsx`                   |
+| Product picker / DTO mapper | `src/utils/Product/landingProducts.util.ts`                       |
+| Shared strip slot count     | `src/utils/Product/landingProducts.constants.ts`                  |
+| Live customer hook          | `src/app/(components)/utils/useHappyCustomers.ts`                 |
+| About-page wrapper          | `src/app/(components)/utils/HappyCustomersValue.tsx`              |
+| Slot-machine number         | `src/app/(components)/utils/SlotNumber.tsx`                       |
+| Landing DTOs                | `src/types/Collection.types.ts`, `src/types/Order.types.ts`       |
+| API — products              | `src/app/api/public/landing-page/slider-hero-products/route.ts`   |
+| API — reviews               | `src/app/api/public/landing-page/reviews-hero-random/route.ts`    |
+| API — completed orders      | `src/app/api/public/landing-page/total-orders-completed/route.ts` |
 
 ## 2. Page composition and strip placement
 
@@ -38,9 +38,16 @@ places depending on viewport:
 
 - **Phones** (`sm:hidden`): inside the hero copy, directly above the
   **View collections** button, after the hero description.
-- **Tablet / desktop** (`hidden sm:block`): a section between the hero divider
-  and the four-info strip (`120+ customers`, `100% handmade`, `1-2 week`,
-  `India-Wide`).
+- **Tablet / desktop** (`hidden sm:block`): a section between two
+  `SectionDivider`s, above the four-info strip (`120+ customers`,
+  `100% handmade`, `1-2 week`, `India-Wide`).
+
+The strip's `onItemsChange` prop reports whether it has cards. The desktop
+section renders its dividers and its `py` padding only when that is `true`, so
+an empty or failed catalogue takes the strip, both dividers and the gap between
+the hero and the info strip with it — no divider is left framing nothing. The
+phone divider is not tied to the strip: there the cards live inside the hero, so
+the divider between hero and info strip stays regardless.
 
 Both copies are separate React trees and React Strict Mode mounts each effect
 twice in development. `LandingProducts.tsx` keeps one module-level in-flight
@@ -56,11 +63,11 @@ featured product, a new review, or a delivered order must show on the next
 page load. Each catches database errors and returns a JSON `500`; the client
 treats failure as a decorative, non-blocking failure.
 
-| Endpoint | Returns | Used by |
-| --- | --- | --- |
-| `/api/public/landing-page/slider-hero-products` | `{ ok: true, products: LandingProduct[] }` | `LandingProducts` |
-| `/api/public/landing-page/reviews-hero-random` | `{ ok: true, reviews: PublicSpotlightReview[] }` | `LandingReviews` |
-| `/api/public/landing-page/total-orders-completed` | `{ ok: true, count: number }` | `useHappyCustomers` |
+| Endpoint                                          | Returns                                          | Used by             |
+| ------------------------------------------------- | ------------------------------------------------ | ------------------- |
+| `/api/public/landing-page/slider-hero-products`   | `{ ok: true, products: LandingProduct[] }`       | `LandingProducts`   |
+| `/api/public/landing-page/reviews-hero-random`    | `{ ok: true, reviews: PublicSpotlightReview[] }` | `LandingReviews`    |
+| `/api/public/landing-page/total-orders-completed` | `{ ok: true, count: number }`                    | `useHappyCustomers` |
 
 The global `/api/public/heartbeat` remains outside this folder because it is
 not landing-specific.
@@ -115,11 +122,13 @@ variant, falling back to any variant image. `variantHref` carries the SKU as
 
 ### 4.3 Card UI and Embla
 
-- Photo is 56px (`sm:68px`), title is clamped to two lines.
-- If the product has reviews: five stars plus `4.5 (2)`.
-- If it has none: the rating line is replaced by the product's
-  `briefDescription`, one line, ellipsised (`truncate`; full text is in the
-  `title` attribute).
+- Photo is 56px (`sm:68px`), title is clamped to two lines, and the brief
+  description sits under it on one line, ellipsised (`truncate`; full text is in
+  the `title` attribute). A product with no copy simply drops that line.
+- The rating comes last and is **always** rendered, so every card stacks the
+  same way: five stars plus `4.5 (2)` when the product has reviews, and five
+  muted stars plus `No reviews yet` when it has none — the line never
+  disappears and never swaps places with the description.
 - Price is never shown.
 - Cards are 1/2 width on phones, 1/3 at `sm`, 1/4 at `lg`, 1/5 at `xl`.
 - Embla uses `loop: true`, `align: "start"`, `containScroll: false`,
@@ -128,7 +137,9 @@ variant, falling back to any variant image. `variantHref` carries the SKU as
   pauses on hover, pointer down/up and when the tab is hidden.
 - The overflow viewport has `py-2` so the card's `shadow-sm` is not clipped.
   White-to-transparent fades sit over both ends (`w-6`, `sm:w-20`).
-- A failed or empty request returns `null`, leaving no gap.
+- A failed or empty request returns `null`, leaving no gap. It also reports
+  `false` through `onItemsChange`, which removes the desktop dividers around
+  the strip (see §2).
 
 > Keep `DISPLAY_VARIANT_SELECT` in this module in sync with the one in
 > `/api/public/collections/route.ts`. They intentionally quote the same version.
@@ -230,4 +241,5 @@ node scripts/i18n-check.mjs
 On `/`, the network panel should show one slider request, one completed-
 orders request, and the reviews request — even though two product strips are
 mounted. The strip should have no `₹`, show `4.5 (2)` for reviewed products,
-and show a truncated description when there are no reviews.
+and show `No reviews yet` under the description for products without any —
+every card keeps the same three-line stack either way.

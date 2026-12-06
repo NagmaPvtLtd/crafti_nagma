@@ -90,6 +90,12 @@ export type CollectionsResponse = {
   totalProducts: number;
   /** Catalogue-wide active-variant price bounds, for the search slider. */
   priceRange: { min: number; max: number };
+  /**
+   * Displayed-price bounds of the scope + search results **before** the price
+   * filter, so the slider keeps a selectable range while it narrows them.
+   * `null` when nothing matched.
+   */
+  filterRange: { min: number; max: number } | null;
   /** The search term that was served, when one was sent. */
   query: string | null;
   scope: {
@@ -110,13 +116,6 @@ export type CollectionProductImage = {
 export type CollectionOption = {
   id: string;
   name: string;
-  /**
-   * `false` when this option is only a choice — "Set of 3", "Gift wrap" — and
-   * never decides on its own whether a piece can be sold. Its values are
-   * still real chips; the stock that gates the sale comes from another
-   * option (usually the colour).
-   */
-  tracksStock: boolean;
   values: { id: string; value: string }[];
 };
 

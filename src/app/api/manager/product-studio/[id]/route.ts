@@ -20,6 +20,23 @@ import {
 } from "../../../../../utils/zod/product/manager.productDetail.zod";
 import type { PoolConnection } from "mysql2/promise";
 import { capitalizeFirst } from "../../../../../utils/Formator/capitalize.util";
+import { isSlugTaken } from "../../../../../utils/Slug/slug.util";
+import { isCompleteVariant } from "../../../../../utils/ProductStudio/productStudio.variant.util";
+import {
+  effectiveStockSql,
+  hasStockSyncSql,
+  ownsStockSql,
+} from "../../../../../utils/ProductStudio/productStudio.stock.util";
+import {
+  applyProductDelete,
+  applyVariantRetirement,
+  loadProductImageFiles,
+  loadReviewImageFiles,
+  loadVariantImageFiles,
+  planOptionRemoval,
+  planProductDelete,
+} from "../../../../../utils/ProductStudio/productStudio.deletion.util";
+import type { DeletionImpact } from "../../../../../utils/zod/product/manager.productDeletion.zod";
 import {
   loadProductTags,
   loadTagsByIds,
@@ -59,11 +76,6 @@ interface IdRow extends RowDataPacket {
   id: string;
 }
 
-interface OwnedFileRow extends RowDataPacket {
-  id: string;
-  file_id: string | null;
-}
-
 interface TotalRow extends RowDataPacket {
   total: number | string;
 }
@@ -86,8 +98,6 @@ interface OptionRow extends RowDataPacket {
   global_option_id: string;
   name: string;
   description: string | null;
-  /** FALSE = a choice only (Set of 3); it never gates a sale by itself. */
-  tracks_stock: number | boolean;
 }
 
 interface OptionValueRow extends RowDataPacket {
@@ -103,7 +113,10 @@ interface VariantRow extends RowDataPacket {
   sku: string;
   price: number | string;
   compare_at_price: number | string | null;
+  /** Effective count: own, or the sum of the variants it syncs from. */
   stock: number | string;
+  /** `1` when this variant draws its stock from other variants. */
+  stock_synced: number | boolean;
   hide_stock: number | boolean;
   min_order_qty: number | string | null;
   max_order_qty: number | string | null;
@@ -116,11 +129,6 @@ interface VariantValueRow extends RowDataPacket {
   option_value_id: string;
   option_name: string;
   value: string;
-  /** FALSE = a choice only (Set of 3); it never gates a sale by itself. */
-  option_tracks_stock: number | boolean;
-  /** Pieces left for this value, or NULL when the option keeps no count. */
-  value_stock: number | string | null;
-  value_hide_stock: number | boolean;
 }
 
 interface VariantStatsRow extends RowDataPacket {
@@ -168,28 +176,9 @@ interface ProductOptionRow extends RowDataPacket {
 interface ProductValueRow extends RowDataPacket {
   id: string;
   option_id: string;
-  /** Pieces left for this value, or NULL when the option keeps no count. */
-  stock: number | string | null;
-  hide_stock: number | boolean;
   global_option_value_id: string;
   value: string;
   status: "active" | "inactive";
-}
-
-interface VariantLinkRow extends RowDataPacket {
-  variant_id: string;
-}
-
-interface VariantOrderRow extends RowDataPacket {
-  variant_id: string;
-  total: number | string;
-}
-
-interface VariantImageRow extends RowDataPacket {
-  id: string;
-  variant_id: string;
-  file_id: string | null;
-  source_image_id: string | null;
 }
 
 interface MediaRow extends RowDataPacket {
@@ -217,14 +206,12 @@ type OptionsPlan = {
     { id: string; name: string; description: string | null }
   >;
   globalValues: Map<string, { id: string; option_id: string; value: string }>;
+  impact: DeletionImpact;
   deleteVariantIds: string[];
   disableVariantIds: string[];
+  autoDisableVariantIds: string[];
   removedValueIds: string[];
   removedOptionIds: string[];
-  originalImageIds: string[];
-  /* Which choices the customer picked consume stock, and what is left. */
-  requestedTracking: Map<string, boolean>;
-  requestedValueStock: Map<string, number | null>;
 };
 
 /**
@@ -401,7 +388,7 @@ export async function GET(
     );
 
     const [optionRows] = await conn.query<OptionRow[]>(
-      `SELECT id, global_option_id, name, description, tracks_stock
+      `SELECT id, global_option_id, name, description
          FROM product_options
         WHERE product_id = ? AND status = 'active'
         ORDER BY created_at ASC, id ASC`,
@@ -409,7 +396,7 @@ export async function GET(
     );
 
     const [optionValueRows] = await conn.query<OptionValueRow[]>(
-      `SELECT v.id, v.option_id, v.global_option_value_id, v.value, v.stock
+      `SELECT v.id, v.option_id, v.global_option_value_id, v.value
          FROM product_option_values v
          JOIN product_options o ON o.id = v.option_id
         WHERE o.product_id = ? AND v.status = 'active' AND o.status = 'active'
@@ -419,7 +406,9 @@ export async function GET(
 
     const [variantRows] = await conn.query<VariantRow[]>(
       `SELECT v.id, v.name, v.sku, v.price, v.compare_at_price,
-              v.stock, v.hide_stock, v.min_order_qty, v.max_order_qty, v.status,
+              ${effectiveStockSql("v")} AS stock,
+              ${hasStockSyncSql("v")} AS stock_synced,
+              v.hide_stock, v.min_order_qty, v.max_order_qty, v.status,
               (SELECT f.url
                  FROM imagekit_files f
                 WHERE f.file_purpose = 'product_variant_image'
@@ -436,10 +425,7 @@ export async function GET(
     const [variantValueRows] = await conn.query<VariantValueRow[]>(
       `SELECT vov.variant_id, vov.option_value_id,
             po.name AS option_name,
-            po.tracks_stock AS option_tracks_stock,
-            pov.value,
-            pov.stock AS value_stock,
-            pov.hide_stock AS value_hide_stock
+            pov.value
        FROM variant_option_values vov
        JOIN product_option_values pov ON pov.id = vov.option_value_id
        JOIN product_options po ON po.id = pov.option_id
@@ -473,14 +459,19 @@ export async function GET(
     );
 
     const [variantStatsRows] = await conn.query<VariantStatsRow[]>(
+      /* Own-stock variants only: a synced variant repeats units its sources
+         already own, so counting both would double the product's stock. */
       `SELECT COUNT(*)                                    AS variant_count,
-              COALESCE(SUM(stock), 0)                     AS total_stock,
-              COALESCE(SUM(stock BETWEEN 1 AND 5), 0)     AS low_stock,
-              COALESCE(SUM(stock = 0), 0)                 AS out_of_stock,
-              MIN(price)                                  AS min_price,
-              MAX(price)                                  AS max_price
-         FROM product_variants
-        WHERE product_id = ?`,
+              COALESCE(SUM(CASE WHEN ${ownsStockSql("v")} THEN v.stock ELSE 0 END), 0)
+                                                          AS total_stock,
+              COALESCE(SUM(CASE WHEN ${ownsStockSql("v")} AND v.stock BETWEEN 1 AND 5
+                                THEN 1 ELSE 0 END), 0)    AS low_stock,
+              COALESCE(SUM(CASE WHEN ${ownsStockSql("v")} AND v.stock = 0
+                                THEN 1 ELSE 0 END), 0)    AS out_of_stock,
+              MIN(v.price)                                AS min_price,
+              MAX(v.price)                                AS max_price
+         FROM product_variants v
+        WHERE v.product_id = ?`,
       [id],
     );
 
@@ -489,11 +480,11 @@ export async function GET(
               COALESCE(SUM(oi.quantity), 0)   AS units_sold,
               COALESCE(SUM(oi.total), 0)      AS revenue
          FROM order_items oi
-         JOIN orders o           ON o.id = oi.order_id
-         JOIN product_variants v ON v.id = oi.variant_id
-        WHERE v.product_id = ?
+         JOIN orders o            ON o.id = oi.order_id
+         LEFT JOIN product_variants v ON v.id = oi.variant_id
+        WHERE (oi.product_id = ? OR v.product_id = ?)
           AND o.order_status <> 'cancelled'`,
-      [id],
+      [id, id],
     );
 
     const [reviewStatsRows] = await conn.query<ReviewStatsRow[]>(
@@ -517,7 +508,6 @@ export async function GET(
               LIMIT 1) AS photo_url
          FROM product_reviews
         WHERE product_id = ?
-        AND variant_id IS NOT NULL
         ORDER BY created_at DESC
         LIMIT 20`,
       [id],
@@ -541,7 +531,6 @@ export async function GET(
         id: string;
         globalOptionValueId: string;
         value: string;
-        stock: number | null;
       }[]
     >();
     for (const row of optionValueRows) {
@@ -549,7 +538,6 @@ export async function GET(
       list.push({
         id: row.id,
         globalOptionValueId: row.global_option_value_id,
-        stock: row.stock === null ? null : Number(row.stock),
         value: row.value,
       });
       valuesByOption.set(row.option_id, list);
@@ -562,9 +550,6 @@ export async function GET(
         option: string;
         value: string;
         id: string;
-        tracksStock: boolean;
-        stock: number | null;
-        hideStock: boolean;
       }[]
     >();
     for (const row of variantValueRows) {
@@ -574,12 +559,14 @@ export async function GET(
         id: row.option_value_id,
         option: row.option_name,
         value: row.value,
-        tracksStock: Boolean(row.option_tracks_stock),
-        stock: row.value_stock === null ? null : Number(row.value_stock),
-        hideStock: Boolean(row.value_hide_stock),
       });
       valuesByVariant.set(row.variant_id, list);
     }
+
+    const activeValueOptionById = new Map(
+      optionValueRows.map((value) => [value.id, value.option_id]),
+    );
+    const activeOptionIds = new Set(optionRows.map((option) => option.id));
 
     const variantStats = variantStatsRows[0];
     const orderStats = orderStatsRows[0];
@@ -632,7 +619,6 @@ export async function GET(
         globalOptionId: o.global_option_id,
         name: o.name,
         description: o.description ?? "",
-        tracksStock: Boolean(o.tracks_stock),
         values: valuesByOption.get(o.id) ?? [],
       })),
       variants: variantRows.map((v) => ({
@@ -643,16 +629,19 @@ export async function GET(
         compareAtPrice:
           v.compare_at_price === null ? null : Number(v.compare_at_price),
         stock: Number(v.stock ?? 0),
+        stockSynced: Boolean(v.stock_synced),
         hideStock: Boolean(v.hide_stock),
         minOrderQty: v.min_order_qty === null ? null : Number(v.min_order_qty),
         maxOrderQty: v.max_order_qty === null ? null : Number(v.max_order_qty),
         status: v.status,
+        isOutdated: !isCompleteVariant(
+          (valuesByVariant.get(v.id) ?? []).map((value) => value.id),
+          activeValueOptionById,
+          activeOptionIds,
+        ),
         optionValues: (valuesByVariant.get(v.id) ?? []).map((value) => ({
           option: value.option,
           value: value.value,
-          tracksStock: value.tracksStock,
-          stock: value.stock,
-          hideStock: value.hideStock,
         })),
         optionValueIds: (valuesByVariant.get(v.id) ?? []).map(
           (value) => value.id,
@@ -728,8 +717,8 @@ export async function GET(
 
 /* -------------------------------------------------------------------------- */
 /*  PUT /api/manager/product-studio/[id]                                      */
-/*  Edit the base product. `slug` stays stable; `code` may be changed but      */
-/*  must be unique. Categories are replaced only when `categoryIds` is sent.   */
+/*  Edit the base product. `code` and `slug` may be changed but must stay     */
+/*  unique. Categories are replaced only when `categoryIds` is sent.          */
 /* -------------------------------------------------------------------------- */
 
 /**
@@ -738,13 +727,14 @@ export async function GET(
  * @async
  * @function PUT
  * @description Validates with `productBaseUpdateSchema` and resolves the URL reference to the
- *              product. The slug is never touched so links stay stable; `code` may be changed but
- *              must be free. Sending `categoryIds` replaces the whole set (at least one, all must
- *              exist), `features` and `careInstructions` replace their lists entirely. Switching
- *              `active` → `inactive` is refused with 409 when any variant appears in
- *              `order_items`; otherwise every ImageKit file owned by the product's variants is
- *              deleted first, then the link rows, media rows and variants are disabled inside a
- *              transaction.
+ *              product. `code` and `slug` may be changed but must be free — storefront links are
+ *              built from the code and the public page resolves by code, slug or id, so renaming
+ *              the slug keeps them working. Sending `categoryIds` replaces the whole set (at
+ *              least one, all must exist), `features` and `careInstructions` replace their lists
+ *              entirely. Switching `active` → `inactive` is refused with 409 when any variant
+ *              appears in `order_items`; otherwise every ImageKit file owned by the product's
+ *              variants is deleted first, then the link rows, media rows and variants are disabled
+ *              inside a transaction.
  *
  * @param {NextRequest} req - The incoming HTTP request with a JSON body
  * @param {Object} context - Next.js route context
@@ -754,6 +744,8 @@ export async function GET(
  * @body {string} name - Product name (2-255 chars)
  * @body {string} [code] - Product code (2-50 chars, uppercase letters, digits, dash, underscore);
  *                         omitted leaves the stored code untouched
+ * @body {string} [slug] - URL slug (2-255 chars, lowercase words separated by dashes); omitted
+ *                         leaves the stored slug untouched
  * @body {string} [briefDescription] - Short description (max 500 chars, default: "")
  * @body {string} [description] - Full description (max 20000 chars, default: "")
  * @body {string} [metaTitle] - Meta title (max 255 chars, default: "")
@@ -768,18 +760,23 @@ export async function GET(
  * @body {string[]} [careInstructions] - Full replacement of the care list (1-255 chars each)
  * @body {string[]} [tagIds] - Full replacement of the base product's tags (max 15, 10-40 chars each;
  *                            omitted leaves them untouched)
+ * @body {object[]} [options] - Full replacement of options and values. Variants left incomplete are
+ *                             deleted (no active order) or disabled (active order)
+ * @body {boolean} [confirmVariantRemoval] - Set after the manager reviews the option-change impact;
+ *                                           required whenever the change retires variants
  *
  * @returns {Promise<NextResponse>} JSON response with:
  *   - ok: `true`
  *   - message: "Product updated"
- *   - product: `id`, `code`, `name`, `status`, `isFeatured`, `mainShowcase`
+ *   - product: `id`, `code`, `slug`, `name`, `status`, `isFeatured`, `mainShowcase`
  *
- * @throws {400} Validation failed - Schema errors, empty or unknown category ids, a code taken
- *               by another product
+ * @throws {400} Validation failed - Schema errors, empty or unknown category ids, a code or slug
+ *               taken by another product
  * @throws {401} Unauthorized - No session, role too low, or session without a user id
  * @throws {403} Forbidden - Account not active or no role assigned
  * @throws {404} "Product not found"
- * @throws {409} Disabling is refused while variants appear in order items
+ * @throws {409} Disabling is refused while variants appear in order items; an option change that
+ *               retires variants without `confirmVariantRemoval` returns the fresh impact
  * @throws {500} "Could not update the product" - Database failure
  * @throws {502} ImageKit could not delete a variant image, so nothing was changed
  *
@@ -790,25 +787,28 @@ export async function GET(
  *   4. Initialize the database pool and take a connection
  *   5. Load the product by id or code, returning 404 when missing
  *   6. When `categoryIds` is sent: de-duplicate, reject an empty list, verify all exist
- *   7. When `code` is sent: reject one already used by another product
+ *   7. When `code` or `slug` is sent: reject one already used by another product
  *   8. Detect an active → inactive transition
  *   9. When disabling: count `order_items` for its variants and return 409 when non-zero
- *   10. When disabling: collect its variants and their original (non-link) image rows
+ *   10. When `options` is sent: plan the retired variants, return 409 with the impact when the
+ *       manager has not confirmed, and collect the ImageKit files to remove
  *   11. Delete each ImageKit file first, returning 502 if any deletion fails
  *   12. Begin a transaction
  *   13. When disabling: delete link rows, count and delete the media rows, and set every
  *       variant of the product to `inactive`
- *   14. Update `products` (code via `COALESCE`, copy, delivery, processing time, flags, status,
- *       `updated_by`, `updated_at`)
+ *   14. Update `products` (code and slug via `COALESCE`, copy, delivery, processing time, flags,
+ *       status, `updated_by`, `updated_at`)
  *   15. Replace `product_categories` when `categoryIds` was sent
  *   16. Replace `product_features` (new `feat` ULIDs, index as sort order) when sent
  *   17. Replace `product_care_instructions` (new `care` ULIDs) when sent
- *   18. Commit the transaction
- *   19. Write an UPDATE / PRODUCT audit entry noting replaced lists and any disabled variants,
+ *   18. Apply the option replacement plan: retire stale variants, remove/disable dropped choices,
+ *       then upsert the requested options and values
+ *   19. Commit the transaction and best-effort remove the retired variants' empty ImageKit folders
+ *   20. Write an UPDATE / PRODUCT audit entry noting replaced lists and any disabled variants,
  *       swallowing audit errors
- *   20. Return 200 response with the updated identity
- *   21. Roll back on error; map `ER_DUP_ENTRY` to a code field error
- *   22. Release the connection in `finally`
+ *   21. Return 200 response with the updated identity
+ *   22. Roll back on error; map `ER_DUP_ENTRY` to a code field error
+ *   23. Release the connection in `finally`
  */
 export async function PUT(
   req: NextRequest,
@@ -887,6 +887,14 @@ export async function PUT(
       }
     }
 
+    /* The slug is part of the product's public identity — check it against the
+       unique index with the shared helper, exactly like a category or tag. */
+    if (data.slug && (await isSlugTaken(conn, "products", data.slug, id))) {
+      return invalidInput({
+        slug: ["Another product already uses this slug"],
+      });
+    }
+
     /* Tags are a full replacement too. Every id must still exist; the mapping
        rows are rewritten inside the transaction below. */
     let tagIds: string[] | null = null;
@@ -912,28 +920,11 @@ export async function PUT(
     let optionsPlan: OptionsPlan | null = null;
 
     if (data.options) {
-      /* Which choices consume stock, and how many are left per value. Both
-         are optional on the wire: an untouched option keeps its current
-         flag and an untouched value keeps its current count. */
-      const requestedTracking = new Map<string, boolean>();
-      const requestedValueStock = new Map<string, number | null>();
       const requested = new Map<string, Set<string>>();
       for (const option of data.options) {
         const set = requested.get(option.optionId) ?? new Set<string>();
         for (const valueId of option.valueIds) set.add(valueId);
         requested.set(option.optionId, set);
-
-        if (option.tracksStock !== undefined) {
-          requestedTracking.set(option.optionId, option.tracksStock);
-        }
-        for (const value of option.values ?? []) {
-          requestedValueStock.set(
-            value.valueId,
-            value.stock === null || value.stock === undefined
-              ? null
-              : Math.trunc(value.stock),
-          );
-        }
       }
 
       const requestedOptionIds = [...requested.keys()];
@@ -966,34 +957,6 @@ export async function PUT(
           if (!value || value.option_id !== optionId) {
             return invalidInput({
               options: ["A selected value does not belong to its option"],
-            });
-          }
-        }
-      }
-
-      /* A count may only be written for a value that is actually being kept, and
-       only for an option that consumes stock. A number on "Set of 3" would be
-       dead data the storefront never reads. */
-      for (const [valueId] of requestedValueStock) {
-        if (!requestedValueIds.includes(valueId)) {
-          return invalidInput({
-            options: [
-              "A stock count was sent for a value that is not selected",
-            ],
-          });
-        }
-      }
-
-      for (const [optionId, valueIds] of requested) {
-        if (requestedTracking.get(optionId) === false) {
-          const carriesStock = [...valueIds].some(
-            (valueId) => (requestedValueStock.get(valueId) ?? null) !== null,
-          );
-          if (carriesStock) {
-            return invalidInput({
-              options: [
-                "An option that does not track stock cannot carry stock counts",
-              ],
             });
           }
         }
@@ -1032,82 +995,21 @@ export async function PUT(
         .filter((row) => !requested.has(row.global_option_id))
         .map((row) => row.id);
 
-      let deleteVariantIds: string[] = [];
-      let disableVariantIds: string[] = [];
-      let originalImageIds: string[] = [];
-
-      if (removedValueIds.length > 0) {
-        const [linkRows] = await conn.query<VariantLinkRow[]>(
-          `SELECT DISTINCT variant_id
-             FROM variant_option_values
-            WHERE option_value_id IN (?)`,
-          [removedValueIds],
+      /* Only removals retire rows. A brand-new option (or a new value) must
+         leave the current variants exactly as they are: the manager keeps
+         saving while orders run, then regenerates when they are finished. */
+      const impact = await planOptionRemoval(conn, id, {
+        optionIds: removedOptionIds,
+        valueIds: removedValueIds,
+      });
+      if (!impact) {
+        return NextResponse.json(
+          { error: "Product not found" },
+          { status: 404 },
         );
-        const affectedVariantIds = linkRows.map((row) => row.variant_id);
-
-        if (affectedVariantIds.length > 0) {
-          const [orderRows] = await conn.query<VariantOrderRow[]>(
-            `SELECT variant_id, COUNT(*) AS total
-               FROM order_items
-              WHERE variant_id IN (?)
-              GROUP BY variant_id`,
-            [affectedVariantIds],
-          );
-          const ordered = new Set(
-            orderRows
-              .filter((row) => Number(row.total) > 0)
-              .map((row) => row.variant_id),
-          );
-
-          /* A variant that already sold is disabled; one that never sold is
-             removed together with its photos. */
-          disableVariantIds = affectedVariantIds.filter((variantId) =>
-            ordered.has(variantId),
-          );
-          deleteVariantIds = affectedVariantIds.filter(
-            (variantId) => !ordered.has(variantId),
-          );
-
-          /* A product being disabled already removes every variant's photos
-             and disables all of them, so nothing is deleted twice here. */
-          if (disabling) {
-            deleteVariantIds = [];
-            disableVariantIds = [];
-          }
-
-          if (deleteVariantIds.length > 0) {
-            const [imageRows] = await conn.query<VariantImageRow[]>(
-              `SELECT id, entity_id AS variant_id, file_id, source_image_id
-                 FROM imagekit_files
-                WHERE entity_type = 'product_variant'
-                  AND file_purpose = 'product_variant_image'
-                  AND entity_id IN (?)`,
-              [deleteVariantIds],
-            );
-            const ownedFiles = imageRows.filter(
-              (row) => row.source_image_id === null,
-            );
-            originalImageIds = ownedFiles.map((row) => row.id);
-
-            /* ImageKit first — never leave an orphan object behind. */
-            for (const file of ownedFiles) {
-              if (!file.file_id) continue;
-              const removed = await ImageKitService.deleteFileStrict(
-                file.file_id,
-              );
-              if (!removed) {
-                return NextResponse.json(
-                  {
-                    error:
-                      "Could not delete the photos of the variants this change removes. Nothing was changed — try again.",
-                  },
-                  { status: 502 },
-                );
-              }
-            }
-          }
-        }
       }
+      const deleteVariantIds = impact.variants.map((variant) => variant.id);
+      const disableVariantIds: string[] = [];
 
       optionsPlan = {
         requested,
@@ -1122,18 +1024,16 @@ export async function PUT(
           ]),
         ),
         globalValues: globalValueById,
+        impact,
         deleteVariantIds,
         disableVariantIds,
+        autoDisableVariantIds: impact.autoDisableVariantIds,
         removedValueIds,
         removedOptionIds,
-        originalImageIds,
-        requestedTracking,
-        requestedValueStock,
       };
     }
 
     const now = getCurrentDateTime();
-    let ownedFiles: OwnedFileRow[] = [];
     let variantIds: string[] = [];
     let removedImages = 0;
 
@@ -1160,48 +1060,80 @@ export async function PUT(
         [id],
       );
       variantIds = variantRows.map((row) => row.id);
+    }
 
-      if (variantIds.length > 0) {
-        const [fileRows] = await conn.query<OwnedFileRow[]>(
-          `SELECT id, file_id
-             FROM imagekit_files
-            WHERE entity_type = 'product_variant'
-              AND file_purpose = 'product_variant_image'
-              AND entity_id IN (?)
-              AND source_image_id IS NULL`,
-          [variantIds],
+    /* A live order refuses the whole save. The manager delivers or cancels it
+       and comes back; nothing is disabled or deleted in the meantime, so the
+       order keeps pointing at a row that still exists. */
+    if (optionsPlan && optionsPlan.impact.blocked) {
+      return NextResponse.json(
+        {
+          error:
+            optionsPlan.impact.blockedReason ??
+            "This change is blocked by an order that is still in progress.",
+          code: "OPTION_CHANGE_BLOCKED_BY_ORDERS",
+          impact: optionsPlan.impact,
+        },
+        { status: 409 },
+      );
+    }
+
+    /* The edit form asks for this confirmation after it previews the same
+       impact. A stale tab can still arrive here; return the fresh impact
+       instead of silently deleting variants. */
+    if (
+      optionsPlan &&
+      optionsPlan.impact.variants.length > 0 &&
+      data.confirmVariantRemoval !== true
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Removing these choices deletes variants. Review the impact and confirm.",
+          code: "VARIANT_REMOVAL_CONFIRMATION_REQUIRED",
+          impact: optionsPlan.impact,
+        },
+        { status: 409 },
+      );
+    }
+
+    /* One union keeps a file from being sent to ImageKit twice when the same
+       variant is retired by the option change and by disabling the product. */
+    const filesToDelete = new Map<string, { id: string; file_id: string }>();
+    if (optionsPlan) {
+      removedImages = optionsPlan.impact.totals.imagesDeleted;
+      for (const file of await loadVariantImageFiles(
+        conn,
+        optionsPlan.deleteVariantIds,
+      )) {
+        filesToDelete.set(file.id, { id: file.id, file_id: file.fileId });
+      }
+    }
+    if (disabling) {
+      for (const file of await loadVariantImageFiles(conn, variantIds)) {
+        filesToDelete.set(file.id, { id: file.id, file_id: file.fileId });
+      }
+    }
+
+    /* ImageKit first — a failed delete must never leave orphan objects
+       behind. A 404 counts as success (the file was already gone). */
+    for (const file of filesToDelete.values()) {
+      if (!file.file_id) continue;
+      const removed = await ImageKitService.deleteFileStrict(file.file_id);
+      if (!removed) {
+        return NextResponse.json(
+          {
+            error:
+              "Could not delete the affected variant image files from ImageKit. Nothing was changed — try again.",
+          },
+          { status: 502 },
         );
-        ownedFiles = fileRows;
-
-        /* ImageKit first — a failed delete must never leave orphan objects
-           behind. A 404 counts as success (the file was already gone). */
-        for (const file of ownedFiles) {
-          if (!file.file_id) continue;
-          const removed = await ImageKitService.deleteFileStrict(file.file_id);
-          if (!removed) {
-            return NextResponse.json(
-              {
-                error:
-                  "Could not delete this product's variant image files from ImageKit. Nothing was changed — try again.",
-              },
-              { status: 502 },
-            );
-          }
-        }
       }
     }
 
     await conn.beginTransaction();
 
     if (disabling && variantIds.length > 0) {
-      const originalImageIds = ownedFiles.map((file) => file.id);
-      if (originalImageIds.length > 0) {
-        await conn.query(
-          `DELETE FROM imagekit_files WHERE source_image_id IN (?)`,
-          [originalImageIds],
-        );
-      }
-
       const [mediaCountRows] = await conn.query<TotalRow[]>(
         `SELECT COUNT(*) AS total
            FROM imagekit_files
@@ -1231,6 +1163,7 @@ export async function PUT(
     await conn.query(
       `UPDATE products
           SET code = COALESCE(?, code),
+              slug = COALESCE(?, slug),
               name = ?,
               brief_description = ?,
               description = ?,
@@ -1250,6 +1183,7 @@ export async function PUT(
         WHERE id = ?`,
       [
         data.code ?? null,
+        data.slug ?? null,
         data.name,
         data.briefDescription || null,
         data.description || null,
@@ -1347,77 +1281,28 @@ export async function PUT(
         globalValues,
         deleteVariantIds,
         disableVariantIds,
+        autoDisableVariantIds,
         removedValueIds,
         removedOptionIds,
-        originalImageIds,
-        requestedTracking,
-        requestedValueStock,
       } = optionsPlan;
 
+      await applyVariantRetirement(conn, {
+        productId: id,
+        deleteIds: deleteVariantIds,
+        disableIds: disableVariantIds,
+        autoDisableVariantIds,
+        managerId,
+        now,
+      });
+
       if (deleteVariantIds.length > 0) {
-        let affectedSiblings: string[] = [];
-
-        if (originalImageIds.length > 0) {
-          const [linkRows] = await conn.query<IdRow[]>(
-            `SELECT DISTINCT entity_id AS id
-               FROM imagekit_files
-              WHERE source_image_id IN (?)
-                AND entity_type = 'product_variant'
-                AND file_purpose = 'product_variant_image'
-                AND entity_id NOT IN (?)`,
-            [originalImageIds, deleteVariantIds],
-          );
-          affectedSiblings = linkRows.map((row) => row.id);
-
-          await conn.query(
-            `DELETE FROM imagekit_files WHERE source_image_id IN (?)`,
-            [originalImageIds],
-          );
-        }
-
-        await conn.query(
-          `DELETE FROM imagekit_files
-            WHERE entity_type = 'product_variant'
-              AND file_purpose = 'product_variant_image'
-              AND entity_id IN (?)`,
-          [deleteVariantIds],
+        const [remainingRows] = await conn.query<IdRow[]>(
+          `SELECT id FROM product_variants WHERE product_id = ?`,
+          [id],
         );
-
-        await conn.query(
-          `DELETE FROM product_variants WHERE product_id = ? AND id IN (?)`,
-          [id, deleteVariantIds],
-        );
-
-        /* Domino effect: a sibling that borrowed these photos may now have
-           none left, and a variant without photos cannot be presented. */
-        for (const siblingId of affectedSiblings) {
-          const [countRows] = await conn.query<TotalRow[]>(
-            `SELECT COUNT(*) AS total
-               FROM imagekit_files
-              WHERE entity_type = 'product_variant'
-                AND file_purpose = 'product_variant_image'
-                AND entity_id = ?`,
-            [siblingId],
-          );
-          if (Number(countRows[0]?.total ?? 0) > 0) continue;
-
-          await conn.query(
-            `UPDATE product_variants
-                SET status = 'inactive', updated_by = ?, updated_at = ?
-              WHERE id = ? AND status = 'active'`,
-            [managerId, now, siblingId],
-          );
-        }
-
-        await normalizeMediaSortOrder(conn, affectedSiblings);
-      }
-
-      if (disableVariantIds.length > 0) {
-        await conn.query(
-          `UPDATE product_variants
-              SET status = 'inactive', updated_by = ?, updated_at = ?
-            WHERE product_id = ? AND id IN (?)`,
-          [managerId, now, id, disableVariantIds],
+        await normalizeMediaSortOrder(
+          conn,
+          remainingRows.map((row) => row.id),
         );
       }
 
@@ -1477,25 +1362,17 @@ export async function PUT(
         );
 
         let productOptionId: string;
-        /* An untouched option keeps its current flag; a new one consumes stock,
-         which is what every product has done so far. */
-        const tracksStock =
-          requestedTracking.get(globalOptionId) ??
-          (existingOptions[0]
-            ? Boolean(existingOptions[0].tracks_stock)
-            : true);
 
         if (existingOptions[0]) {
           productOptionId = existingOptions[0].id;
           await conn.query(
             `UPDATE product_options
-           SET name = ?, description = ?, status = 'active', tracks_stock = ?,
-               updated_by = ?, updated_at = ?
+           SET name = ?, description = ?, status = 'active', updated_by = ?,
+               updated_at = ?
            WHERE id = ?`,
             [
               globalOption.name,
               globalOption.description,
-              tracksStock ? 1 : 0,
               managerId,
               now,
               productOptionId,
@@ -1506,15 +1383,14 @@ export async function PUT(
           await conn.query(
             `INSERT INTO product_options
            (id, product_id, global_option_id, name, description, status,
-            tracks_stock, created_by, created_at)
-           VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?)`,
+            created_by, created_at)
+           VALUES (?, ?, ?, ?, ?, 'active', ?, ?)`,
             [
               productOptionId,
               id,
               globalOption.id,
               globalOption.name,
               globalOption.description,
-              tracksStock ? 1 : 0,
               managerId,
               now,
             ],
@@ -1524,48 +1400,31 @@ export async function PUT(
         for (const globalValueId of valueIds) {
           const globalValue = globalValues.get(globalValueId)!;
           const [existingValues] = await conn.query<ProductValueRow[]>(
-            `SELECT id, option_id, global_option_value_id, value, stock,
-                hide_stock, status
+            `SELECT id, option_id, global_option_value_id, value, status
          FROM product_option_values
          WHERE option_id = ? AND global_option_value_id = ?
          LIMIT 1`,
             [productOptionId, globalValueId],
           );
 
-          /* `undefined` (not sent) keeps whatever count the value already has;
-         an explicit `null` clears it. A choice-only option never stores a
-         count at all, so switching it back on starts from "no limit". */
-          const requestedStock = requestedValueStock.get(globalValueId);
-          const existingStock =
-            existingValues[0] && existingValues[0].stock !== null
-              ? Number(existingValues[0].stock)
-              : null;
-          const stock = !tracksStock
-            ? null
-            : requestedStock === undefined
-              ? existingStock
-              : requestedStock;
-
           if (existingValues[0]) {
             await conn.query(
               `UPDATE product_option_values
-           SET value = ?, stock = ?, status = 'active', updated_by = ?,
-               updated_at = ?
+           SET value = ?, status = 'active', updated_by = ?, updated_at = ?
            WHERE id = ?`,
-              [globalValue.value, stock, managerId, now, existingValues[0].id],
+              [globalValue.value, managerId, now, existingValues[0].id],
             );
           } else {
             await conn.query(
               `INSERT INTO product_option_values
-           (id, option_id, global_option_value_id, value, stock, status,
+           (id, option_id, global_option_value_id, value, status,
             created_by, created_at)
-           VALUES (?, ?, ?, ?, ?, 'active', ?, ?)`,
+           VALUES (?, ?, ?, ?, 'active', ?, ?)`,
               [
                 generateULID("pov"),
                 productOptionId,
                 globalValueId,
                 globalValue.value,
-                stock,
                 managerId,
                 now,
               ],
@@ -1575,6 +1434,16 @@ export async function PUT(
       }
     }
     await conn.commit();
+
+    /* Variants retired by the option change are gone; empty folders are
+       best-effort cleanup and must never fail the save. */
+    if (optionsPlan) {
+      for (const variantId of optionsPlan.deleteVariantIds) {
+        await ImageKitService.deleteFolderPath(
+          ImageKitService.envFolder("products", id, "variants", variantId),
+        ).catch(() => {});
+      }
+    }
 
     if (tagIds) {
       await pruneUnusedTags(pool).catch(() => {});
@@ -1598,6 +1467,7 @@ export async function PUT(
       product: {
         id,
         code: data.code ?? existingRows[0].code,
+        slug: data.slug ?? existingRows[0].slug,
         name: data.name,
         status: data.status,
         isFeatured: data.isFeatured,
@@ -1607,13 +1477,183 @@ export async function PUT(
   } catch (err) {
     await conn.rollback().catch(() => {});
     if (isDuplicateEntry(err)) {
-      return invalidInput({
-        code: ["Another product already uses this code"],
-      });
+      /* Both unique keys are checked above; a race between the check and the
+         write still trips the index, so name the field the database refused. */
+      const violated = String((err as { message?: string }).message ?? "");
+      return invalidInput(
+        violated.includes("slug")
+          ? { slug: ["Another product already uses this slug"] }
+          : { code: ["Another product already uses this code"] },
+      );
     }
     console.error("[PRODUCT STUDIO - PRODUCT - PUT]", err);
     return NextResponse.json(
       { error: "Could not update the product" },
+      { status: 500 },
+    );
+  } finally {
+    conn.release();
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/*  DELETE /api/manager/product-studio/[id]                                   */
+/*  Hard-delete a base product once every linked order is finished.           */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Permanently deletes a base product, its variants, media, categories, tags,
+ * features, care list and reviews.
+ *
+ * @async
+ * @function DELETE
+ * @description Accepts the internal id or the readable product code. The
+ *              deletion is refused with 409 while any order item of the
+ *              product belongs to an order that is not `delivered` or
+ *              `cancelled`; finished order history keeps its snapshots and
+ *              has its `order_items.variant_id` cleared. ImageKit originals
+ *              are removed first, then every database row is deleted in one
+ *              transaction. Tags left without a product are pruned after
+ *              commit.
+ *
+ * @param {NextRequest} _req - Unused request
+ * @param {Object} context - Next.js route context
+ * @param {Promise<{ id: string }>} context.params - Route parameters
+ *
+ * @returns {Promise<NextResponse>} `ok`, `message` and deletion counters
+ *
+ * @throws {401} Unauthorized
+ * @throws {403} Forbidden
+ * @throws {404} "Product not found"
+ * @throws {409} An order is still in flight; the current impact is returned
+ * @throws {502} ImageKit could not delete an original; nothing was changed
+ * @throws {500} "Could not delete the product"
+ */
+export async function DELETE(
+  _req: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const guard = await requireManager({
+    label: "DELETE /api/manager/product-studio/[id]",
+  });
+  if (!guard.ok) return guard.response;
+
+  const managerId = guard.session.user.id;
+  if (!managerId) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { id: productRef } = await params;
+  if (!productRef || productRef.length < 2) {
+    return NextResponse.json(
+      { error: "Invalid product reference" },
+      { status: 400 },
+    );
+  }
+
+  const pool = await getPool();
+  const conn = await pool.getConnection();
+
+  try {
+    const [productRows] = await conn.query<IdRow[]>(
+      `SELECT id FROM products WHERE id = ? OR code = ? LIMIT 1`,
+      [productRef, productRef],
+    );
+    const productId = productRows[0]?.id;
+    if (!productId) {
+      return NextResponse.json({ error: "Product not found" }, { status: 404 });
+    }
+
+    const impact = await planProductDelete(conn, productId);
+    if (!impact) {
+      return NextResponse.json({ error: "Product not found" }, { status: 404 });
+    }
+
+    if (impact.blocked) {
+      return NextResponse.json(
+        {
+          error: impact.blockedReason ?? "This product cannot be deleted yet.",
+          code: "PRODUCT_HAS_ACTIVE_ORDERS",
+          impact,
+        },
+        { status: 409 },
+      );
+    }
+
+    const files = new Map<string, { id: string; fileId: string }>();
+    for (const file of await loadVariantImageFiles(
+      conn,
+      impact.variants.map((variant) => variant.id),
+    )) {
+      files.set(file.id, file);
+    }
+    for (const file of await loadProductImageFiles(conn, productId)) {
+      files.set(file.id, file);
+    }
+    for (const file of await loadReviewImageFiles(conn, productId)) {
+      files.set(file.id, file);
+    }
+
+    for (const file of files.values()) {
+      if (!file.fileId) continue;
+      const removed = await ImageKitService.deleteFileStrict(file.fileId);
+      if (!removed) {
+        return NextResponse.json(
+          {
+            error:
+              "Could not remove this product's images from ImageKit. Nothing was changed — try again.",
+          },
+          { status: 502 },
+        );
+      }
+    }
+
+    const now = getCurrentDateTime();
+    await conn.beginTransaction();
+    await applyProductDelete(conn, { productId, managerId, now });
+    await conn.commit();
+
+    /* Folders are best-effort: all files are already gone and an empty folder
+       must never turn a successful deletion into an error. */
+    await ImageKitService.deleteFolderPath(
+      ImageKitService.envFolder("products", productId),
+    ).catch(() => {});
+
+    await pruneUnusedTags(pool).catch(() => {});
+
+    try {
+      await auditLog.log(pool, {
+        userId: managerId,
+        action: "DELETE",
+        entityType: "PRODUCT",
+        entityId: productId,
+        description: `Base product deleted. [code=${impact.product.code}, name=${impact.product.name}, variants=${impact.totals.variantsDeleted}, images=${impact.totals.imagesDeleted}, ordersKept=${impact.totals.orderItemsKept}, reviews=${impact.totals.reviews}]`,
+      });
+    } catch {
+      /* audit must never break the response */
+    }
+
+    return NextResponse.json({
+      ok: true,
+      message: "Product deleted",
+      deleted: {
+        productId,
+        code: impact.product.code,
+        name: impact.product.name,
+        variants: impact.totals.variantsDeleted,
+        images: impact.totals.imagesDeleted,
+        reviews: impact.totals.reviews,
+        reviewPhotos: impact.totals.reviewPhotos,
+        orderItemsKept: impact.totals.orderItemsKept,
+        cartItems: impact.totals.cartItems,
+        wishlistSaves: impact.totals.wishlistSaves,
+      },
+    });
+  } catch (err) {
+    await conn.rollback().catch(() => {});
+    console.error("[PRODUCT STUDIO - PRODUCT - DELETE]", err);
+    return NextResponse.json(
+      { error: "Could not delete the product" },
       { status: 500 },
     );
   } finally {

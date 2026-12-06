@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { MAX_CART_QUANTITY } from "../../Cart/cartLimit.util";
+import { slugRegex } from "../../Slug/slug.util";
 import {
   dimensionFields,
   requireUnitWithDimensions,
@@ -29,13 +30,31 @@ const id = z.string().trim().min(10).max(40);
 const price = z.coerce.number().min(0).max(10_000_000);
 
 /* ------------------------------------------------------------------ */
+/*  Shared option input                                                */
+/* ------------------------------------------------------------------ */
+
+/** One option and every selected value, as sent by the edit form. */
+export const productOptionInputSchema = z.object({
+  optionId: z.string().trim().min(10).max(40),
+  valueIds: z
+    .array(z.string().trim().min(10).max(40))
+    .min(1, "Pick at least one value for this option"),
+});
+
+/** Full option replacement; also used by the option-impact preview endpoint. */
+export const productOptionsSchema = z
+  .array(productOptionInputSchema)
+  .min(1, "Pick at least one option");
+
+/* ------------------------------------------------------------------ */
 /*  Edit the base product                                              */
 /* ------------------------------------------------------------------ */
 
 /**
- * Editing a base product never changes its `slug` — that stays stable so links
- * keep working. `code` may be edited, but the route refuses one that is
- * already taken by another product.
+ * Editing a base product may change its `code` and its `slug`, but the route
+ * refuses either one when another product already stores it. Storefront links
+ * are built from the code and the public page resolves a product by code, slug
+ * or id, so renaming the slug keeps every existing link working.
  */
 export const productBaseUpdateSchema = z
   .object({
@@ -55,6 +74,15 @@ export const productBaseUpdateSchema = z
         /^[A-Z0-9-_]+$/,
         "Use uppercase letters, digits, dash or underscore",
       )
+      .optional(),
+
+    /** Omit to leave the stored slug untouched; the route refuses a taken one. */
+    slug: z
+      .string()
+      .trim()
+      .min(2, "Slug must be at least 2 characters")
+      .max(255, "Slug must be at most 255 characters")
+      .regex(slugRegex, "Use lowercase words separated by dashes")
       .optional(),
 
     briefDescription: optionalText(500),
@@ -90,38 +118,18 @@ export const productBaseUpdateSchema = z
 
     /**
      * Full replacement of the product's options and their values. Omit to leave
-     * them untouched; removing a value removes the variants that use it (or
-     * disables them when they already have orders).
+     * them untouched. Adding an option or value leaves the current variants as
+     * they are (they become outdated and are replaced by a regenerate), while
+     * removing one deletes every variant that used it.
      */
-    options: z
-      .array(
-        z.object({
-          optionId: z.string().trim().min(10).max(40),
-          valueIds: z
-            .array(z.string().trim().min(10).max(40))
-            .min(1, "Pick at least one value for this option"),
-          /**
-           * `false` marks this option as a choice only — "Set of 3", "Gift
-           * wrap" — so it never gates a sale by itself. Omitted keeps TRUE, the
-           * behaviour every existing product already has.
-           */
-          tracksStock: z.boolean().optional(),
-          /**
-           * Optional per-value counts (Red = 5). A value left out keeps the count
-           * it already had, so a save never wipes a number nobody touched.
-           */
-          values: z
-            .array(
-              z.object({
-                valueId: z.string().trim().min(10).max(40),
-                stock: z.coerce.number().int().min(0).max(100_000).nullish(),
-              }),
-            )
-            .optional(),
-        }),
-      )
-      .min(1, "Pick at least one option")
-      .optional(),
+    options: productOptionsSchema.optional(),
+
+    /**
+     * The manager has seen the deletion impact and confirms retiring the
+     * affected variants. Required only when the requested options leave
+     * variants that no longer match.
+     */
+    confirmVariantRemoval: z.boolean().optional(),
   })
   .refine(requireUnitWithDimensions, {
     message: "Pick a unit (cm or in) when a dimension is filled in",
@@ -148,6 +156,13 @@ export const generateVariantsSchema = z.object({
   startingPrice: price.default(100),
   compareAtPrice: price.nullish(),
   stock: z.coerce.number().int().min(0).max(100_000).default(0),
+
+  /**
+   * Regeneration is incremental while every variant matches the option set.
+   * Once a variant is outdated the whole set is replaced instead — this flag
+   * acknowledges that the old rows and their photos will be deleted first.
+   */
+  confirmRecreate: z.boolean().optional(),
 });
 
 export type GenerateVariantsInput = z.infer<typeof generateVariantsSchema>;
@@ -178,6 +193,15 @@ export const variantUpdateSchema = z
     price,
     compareAtPrice: price.nullish(),
     stock: z.coerce.number().int().min(0).max(100_000),
+
+    /**
+     * Full replacement of the variants this one draws its stock from. Omit to
+     * leave the links untouched; send `[]` to stop syncing and restore the
+     * variant's own `stock`. When the list is non-empty the submitted `stock`
+     * is ignored — the variant keeps its own count as the fallback.
+     */
+    stockSourceIds: z.array(id).max(50).optional(),
+
     weight: z.coerce.number().min(0).max(100_000).nullish(),
 
     status: z.enum(["active", "inactive"]).default("active"),
@@ -314,11 +338,6 @@ export interface ProductOptionValueRef {
   /** `global_option_values.id` this value was copied from. */
   globalOptionValueId: string;
   value: string;
-  /**
-   * Pieces left for this value. `null` means the option keeps no count of its
-   * own and the variant's stock decides, exactly as before.
-   */
-  stock: number | null;
 }
 
 export interface ProductOptionGroup {
@@ -327,13 +346,6 @@ export interface ProductOptionGroup {
   globalOptionId: string;
   name: string;
   description: string;
-  /**
-   * `false` when this option is only a choice — "Set of 3", "Gift wrap" — and
-   * never decides on its own whether a piece can be sold. The stock that gates
-   * the sale then comes from another option on the same product, usually the
-   * colour, so "Red is sold out" is written once instead of per pack.
-   */
-  tracksStock: boolean;
   values: ProductOptionValueRef[];
 }
 
@@ -381,12 +393,20 @@ export interface ProductVariantSummary {
   sku: string;
   price: number;
   compareAtPrice: number | null;
+  /** Effective count: the own stock, or the sum of the linked sources. */
   stock: number;
+  /** `true` when this variant draws its stock from other variants. */
+  stockSynced: boolean;
   /** Shown as out of stock on the storefront while the stock count stays. */
   hideStock: boolean;
   minOrderQty: number | null;
   maxOrderQty: number | null;
   status: ProductStatus;
+  /**
+   * `true` when the variant does not fill exactly one active value for every
+   * active option. It is kept for history, but the storefront never offers it.
+   */
+  isOutdated: boolean;
   optionValues: VariantOptionChoice[];
   /** `product_option_values.id` this variant fills — one per option. */
   optionValueIds: string[];
@@ -488,6 +508,7 @@ export interface VariantDetail {
   sku: string;
   price: number;
   compareAtPrice: number | null;
+  /** Effective count: the own stock, or the sum of the linked sources. */
   stock: number;
   /** The real count is kept; the storefront reads this flag as "out of stock". */
   hideStock: boolean;
@@ -510,20 +531,45 @@ export interface VariantDetail {
   updatedAt: string | null;
 }
 
-/**
- * One choice this variant makes - "Colour: Red", "Set: Set of 3" - with
- * the count that choice keeps, if any. `tracksStock: false` marks a choice
- * that is only telling the shopper what is in the box (pack size, gift
- * wrap): it never blocks a sale on its own, so its `stock` stays `null`.
- */
+/** One choice this variant makes - "Colour: Red", "Set: Set of 3". */
 export interface VariantOptionChoice {
   option: string;
   value: string;
-  tracksStock: boolean;
-  /** Pieces left for this choice, or `null` when the choice keeps no count. */
-  stock: number | null;
-  /** Manager hid this count - the storefront reads it as sold out. */
+}
+
+/** A sibling variant the manager can tick as a stock source. */
+export interface VariantStockSyncChoice {
+  id: string;
+  name: string;
+  sku: string;
+  /** Own units; the dialog preview applies status and `hideStock`. */
+  stock: number;
+  status: ProductStatus;
   hideStock: boolean;
+  /** Already synced somewhere, so it cannot feed another variant. */
+  stockSynced: boolean;
+  optionValues: VariantOptionChoice[];
+}
+
+/**
+ * Stock sync state of one variant, as the variant page needs it.
+ *
+ * Every sibling is returned whether or not it is ticked, so the dialog can open
+ * with the current selection and a live total without another request.
+ */
+export interface VariantStockSync {
+  /** This variant draws its stock from at least one other variant. */
+  synced: boolean;
+  /** The own count, kept as the fallback while synced. */
+  ownStock: number;
+  /** Effective count: `ownStock` or the sum of the selected sources. */
+  total: number;
+  /** Another variant draws its stock from this one, so it cannot sync itself. */
+  usedAsSource: boolean;
+  /** Currently selected `source_variant_id`s. */
+  sourceIds: string[];
+  /** Every other variant of the product, self excluded. */
+  variants: VariantStockSyncChoice[];
 }
 
 export interface VariantDetailResponse {
@@ -535,6 +581,8 @@ export interface VariantDetailResponse {
     additional: ProductTagRef[];
   };
   optionValues: VariantOptionChoice[];
+  /** Which variants feed this one's stock, plus every candidate. */
+  stockSync: VariantStockSync;
   media: ProductMediaItem[];
   /** This variant's own snapshot of the base product's lists. */
   features: ProductLineItem[];

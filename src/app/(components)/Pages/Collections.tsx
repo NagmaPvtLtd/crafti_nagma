@@ -9,7 +9,6 @@ import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
-  CornerDownLeft,
   Flower2,
   LayoutGrid,
   Search,
@@ -20,7 +19,7 @@ import CustomLoader from "../CustomLoader";
 import PageWrapper from "../utils/PageWrapper";
 import { SectionDivider, SectionEyebrow } from "../utils/SectionDiv";
 import { inputClass } from "../utils/Form/fieldStyles";
-import { useDebouncedValue } from "../utils/Hooks/useDebouncedValue";
+import SearchCountdownButton from "../utils/SearchCountdownButton";
 import CollectionCard from "./CollectionCard";
 import CategoryCard from "./CategoryCard";
 import type { CollectionsResponse } from "../../../types/Collection.types";
@@ -41,7 +40,6 @@ export default function Collections() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const debouncedQuery = useDebouncedValue(query);
   const [visibleCount, setVisibleCount] = useState(GRID_BATCH);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
@@ -131,12 +129,14 @@ export default function Collections() {
     router.push(term ? `/search?q=${encodeURIComponent(term)}` : "/search");
   }
 
-  /* Pausing after typing runs the search too — Enter is never required. */
-  useEffect(() => {
-    const term = debouncedQuery.trim();
+  /* Pausing after typing runs the search too — Enter is never required. The
+     ring around the Enter key is that pause, made visible: it drains for
+     SEARCH_DEBOUNCE_MS and calls this the moment it closes. */
+  const runSearch = useCallback(() => {
+    const term = query.trim();
     if (!term) return;
     router.push(`/search?q=${encodeURIComponent(term)}`);
-  }, [debouncedQuery, router]);
+  }, [query, router]);
 
   const visibleProducts = products.slice(0, visibleCount);
 
@@ -328,14 +328,15 @@ export default function Collections() {
                   aria-label={t("searchProducts")}
                   className={`${inputClass(false)} rounded-full py-3 pr-12 pl-10 text-sm`}
                 />
-                <button
-                  type="submit"
-                  aria-label={t("search")}
+                <SearchCountdownButton
+                  value={query}
+                  active={query.trim().length > 0}
+                  onComplete={runSearch}
+                  label={t("search")}
                   title="Search (Enter)"
-                  className="absolute top-1/2 right-2 inline-flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center text-stone-400 transition-colors hover:text-rose-600"
-                >
-                  <CornerDownLeft className="h-4 w-4" />
-                </button>
+                  size={16}
+                  className="absolute top-1/2 right-2 -translate-y-1/2"
+                />
               </form>
 
               {products.length === 0 ? (
