@@ -7,7 +7,6 @@ import { signOut } from "next-auth/react";
 import {
   Bell,
   ChevronDown,
-  CornerDownLeft,
   Languages,
   LogOut,
   Menu,
@@ -30,7 +29,7 @@ import { getSectionsForRole, GUEST_LINKS, type NavLink } from "./navLinks";
 import CraftiNagmaPNG from "../../../assets/images/logo_png_v1.png";
 import { SectionDivider } from "../utils/SectionDiv";
 import UserAvatar from "../utils/UserAvatar";
-import { useDebouncedValue } from "../utils/Hooks/useDebouncedValue";
+import SearchCountdownButton from "../utils/SearchCountdownButton";
 
 type Props = { user: SessionUserClient | null };
 
@@ -94,7 +93,12 @@ export default function NavbarClient({ user }: Props) {
     };
   }, [mobileOpen]);
 
-  const debouncedSearch = useDebouncedValue(searchValue);
+  /*
+   * The results page owns its query: it has its own bar, and a second one up
+   * here could push a term the page then overwrote with its older one. So on
+   * /search the navbar shows no search at all — desktop or mobile.
+   */
+  const searchPage = pathname === "/search" || pathname.startsWith("/search/");
 
   const sections = user ? getSectionsForRole(user.role) : [];
 
@@ -132,18 +136,17 @@ export default function NavbarClient({ user }: Props) {
     );
   }
 
-  /* Pausing after typing searches for them; every keystroke restarts the wait. */
-  useEffect(() => {
-    const term = debouncedSearch.trim();
-    if (!term) return;
-
-    const run = () => {
-      router.push(`/search?q=${encodeURIComponent(term)}`);
-      setSearchValue("");
-      setSearchOpen(false);
-    };
-    run();
-  }, [debouncedSearch, router]);
+  /*
+   * Pausing after typing searches for them: the ring around the Enter key
+   * drains for SEARCH_DEBOUNCE_MS and runs this the moment it closes.
+   */
+  const runSearch = useCallback(() => {
+    const q = searchValue.trim();
+    if (!q) return;
+    router.push(`/search?q=${encodeURIComponent(q)}`);
+    setSearchOpen(false);
+    setSearchValue("");
+  }, [router, searchValue]);
 
   function handleSignIn() {
     /* Return to the page the visitor was reading, not to the home page. */
@@ -187,41 +190,46 @@ export default function NavbarClient({ user }: Props) {
             />
           </Link>
 
-          <form
-            onSubmit={submitSearch}
-            className="hidden flex-1 items-center justify-center md:flex"
-          >
-            <div className="relative w-full max-w-xl">
-              <Search
-                size={15}
-                className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-stone-400"
-              />
-              <input
-                type="search"
-                value={searchValue}
-                onChange={(e) => setSearchValue(e.target.value)}
-                placeholder={menu("searchPlaceholder")}
-                className="w-full rounded-full border border-stone-200 bg-stone-50 py-2 pr-11 pl-10 text-sm text-stone-900 transition outline-none placeholder:text-stone-400 focus:border-rose-300 focus:bg-white focus:ring-2 focus:ring-rose-100"
-              />
-              <button
-                type="submit"
-                aria-label={nav("search")}
-                title="Search (Enter)"
-                className="absolute top-1/2 right-2 inline-flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center text-stone-400 transition-colors hover:text-rose-600"
-              >
-                <CornerDownLeft size={15} />
-              </button>
-            </div>
-          </form>
+          {!searchPage && (
+            <form
+              onSubmit={submitSearch}
+              className="hidden flex-1 items-center justify-center md:flex"
+            >
+              <div className="relative w-full max-w-xl">
+                <Search
+                  size={15}
+                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-stone-400"
+                />
+                <input
+                  type="search"
+                  value={searchValue}
+                  onChange={(e) => setSearchValue(e.target.value)}
+                  placeholder={menu("searchPlaceholder")}
+                  className="w-full rounded-full border border-stone-200 bg-stone-50 py-2 pr-11 pl-10 text-sm text-stone-900 transition outline-none placeholder:text-stone-400 focus:border-rose-300 focus:bg-white focus:ring-2 focus:ring-rose-100"
+                />
+                <SearchCountdownButton
+                  value={searchValue}
+                  active={searchValue.trim().length > 0}
+                  onComplete={runSearch}
+                  label={nav("search")}
+                  title="Search (Enter)"
+                  size={15}
+                  className="absolute top-1/2 right-2 -translate-y-1/2"
+                />
+              </div>
+            </form>
+          )}
 
           <div className="flex shrink-0 items-center gap-1">
-            <IconButton
-              label={nav("search")}
-              onClick={() => setSearchOpen((v) => !v)}
-              className="md:hidden"
-            >
-              <Search size={18} />
-            </IconButton>
+            {!searchPage && (
+              <IconButton
+                label={nav("search")}
+                onClick={() => setSearchOpen((v) => !v)}
+                className="md:hidden"
+              >
+                <Search size={18} />
+              </IconButton>
+            )}
 
             <RightLink
               href="/collections"
@@ -322,7 +330,10 @@ export default function NavbarClient({ user }: Props) {
                         onClick={switchLocale}
                         className="flex w-full cursor-pointer items-center gap-2.5 border-t border-stone-100 px-4 py-2.5 text-sm text-stone-700 transition hover:bg-rose-50/60 hover:text-rose-600"
                       >
-                        <Languages size={15} className="shrink-0 text-stone-400" />
+                        <Languages
+                          size={15}
+                          className="shrink-0 text-stone-400"
+                        />
                         <span>{nav("language")}</span>
                         <span className="ml-auto font-medium">
                           {locale === "hi" ? "English" : "हिंदी"}
@@ -373,37 +384,40 @@ export default function NavbarClient({ user }: Props) {
           </div>
         </div>
 
-        <form
-          onSubmit={submitSearch}
-          className={`overflow-hidden border-t border-white/60 transition-all duration-200 md:hidden ${
-            searchOpen ? "max-h-20 opacity-100" : "max-h-0 opacity-0"
-          }`}
-        >
-          <div className="mx-auto max-w-7xl px-4 py-2">
-            <div className="relative">
-              <Search
-                size={15}
-                className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-stone-400"
-              />
-              <input
-                autoFocus={searchOpen}
-                type="search"
-                value={searchValue}
-                onChange={(e) => setSearchValue(e.target.value)}
-                placeholder={menu("searchPlaceholderShort")}
-                className="w-full rounded-full border border-stone-200 bg-stone-50 py-2 pr-11 pl-10 text-sm text-stone-900 outline-none placeholder:text-stone-400 focus:border-rose-300 focus:bg-white focus:ring-2 focus:ring-rose-100"
-              />
-              <button
-                type="submit"
-                aria-label={nav("search")}
-                title="Search (Enter)"
-                className="absolute top-1/2 right-2 inline-flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center text-stone-400 transition-colors hover:text-rose-600"
-              >
-                <CornerDownLeft size={15} />
-              </button>
+        {!searchPage && (
+          <form
+            onSubmit={submitSearch}
+            className={`overflow-hidden border-t border-white/60 transition-all duration-200 md:hidden ${
+              searchOpen ? "max-h-20 opacity-100" : "max-h-0 opacity-0"
+            }`}
+          >
+            <div className="mx-auto max-w-7xl px-4 py-2">
+              <div className="relative">
+                <Search
+                  size={15}
+                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-stone-400"
+                />
+                <input
+                  autoFocus={searchOpen}
+                  type="search"
+                  value={searchValue}
+                  onChange={(e) => setSearchValue(e.target.value)}
+                  placeholder={menu("searchPlaceholderShort")}
+                  className="w-full rounded-full border border-stone-200 bg-stone-50 py-2 pr-11 pl-10 text-sm text-stone-900 outline-none placeholder:text-stone-400 focus:border-rose-300 focus:bg-white focus:ring-2 focus:ring-rose-100"
+                />
+                <SearchCountdownButton
+                  value={searchValue}
+                  active={searchValue.trim().length > 0}
+                  onComplete={runSearch}
+                  label={nav("search")}
+                  title="Search (Enter)"
+                  size={15}
+                  className="absolute top-1/2 right-2 -translate-y-1/2"
+                />
+              </div>
             </div>
-          </div>
-        </form>
+          </form>
+        )}
       </header>
 
       <div
@@ -443,56 +457,58 @@ export default function NavbarClient({ user }: Props) {
 
           <SectionDivider size={11} />
 
-          {user
-            ? sections.map((section, idx) => {
-                const isLast = idx === sections.length - 1;
-                return (
-                  <div key={idx}>
-                    {section.label && (
-                      <p className="mb-1.5 px-3 text-[10px] font-semibold tracking-wider text-rose-400 uppercase">
-                        {section.labelKey ? menu(section.labelKey) : section.label}
-                      </p>
-                    )}
-                    <div className="space-y-0.5">
-                      {section.links.map((link) => (
-                        <MobileLink
-                          key={link.href}
-                          href={link.href}
-                          onClose={() => setMobileOpen(false)}
-                          icon={link.icon}
-                        >
-                          {link.labelKey ? menu(link.labelKey) : link.label}
-                        </MobileLink>
-                      ))}
+          {user ? (
+            sections.map((section, idx) => {
+              const isLast = idx === sections.length - 1;
+              return (
+                <div key={idx}>
+                  {section.label && (
+                    <p className="mb-1.5 px-3 text-[10px] font-semibold tracking-wider text-rose-400 uppercase">
+                      {section.labelKey
+                        ? menu(section.labelKey)
+                        : section.label}
+                    </p>
+                  )}
+                  <div className="space-y-0.5">
+                    {section.links.map((link) => (
+                      <MobileLink
+                        key={link.href}
+                        href={link.href}
+                        onClose={() => setMobileOpen(false)}
+                        icon={link.icon}
+                      >
+                        {link.labelKey ? menu(link.labelKey) : link.label}
+                      </MobileLink>
+                    ))}
 
-                      {isLast && (
-                        <MobileLink
-                          href="/notifications"
-                          onClose={() => setMobileOpen(false)}
-                          icon={Bell}
-                        >
-                          {menu("notifications")}
-                          {/* TODO: add notification count badge here */}
-                        </MobileLink>
-                      )}
-                    </div>
+                    {isLast && (
+                      <MobileLink
+                        href="/notifications"
+                        onClose={() => setMobileOpen(false)}
+                        icon={Bell}
+                      >
+                        {menu("notifications")}
+                        {/* TODO: add notification count badge here */}
+                      </MobileLink>
+                    )}
                   </div>
-                );
-              })
-            : (
-                <div className="space-y-0.5">
-                  {GUEST_LINKS.map((link) => (
-                    <MobileLink
-                      key={link.href}
-                      href={link.href}
-                      onClose={() => setMobileOpen(false)}
-                      icon={link.icon}
-                    >
-                      {link.labelKey ? menu(link.labelKey) : link.label}
-                    </MobileLink>
-                  ))}
                 </div>
-              )}
+              );
+            })
+          ) : (
+            <div className="space-y-0.5">
+              {GUEST_LINKS.map((link) => (
+                <MobileLink
+                  key={link.href}
+                  href={link.href}
+                  onClose={() => setMobileOpen(false)}
+                  icon={link.icon}
+                >
+                  {link.labelKey ? menu(link.labelKey) : link.label}
+                </MobileLink>
+              ))}
+            </div>
+          )}
 
           <LanguageSwitcher
             locale={locale}

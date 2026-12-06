@@ -335,7 +335,8 @@ function relevance(
  *              the scope (a missing or `all` segment means no scoping), `?search=`
  *              (or `?q=`) matches name, slug, code, brief description, base-product
  *              tags and variant-specific tags with a strict relevance ranking, and
- *              `?minPrice=` / `?maxPrice=` filter on the displayed price. Each
+ *              `?minPrice=` / `?maxPrice=` keep a product when any of its variant
+ *              prices lands inside the range. Each
  *              product gets a `/collections/<root>/<sub>/<code>` href and each root
  *              category gets a thumbnail from a product inside it.
  *
@@ -345,8 +346,8 @@ function relevance(
  * @query {string} [subcategory] - Subcategory slug (lowercased); takes precedence over `category`
  * @query {string} [search] - Search term (trimmed, max 120 chars); matched against names, slugs, codes, descriptions and tags
  * @query {string} [q] - Alias for `search`, used when `search` is absent
- * @query {number} [minPrice] - Minimum displayed price, inclusive (ignored when not a positive number)
- * @query {number} [maxPrice] - Maximum displayed price, inclusive (ignored when not a positive number)
+ * @query {number} [minPrice] - Lowest variant price a product may have, inclusive (ignored when not a positive number)
+ * @query {number} [maxPrice] - Highest variant price a product may have, inclusive (ignored when not a positive number)
  *
  * @returns {Promise<NextResponse>} JSON response with:
  *   - ok: `true`
@@ -355,6 +356,10 @@ function relevance(
  *   - products: the scoped / searched / price-filtered list, each with `id`, `code`, `name`, `slug`, `briefDescription`, `isFeatured`, `imageUrl`, `priceFrom`, `priceTo`, `compareAtPrice`, `totalStock`, `reviews { average, count }`, `category`, `subcategory`, `href` and `variantHref` (the same URL with its display variant preselected)
  *   - totalProducts: number of active products before scoping, search or price filters
  *   - priceRange: `{ min, max }` bounds of active variant prices across the whole catalogue
+ *   - filterRange: `{ min, max }` lowest variant price and highest variant price among the
+ *     matched products (each product's `priceFrom` … `priceTo`) BEFORE
+ *     `minPrice` / `maxPrice`, so a slider can keep a stable range while it narrows the
+ *     results; `null` when nothing matched
  *   - query: the search term that was served, or `null`
  *   - scope: `{ type, name, slug, found }` for a scoped request, otherwise `null`
  *
@@ -370,12 +375,37 @@ function relevance(
  *   7. Group the links by product and map each product (preferring a subcategory link, falling back to a root link), building each `href` with `buildProductHref()` and `variantHref` with `buildVariantHref()`
  *   8. When searching, load the matching tag names per product from both mapping tables
  *   9. Apply the scope: subcategory match first, otherwise root category match, building `scope` with its `found` flag
- *   10. Apply the price filter against each product's displayed price
- *   11. When searching, score each product (exact name 100, name prefix 80, name contains 60, exact tag 50, tag contains 40, slug/code 30, description 20), drop zero scores and sort by score
+ *   10. When searching, score each product (exact name 100, name prefix 80, name contains 60, exact tag 50, tag contains 40, slug/code 30, description 20), drop zero scores and sort by score
+ *   11. Measure the matched variant-price bounds (`filterRange`), then keep every product whose variant-price range overlaps `minPrice` / `maxPrice`
  *   12. Build the category tree with per-root and total product counts and subcategory hrefs
- *   13. Return 200 response with featured, categories, products, totalProducts, priceRange, query and scope
+ *   13. Return 200 response with featured, categories, products, totalProducts, priceRange, filterRange, query and scope
  *   14. Release the connection in `finally`
  */
+/**
+ * Lowest and highest price the matched products can be bought at — `null` when
+ * the list is empty.
+ *
+ * The top comes from `priceTo` (the product's dearest variant), not from the
+ * cheapest version of the dearest product: a rose bouquet with ₹299 / ₹499 / ₹799
+ * packs must push the slider to ₹799, not to ₹299.
+ */
+function priceBoundsOf(
+  products: CollectionProduct[],
+): { min: number; max: number } | null {
+  let min = Number.POSITIVE_INFINITY;
+  let max = Number.NEGATIVE_INFINITY;
+
+  for (const product of products) {
+    const low = product.priceFrom;
+    if (low === null) continue;
+    const high = product.priceTo ?? low;
+    if (low < min) min = low;
+    if (high > max) max = high;
+  }
+
+  return Number.isFinite(min) ? { min, max } : null;
+}
+
 export async function GET(req: NextRequest) {
   const { searchParams } = req.nextUrl;
   const categorySlug = (searchParams.get("category") ?? "")
@@ -572,17 +602,6 @@ export async function GET(req: NextRequest) {
       };
     }
 
-    /* ---------------- price filter ---------------- */
-    if (minPrice !== null || maxPrice !== null) {
-      scoped = scoped.filter((product) => {
-        const price = product.priceFrom;
-        if (price === null) return false;
-        if (minPrice !== null && price < minPrice) return false;
-        if (maxPrice !== null && price > maxPrice) return false;
-        return true;
-      });
-    }
-
     /* ---------------- search ---------------- */
     if (term) {
       scoped = scoped
@@ -597,6 +616,28 @@ export async function GET(req: NextRequest) {
         .filter((entry) => entry.score > 0)
         .sort((a, b) => b.score - a.score)
         .map((entry) => entry.product);
+    }
+
+    /* ---------------- price filter ---------------- */
+    /*
+     * Measured AFTER the scope and search but BEFORE the filter, so the slider
+     * keeps every price those results can show even while the shopper narrows
+     * the range — otherwise it would shrink under the thumb and could never be
+     * widened again.
+     */
+    const filterRange = priceBoundsOf(scoped);
+
+    if (minPrice !== null || maxPrice !== null) {
+      /* A product answers the range when any of its versions lands inside it, so
+         the bouquet quoted ₹299 – ₹799 still matches a ₹500 – ₹799 search. */
+      scoped = scoped.filter((product) => {
+        const low = product.priceFrom;
+        if (low === null) return false;
+        const high = product.priceTo ?? low;
+        if (minPrice !== null && high < minPrice) return false;
+        if (maxPrice !== null && low > maxPrice) return false;
+        return true;
+      });
     }
 
     /* ---------------- category tree ---------------- */
@@ -645,6 +686,9 @@ export async function GET(req: NextRequest) {
         min: Math.floor(minCatalogue),
         max: Math.ceil(maxCatalogue),
       },
+      filterRange: filterRange
+        ? { min: Math.floor(filterRange.min), max: Math.ceil(filterRange.max) }
+        : null,
       query: term ? search : null,
       scope,
     };

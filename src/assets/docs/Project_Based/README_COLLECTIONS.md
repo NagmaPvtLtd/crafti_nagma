@@ -387,12 +387,19 @@ many of their values are not the option's first value) and returns
 | Param                      | Meaning                                                                                  |
 | -------------------------- | ---------------------------------------------------------------------------------------- |
 | `search` (or `q`)          | matches name, slug, code, brief description, base-product tags and variant-specific tags |
-| `minPrice` / `maxPrice`    | filters by the displayed variant price                                                   |
+| `minPrice` / `maxPrice`    | keeps a product when **any** of its variant prices falls inside the range (so a ₹299 – ₹799 bouquet answers a ₹500 – ₹799 search) — sent by the search page, never applied client-side |
 | `category` / `subcategory` | unchanged scope filters                                                                  |
 
-The response also carries `priceRange` (catalogue-wide active-variant min/max,
-for the search slider) and `query` (the term served). Ranking is strict, so a
-weak tag match never outranks a name match:
+The response also carries `priceRange` (catalogue-wide active-variant min/max)
+and `filterRange` — the **lowest `priceFrom` and highest `priceTo`** among the
+matched products, i.e. the cheapest version and the dearest version the results
+can show, measured **before** `minPrice` / `maxPrice` were applied and `null`
+when nothing matched — plus `query` (the term served). It is never the cheapest
+variant of the dearest product: a rose bouquet with ₹299 / ₹499 / ₹799 packs puts
+the maximum at ₹799, not ₹299. The search page draws its slider from `filterRange`, so
+narrowing the range never shrinks the track under the thumb; every price edit is
+debounced 1.5 s and re-fetched from this endpoint. Ranking is strict, so a weak
+tag match never outranks a name match:
 
 1. exact product name · 2. name prefix · 3. name contains · 4. exact tag ·
 2. tag contains · 6. slug/code · 7. description.
@@ -438,15 +445,26 @@ Categories→All-products divider only when Categories renders.
 
 ## 9. `/search` page
 
-Desktop: a sticky **price** filter on the left (min/max range inputs), the
-result grid on the right, and a query line above it — `Searched for “X”` with
-an ✕ that clears the query and the results, falling back to
-`Search to show products!`.
+URL-driven: `/search?q=<term>` is the only state, so the back button restores the
+query and the page's own bar runs the same 1.5 s countdown ring as the other
+public bars. The navbar search is hidden here entirely (desktop and mobile).
 
-Mobile: the filters scroll horizontally under the search bar, then the query
-line, then a grid of cards — **2 per row (1 below 360px)**, the same compact
-`CollectionCard` and the same column ramp as the collections grid (3 from
-`sm`, 4 from `lg`, 5 from `xl`).
+Desktop: a sticky **price** filter on the left (two range inputs over the
+`filterRange` bounds, plus a reset link while a custom range is set), the result
+grid on the right, and a query line above it — `Searched for “X”` with an ✕ that
+clears the query and the results, falling back to `Search to show products!`.
+
+Mobile: below the search bar sit the filter chips. **Price** opens a centred
+modal (`SearchPriceModal`, white/80 backdrop) with one track and two handles,
+the chosen minimum and maximum above it, and Apply; a **Reset Filters** chip
+appears right after Price only while a custom range is set, and clears it
+immediately. Then a grid of cards — **2 per row (1 below 360px)**, the same
+compact `CollectionCard` and the same column ramp as the collections grid (3
+from `sm`, 4 from `lg`, 5 from `xl`).
+
+Price is a request parameter, not a client-side cut: writes are debounced 1.5 s,
+sent as `minPrice` / `maxPrice`, and the grid dims while the refetch is in
+flight. The filter hides itself when the results span a single price.
 
 ## 10. Product page interaction rules
 

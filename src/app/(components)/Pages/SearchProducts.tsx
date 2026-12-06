@@ -1,29 +1,55 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import axios from "axios";
 import { useRouter, useSearchParams } from "next/navigation";
-import {
-  CornerDownLeft,
-  Flower2,
-  Search,
-  SlidersHorizontal,
-  X,
-} from "lucide-react";
+import { Flower2, Search, SlidersHorizontal, X } from "lucide-react";
 
 import CustomLoader from "../CustomLoader";
 import PageWrapper from "../utils/PageWrapper";
 import { SectionDivider, SectionEyebrow } from "../utils/SectionDiv";
 import { inputClass } from "../utils/Form/fieldStyles";
-import { useDebouncedValue } from "../utils/Hooks/useDebouncedValue";
+import SearchCountdownButton from "../utils/SearchCountdownButton";
+import SearchPriceModal, { type PriceRange } from "./SearchPriceModal";
 import CollectionCard from "./CollectionCard";
+import { SEARCH_DEBOUNCE_MS } from "../utils/Hooks/useDebouncedValue";
 import { formatCurrency } from "../../../utils/Formator/formatCurrency.util";
 import type { CollectionsResponse } from "../../../types/Collection.types";
 
 /* -------------------------------------------------------------------------- */
 /*  /search — query header, price filter and the matching product grid        */
 /* -------------------------------------------------------------------------- */
+
+/** Fits a chosen range into the results' own bounds; `null` means no filter. */
+function normalizePrice(
+  range: PriceRange,
+  bounds: PriceRange,
+): PriceRange | null {
+  const min = Math.min(Math.max(range.min, bounds.min), bounds.max);
+  const max = Math.max(Math.min(range.max, bounds.max), bounds.min);
+
+  /* Covering every price is not a filter — drop it instead of sending one. */
+  if (min <= bounds.min && max >= bounds.max) return null;
+  return { min, max };
+}
+
+/** Re-bases a filter once the bounds move (a new term, a narrower search). */
+function clampPrice(
+  prev: PriceRange | null,
+  bounds: PriceRange | null,
+): PriceRange | null {
+  if (!prev || !bounds) return null;
+
+  const next = normalizePrice(prev, bounds);
+  if (!next) return null;
+  return next.min === prev.min && next.max === prev.max ? prev : next;
+}
+
+function sameRange(a: PriceRange | null, b: PriceRange | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.min === b.min && a.max === b.max;
+}
 
 export default function SearchProducts() {
   const t = useTranslations("search");
@@ -32,16 +58,20 @@ export default function SearchProducts() {
   const query = (searchParams.get("q") ?? "").trim();
 
   const [input, setInput] = useState(query);
-  const debouncedInput = useDebouncedValue(input);
   const [data, setData] = useState<CollectionsResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [priceMin, setPriceMin] = useState(0);
-  const [priceMax, setPriceMax] = useState(0);
-  const [bounds, setBounds] = useState<{ min: number; max: number } | null>(
-    null,
-  );
+  /*
+   * The price filter is a request parameter, never a client-side cut.
+   * `price` is what the controls show, `appliedPrice` is what the last fetch
+   * asked for, and the two differ only for the moment the shopper keeps
+   * sliding. `null` means the whole range, so no price params are sent.
+   */
+  const [bounds, setBounds] = useState<PriceRange | null>(null);
+  const [price, setPrice] = useState<PriceRange | null>(null);
+  const [appliedPrice, setAppliedPrice] = useState<PriceRange | null>(null);
+  const [priceOpen, setPriceOpen] = useState(false);
 
   useEffect(() => {
     const sync = () => setInput(query);
@@ -69,32 +99,27 @@ export default function SearchProducts() {
 
     axios
       .get<CollectionsResponse>("/api/public/collections", {
-        params: { search: query },
+        params: {
+          search: query,
+          ...(appliedPrice
+            ? { minPrice: appliedPrice.min, maxPrice: appliedPrice.max }
+            : {}),
+        },
       })
       .then((res) => {
         if (cancelled) return;
         setData(res.data);
 
         /*
-         * Bound the slider to the prices actually on screen, not the whole
-         * catalogue: a search that returns only ₹100 products leaves no range
-         * to drag, and that filter is hidden below.
+         * `filterRange` is measured by the server before the price cut, so the
+         * slider keeps every price this search can show while the shopper
+         * narrows it — it can always be widened again.
          */
-        const priced = res.data.products
-          .map((product) => product.priceFrom)
-          .filter((price): price is number => price !== null);
+        const range = res.data.filterRange ?? res.data.priceRange ?? null;
 
-        if (priced.length > 0) {
-          const min = Math.floor(Math.min(...priced));
-          const max = Math.ceil(Math.max(...priced));
-          setBounds({ min, max });
-          setPriceMin(min);
-          setPriceMax(max);
-        } else {
-          setBounds(null);
-          setPriceMin(0);
-          setPriceMax(0);
-        }
+        const nextBounds = range && range.max > range.min ? range : null;
+        setBounds(nextBounds);
+        setPrice((prev) => clampPrice(prev, nextBounds));
       })
       .catch(() => {
         if (!cancelled) setError(t("loadFailed"));
@@ -106,26 +131,46 @@ export default function SearchProducts() {
     return () => {
       cancelled = true;
     };
-  }, [query, t]);
+  }, [query, appliedPrice, t]);
 
-  const allProducts = data?.products ?? [];
+  /*
+   * Price edits are server edits: wait until the shopper stops moving the
+   * controls, then fetch again from those minimum and maximum prices.
+   */
+  useEffect(() => {
+    const next = price ? { min: price.min, max: price.max } : null;
 
-  const products = allProducts.filter((product) => {
-    const price = product.priceFrom;
-    if (price === null) return false;
-    if (bounds && priceMin > bounds.min && price < priceMin) return false;
-    if (bounds && priceMax < bounds.max && price > priceMax) return false;
-    return true;
-  });
+    const timer = setTimeout(() => {
+      setAppliedPrice((prev) => (sameRange(prev, next) ? prev : next));
+    }, SEARCH_DEBOUNCE_MS);
+
+    return () => clearTimeout(timer);
+  }, [price]);
+
+  const trimmedInput = input.trim();
+  const products = data?.products ?? [];
+  const showPriceFilter = bounds !== null;
+  /* What the controls show — the full range until the shopper picks one. */
+  const priceSlider = price ?? bounds;
+  const filtersActive = price !== null;
+
+  /* Results for an older term stay dimmed instead of being swapped for a
+     loader — the grid keeps its height while the server answers. */
+  const stale = data !== null && (data.query ?? "") !== query;
+  const refreshing = loading && data !== null && !stale;
+
+  /* Pausing after typing runs the search — the ring says how long is left. */
+  const commitSearch = useCallback(() => {
+    router.push(
+      trimmedInput
+        ? `/search?q=${encodeURIComponent(trimmedInput)}`
+        : "/search",
+    );
+  }, [router, trimmedInput]);
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    const term = input.trim();
-    if (!term) {
-      router.push("/search");
-      return;
-    }
-    router.push(`/search?q=${encodeURIComponent(term)}`);
+    commitSearch();
   }
 
   function clearQuery() {
@@ -134,22 +179,16 @@ export default function SearchProducts() {
     router.push("/search");
   }
 
-  /* Pausing after typing runs the search; the URL stays the source of truth.
-     The debounced value only counts once it matches what is in the box —
-     otherwise an older term would re-run the search after a clear or an
-     instant Enter. */
-  useEffect(() => {
-    const term = debouncedInput.trim();
-    if (term !== input.trim()) return;
-    if (term === query) return;
-    router.push(term ? `/search?q=${encodeURIComponent(term)}` : "/search");
-  }, [debouncedInput, input, query, router]);
+  /* Clearing the filter goes straight to the server — no pause to undo. */
+  function resetPrice() {
+    setPrice(null);
+    setAppliedPrice(null);
+  }
 
-  /* A single price across every result leaves nothing to filter on. */
-  const showPriceFilter = bounds !== null && bounds.max > bounds.min;
-
-  const filtersActive =
-    bounds !== null && (priceMin > bounds.min || priceMax < bounds.max);
+  function updatePrice(next: PriceRange) {
+    if (!bounds) return;
+    setPrice(normalizePrice(next, bounds));
+  }
 
   return (
     <PageWrapper variant="hero" position="fixed">
@@ -168,64 +207,48 @@ export default function SearchProducts() {
             aria-label={t("ariaSearchProducts")}
             className={`${inputClass(false)} rounded-full py-2.5 pr-12 pl-10 text-sm`}
           />
-          <button
-            type="submit"
-            aria-label={t("ariaSearch")}
+          <SearchCountdownButton
+            value={input}
+            active={trimmedInput.length > 0 && trimmedInput !== query}
+            onComplete={commitSearch}
+            label={t("ariaSearch")}
             title={t("titleSearchEnter")}
-            className="absolute top-1/2 right-2 inline-flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center text-stone-400 transition-colors hover:text-rose-600"
-          >
-            <CornerDownLeft className="h-4 w-4" />
-          </button>
+            size={16}
+            className="absolute top-1/2 right-2 -translate-y-1/2"
+          />
         </form>
 
-        {/* Mobile filters — horizontally scrollable, above the query line. */}
+        {/* Mobile filters — the price chip opens the slider sheet, and the
+            reset chip only exists while a custom range is set. */}
         {query && showPriceFilter && bounds && (
           <div className="mt-3 flex gap-2 overflow-x-auto pb-1 lg:hidden">
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-stone-600">
+            <button
+              type="button"
+              onClick={() => setPriceOpen(true)}
+              aria-label={t("ariaOpenPriceFilter")}
+              className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-colors ${
+                filtersActive
+                  ? "border-rose-300 bg-rose-50 text-rose-700"
+                  : "border-stone-200 bg-white text-stone-600 hover:border-rose-200 hover:text-rose-600"
+              }`}
+            >
               <SlidersHorizontal className="h-3 w-3 text-rose-400" />
               {t("price")}
-            </span>
-            <label className="inline-flex shrink-0 items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1.5 text-[11px] text-stone-500">
-              {t("min")}
-              <input
-                type="number"
-                min={bounds.min}
-                max={priceMax}
-                value={priceMin}
-                onChange={(event) => {
-                  const next = Number(event.target.value);
-                  setPriceMin(Math.min(next, priceMax));
-                }}
-                className="w-16 rounded border-0 bg-transparent text-[11px] font-semibold text-stone-800 outline-none"
-                aria-label={t("ariaMinPrice")}
-              />
-            </label>
-            <label className="inline-flex shrink-0 items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1.5 text-[11px] text-stone-500">
-              {t("max")}
-              <input
-                type="number"
-                min={priceMin}
-                max={bounds.max}
-                value={priceMax}
-                onChange={(event) => {
-                  const next = Number(event.target.value);
-                  setPriceMax(Math.max(next, priceMin));
-                }}
-                className="w-16 rounded border-0 bg-transparent text-[11px] font-semibold text-stone-800 outline-none"
-                aria-label={t("ariaMaxPrice")}
-              />
-            </label>
+              {price && (
+                <span className="font-medium tabular-nums text-rose-500">
+                  {formatCurrency(price.min)} – {formatCurrency(price.max)}
+                </span>
+              )}
+            </button>
+
             {filtersActive && (
               <button
                 type="button"
-                onClick={() => {
-                  setPriceMin(bounds.min);
-                  setPriceMax(bounds.max);
-                }}
-                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-semibold text-rose-600"
+                onClick={resetPrice}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-semibold text-rose-600 transition-colors hover:bg-rose-100"
               >
                 <X className="h-3 w-3" />
-                {t("reset")}
+                {t("resetFilters")}
               </button>
             )}
           </div>
@@ -267,7 +290,7 @@ export default function SearchProducts() {
               {t("emptyBody")}
             </p>
           </div>
-        ) : loading ? (
+        ) : (loading && data === null) || stale ? (
           <CustomLoader fullScreen={false} label={t("loading")} />
         ) : error ? (
           <div className="rounded-2xl border border-rose-200 bg-rose-50/70 px-5 py-6 text-sm text-rose-700">
@@ -280,7 +303,7 @@ export default function SearchProducts() {
             }`}
           >
             {/* Desktop price filter */}
-            {showPriceFilter && bounds && (
+            {showPriceFilter && bounds && priceSlider && (
               <aside className="hidden lg:block">
                 <div className="sticky top-24 rounded-2xl border border-rose-100 bg-white/85 p-4 backdrop-blur-sm">
                   <div className="flex items-center gap-1.5">
@@ -291,7 +314,8 @@ export default function SearchProducts() {
                   </div>
 
                   <p className="mt-2 text-sm font-semibold tabular-nums text-stone-900">
-                    {formatCurrency(priceMin)} – {formatCurrency(priceMax)}
+                    {formatCurrency(priceSlider.min)} –{" "}
+                    {formatCurrency(priceSlider.max)}
                   </p>
 
                   <div className="mt-3 space-y-3">
@@ -302,13 +326,15 @@ export default function SearchProducts() {
                       <input
                         type="range"
                         min={bounds.min}
-                        max={bounds.max}
+                        max={priceSlider.max}
                         step={1}
-                        value={priceMin}
-                        onChange={(event) => {
-                          const next = Number(event.target.value);
-                          setPriceMin(Math.min(next, priceMax));
-                        }}
+                        value={priceSlider.min}
+                        onChange={(event) =>
+                          updatePrice({
+                            min: Number(event.target.value),
+                            max: priceSlider.max,
+                          })
+                        }
                         className="mt-1 w-full cursor-pointer accent-rose-500"
                         aria-label={t("ariaMinPrice")}
                       />
@@ -319,14 +345,16 @@ export default function SearchProducts() {
                       </span>
                       <input
                         type="range"
-                        min={bounds.min}
+                        min={priceSlider.min}
                         max={bounds.max}
                         step={1}
-                        value={priceMax}
-                        onChange={(event) => {
-                          const next = Number(event.target.value);
-                          setPriceMax(Math.max(next, priceMin));
-                        }}
+                        value={priceSlider.max}
+                        onChange={(event) =>
+                          updatePrice({
+                            min: priceSlider.min,
+                            max: Number(event.target.value),
+                          })
+                        }
                         className="mt-1 w-full cursor-pointer accent-rose-500"
                         aria-label={t("ariaMaxPrice")}
                       />
@@ -336,10 +364,7 @@ export default function SearchProducts() {
                   {filtersActive && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setPriceMin(bounds.min);
-                        setPriceMax(bounds.max);
-                      }}
+                      onClick={resetPrice}
                       className="mt-3 inline-flex cursor-pointer items-center gap-1 rounded-full border border-rose-200/70 bg-rose-50/60 px-2.5 py-1 text-[11px] font-semibold text-rose-600 transition-colors hover:bg-rose-100"
                     >
                       <X className="h-3 w-3" />
@@ -364,7 +389,11 @@ export default function SearchProducts() {
                   </p>
                 </div>
               ) : (
-                <div className="grid max-[359px]:grid-cols-1 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                <div
+                  className={`grid max-[359px]:grid-cols-1 grid-cols-2 gap-3 transition-opacity sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 ${
+                    refreshing ? "opacity-60" : ""
+                  }`}
+                >
                   {products.map((product, index) => (
                     <CollectionCard
                       key={product.id}
@@ -376,6 +405,19 @@ export default function SearchProducts() {
               )}
             </div>
           </div>
+        )}
+
+        {showPriceFilter && bounds && (
+          <SearchPriceModal
+            open={priceOpen}
+            bounds={bounds}
+            value={priceSlider ?? bounds}
+            onApply={(range) => {
+              updatePrice(range);
+              setPriceOpen(false);
+            }}
+            onClose={() => setPriceOpen(false)}
+          />
         )}
       </div>
     </PageWrapper>

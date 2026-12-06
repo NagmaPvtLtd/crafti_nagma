@@ -7,6 +7,8 @@ import { useEffect, useRef, useState } from "react";
 import useEmblaCarousel from "embla-carousel-react";
 import toast from "react-hot-toast";
 import {
+  AlertCircle,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   ImagePlus,
@@ -90,7 +92,9 @@ export function MediaGallery({
         className={`flex aspect-square w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-stone-200 bg-stone-50/60 text-center ${className}`}
       >
         <ImagePlus className="h-5 w-5 text-stone-300" />
-        <p className="text-xs text-stone-500">{emptyLabel ?? t("emptyLabel")}</p>
+        <p className="text-xs text-stone-500">
+          {emptyLabel ?? t("emptyLabel")}
+        </p>
       </div>
     );
   }
@@ -211,6 +215,65 @@ export function MediaGallery({
 /*  Manager                                                           */
 /* ------------------------------------------------------------------ */
 
+/** One photo of the current upload run, listed row by row. */
+type UploadItem = {
+  id: string;
+  name: string;
+  /** Local object URL, so the row shows the photo before it is uploaded. */
+  preview: string;
+  progress: number;
+  status: "pending" | "uploading" | "done" | "failed";
+};
+
+/** A single row of the upload panel: thumbnail, name, state. */
+function UploadRow({ item }: { item: UploadItem }) {
+  const t = useTranslations("manager.media");
+
+  return (
+    <li className="flex items-center gap-2">
+      <Image
+        src={item.preview}
+        alt=""
+        width={26}
+        height={26}
+        unoptimized
+        className="h-[26px] w-[26px] shrink-0 rounded-lg object-cover ring-1 ring-stone-200"
+      />
+      <span className="min-w-0 flex-1 truncate text-[11px] text-stone-600">
+        {item.name}
+      </span>
+
+      {item.status === "uploading" ? (
+        <span className="flex shrink-0 items-center gap-1.5">
+          <span className="h-1 w-14 overflow-hidden rounded-full bg-rose-100">
+            <span
+              className="block h-full rounded-full bg-rose-400 transition-[width] duration-200 ease-out"
+              style={{ width: `${item.progress}%` }}
+            />
+          </span>
+          <span className="w-7 text-right text-[10px] font-semibold tabular-nums text-rose-600">
+            {item.progress}%
+          </span>
+        </span>
+      ) : item.status === "done" ? (
+        <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold text-emerald-600">
+          <CheckCircle2 className="h-3 w-3" />
+          {t("uploadStatusDone")}
+        </span>
+      ) : item.status === "failed" ? (
+        <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold text-rose-600">
+          <AlertCircle className="h-3 w-3" />
+          {t("uploadStatusFailed")}
+        </span>
+      ) : (
+        <span className="shrink-0 text-[10px] text-stone-400">
+          {t("uploadWaiting")}
+        </span>
+      )}
+    </li>
+  );
+}
+
 export default function ProductMediaManager({
   open,
   onClose,
@@ -231,42 +294,146 @@ export default function ProductMediaManager({
   const t = useTranslations("manager.media");
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+  const [queue, setQueue] = useState<UploadItem[]>([]);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [movingId, setMovingId] = useState<string | null>(null);
   const [pendingRemoval, setPendingRemoval] = useState<ProductMediaItem | null>(
     null,
   );
 
-  async function uploadFiles(files: FileList | null) {
-    if (!files || files.length === 0) return;
+  /* Local previews are ours to release: the panel can be dismissed before the
+     browser would. */
+  const previewUrlsRef = useRef<string[]>([]);
 
+  useEffect(() => {
+    const urls = previewUrlsRef;
+    return () => {
+      urls.current.forEach((url) => URL.revokeObjectURL(url));
+      urls.current = [];
+    };
+  }, []);
+
+  /* Nothing may start, and nothing may leave, while a request is in flight. */
+  const uploadBusy = uploading;
+  const mediaBusy = deletingId !== null || movingId !== null;
+  const busy = uploadBusy || mediaBusy;
+
+  const finishedCount = queue.filter(
+    (item) => item.status === "done" || item.status === "failed",
+  ).length;
+  const failedCount = queue.filter((item) => item.status === "failed").length;
+  const activeItem = queue.find((item) => item.status === "uploading");
+  const overallPercent =
+    queue.length === 0
+      ? 0
+      : Math.min(
+          100,
+          Math.round(
+            ((finishedCount + (activeItem ? activeItem.progress / 100 : 0)) /
+              queue.length) *
+              100,
+          ),
+        );
+
+  /** Updates one row without disturbing the rest of the run. */
+  function patchItem(id: string, patch: Partial<UploadItem>) {
+    setQueue((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, ...patch } : item)),
+    );
+  }
+
+  /** Drops the panel and releases the previews behind it. */
+  function clearQueue() {
+    previewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    previewUrlsRef.current = [];
+    setQueue([]);
+  }
+
+  /*
+   * One request per photo, one after another — a batch never trips an upload
+   * size limit or a rate limit, and every row can report its own progress.
+   * A photo that fails does not stop the ones behind it.
+   */
+  async function uploadFiles(files: FileList | null) {
+    if (!files || files.length === 0 || uploading) return;
+
+    const list = Array.from(files);
+    const items: UploadItem[] = list.map((file, index) => {
+      const preview = URL.createObjectURL(file);
+      previewUrlsRef.current.push(preview);
+      return {
+        id: `${Date.now()}-${index}-${file.name}`,
+        name: file.name,
+        preview,
+        progress: 0,
+        status: "pending",
+      };
+    });
+
+    setQueue(items);
     setUploading(true);
-    try {
-      for (const file of Array.from(files)) {
-        const form = new FormData();
-        form.append("file", file);
-        form.append("productId", productId);
-        if (variantId) form.append("variantId", variantId);
-        form.append("altText", title ?? "");
-        await axios.post(MEDIA_URL, form, { withCredentials: true });
+
+    let uploaded = 0;
+    let failed = 0;
+
+    for (const [index, file] of list.entries()) {
+      const item = items[index];
+      patchItem(item.id, { status: "uploading" });
+
+      const form = new FormData();
+      form.append("file", file);
+      form.append("productId", productId);
+      if (variantId) form.append("variantId", variantId);
+      form.append("altText", title ?? "");
+
+      try {
+        await axios.post(MEDIA_URL, form, {
+          withCredentials: true,
+          onUploadProgress: (event) => {
+            const total = event.total ?? 0;
+            const percent =
+              total > 0 ? Math.round((event.loaded / total) * 100) : 0;
+            patchItem(item.id, { progress: Math.min(percent, 100) });
+          },
+        });
+        uploaded += 1;
+        patchItem(item.id, { status: "done", progress: 100 });
+      } catch {
+        failed += 1;
+        patchItem(item.id, { status: "failed" });
       }
-      toast.success(
-        files.length === 1
-          ? t("uploadedOne")
-          : t("uploadedMany", { count: files.length }),
-      );
-      onChange();
-    } catch (err) {
-      toast.error(getAxiosErrorMessage(err, t("uploadFailed")));
-    } finally {
-      setUploading(false);
-      if (inputRef.current) inputRef.current.value = "";
     }
+
+    setUploading(false);
+    if (inputRef.current) inputRef.current.value = "";
+
+    if (uploaded > 0) onChange();
+
+    if (failed === 0) {
+      toast.success(
+        uploaded === 1
+          ? t("uploadedOne")
+          : t("uploadedMany", { count: uploaded }),
+      );
+      /* Everything landed: the panel has nothing left to report. */
+      clearQueue();
+    } else {
+      /* The rows stay, so the shopper can see which photo needs a retry. */
+      toast.error(t("uploadFailedSummary", { count: failed }));
+    }
+  }
+
+  /* Leaving mid-run would orphan the requests already sent, so it waits. */
+  function handleClose() {
+    if (busy) return;
+    clearQueue();
+    onClose();
   }
 
   /* The backend keeps a variant's last photo, so explain the rule before
      opening a delete dialog that could never succeed. */
   function requestRemoval(media: ProductMediaItem) {
+    if (busy) return;
     if (images.length <= 1) {
       toast.error(t("lastImageError"));
       return;
@@ -307,7 +474,7 @@ export default function ProductMediaManager({
 
   /** Swap this photo with its neighbour and persist the whole order. */
   async function move(media: ProductMediaItem, direction: -1 | 1) {
-    if (!variantId || movingId || deletingId) return;
+    if (!variantId || busy) return;
 
     const index = images.findIndex((image) => image.id === media.id);
     const target = index + direction;
@@ -333,25 +500,29 @@ export default function ProductMediaManager({
     }
   }
 
-  /* One photo action at a time: while a delete or reorder is in flight every
-     delete and reorder button locks, so a second request cannot race the
-     reload `onChange()` triggers. */
-  const mediaBusy = deletingId !== null || movingId !== null;
-
   return (
     <>
       <StudioModal
         open={open}
-        onClose={onClose}
+        onClose={handleClose}
         title={title ?? t("title")}
         subtitle={t("subtitle")}
         wide
+        busy={busy}
         footer={
           <button
             type="button"
-            onClick={onClose}
-            className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-1.5 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50"
+            onClick={handleClose}
+            disabled={busy}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors ${
+              busy
+                ? "cursor-not-allowed border-stone-200 bg-stone-50 text-stone-400"
+                : "cursor-pointer border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
+            }`}
           >
+            {uploadBusy && (
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-rose-400" />
+            )}
             {t("done")}
           </button>
         }
@@ -366,7 +537,14 @@ export default function ProductMediaManager({
               : ""}
             {t("coverHint")}
           </p>
-          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-rose-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600">
+          <label
+            aria-disabled={uploading}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors ${
+              uploading
+                ? "cursor-not-allowed bg-rose-300"
+                : "cursor-pointer bg-rose-500 hover:bg-rose-600"
+            }`}
+          >
             {uploading ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
             ) : (
@@ -385,9 +563,65 @@ export default function ProductMediaManager({
           </label>
         </div>
 
-        <p className="mt-2 text-[11px] text-stone-500">
-          {t("ratioHint")}
-        </p>
+        {queue.length > 0 && (
+          <section
+            role="status"
+            aria-live="polite"
+            aria-busy={uploading}
+            className="mt-3 rounded-2xl border border-rose-100 bg-rose-50/60 p-3"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <p className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-stone-800">
+                {uploading ? (
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-rose-500" />
+                ) : (
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-500" />
+                )}
+                <span className="truncate">
+                  {uploading
+                    ? t("uploadTitle")
+                    : t("uploadFailedSummary", { count: failedCount })}
+                </span>
+              </p>
+              <span className="shrink-0 text-[11px] font-semibold tabular-nums text-rose-600">
+                {overallPercent}%
+              </span>
+            </div>
+
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-rose-100">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-rose-300 via-rose-400 to-rose-500 transition-[width] duration-300 ease-out"
+                style={{ width: `${overallPercent}%` }}
+              />
+            </div>
+
+            <p className="mt-1.5 text-[11px] leading-relaxed text-stone-500">
+              {t("uploadProgressLine", {
+                done: finishedCount,
+                total: queue.length,
+              })}
+              {uploading ? ` · ${t("uploadHint")}` : ""}
+            </p>
+
+            <ul className="mt-2 max-h-32 space-y-1 overflow-y-auto overscroll-contain pr-1">
+              {queue.map((item) => (
+                <UploadRow key={item.id} item={item} />
+              ))}
+            </ul>
+
+            {!uploading && (
+              <button
+                type="button"
+                onClick={clearQueue}
+                className="mt-2 cursor-pointer rounded-full border border-stone-200 bg-white px-3 py-1 text-[11px] font-semibold text-stone-600 transition-colors hover:bg-stone-50"
+              >
+                {t("uploadDismiss")}
+              </button>
+            )}
+          </section>
+        )}
+
+        <p className="mt-2 text-[11px] text-stone-500">{t("ratioHint")}</p>
 
         {images.length === 0 ? (
           <div className="mt-4 flex flex-col items-center gap-2 rounded-2xl border border-dashed border-stone-200 bg-stone-50/60 py-10 text-center">
@@ -427,7 +661,7 @@ export default function ProductMediaManager({
                 <button
                   type="button"
                   onClick={() => requestRemoval(image)}
-                  disabled={mediaBusy}
+                  disabled={busy}
                   aria-label={
                     image.isLinked ? t("removeLinkedAria") : t("deleteAria")
                   }
@@ -445,7 +679,7 @@ export default function ProductMediaManager({
                     <button
                       type="button"
                       onClick={() => void move(image, -1)}
-                      disabled={index === 0 || mediaBusy}
+                      disabled={index === 0 || busy}
                       aria-label={t("moveEarlierAria")}
                       title={t("moveEarlier")}
                       className="cursor-pointer rounded-full bg-white/90 p-1.5 text-stone-600 shadow-md transition-colors hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
@@ -459,9 +693,7 @@ export default function ProductMediaManager({
                     <button
                       type="button"
                       onClick={() => void move(image, 1)}
-                      disabled={
-                        index === images.length - 1 || mediaBusy
-                      }
+                      disabled={index === images.length - 1 || busy}
                       aria-label={t("moveLaterAria")}
                       title={t("moveLater")}
                       className="cursor-pointer rounded-full bg-white/90 p-1.5 text-stone-600 shadow-md transition-colors hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
@@ -478,7 +710,9 @@ export default function ProductMediaManager({
       <ConfirmDialog
         open={pendingRemoval !== null}
         title={
-          pendingRemoval?.isLinked ? t("removeDialogTitle") : t("deleteDialogTitle")
+          pendingRemoval?.isLinked
+            ? t("removeDialogTitle")
+            : t("deleteDialogTitle")
         }
         description={
           pendingRemoval?.isLinked
