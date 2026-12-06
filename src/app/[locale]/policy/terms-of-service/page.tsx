@@ -4,11 +4,26 @@ import { SectionDivider } from "../../../(components)/utils/SectionDiv";
 import { supportMail } from "../../../../utils/main.util";
 import { Link } from "../../../../i18n/routing";
 
-export const metadata: Metadata = {
-  title: "Terms of Service — Crafti Nagma",
-  description:
-    "The terms and conditions that govern your use of the Crafti Nagma website and services.",
-};
+import { buildPageMetadata } from "../../../../utils/Seo/seo.util";
+
+const TITLE = "Terms of Service — Crafti Nagma";
+const DESCRIPTION =
+  "The terms and conditions that govern your use of the Crafti Nagma website and services.";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+
+  return buildPageMetadata({
+    locale,
+    path: "/policy/terms-of-service",
+    title: TITLE,
+    description: DESCRIPTION,
+  });
+}
 
 const h2 = "text-base font-semibold text-stone-900 sm:text-lg";
 const p = "text-[15px] leading-7 text-stone-600";

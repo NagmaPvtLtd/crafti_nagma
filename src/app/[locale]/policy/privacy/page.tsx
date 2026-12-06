@@ -2,12 +2,26 @@ import type { Metadata } from "next";
 import PolicyLayout from "../../../(components)/Policy/PolicyLayout";
 import { SectionDivider } from "../../../(components)/utils/SectionDiv";
 import { supportMail } from "../../../../utils/main.util";
+import { buildPageMetadata } from "../../../../utils/Seo/seo.util";
 
-export const metadata: Metadata = {
-  title: "Privacy Policy — Crafti Nagma",
-  description:
-    "How Crafti Nagma collects, uses, stores and protects your personal information.",
-};
+const TITLE = "Privacy Policy — Crafti Nagma";
+const DESCRIPTION =
+  "How Crafti Nagma collects, uses, stores and protects your personal information.";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+
+  return buildPageMetadata({
+    locale,
+    path: "/policy/privacy",
+    title: TITLE,
+    description: DESCRIPTION,
+  });
+}
 
 const h2 = "text-base font-semibold text-stone-900 sm:text-lg";
 const p = "text-[15px] leading-7 text-stone-600";

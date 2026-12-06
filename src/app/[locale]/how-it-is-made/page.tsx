@@ -5,10 +5,22 @@ import AboutLayout, {
   AboutCard,
   AboutFooterLinks,
 } from "../../(components)/About/AboutLayout";
+import { buildPageMetadata } from "../../../utils/Seo/seo.util";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations("howItIsMade");
-  return { title: t("metaTitle"), description: t("metaDescription") };
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: "howItIsMade" });
+
+  return buildPageMetadata({
+    locale,
+    path: "/how-it-is-made",
+    title: t("metaTitle"),
+    description: t("metaDescription"),
+  });
 }
 
 const STEPS = [

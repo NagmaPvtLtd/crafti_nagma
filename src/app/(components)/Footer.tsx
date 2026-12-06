@@ -9,11 +9,13 @@ import {
   pinterestLink,
   supportMail,
   whatsappNumberLink,
+  youtubeLink,
 } from "../../utils/main.util";
 import {
   InstagramIcon,
   PinterestIcon,
   WhatsAppIcon,
+  YouTubeIcon,
 } from "./utils/SocialIcons";
 import { SectionDivider } from "./utils/SectionDiv";
 
@@ -40,6 +42,7 @@ const FOOTER_CONTENT = {
       titleKey: "help",
       links: [
         { labelKey: "trackOrder", href: "/dashboard/orders" },
+        { labelKey: "contact", href: "/contact" },
         { labelKey: "cancellation", href: "/policy/cancellation-refund" },
         { labelKey: "emailSupport", href: `mailto:${supportMail}` },
       ],
@@ -73,6 +76,11 @@ const FOOTER_CONTENT = {
       icon: "whatsapp" as const,
     },
     {
+      label: "YouTube",
+      href: youtubeLink,
+      icon: "youtube" as const,
+    },
+    {
       label: "Email us",
       href: `mailto:${supportMail}`,
       icon: "mail" as const,
@@ -88,6 +96,7 @@ const SOCIAL_ICONS = {
   instagram: InstagramIcon,
   pinterest: PinterestIcon,
   whatsapp: WhatsAppIcon,
+  youtube: YouTubeIcon,
   mail: Mail,
 } as const;
 
