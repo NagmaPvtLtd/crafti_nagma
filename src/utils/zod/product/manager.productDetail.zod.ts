@@ -33,29 +33,12 @@ const price = z.coerce.number().min(0).max(10_000_000);
 /*  Shared option input                                                */
 /* ------------------------------------------------------------------ */
 
-/** One value inside the full option replacement sent by the edit form. */
-export const productOptionValueInputSchema = z.object({
-  valueId: z.string().trim().min(10).max(40),
-  stock: z.coerce.number().int().min(0).max(100_000).nullish(),
-});
-
 /** One option and every selected value, as sent by the edit form. */
 export const productOptionInputSchema = z.object({
   optionId: z.string().trim().min(10).max(40),
   valueIds: z
     .array(z.string().trim().min(10).max(40))
     .min(1, "Pick at least one value for this option"),
-  /**
-   * `false` marks this option as a choice only — "Set of 3", "Gift wrap" —
-   * so it never gates a sale by itself. Omitted keeps TRUE, the behaviour every
-   * existing product already has.
-   */
-  tracksStock: z.boolean().optional(),
-  /**
-   * Optional per-value counts (Red = 5). A value left out keeps the count it
-   * already had, so a save never wipes a number nobody touched.
-   */
-  values: z.array(productOptionValueInputSchema).optional(),
 });
 
 /** Full option replacement; also used by the option-impact preview endpoint. */
@@ -346,11 +329,6 @@ export interface ProductOptionValueRef {
   /** `global_option_values.id` this value was copied from. */
   globalOptionValueId: string;
   value: string;
-  /**
-   * Pieces left for this value. `null` means the option keeps no count of its
-   * own and the variant's stock decides, exactly as before.
-   */
-  stock: number | null;
 }
 
 export interface ProductOptionGroup {
@@ -359,13 +337,6 @@ export interface ProductOptionGroup {
   globalOptionId: string;
   name: string;
   description: string;
-  /**
-   * `false` when this option is only a choice — "Set of 3", "Gift wrap" — and
-   * never decides on its own whether a piece can be sold. The stock that gates
-   * the sale then comes from another option on the same product, usually the
-   * colour, so "Red is sold out" is written once instead of per pack.
-   */
-  tracksStock: boolean;
   values: ProductOptionValueRef[];
 }
 
@@ -547,20 +518,10 @@ export interface VariantDetail {
   updatedAt: string | null;
 }
 
-/**
- * One choice this variant makes - "Colour: Red", "Set: Set of 3" - with
- * the count that choice keeps, if any. `tracksStock: false` marks a choice
- * that is only telling the shopper what is in the box (pack size, gift
- * wrap): it never blocks a sale on its own, so its `stock` stays `null`.
- */
+/** One choice this variant makes - "Colour: Red", "Set: Set of 3". */
 export interface VariantOptionChoice {
   option: string;
   value: string;
-  tracksStock: boolean;
-  /** Pieces left for this choice, or `null` when the choice keeps no count. */
-  stock: number | null;
-  /** Manager hid this count - the storefront reads it as sold out. */
-  hideStock: boolean;
 }
 
 export interface VariantDetailResponse {

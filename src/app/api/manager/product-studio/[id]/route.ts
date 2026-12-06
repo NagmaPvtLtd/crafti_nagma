@@ -93,8 +93,6 @@ interface OptionRow extends RowDataPacket {
   global_option_id: string;
   name: string;
   description: string | null;
-  /** FALSE = a choice only (Set of 3); it never gates a sale by itself. */
-  tracks_stock: number | boolean;
 }
 
 interface OptionValueRow extends RowDataPacket {
@@ -123,11 +121,6 @@ interface VariantValueRow extends RowDataPacket {
   option_value_id: string;
   option_name: string;
   value: string;
-  /** FALSE = a choice only (Set of 3); it never gates a sale by itself. */
-  option_tracks_stock: number | boolean;
-  /** Pieces left for this value, or NULL when the option keeps no count. */
-  value_stock: number | string | null;
-  value_hide_stock: number | boolean;
 }
 
 interface VariantStatsRow extends RowDataPacket {
@@ -175,9 +168,6 @@ interface ProductOptionRow extends RowDataPacket {
 interface ProductValueRow extends RowDataPacket {
   id: string;
   option_id: string;
-  /** Pieces left for this value, or NULL when the option keeps no count. */
-  stock: number | string | null;
-  hide_stock: number | boolean;
   global_option_value_id: string;
   value: string;
   status: "active" | "inactive";
@@ -214,9 +204,6 @@ type OptionsPlan = {
   autoDisableVariantIds: string[];
   removedValueIds: string[];
   removedOptionIds: string[];
-  /* Which choices the customer picked consume stock, and what is left. */
-  requestedTracking: Map<string, boolean>;
-  requestedValueStock: Map<string, number | null>;
 };
 
 /**
@@ -393,7 +380,7 @@ export async function GET(
     );
 
     const [optionRows] = await conn.query<OptionRow[]>(
-      `SELECT id, global_option_id, name, description, tracks_stock
+      `SELECT id, global_option_id, name, description
          FROM product_options
         WHERE product_id = ? AND status = 'active'
         ORDER BY created_at ASC, id ASC`,
@@ -401,7 +388,7 @@ export async function GET(
     );
 
     const [optionValueRows] = await conn.query<OptionValueRow[]>(
-      `SELECT v.id, v.option_id, v.global_option_value_id, v.value, v.stock
+      `SELECT v.id, v.option_id, v.global_option_value_id, v.value
          FROM product_option_values v
          JOIN product_options o ON o.id = v.option_id
         WHERE o.product_id = ? AND v.status = 'active' AND o.status = 'active'
@@ -428,10 +415,7 @@ export async function GET(
     const [variantValueRows] = await conn.query<VariantValueRow[]>(
       `SELECT vov.variant_id, vov.option_value_id,
             po.name AS option_name,
-            po.tracks_stock AS option_tracks_stock,
-            pov.value,
-            pov.stock AS value_stock,
-            pov.hide_stock AS value_hide_stock
+            pov.value
        FROM variant_option_values vov
        JOIN product_option_values pov ON pov.id = vov.option_value_id
        JOIN product_options po ON po.id = pov.option_id
@@ -532,7 +516,6 @@ export async function GET(
         id: string;
         globalOptionValueId: string;
         value: string;
-        stock: number | null;
       }[]
     >();
     for (const row of optionValueRows) {
@@ -540,7 +523,6 @@ export async function GET(
       list.push({
         id: row.id,
         globalOptionValueId: row.global_option_value_id,
-        stock: row.stock === null ? null : Number(row.stock),
         value: row.value,
       });
       valuesByOption.set(row.option_id, list);
@@ -553,9 +535,6 @@ export async function GET(
         option: string;
         value: string;
         id: string;
-        tracksStock: boolean;
-        stock: number | null;
-        hideStock: boolean;
       }[]
     >();
     for (const row of variantValueRows) {
@@ -565,9 +544,6 @@ export async function GET(
         id: row.option_value_id,
         option: row.option_name,
         value: row.value,
-        tracksStock: Boolean(row.option_tracks_stock),
-        stock: row.value_stock === null ? null : Number(row.value_stock),
-        hideStock: Boolean(row.value_hide_stock),
       });
       valuesByVariant.set(row.variant_id, list);
     }
@@ -628,7 +604,6 @@ export async function GET(
         globalOptionId: o.global_option_id,
         name: o.name,
         description: o.description ?? "",
-        tracksStock: Boolean(o.tracks_stock),
         values: valuesByOption.get(o.id) ?? [],
       })),
       variants: variantRows.map((v) => ({
@@ -651,9 +626,6 @@ export async function GET(
         optionValues: (valuesByVariant.get(v.id) ?? []).map((value) => ({
           option: value.option,
           value: value.value,
-          tracksStock: value.tracksStock,
-          stock: value.stock,
-          hideStock: value.hideStock,
         })),
         optionValueIds: (valuesByVariant.get(v.id) ?? []).map(
           (value) => value.id,
@@ -932,28 +904,11 @@ export async function PUT(
     let optionsPlan: OptionsPlan | null = null;
 
     if (data.options) {
-      /* Which choices consume stock, and how many are left per value. Both
-         are optional on the wire: an untouched option keeps its current
-         flag and an untouched value keeps its current count. */
-      const requestedTracking = new Map<string, boolean>();
-      const requestedValueStock = new Map<string, number | null>();
       const requested = new Map<string, Set<string>>();
       for (const option of data.options) {
         const set = requested.get(option.optionId) ?? new Set<string>();
         for (const valueId of option.valueIds) set.add(valueId);
         requested.set(option.optionId, set);
-
-        if (option.tracksStock !== undefined) {
-          requestedTracking.set(option.optionId, option.tracksStock);
-        }
-        for (const value of option.values ?? []) {
-          requestedValueStock.set(
-            value.valueId,
-            value.stock === null || value.stock === undefined
-              ? null
-              : Math.trunc(value.stock),
-          );
-        }
       }
 
       const requestedOptionIds = [...requested.keys()];
@@ -986,34 +941,6 @@ export async function PUT(
           if (!value || value.option_id !== optionId) {
             return invalidInput({
               options: ["A selected value does not belong to its option"],
-            });
-          }
-        }
-      }
-
-      /* A count may only be written for a value that is actually being kept, and
-       only for an option that consumes stock. A number on "Set of 3" would be
-       dead data the storefront never reads. */
-      for (const [valueId] of requestedValueStock) {
-        if (!requestedValueIds.includes(valueId)) {
-          return invalidInput({
-            options: [
-              "A stock count was sent for a value that is not selected",
-            ],
-          });
-        }
-      }
-
-      for (const [optionId, valueIds] of requested) {
-        if (requestedTracking.get(optionId) === false) {
-          const carriesStock = [...valueIds].some(
-            (valueId) => (requestedValueStock.get(valueId) ?? null) !== null,
-          );
-          if (carriesStock) {
-            return invalidInput({
-              options: [
-                "An option that does not track stock cannot carry stock counts",
-              ],
             });
           }
         }
@@ -1087,8 +1014,6 @@ export async function PUT(
         autoDisableVariantIds: impact.autoDisableVariantIds,
         removedValueIds,
         removedOptionIds,
-        requestedTracking,
-        requestedValueStock,
       };
     }
 
@@ -1343,8 +1268,6 @@ export async function PUT(
         autoDisableVariantIds,
         removedValueIds,
         removedOptionIds,
-        requestedTracking,
-        requestedValueStock,
       } = optionsPlan;
 
       await applyVariantRetirement(conn, {
@@ -1423,25 +1346,17 @@ export async function PUT(
         );
 
         let productOptionId: string;
-        /* An untouched option keeps its current flag; a new one consumes stock,
-         which is what every product has done so far. */
-        const tracksStock =
-          requestedTracking.get(globalOptionId) ??
-          (existingOptions[0]
-            ? Boolean(existingOptions[0].tracks_stock)
-            : true);
 
         if (existingOptions[0]) {
           productOptionId = existingOptions[0].id;
           await conn.query(
             `UPDATE product_options
-           SET name = ?, description = ?, status = 'active', tracks_stock = ?,
-               updated_by = ?, updated_at = ?
+           SET name = ?, description = ?, status = 'active', updated_by = ?,
+               updated_at = ?
            WHERE id = ?`,
             [
               globalOption.name,
               globalOption.description,
-              tracksStock ? 1 : 0,
               managerId,
               now,
               productOptionId,
@@ -1452,15 +1367,14 @@ export async function PUT(
           await conn.query(
             `INSERT INTO product_options
            (id, product_id, global_option_id, name, description, status,
-            tracks_stock, created_by, created_at)
-           VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?)`,
+            created_by, created_at)
+           VALUES (?, ?, ?, ?, ?, 'active', ?, ?)`,
             [
               productOptionId,
               id,
               globalOption.id,
               globalOption.name,
               globalOption.description,
-              tracksStock ? 1 : 0,
               managerId,
               now,
             ],
@@ -1470,48 +1384,31 @@ export async function PUT(
         for (const globalValueId of valueIds) {
           const globalValue = globalValues.get(globalValueId)!;
           const [existingValues] = await conn.query<ProductValueRow[]>(
-            `SELECT id, option_id, global_option_value_id, value, stock,
-                hide_stock, status
+            `SELECT id, option_id, global_option_value_id, value, status
          FROM product_option_values
          WHERE option_id = ? AND global_option_value_id = ?
          LIMIT 1`,
             [productOptionId, globalValueId],
           );
 
-          /* `undefined` (not sent) keeps whatever count the value already has;
-         an explicit `null` clears it. A choice-only option never stores a
-         count at all, so switching it back on starts from "no limit". */
-          const requestedStock = requestedValueStock.get(globalValueId);
-          const existingStock =
-            existingValues[0] && existingValues[0].stock !== null
-              ? Number(existingValues[0].stock)
-              : null;
-          const stock = !tracksStock
-            ? null
-            : requestedStock === undefined
-              ? existingStock
-              : requestedStock;
-
           if (existingValues[0]) {
             await conn.query(
               `UPDATE product_option_values
-           SET value = ?, stock = ?, status = 'active', updated_by = ?,
-               updated_at = ?
+           SET value = ?, status = 'active', updated_by = ?, updated_at = ?
            WHERE id = ?`,
-              [globalValue.value, stock, managerId, now, existingValues[0].id],
+              [globalValue.value, managerId, now, existingValues[0].id],
             );
           } else {
             await conn.query(
               `INSERT INTO product_option_values
-           (id, option_id, global_option_value_id, value, stock, status,
+           (id, option_id, global_option_value_id, value, status,
             created_by, created_at)
-           VALUES (?, ?, ?, ?, ?, 'active', ?, ?)`,
+           VALUES (?, ?, ?, ?, 'active', ?, ?)`,
               [
                 generateULID("pov"),
                 productOptionId,
                 globalValueId,
                 globalValue.value,
-                stock,
                 managerId,
                 now,
               ],

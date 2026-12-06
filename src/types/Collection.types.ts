@@ -110,13 +110,6 @@ export type CollectionProductImage = {
 export type CollectionOption = {
   id: string;
   name: string;
-  /**
-   * `false` when this option is only a choice — "Set of 3", "Gift wrap" — and
-   * never decides on its own whether a piece can be sold. Its values are
-   * still real chips; the stock that gates the sale comes from another
-   * option (usually the colour).
-   */
-  tracksStock: boolean;
   values: { id: string; value: string }[];
 };
 

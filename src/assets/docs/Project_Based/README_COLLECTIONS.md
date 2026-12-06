@@ -229,13 +229,16 @@ Amazon-style reading order, all of it top-to-bottom in one column:
      directly under the title** (average + review count, or "No reviews yet",
      vertically centred with the stars), featured pill, short description,
      price with strikethrough compare-at and "Save X%", then the availability
-     badge.
-3. **Availability wording** (only stock counts are public):
+     badge — which appears **only when it has something to warn about**.
+3. **Availability wording** (only stock counts are public). The badge is
+   urgency-only: a well-stocked piece renders no pill at all (the row keeps
+   just the featured pill, or disappears), so "In stock" is never printed.
 
    | Stock                               | Badge                                                                         |
    | ----------------------------------- | ----------------------------------------------------------------------------- |
-   | ≥ 15                                | `Only 20 left in stock!`                                                      |
-   | 5 – 14                              | `Only a few left in stock!`                                                   |
+   | ≥ 15 (or unknown/hidden count)      | none — a normally stocked piece shows no availability pill                    |
+   | 10 – 14                             | `Only 12 left in stock!`                                                     |
+   | 5 – 9                               | `Only a few left in stock!`                                                  |
    | 1 – 4                               | `Low stock! Hurry up!`                                                        |
    | 0                                   | `Out of stock`                                                                |
    | no active variant (`variant: null`) | `Currently unavailable`                                                       |
@@ -454,10 +457,15 @@ line, then a grid of cards — **2 per row (1 below 360px)**, the same compact
   `max_order_qty` when lower), an Add to Cart button and a square WhatsApp
   button. On **mobile** the stepper shares a row with WhatsApp (stepper
   stretches, WhatsApp at its right) and Add to Cart sits full width below
-  both; from `sm` up everything shares one row — quantity | Add to Cart |
-  WhatsApp (the inner row is flattened with `sm:contents` and flex ordering).
+  both; from `md` up everything shares one row — quantity | Add to Cart |
+  WhatsApp (the inner row is flattened with `md:contents` and flex ordering).
   Stepper and WhatsApp are touch-sized on mobile (`h-11`), compact on desktop
   (`h-10 w-9`).
+- A **sold-out** version swaps the stepper for the heart, so the mobile row is
+  heart | WhatsApp — the two controls split it 50/50 (`flex-1`, icons centred)
+  and Add to Cart, reading `Out of stock`, sits full width underneath it. On
+  desktop the heart returns to its compact square and the row stays
+  heart | Out of stock | WhatsApp.
 - Reaching 100 pieces shows: **“Bulk orders above 99 pieces are subject to terms
   and conditions and take longer to deliver.”**
 - Option chips: a value whose every matching active variant is sold out keeps

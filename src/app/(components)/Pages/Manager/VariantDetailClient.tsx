@@ -365,13 +365,6 @@ export default function VariantDetailClient({
     await persist(form.status);
   }
 
-  /* Split what makes up this version: a choice that keeps a count decides
-     the sale, a choice that does not ("Set of 3") is only telling the
-     shopper what is inside. Both are part of this exact variant. */
-  const trackingChoices = data?.optionValues.filter((v) => v.tracksStock) ?? [];
-  const freeChoices = data?.optionValues.filter((v) => !v.tracksStock) ?? [];
-  const gateName = trackingChoices[0]?.option ?? "";
-
   return (
     <PageWrapper variant="content" position="fixed">
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
@@ -521,119 +514,6 @@ export default function VariantDetailClient({
                 icon={<IndianRupee className="h-3.5 w-3.5" />}
               />
             </div>
-
-            {/* What makes up this exact version. A choice that keeps a count
-              decides the sale; a pack size only tells the shopper what is in
-              the box, so it is shown apart and never reads as "sold out". */}
-            {data.optionValues.length > 0 && (
-              <section className="rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-5">
-                <SectionEyebrow>{t("partsEyebrow")}</SectionEyebrow>
-                <h2 className="mt-1 text-sm font-semibold text-stone-900">
-                  {t("partsTitle")}
-                </h2>
-                <p className="mt-0.5 text-[11px] text-stone-500">
-                  {data.variant.status === "active"
-                    ? t("partsHint")
-                    : t("partsInactive")}
-                </p>
-
-                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {trackingChoices.length > 0 && (
-                    <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/50 p-3">
-                      <div className="flex items-center gap-2">
-                        <Boxes className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
-                        <p className="text-[11px] font-semibold text-emerald-800">
-                          {t("partsTrackingTitle")}
-                        </p>
-                      </div>
-                      <p className="mt-1 text-[10px] leading-relaxed text-emerald-700/80">
-                        {t("partsTrackingHint")}
-                      </p>
-                      <ul className="mt-2 space-y-1.5">
-                        {trackingChoices.map((choice) => (
-                          <li
-                            key={choice.option}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/80 px-2 py-1.5"
-                          >
-                            <span className="text-[11px] text-stone-700">
-                              <span className="font-semibold">
-                                {choice.option}:
-                              </span>{" "}
-                              {choice.value}
-                            </span>
-                            <span
-                              className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                                choice.hideStock
-                                  ? "border-rose-200 bg-white text-rose-700"
-                                  : choice.stock === null
-                                    ? "border-stone-200 bg-white text-stone-500"
-                                    : "border-emerald-200 bg-white text-emerald-700"
-                              }`}
-                            >
-                              {choice.hideStock
-                                ? t("partsHidden")
-                                : choice.stock === null
-                                  ? t("partsCounted")
-                                  : t("partsLeft", { count: choice.stock })}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                      {/* Never entered is not the same as zero: a value with no
-                        count of its own leaves the sale to the version's own
-                        stock, exactly what the storefront and cart do. */}
-                      {trackingChoices.some(
-                        (choice) => choice.stock === null,
-                      ) && (
-                        <p className="mt-2 text-[10px] leading-relaxed text-emerald-700/80">
-                          {t("partsNoCountHint", {
-                            count: data.variant.stock,
-                          })}
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {freeChoices.length > 0 && (
-                    <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3">
-                      <div className="flex items-center gap-2">
-                        <Layers className="h-3.5 w-3.5 shrink-0 text-stone-500" />
-                        <p className="text-[11px] font-semibold text-stone-700">
-                          {t("partsFreeTitle")}
-                        </p>
-                      </div>
-                      <p className="mt-1 text-[10px] leading-relaxed text-stone-500">
-                        {t("partsFreeHint")}
-                      </p>
-                      <ul className="mt-2 flex flex-wrap gap-1.5">
-                        {freeChoices.map((choice) => (
-                          <li
-                            key={choice.option}
-                            className="rounded-full border border-stone-200 bg-white px-2 py-0.5 text-[10px] text-stone-600"
-                          >
-                            <span className="font-semibold">
-                              {choice.option}:
-                            </span>{" "}
-                            {choice.value}
-                            <span className="ml-1 text-stone-400">
-                              ·{" "}
-                              {choice.stock === null
-                                ? t("partsUncounted")
-                                : t("partsLeft", { count: choice.stock })}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                      {gateName && (
-                        <p className="mt-2 text-[10px] leading-relaxed text-stone-400">
-                          {t("partsFreeNote", { option: gateName })}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </section>
-            )}
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
               <section className="lg:col-span-5">

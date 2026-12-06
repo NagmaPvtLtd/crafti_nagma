@@ -3,11 +3,7 @@ import { toNumber } from "../../../../../utils/Formator/toNumber.util";
 import type { RowDataPacket } from "mysql2";
 
 import { getPool } from "../../../../../lib/Database/main.db";
-import {
-  availableUnits,
-  type OptionTracking,
-  type ValueTracking,
-} from "../../../../../utils/Cart/stockAvailability.util";
+import { availableUnits } from "../../../../../utils/Cart/stockAvailability.util";
 import { buildProductHref } from "../../../../../utils/Product/productHref.util";
 import { isCompleteVariant } from "../../../../../utils/ProductStudio/productStudio.variant.util";
 import { productWishlistCount } from "../../../../../utils/Wishlist/wishlist.util";
@@ -98,18 +94,12 @@ interface GiftRow extends RowDataPacket {
 interface OptionRow extends RowDataPacket {
   id: string;
   name: string;
-  /** FALSE = this option is only a choice and never decides a sale. */
-  tracks_stock: number | boolean;
 }
 
 interface OptionValueRow extends RowDataPacket {
   id: string;
   option_id: string;
   value: string;
-  /** Pieces left for this value, or NULL when the option keeps no count. */
-  stock: number | string | null;
-  /** TRUE hides this count from shoppers even when it is above zero. */
-  hide_stock: number | boolean;
 }
 
 interface VariantValueRow extends RowDataPacket {
@@ -272,7 +262,7 @@ export async function GET(req: NextRequest) {
     );
 
     const [optionRows] = await conn.query<OptionRow[]>(
-      `SELECT o.id, o.name, o.tracks_stock
+      `SELECT o.id, o.name
          FROM product_options o
         WHERE o.product_id = ? AND o.status = 'active'
         ORDER BY o.created_at ASC, o.id ASC`,
@@ -280,7 +270,7 @@ export async function GET(req: NextRequest) {
     );
 
     const [optionValueRows] = await conn.query<OptionValueRow[]>(
-      `SELECT v.id, v.option_id, v.value, v.stock, v.hide_stock
+      `SELECT v.id, v.option_id, v.value
          FROM product_option_values v
          JOIN product_options o ON o.id = v.option_id
         WHERE o.product_id = ? AND v.status = 'active' AND o.status = 'active'
@@ -392,38 +382,13 @@ export async function GET(req: NextRequest) {
       .map((option) => ({
         id: option.id,
         name: option.name,
-        tracksStock: Boolean(option.tracks_stock),
         values: valuesByOption.get(option.id) ?? [],
       }))
       .filter((option) => option.values.length > 0);
 
     /* ---------------- what may actually be bought? ---------------- */
-    /* "Red is sold out" is written once on the colour, so every pack built on
-   top of it (Set of 3, Gift wrap) stops selling at the same moment. The
-   decision is made here, once, and travels with every row so the page never
-   contradicts the cart. */
-    const optionTracking: OptionTracking[] = optionRows.map((option) => ({
-      id: option.id,
-      name: option.name,
-      tracksStock: Boolean(option.tracks_stock),
-    }));
-
-    const valueTracking: ValueTracking[] = optionValueRows.map((value) => ({
-      id: value.id,
-      optionId: value.option_id,
-      value: value.value,
-      stock: value.stock === null ? null : toNumber(value.stock),
-      hideStock: Boolean(value.hide_stock),
-    }));
-
-    const trackingByOption = new Map(
-      optionTracking.map((option) => [option.id, option]),
-    );
-    const trackingByValue = new Map(
-      valueTracking.map((value) => [value.id, value]),
-    );
-
-    /* One entry per variant: the units it may sell, and whether every value it
+    /* Availability is the variant's own count; options only describe the piece.
+   One entry per variant: the units it may sell, and whether every value it
    carries is the FIRST value of its option — i.e. the plain "only 1" pack
    the shop should land on, not the upgraded one. */
     const availabilityByVariant = new Map<
@@ -432,27 +397,19 @@ export async function GET(req: NextRequest) {
     >();
     for (const item of variantRefRows) {
       const valueIds = valuesByVariant.get(item.id) ?? [];
-      const matches = valueIds.flatMap((valueId) => {
-        const value = trackingByValue.get(valueId);
-        const option = value ? trackingByOption.get(value.optionId) : undefined;
-        return option && value ? [{ option, values: [value] }] : [];
-      });
 
       const isDefaultPack = valueIds.every((valueId) => {
-        const value = trackingByValue.get(valueId);
-        if (!value) return true;
-        return (valuesByOption.get(value.optionId) ?? [])[0]?.id === valueId;
+        const optionId = activeValueOptionById.get(valueId);
+        if (!optionId) return true;
+        return (valuesByOption.get(optionId) ?? [])[0]?.id === valueId;
       });
 
       availabilityByVariant.set(item.id, {
-        available: availableUnits(
-          {
-            stock: Number(item.stock ?? 0),
-            hideStock: Boolean(item.hide_stock),
-            status: item.status === "inactive" ? "inactive" : "active",
-          },
-          matches,
-        ),
+        available: availableUnits({
+          stock: Number(item.stock ?? 0),
+          hideStock: Boolean(item.hide_stock),
+          status: item.status === "inactive" ? "inactive" : "active",
+        }),
         isDefaultPack,
       });
     }
@@ -572,9 +529,8 @@ export async function GET(req: NextRequest) {
           description: full.description,
           price: Number(full.price ?? 0),
           compareAtPrice: toNumber(full.compare_at_price),
-          /* What may actually be sold: the variant's own number, or the
-         colour's when this pack is only a choice. A hidden variant and a
-         sold-out colour both come back as 0, which is how the storefront
+          /* What may actually be sold: the variant's own number. A hidden or
+         switched-off variant comes back as 0, which is how the storefront
          already renders "Out of stock". */
           stock: unitsOf(full.id),
           processingTime: full.processing_time?.trim() || null,
