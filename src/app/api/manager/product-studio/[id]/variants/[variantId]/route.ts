@@ -23,6 +23,11 @@ import { auditLog } from "../../../../../../../services/AuditLog.service";
 import { ImageKitService } from "../../../../../../../services/Imagekit.service";
 import { capitalizeFirst } from "../../../../../../../utils/Formator/capitalize.util";
 import {
+  applyVariantRetirement,
+  loadVariantImageFiles,
+  planVariantDelete,
+} from "../../../../../../../utils/ProductStudio/productStudio.deletion.util";
+import {
   excludeInheritedTagIds,
   loadProductTags,
   loadTagsByIds,
@@ -473,13 +478,9 @@ export async function GET(
         hideStock: Boolean(variant.hide_stock),
         processingTime: variant.processing_time ?? "",
         minOrderQty:
-          variant.min_order_qty === null
-            ? null
-            : Number(variant.min_order_qty),
+          variant.min_order_qty === null ? null : Number(variant.min_order_qty),
         maxOrderQty:
-          variant.max_order_qty === null
-            ? null
-            : Number(variant.max_order_qty),
+          variant.max_order_qty === null ? null : Number(variant.max_order_qty),
         weight: variant.weight === null ? null : Number(variant.weight),
         dimensions: {
           length: variant.length === null ? null : Number(variant.length),
@@ -1035,7 +1036,7 @@ export async function PUT(
 /* -------------------------------------------------------------------------- */
 /*  DELETE /api/manager/product-studio/[id]/variants/[variantId]              */
 /*  Removes a variant, its images and every link other variants made to them. */
-/*  Variants referenced by an order must be deactivated instead.              */
+/*  Refused only while a linked order is still in progress.                    */
 /* -------------------------------------------------------------------------- */
 
 interface OrderCountRow extends RowDataPacket {
@@ -1052,11 +1053,13 @@ interface OwnedFileRow extends RowDataPacket {
  *
  * @async
  * @function DELETE
- * @description Refuses with 409 while `order_items` references the variant (deactivate instead).
- *              Owned ImageKit files are deleted before any database work, so a failed deletion
- *              leaves nothing orphaned and returns 502. Inside a transaction it unlinks and hides
- *              sibling variants left without photos, deletes the variant's media rows, deletes
- *              the variant row and touches the product.
+ * @description Refuses with 409 only while an order linked to the variant is not
+ *              `delivered` or `cancelled`; finished order history is preserved by clearing
+ *              `order_items.variant_id` before the row is deleted. Owned ImageKit files are
+ *              deleted before any database work, so a failed deletion leaves nothing orphaned
+ *              and returns 502. Inside a transaction it unlinks and hides sibling variants left
+ *              without photos, deletes the variant's media rows, deletes the variant row and
+ *              touches the product.
  *
  * @param {NextRequest} _req - The incoming HTTP request (unused)
  * @param {Object} context - Next.js route context
@@ -1068,13 +1071,16 @@ interface OwnedFileRow extends RowDataPacket {
  *   - message: "Variant deleted"
  *   - deletedId: the removed variant id
  *   - deletedImages: number of owned image rows deleted
+ *   - removedLinkedImages: shallow links removed from surviving variants
+ *   - removedCartItems / removedWishlistSaves: saved rows dropped with it
+ *   - preservedOrderItems: order lines kept with `variant_id` cleared
  *   - autoDisabledVariantIds: sibling variants left without photos and hidden
  *
  * @throws {400} "Invalid product reference" or "Invalid variant reference"
  * @throws {401} Unauthorized - No session, role too low, or session without a user id
  * @throws {403} Forbidden - Account not active or no role assigned
  * @throws {404} "Product not found" or "Variant not found"
- * @throws {409} The variant appears in order items and cannot be deleted
+ * @throws {409} A linked order is still in progress, so the variant cannot be deleted
  * @throws {500} "Could not delete the variant" - Database failure
  * @throws {502} ImageKit could not delete the variant's files, so nothing was removed
  *
@@ -1083,16 +1089,17 @@ interface OwnedFileRow extends RowDataPacket {
  *   2. Await `context.params` and validate both references (min 2 chars)
  *   3. Initialize the database pool and take a connection
  *   4. Resolve the product id and the variant id, returning 404 when either is missing
- *   5. Load the variant with `loadVariant`, returning 404 when missing
- *   6. Count `order_items` for the variant and return 409 when non-zero
- *   7. Load the variant's original (non-link) image rows
- *   8. Delete each ImageKit file first, returning 502 if any deletion fails
- *   9. Begin a transaction
+ *   5. Build the deletion impact and return 409 when an active order blocks it
+ *   6. Load the variant's original (non-link) image rows
+ *   7. Delete each ImageKit file first, returning 502 if any deletion fails
+ *   8. Begin a transaction
+ *   9. Clear `order_items.variant_id`, drop cart/wishlist rows, and delete the variant's
+ *      media, links, tag/feature/care rows and the variant itself
  *   10. Unlink and hide sibling variants that the deleted photos left empty
- *   11. Delete the variant's media rows, then the variant row itself
- *   12. Touch `products.updated_by` and `updated_at`, then commit (rollback on error)
+ *   11. Touch `products.updated_by` and `updated_at`, then commit (rollback on error)
+ *   12. Best-effort delete the variant's empty ImageKit folder
  *   13. Write a DELETE / VARIANT audit entry with the SKU and image count, swallowing audit errors
- *   14. Return 200 response with the deleted id, image count and auto-disabled variants
+ *   14. Return 200 response with the deleted id, counters and auto-disabled variants
  *   15. Release the connection in `finally`
  */
 export async function DELETE(
@@ -1136,41 +1143,31 @@ export async function DELETE(
       return NextResponse.json({ error: "Variant not found" }, { status: 404 });
     }
 
-    const variant = await loadVariant(conn, productId, variantId);
-    if (!variant) {
+    const impact = await planVariantDelete(conn, productId, variantId);
+    if (!impact) {
       return NextResponse.json({ error: "Variant not found" }, { status: 404 });
     }
 
-    const [orderRows] = await conn.query<OrderCountRow[]>(
-      `SELECT COUNT(*) AS total FROM order_items WHERE variant_id = ?`,
-      [variantId],
-    );
-    const orderCount = Number(orderRows[0]?.total ?? 0);
-    if (orderCount > 0) {
+    if (impact.blocked) {
       return NextResponse.json(
         {
-          error: `This variant appears in ${orderCount} order${orderCount === 1 ? "" : "s"} and cannot be deleted. Mark it inactive instead.`,
+          error: impact.blockedReason ?? "This variant cannot be deleted yet.",
+          code: "VARIANT_HAS_ACTIVE_ORDERS",
+          impact,
         },
         { status: 409 },
       );
     }
 
-    const [fileRows] = await conn.query<OwnedFileRow[]>(
-      `SELECT id, file_id
-         FROM imagekit_files
-        WHERE entity_type = 'product_variant'
-          AND file_purpose = 'product_variant_image'
-          AND entity_id = ?
-          AND source_image_id IS NULL`,
-      [variantId],
-    );
+    const variant = impact.variants[0];
+    const fileRows = await loadVariantImageFiles(conn, [variantId]);
 
-    /* 1. ImageKit first. If any file cannot be deleted, abort before touching
+    /* ImageKit first. If any file cannot be deleted, abort before touching
        the database — a failed variant delete must never leave an orphan file
        behind. A 404 counts as success (the file was already gone). */
     for (const file of fileRows) {
-      if (!file.file_id) continue;
-      const removed = await ImageKitService.deleteFileStrict(file.file_id);
+      if (!file.fileId) continue;
+      const removed = await ImageKitService.deleteFileStrict(file.fileId);
       if (!removed) {
         return NextResponse.json(
           {
@@ -1182,29 +1179,20 @@ export async function DELETE(
       }
     }
 
-    /* 2. Then the database: links other variants made to this variant's
-       originals, this variant's own images (uploads + links), then the
-       variant row itself. */
     const now = getCurrentDateTime();
-    const originalImageIds = fileRows.map((file) => file.id);
-
     await conn.beginTransaction();
     let autoDisabledVariantIds: string[] = [];
     try {
-      autoDisabledVariantIds = await unlinkAndHideEmptyVariants(
-        conn,
-        originalImageIds,
-        variantId,
+      const retired = await applyVariantRetirement(conn, {
+        productId,
+        deleteIds: [variantId],
+        disableIds: [],
+        autoDisableVariantIds: impact.autoDisableVariantIds,
         managerId,
         now,
-      );
-      await conn.query(`DELETE FROM imagekit_files WHERE entity_id = ?`, [
-        variantId,
-      ]);
-      await conn.query(
-        `DELETE FROM product_variants WHERE id = ? AND product_id = ?`,
-        [variantId, productId],
-      );
+      });
+      autoDisabledVariantIds = retired.autoDisabledVariantIds;
+
       await conn.query(
         `UPDATE products SET updated_by = ?, updated_at = ? WHERE id = ?`,
         [managerId, now, productId],
@@ -1215,13 +1203,19 @@ export async function DELETE(
       throw err;
     }
 
+    /* Folder cleanup is best-effort: every file is already gone and an empty
+       folder must never turn a successful variant delete into an error. */
+    await ImageKitService.deleteFolderPath(
+      ImageKitService.envFolder("products", productId, "variants", variantId),
+    ).catch(() => {});
+
     try {
       await auditLog.log(pool, {
         userId: managerId,
         action: "DELETE",
         entityType: "VARIANT",
         entityId: variantId,
-        description: `Variant deleted. [id=${variantId}, sku=${variant.sku}, productId=${productId}, images=${fileRows.length}${autoDisabledVariantIds.length > 0 ? `, autoDisabled=${autoDisabledVariantIds.join("|")}` : ""}]`,
+        description: `Variant deleted. [id=${variantId}, sku=${variant.sku}, productId=${productId}, images=${impact.totals.imagesDeleted}, cartItems=${impact.totals.cartItems}, wishlistSaves=${impact.totals.wishlistSaves}, ordersKept=${impact.totals.orderItemsKept}${autoDisabledVariantIds.length > 0 ? `, autoDisabled=${autoDisabledVariantIds.join("|")}` : ""}]`,
       });
     } catch {
       /* audit must never break the response */
@@ -1231,7 +1225,11 @@ export async function DELETE(
       ok: true,
       message: "Variant deleted",
       deletedId: variantId,
-      deletedImages: fileRows.length,
+      deletedImages: impact.totals.imagesDeleted,
+      removedLinkedImages: impact.totals.linkedImages,
+      removedCartItems: impact.totals.cartItems,
+      removedWishlistSaves: impact.totals.wishlistSaves,
+      preservedOrderItems: impact.totals.orderItemsKept,
       autoDisabledVariantIds,
     });
   } catch (err) {

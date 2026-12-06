@@ -24,20 +24,28 @@ product draws from, and the base-product form that turns them into a product.
 | `GET/POST /api/manager/product-studio/tags` | List tags with usage counts (optional `?search=`), or create/reuse a tag |
 | `PUT/DELETE /api/manager/product-studio/tags/[tagId]` | Rename a tag (slug regenerated) or delete an unused one |
 | `POST /api/manager/product-studio` | Create a base product with its categories, options and values |
+| `GET/PUT/DELETE /api/manager/product-studio/[id]` | Read, edit or hard-delete a base product |
+| `GET /api/manager/product-studio/[id]/delete-preview` | Impact preview for deleting a base product |
+| `POST /api/manager/product-studio/[id]/option-impact` | Impact preview for an option/value change in the edit form |
 | `POST /api/manager/product-studio/[id]/variants` | Generate variants — always created `inactive`, existing combinations are skipped |
+| `GET /api/manager/product-studio/[id]/variants/[variantId]/delete-preview` | Impact preview for deleting one variant |
+| `DELETE /api/manager/product-studio/[id]/variants/[variantId]` | Hard-delete one variant when no linked order is in progress |
 
 - `api/manager/products` was merged into `api/manager/product-studio` — never
   recreate the old folder, and treat a reference to the old path as a bug.
 
 ## Files
 
-- Page routes: `src/app/[locale]/manager/product-studio/{page.tsx,categories/page.tsx,options/page.tsx,products/new/page.tsx}`
-  — one-liners that render a client component. They sit inside `[locale]`, so
+- Page routes: `src/app/[locale]/manager/product-studio/{page.tsx,categories/page.tsx,options/page.tsx,products/page.tsx,products/new/page.tsx,products/[product_id]/page.tsx,products/[product_id]/edit/page.tsx,products/[product_id]/variants/[variant_id]/page.tsx}`
+  — thin pages that render a client component. They sit inside `[locale]`, so
   the studio renders in English *and* Hindi (`/hi/manager/product-studio`); see
   `README_INTERNALISATION.md` before adding copy.
-- Page clients: `src/app/(components)/Pages/Manager/{ProductManagerClient,GlobalCategoriesClient,GlobalOptionsClient,AddProductClient}.tsx`
-- Schemas + response types: `src/utils/zod/product/manager.{category,option,product}.zod.ts`
+- Page clients: `src/app/(components)/Pages/Manager/{ProductManagerClient,GlobalCategoriesClient,GlobalOptionsClient,AddProductClient,EditProductClient,ProductDetailClient,VariantDetailClient}.tsx`
+- Destructive-action review: `src/app/(components)/Pages/Manager/DeletionImpactDialog.tsx`
+- Schemas + response types: `src/utils/zod/product/manager.{category,option,product,productDetail,productDeletion}.zod.ts`
 - Shared slug helper: `src/utils/Slug/slug.util.ts`
+- Deletion/retirement engine: `src/utils/ProductStudio/productStudio.deletion.util.ts`; completeness helper: `productStudio.variant.util.ts`
+- Order guards and snapshots: `src/utils/Order/orderStatus.util.ts`, `src/utils/Order/orderSnapshot.util.ts`
 
 ## Params handling for dynamic routes
 
@@ -50,6 +58,8 @@ product draws from, and the base-product form that turns them into a product.
 - `categories(id, name, slug UNIQUE, parent_id)`, `product_categories(product_id, category_id)`
 - `global_options(id, name UNIQUE, description)`, `global_option_values(id, option_id, value)` + `UNIQUE (option_id, value)`
 - `product_options(product_id, global_option_id ON DELETE RESTRICT)`, `product_option_values(option_id, global_option_value_id ON DELETE RESTRICT)`
+- `order_items.product_id` is the line's durable product link; `order_items.variant_id` is nullable and the existing RESTRICT FK is kept. Deleting a variant clears the id first instead of dropping a differently named FK.
+- `order_item_categories` is an **immutable snapshot** of the categories that earned each order line. Category revenue joins this table, not `product_variants`/`product_categories`, so deleting or renaming a product/category cannot erase history. New checkout code must call `snapshotOrderItemCategories()` after inserting an order item.
 
 Rules enforced in the APIs:
 
@@ -211,15 +221,27 @@ Migration: `20261202155001564_option_stock_tracking.sql` (mirrored in
 - The write spans `products` + `product_categories` + `product_options` +
   `product_option_values` in a single transaction.
 - When an option is ticked, its first value is pre-selected as the default; the
-  manager can add or remove values per option. On **Edit product**, values that
-  are **already saved on the product** cannot be unselected yet — attempting it
-  shows a toast ("You cannot unselect an option value right now", same for
-  unchecking the whole option) and leaves the selection unchanged, because
-  removal needs the variant-link delete flow, which is not built (see the
-  `TODO` above `toggleValue` in `EditProductClient.tsx`). Freshly ticked
-  values still toggle freely. Until that delete flow exists, the old “N
-  choices will be removed” warning cannot trigger and stays only as a
-  defensive fallback.
+  manager can add or remove values per option. On **Edit product**, saved values
+  and whole options can be unselected. Before writing, `POST
+  /…/option-impact` returns the variants whose combination no longer matches:
+  those with no in-progress order are **deleted**, those with an in-progress
+  order are **disabled** so their history stays valid. The same preview covers
+  adding an option, which also makes every old combination incomplete.
+- A save whose option set retires variants is a two-step action: the shared
+  `DeletionImpactDialog` lists variants, photos, cart rows, wishlist saves,
+  reviews/catalog links and the order history kept, then requires an explicit
+  acknowledgement. The write carries `confirmVariantRemoval: true`; without it
+  the API answers 409 `VARIANT_REMOVAL_CONFIRMATION_REQUIRED` plus the fresh
+  impact, so a direct API caller cannot skip the review. The preview-vs-write
+  race is deliberately accepted — the write re-plans and applies its own fresh
+  impact.
+- Removed values/options that no variant still links are deleted; ones still
+  linked (for example by an ordered variant that had to be disabled) only become
+  `inactive`, preserving the FK and the historical combination.
+- A product delete is blocked while any of its order lines is not `delivered`
+  or `cancelled` (checked by `order_items.product_id`, so a previously nulled
+  `variant_id` cannot hide it). Finished order lines keep `product_id` and the
+  category snapshot; only catalog rows are removed.
 - Ticking a **sub category** also ticks its **parent main category**, on Add a
   product and on Edit product alike (`toggleCategory` in both clients). Unticking
   removes only that id, so the two levels always travel together.
@@ -242,11 +264,12 @@ Migration: `20261202155001564_option_stock_tracking.sql` (mirrored in
 
 ## Variants: generate → activate → disable
 
-- Generation creates every variant **inactive**. The generate popup also warns
-  that variants cannot be removed once generated, so the combinations must be
-  chosen carefully. In the popup, **Starting price (₹)** and **Stock per
-  variant** sit side by side from `sm` up and stack top-to-bottom on mobile
-  (`grid-cols-1 sm:grid-cols-2`).
+- Generation creates every variant **inactive**. The generate popup warns that
+  changing base options can retire variants and that regeneration only adds
+  missing combinations; deleted combinations reappear because the signature set
+  comes from the variants that currently exist. **Starting price (₹)** and
+  **Stock per variant** sit side by side from `sm` up and stack top-to-bottom on
+  mobile (`grid-cols-1 sm:grid-cols-2`).
 - Activating a variant (`inactive → active`) is refused by the API unless it has
   a name (≥ 3 characters), a short description (≥ 10), a description (≥ 20) and
   at least one photo — an original upload or a shallow link. The limits live in
@@ -266,21 +289,33 @@ Migration: `20261202155001564_option_stock_tracking.sql` (mirrored in
   deletes the variant's photos to free space: its original ImageKit uploads,
   every shallow link it holds, and other variants' links to those uploads. The
   variant row itself stays, inactive.
-- A variant that appears in any `order_items` row can never be disabled — the
-  API answers 409 with a manager-readable sentence.
-- The variant page has **no delete action**; disabling is the supported way to
-  pull a variant out of the storefront. `DELETE /…/variants/[variantId]` still
-  exists for tooling and keeps its own order guard.
+- A variant that appears in any `order_items` row can never be disabled through
+  the variant form — the API answers 409 with a manager-readable sentence. The
+  option-change flow is different: a stale variant with an in-progress order is
+  **auto-disabled** instead of deleted, because its future is already sold.
+- The variant page now has **Delete** next to Disable. Delete loads
+  `/…/delete-preview`, shows the same two-step dialog and is refused with 409
+  `VARIANT_HAS_ACTIVE_ORDERS` while a linked order is not delivered/cancelled;
+  finished order lines survive with `variant_id = NULL` and their `product_id`
+  keeps the product's order stats correct. Reviews stay on the product with
+  `variant_id = NULL`; the product page still counts and lists them. Disable
+  remains the non-destructive route and still removes photos.
+- **Outdated combinations** are variants that no longer fill exactly one active
+  value per active option. They cannot be sold: the public product route filters
+  them out before building chips or choosing a default version, and the product
+  page lists them in their own group with an **Outdated** badge. They return to
+  normal only if the missing option/value is restored; otherwise delete them.
 - Disabling a **base product** asks the same confirmation, then deletes every
   variant's photos, marks every variant inactive and hides the product from the
   storefront. It is refused with 409 while any of its variants sits in an order.
 - Product lists are split into **active products** and **disabled products**
-  (each with its own pagination); the product page splits its variants the same
-  way.
+  (each with its own pagination); the product page splits variants into
+  **outdated**, **active** and **disabled** groups the same way.
 
 ## Before you finish
 
-- `npx tsc --noEmit` and `npx eslint <the files you touched>`.
+- `npx tsc --noEmit`, `npx eslint <the files you touched>` and `npm run i18n:check`.
+- Run the manual deletion/option checklists in `README_MANUAL_QA_PRODUCT_DELETION.md` against staging after the migration is applied.
 - After adding, moving or deleting a `route.ts`, run `npx next typegen` —
   otherwise `.next/types/validator.ts` keeps importing the old path and tsc fails.
 - `src/proxy.ts` redirects signed-out `/manager/*` to `/login?callbackUrl=…` and

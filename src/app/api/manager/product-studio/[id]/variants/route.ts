@@ -61,24 +61,18 @@ interface ExistingValueRow extends RowDataPacket {
 /*  Variant generation                                                        */
 /* -------------------------------------------------------------------------- */
 /*
- *  TODO — variant generation, next iteration
- *  ─────────────────────────────────────────
- *  1. `mode: "missing"` (generate only the combinations that do not exist yet)
- *     is not implemented. It needs the existing combination signature
- *     (sorted product_option_value ids) per variant before it can diff.
+ *  Variant generation is append-only. The UI sends `mode: "selected"` and the
+ *  route skips signatures that already exist, so prices, stock and orders on
+ *  current variants stay untouched. A combination whose variant was deleted is
+ *  no longer in the existing-signature set, so it is offered again.
  *
- *  2. Regenerating when variants already exist is blocked here. Before it is
- *     allowed, check for "acting" orders:
- *        SELECT COUNT(*) FROM order_items oi
- *          JOIN orders o ON o.id = oi.order_id
- *         WHERE oi.variant_id IN (<variants of this product>)
- *           AND o.order_status NOT IN ('delivered', 'cancelled');
- *     Non-zero → refuse and tell the manager which orders still need the
- *     variants. Otherwise archive/soft-delete, never DELETE a variant that
- *     `order_items` still references (its FK is ON DELETE RESTRICT).
+ *  Deleting or retiring variants lives in the DELETE routes and the product
+ *  edit flow; generation itself never removes a row. Those paths clear
+ *  `order_items.variant_id` for finished orders and refuse while an order is
+ *  still in progress (see productStudio.deletion.util.ts).
  *
- *  3. Pricing defaults to `suggestPrice()`, which is still the flat ₹100
- *     placeholder — see src/utils/Pricing/pricing.util.ts.
+ *  Pricing still defaults to `suggestPrice()`, the flat ₹100 placeholder — see
+ *  src/utils/Pricing/pricing.util.ts.
  * -------------------------------------------------------------------------- */
 
 /* -------------------------------------------------------------------------- */

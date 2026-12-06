@@ -9,6 +9,7 @@ import {
   type ValueTracking,
 } from "../../../../../utils/Cart/stockAvailability.util";
 import { buildProductHref } from "../../../../../utils/Product/productHref.util";
+import { isCompleteVariant } from "../../../../../utils/ProductStudio/productStudio.variant.util";
 import { productWishlistCount } from "../../../../../utils/Wishlist/wishlist.util";
 import { fetchVariantReviewSummary } from "../../../../../utils/Review/review.util";
 import type {
@@ -261,7 +262,7 @@ export async function GET(req: NextRequest) {
     /* The SKU skeleton for every variant — no copy, no price, no photos.
        Featured first, because the collection card shows that variant's photo
        and price, so opening the product must land on the same variant. */
-    const [variantRefRows] = await conn.query<VariantRefRow[]>(
+    let [variantRefRows] = await conn.query<VariantRefRow[]>(
       `SELECT v.id, v.sku, v.stock, v.hide_stock, v.status, v.is_featured
          FROM product_variants v
         WHERE v.product_id = ?
@@ -339,11 +340,40 @@ export async function GET(req: NextRequest) {
     );
 
     /* ---------------- options ---------------- */
-    /* Only values that a variant of THIS product actually fills are offered,
-       so a product never shows an option or value that was not chosen for it. */
+    /* A variant is sellable only when it fills exactly one active value for
+       every active option. Products whose options changed can still have old
+       single-colour rows in the database; they are history, not storefront
+       material, so drop them before building chips or choosing a default. */
+    const allValuesByVariant = new Map<string, string[]>();
+    for (const link of variantValueRows) {
+      const list = allValuesByVariant.get(link.variant_id) ?? [];
+      list.push(link.option_value_id);
+      allValuesByVariant.set(link.variant_id, list);
+    }
+
+    const activeOptionIds = new Set(optionRows.map((option) => option.id));
+    const activeValueOptionById = new Map(
+      optionValueRows.map((value) => [value.id, value.option_id]),
+    );
+
+    variantRefRows = variantRefRows.filter((variant) =>
+      isCompleteVariant(
+        allValuesByVariant.get(variant.id) ?? [],
+        activeValueOptionById,
+        activeOptionIds,
+      ),
+    );
+    const sellableVariantIds = new Set(
+      variantRefRows.map((variant) => variant.id),
+    );
+
+    /* Only values that a SELLABLE variant of THIS product actually fills are
+       offered, so a product never shows an option or value that was not chosen
+       for it. */
     const valuesByVariant = new Map<string, string[]>();
     const usedValueIds = new Set<string>();
     for (const link of variantValueRows) {
+      if (!sellableVariantIds.has(link.variant_id)) continue;
       const list = valuesByVariant.get(link.variant_id) ?? [];
       list.push(link.option_value_id);
       valuesByVariant.set(link.variant_id, list);

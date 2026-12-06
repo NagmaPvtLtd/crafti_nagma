@@ -140,16 +140,14 @@ async function fetchTopProducts(p: DbPool) {
 
 async function fetchTopCategories(p: DbPool) {
   const [rows] = await p.query<any[]>(`
-    SELECT c.name,
+    SELECT oic.category_name AS name,
            COUNT(DISTINCT oi.order_id) AS orders,
            COALESCE(SUM(oi.total), 0)  AS revenue
       FROM order_items oi
-      JOIN orders o              ON oi.order_id = o.id
-      JOIN product_variants pv   ON oi.variant_id = pv.id
-      JOIN product_categories pc ON pv.product_id = pc.product_id
-      JOIN categories c          ON pc.category_id = c.id
+      JOIN orders o ON oi.order_id = o.id
+      JOIN order_item_categories oic ON oic.order_item_id = oi.id
      WHERE o.order_status != 'cancelled'
-     GROUP BY c.id, c.name
+     GROUP BY oic.category_slug, oic.category_name
      ORDER BY revenue DESC
      LIMIT 8
   `);

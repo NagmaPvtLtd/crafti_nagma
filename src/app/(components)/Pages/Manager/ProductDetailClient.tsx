@@ -5,7 +5,7 @@ import Image from "next/image";
 import axios from "axios";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "../../../../i18n/routing";
+import { Link, useRouter } from "../../../../i18n/routing";
 import toast from "react-hot-toast";
 import {
   AlertCircle,
@@ -22,6 +22,7 @@ import {
   Pencil,
   RefreshCw,
   Star,
+  Trash2,
   TrendingUp,
   Wand2,
 } from "lucide-react";
@@ -36,6 +37,7 @@ import PhotoViewer from "../../utils/PhotoViewer";
 import TextInput from "../../utils/Form/TextInput";
 import StudioModal from "./StudioModal";
 import PricingQuizButton from "./PricingQuizModal";
+import DeletionImpactDialog from "./DeletionImpactDialog";
 import { suggestPrice } from "../../../../utils/Pricing/pricing.util";
 import { formatCurrency } from "../../../../utils/Formator/formatCurrency.util";
 import { formatDateTime } from "../../../../utils/Formator/formatDateTime.util";
@@ -44,6 +46,7 @@ import type {
   ProductDetailResponse,
   ProductVariantSummary,
 } from "../../../../utils/zod/product/manager.productDetail.zod";
+import type { DeletionImpact } from "../../../../utils/zod/product/manager.productDeletion.zod";
 
 /* ------------------------------------------------------------------ */
 /*  Constants                                                          */
@@ -64,6 +67,53 @@ export default function ProductDetailClient({
   const [error, setError] = useState<string | null>(null);
 
   const [generateOpen, setGenerateOpen] = useState(false);
+
+  const router = useRouter();
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteImpact, setDeleteImpact] = useState<DeletionImpact | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const openDelete = useCallback(async () => {
+    setDeleteOpen(true);
+    setDeleteImpact(null);
+    setDeleteError(null);
+    setDeleteLoading(true);
+    try {
+      const res = await axios.get<{ impact: DeletionImpact }>(
+        `/api/manager/product-studio/${productId}/delete-preview`,
+        { withCredentials: true },
+      );
+      setDeleteImpact(res.data.impact);
+    } catch (err) {
+      setDeleteError(getAxiosErrorMessage(err, t("deletePreviewFailed")));
+    } finally {
+      setDeleteLoading(false);
+    }
+  }, [productId, t]);
+
+  const confirmDelete = useCallback(async () => {
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      await axios.delete(`/api/manager/product-studio/${productId}`, {
+        withCredentials: true,
+      });
+      toast.success(t("deleteSuccess"));
+      setDeleteOpen(false);
+      router.push("/manager/product-studio/products");
+      router.refresh();
+    } catch (err) {
+      const impact = (
+        err as { response?: { data?: { impact?: DeletionImpact } } }
+      )?.response?.data?.impact;
+      if (impact) setDeleteImpact(impact);
+      setDeleteError(getAxiosErrorMessage(err, t("deleteFailed")));
+    } finally {
+      setDeleteBusy(false);
+    }
+  }, [productId, router, t]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -140,6 +190,13 @@ export default function ProductDetailClient({
                 <Wand2 className="h-3.5 w-3.5" />
                 {t("generateVariants")}
               </button>
+              <button
+                onClick={() => void openDelete()}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-rose-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {t("deleteProduct")}
+              </button>
             </div>
           </div>
         ) : (
@@ -204,6 +261,18 @@ export default function ProductDetailClient({
                 }}
               />
             )}
+            <DeletionImpactDialog
+              open={deleteOpen}
+              impact={deleteImpact}
+              loading={deleteLoading}
+              title={t("deleteDialogTitle")}
+              description={t("deleteDialogBody", { name: data.product.name })}
+              confirmLabel={t("deleteConfirm")}
+              busy={deleteBusy}
+              error={deleteError}
+              onConfirm={() => void confirmDelete()}
+              onClose={() => setDeleteOpen(false)}
+            />
           </>
         )}
       </div>
@@ -647,8 +716,13 @@ function VariantsSection({
   onGenerate: () => void;
 }) {
   const t = useTranslations("manager.product");
-  const active = variants.filter((variant) => variant.status === "active");
-  const disabled = variants.filter((variant) => variant.status !== "active");
+  const outdated = variants.filter((variant) => variant.isOutdated);
+  const active = variants.filter(
+    (variant) => !variant.isOutdated && variant.status === "active",
+  );
+  const disabled = variants.filter(
+    (variant) => !variant.isOutdated && variant.status !== "active",
+  );
 
   return (
     <section className="rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-5">
@@ -686,6 +760,16 @@ function VariantsSection({
         </div>
       ) : (
         <div className="mt-3 space-y-4">
+          {outdated.length > 0 && (
+            <VariantGroup
+              title={t("outdatedTitle")}
+              hint={t("outdatedHint")}
+              tone="outdated"
+              variants={outdated}
+              productRef={productRef}
+              empty={t("outdatedEmpty")}
+            />
+          )}
           <VariantGroup
             title={t("activeTitle")}
             hint={t("activeHint")}
@@ -718,7 +802,7 @@ function VariantGroup({
 }: {
   title: string;
   hint: string;
-  tone: "active" | "disabled";
+  tone: "active" | "disabled" | "outdated";
   variants: ProductVariantSummary[];
   productRef: string;
   empty: string;
@@ -729,7 +813,11 @@ function VariantGroup({
         <h3 className="flex items-center gap-1.5 text-[10px] font-semibold tracking-wider text-stone-500 uppercase">
           <span
             className={`h-1.5 w-1.5 rounded-full ${
-              tone === "active" ? "bg-emerald-500" : "bg-stone-400"
+              tone === "active"
+                ? "bg-emerald-500"
+                : tone === "outdated"
+                  ? "bg-amber-500"
+                  : "bg-stone-400"
             }`}
           />
           {title}
@@ -809,6 +897,11 @@ function VariantRow({
                 className="rounded-full border border-amber-200/70 bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700"
               >
                 {t("hidden")}
+              </span>
+            )}
+            {variant.isOutdated && (
+              <span className="rounded-full border border-amber-200/70 bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700">
+                {t("outdatedBadge")}
               </span>
             )}
             {/* Read-only save count. Disabled versions keep the same chip in

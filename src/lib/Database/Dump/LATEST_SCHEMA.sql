@@ -451,7 +451,8 @@ CREATE TABLE orders (
 CREATE TABLE order_items (
     id CHAR(40) NOT NULL PRIMARY KEY,
     order_id CHAR(40) NOT NULL,
-    variant_id CHAR(40) NOT NULL,
+    product_id CHAR(40) DEFAULT NULL,
+    variant_id CHAR(40) DEFAULT NULL,
     product_name VARCHAR(255) NOT NULL,
     variant_name VARCHAR(150) DEFAULT NULL,
     sku VARCHAR(100) NOT NULL,
@@ -461,8 +462,23 @@ CREATE TABLE order_items (
     personalization_data JSON DEFAULT NULL,
     created_at DATETIME NOT NULL,
     updated_at DATETIME DEFAULT NULL,
+    KEY idx_order_items_product (product_id),
     FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
     FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE RESTRICT
+);
+-- ===========================================================
+-- Order Item Categories (immutable category snapshots for revenue)
+-- ===========================================================
+CREATE TABLE order_item_categories (
+    id CHAR(40) NOT NULL PRIMARY KEY,
+    order_item_id CHAR(40) NOT NULL,
+    category_id CHAR(40) DEFAULT NULL,
+    category_name VARCHAR(100) NOT NULL,
+    category_slug VARCHAR(120) NOT NULL,
+    created_at DATETIME NOT NULL,
+    UNIQUE KEY uq_order_item_category (order_item_id, category_slug),
+    KEY idx_order_item_categories_item (order_item_id),
+    KEY idx_order_item_categories_category (category_id)
 );
 -- ===========================================================
 -- Payments (Razorpay and future gateways)

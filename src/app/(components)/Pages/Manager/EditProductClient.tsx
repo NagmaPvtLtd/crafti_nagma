@@ -2,7 +2,7 @@
 
 import axios from "axios";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "../../../../i18n/routing";
 import { useRouter } from "../../../../i18n/routing";
 import toast from "react-hot-toast";
@@ -32,9 +32,11 @@ import DimensionFields, {
 } from "../../utils/Form/DimensionFields";
 import CustomLoader from "../../CustomLoader";
 import ConfirmDialog from "../../utils/ConfirmDialog";
+import DeletionImpactDialog from "./DeletionImpactDialog";
 import { productBaseUpdateSchema } from "../../../../utils/zod/product/manager.productDetail.zod";
 import TagInput from "../../utils/TagInput";
 import type { TagRef } from "../../../../utils/Tags/tag.util";
+import type { DeletionImpact } from "../../../../utils/zod/product/manager.productDeletion.zod";
 import type {
   ProductBaseUpdateInput,
   ProductDetailResponse,
@@ -125,10 +127,6 @@ export default function EditProductClient({
   /** global value id → units left for that choice, as typed. */
   const [valueStock, setValueStock] = useState<Record<string, string>>({});
 
-  /** Choices already saved on the product today (global option id → its
-      saved global value ids). Unselecting one needs the variant-link
-      delete flow, which is not built yet — see the TODO in toggleValue. */
-  const existingValueIdsRef = useRef<Record<string, string[]>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -144,6 +142,9 @@ export default function EditProductClient({
   const [saving, setSaving] = useState(false);
   const [disableOpen, setDisableOpen] = useState(false);
   const [removeOpen, setRemoveOpen] = useState(false);
+  const [removeImpact, setRemoveImpact] = useState<DeletionImpact | null>(null);
+  const [impactLoading, setImpactLoading] = useState(false);
+  const [impactError, setImpactError] = useState<string | null>(null);
   const [pendingSave, setPendingSave] = useState<ProductBaseUpdateInput | null>(
     null,
   );
@@ -193,7 +194,6 @@ export default function EditProductClient({
       setTracksStock(tracking);
       setValueStock(stocks);
 
-      existingValueIdsRef.current = preselected;
       setSelectedValues(preselected);
 
       setDimensions({
@@ -262,12 +262,6 @@ export default function EditProductClient({
   }, [t]);
 
   const toggleOption = (option: GlobalOption) => {
-    /* Unchecking a saved option would unselect every value already on the
-       product, which needs the delete flow that is not implemented yet. */
-    if ((existingValueIdsRef.current[option.id] ?? []).length > 0) {
-      toast.error(t("cannotUnselectOption"));
-      return;
-    }
     setSelectedValues((prev) => {
       if (option.id in prev) {
         const next = { ...prev };
@@ -281,15 +275,7 @@ export default function EditProductClient({
     });
   };
 
-  /* TODO: unselecting a saved option value requires deleting the variant
-     links (and the variants themselves when they were never sold) that use
-     it — that delete flow is not implemented yet, so a saved value is
-     locked with a toast until then. Freshly ticked values still toggle. */
   const toggleValue = (optionId: string, valueId: string) => {
-    if ((existingValueIdsRef.current[optionId] ?? []).includes(valueId)) {
-      toast.error(t("cannotUnselectValue"));
-      return;
-    }
     setSelectedValues((prev) => {
       const current = prev[optionId] ?? [];
       return {
@@ -316,6 +302,24 @@ export default function EditProductClient({
     return list;
   }, [product, selectedValues]);
 
+  /** A save that changes the option set must preview the variants it retires. */
+  const optionsChanged = useMemo(() => {
+    if (!product) return false;
+    const saved: [string, string[]][] = product.options
+      .map((option): [string, string[]] => [
+        option.globalOptionId,
+        option.values.map((value) => value.globalOptionValueId).sort(),
+      ])
+      .sort(([a], [b]) => a.localeCompare(b));
+    const next: [string, string[]][] = Object.entries(selectedValues)
+      .map(([optionId, valueIds]): [string, string[]] => [
+        optionId,
+        [...valueIds].sort(),
+      ])
+      .sort(([a], [b]) => a.localeCompare(b));
+    return JSON.stringify(saved) !== JSON.stringify(next);
+  }, [product, selectedValues]);
+
   /* ---- derived ---- */
 
   /** Readable code is the public reference; the id stays a working fallback. */
@@ -331,6 +335,7 @@ export default function EditProductClient({
    */
   const canSubmit =
     !saving &&
+    !impactLoading &&
     !loading &&
     form.name.trim().length >= 2 &&
     selectedCategoryIds.length > 0 &&
@@ -448,15 +453,46 @@ export default function EditProductClient({
       return;
     }
 
-    /* Removing a choice never silently deletes data — the dialog explains
-       which variants will be disabled or removed. */
-    if (removedChoices.length > 0) {
-      setPendingSave(parsed.data);
-      setRemoveOpen(true);
+    setPendingSave(parsed.data);
+    await reviewOptions(parsed.data);
+  };
+
+  /**
+   * Asks the API which variants the new option set retires before writing
+   * anything. Adding an option is as destructive as removing one: old rows
+   * that do not fill the new choice become outdated and must be reviewed.
+   */
+  const reviewOptions = async (payload: ProductBaseUpdateInput) => {
+    if (!optionsChanged) {
+      await submit(payload);
       return;
     }
 
-    await submit(parsed.data);
+    setRemoveOpen(true);
+    setRemoveImpact(null);
+    setImpactError(null);
+    setImpactLoading(true);
+    try {
+      const res = await axios.post<{ impact: DeletionImpact }>(
+        `/api/manager/product-studio/${productId}/option-impact`,
+        { options: payload.options },
+        { withCredentials: true },
+      );
+      const impact = res.data.impact;
+      if (impact.variants.length === 0 && impact.removedChoices.length === 0) {
+        setRemoveOpen(false);
+        await submit(payload);
+        return;
+      }
+      setRemoveImpact(impact);
+    } catch (err) {
+      const message = getAxiosErrorMessage(err, t("optionImpactFailed"));
+      setImpactError(message);
+      setFormError(message);
+      toast.error(message);
+    } finally {
+      setImpactLoading(false);
+    }
   };
 
   const submit = async (payload: ProductBaseUpdateInput) => {
@@ -474,18 +510,40 @@ export default function EditProductClient({
       const saved = res.data.product;
       toast.success(t("updated"));
       setDisableOpen(false);
+      setRemoveOpen(false);
+      setRemoveImpact(null);
       setPendingSave(null);
       router.push(
         `/manager/product-studio/products/${saved?.code || saved?.id || productKey}`,
       );
     } catch (err) {
-      const details = axios.isAxiosError(err)
-        ? (err.response?.data?.details as Record<string, string[]> | undefined)
+      const response = axios.isAxiosError(err)
+        ? (err.response?.data as
+            | {
+                code?: string;
+                error?: string;
+                impact?: DeletionImpact;
+                details?: Record<string, string[]>;
+              }
+            | undefined)
         : undefined;
 
-      const mapped = details
+      /* The preview was stale: another save changed the combinations between
+         preview and write. Show the fresh impact instead of a dead-end toast. */
+      if (
+        response?.code === "VARIANT_REMOVAL_CONFIRMATION_REQUIRED" &&
+        response.impact
+      ) {
+        setPendingSave(payload);
+        setRemoveImpact(response.impact);
+        setRemoveOpen(true);
+        setImpactError(response.error ?? null);
+        return;
+      }
+
+      const mapped = response?.details
         ? Object.fromEntries(
-            Object.entries(details).map(([key, messages]) => [
+            Object.entries(response.details).map(([key, messages]) => [
               key,
               messages?.[0] ?? "Invalid value",
             ]),
@@ -495,6 +553,7 @@ export default function EditProductClient({
       setErrors(mapped);
       const message = getAxiosErrorMessage(err, t("updateFailed"));
       setFormError(message);
+      setImpactError(message);
       setDisableOpen(false);
       toast.error(message);
     } finally {
@@ -1100,27 +1159,27 @@ export default function EditProductClient({
         )}
       </div>
 
-      <ConfirmDialog
+      <DeletionImpactDialog
         open={removeOpen}
+        impact={removeImpact}
+        loading={impactLoading}
         title={t("removeTitle")}
-        description={
-          <>
-            <span className="font-semibold">
-              {t("removeBodyCount", { count: removedChoices.length })}
-            </span>{" "}
-            {t("removeBodyRest", { list: removedChoices.join(", ") })}{" "}
-            {t("removeDetail")}
-          </>
-        }
+        description={t("removeStepBody", {
+          name: product?.product.name ?? "",
+        })}
         confirmLabel={t("removeConfirm")}
-        loading={saving}
+        busy={saving}
+        error={impactError}
         onConfirm={() => {
-          setRemoveOpen(false);
-          if (pendingSave) void submit(pendingSave);
+          if (pendingSave) {
+            void submit({ ...pendingSave, confirmVariantRemoval: true });
+          }
         }}
         onClose={() => {
           setRemoveOpen(false);
+          setRemoveImpact(null);
           setPendingSave(null);
+          setImpactError(null);
         }}
       />
 
@@ -1136,7 +1195,8 @@ export default function EditProductClient({
         confirmLabel={t("disableConfirm")}
         loading={saving}
         onConfirm={() => {
-          if (pendingSave) void submit(pendingSave);
+          setDisableOpen(false);
+          if (pendingSave) void reviewOptions(pendingSave);
         }}
         onClose={() => {
           setDisableOpen(false);

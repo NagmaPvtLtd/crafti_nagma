@@ -29,6 +29,40 @@ const id = z.string().trim().min(10).max(40);
 const price = z.coerce.number().min(0).max(10_000_000);
 
 /* ------------------------------------------------------------------ */
+/*  Shared option input                                                */
+/* ------------------------------------------------------------------ */
+
+/** One value inside the full option replacement sent by the edit form. */
+export const productOptionValueInputSchema = z.object({
+  valueId: z.string().trim().min(10).max(40),
+  stock: z.coerce.number().int().min(0).max(100_000).nullish(),
+});
+
+/** One option and every selected value, as sent by the edit form. */
+export const productOptionInputSchema = z.object({
+  optionId: z.string().trim().min(10).max(40),
+  valueIds: z
+    .array(z.string().trim().min(10).max(40))
+    .min(1, "Pick at least one value for this option"),
+  /**
+   * `false` marks this option as a choice only — "Set of 3", "Gift wrap" —
+   * so it never gates a sale by itself. Omitted keeps TRUE, the behaviour every
+   * existing product already has.
+   */
+  tracksStock: z.boolean().optional(),
+  /**
+   * Optional per-value counts (Red = 5). A value left out keeps the count it
+   * already had, so a save never wipes a number nobody touched.
+   */
+  values: z.array(productOptionValueInputSchema).optional(),
+});
+
+/** Full option replacement; also used by the option-impact preview endpoint. */
+export const productOptionsSchema = z
+  .array(productOptionInputSchema)
+  .min(1, "Pick at least one option");
+
+/* ------------------------------------------------------------------ */
 /*  Edit the base product                                              */
 /* ------------------------------------------------------------------ */
 
@@ -90,38 +124,17 @@ export const productBaseUpdateSchema = z
 
     /**
      * Full replacement of the product's options and their values. Omit to leave
-     * them untouched; removing a value removes the variants that use it (or
-     * disables them when they already have orders).
+     * them untouched; removing a value retires the variants that use it (or
+     * disables them when they still have live orders).
      */
-    options: z
-      .array(
-        z.object({
-          optionId: z.string().trim().min(10).max(40),
-          valueIds: z
-            .array(z.string().trim().min(10).max(40))
-            .min(1, "Pick at least one value for this option"),
-          /**
-           * `false` marks this option as a choice only — "Set of 3", "Gift
-           * wrap" — so it never gates a sale by itself. Omitted keeps TRUE, the
-           * behaviour every existing product already has.
-           */
-          tracksStock: z.boolean().optional(),
-          /**
-           * Optional per-value counts (Red = 5). A value left out keeps the count
-           * it already had, so a save never wipes a number nobody touched.
-           */
-          values: z
-            .array(
-              z.object({
-                valueId: z.string().trim().min(10).max(40),
-                stock: z.coerce.number().int().min(0).max(100_000).nullish(),
-              }),
-            )
-            .optional(),
-        }),
-      )
-      .min(1, "Pick at least one option")
-      .optional(),
+    options: productOptionsSchema.optional(),
+
+    /**
+     * The manager has seen the deletion impact and confirms retiring the
+     * affected variants. Required only when the requested options leave
+     * variants that no longer match.
+     */
+    confirmVariantRemoval: z.boolean().optional(),
   })
   .refine(requireUnitWithDimensions, {
     message: "Pick a unit (cm or in) when a dimension is filled in",
@@ -387,6 +400,11 @@ export interface ProductVariantSummary {
   minOrderQty: number | null;
   maxOrderQty: number | null;
   status: ProductStatus;
+  /**
+   * `true` when the variant does not fill exactly one active value for every
+   * active option. It is kept for history, but the storefront never offers it.
+   */
+  isOutdated: boolean;
   optionValues: VariantOptionChoice[];
   /** `product_option_values.id` this variant fills — one per option. */
   optionValueIds: string[];

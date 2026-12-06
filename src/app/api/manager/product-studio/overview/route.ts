@@ -157,9 +157,9 @@ export async function GET() {
     const [topRows] = await conn.query<TopProductRow[]>(
       `SELECT p.id, p.name, SUM(oi.quantity) AS units
          FROM order_items oi
-         JOIN orders o           ON o.id = oi.order_id
-         JOIN product_variants v ON v.id = oi.variant_id
-         JOIN products p         ON p.id = v.product_id
+         JOIN orders o                ON o.id = oi.order_id
+         LEFT JOIN product_variants v ON v.id = oi.variant_id
+         JOIN products p              ON p.id = COALESCE(oi.product_id, v.product_id)
         WHERE o.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)
           AND o.order_status NOT IN ('cancelled')
      GROUP BY p.id, p.name

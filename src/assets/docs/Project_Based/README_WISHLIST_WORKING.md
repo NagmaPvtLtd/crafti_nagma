@@ -16,7 +16,7 @@ One sentence: a signed-in shopper saves **product variants**, sees them as cards
 | Guests | sent to `/login?callbackUrl=<path + query>` and must tap again; nothing is written for them |
 | Where the heart lives | the product page only (`CollectionProduct.tsx`: the main panel, plus the sticky bar only when the version is sold out) |
 | Collection cards | no heart at all - the catalogue payload carries no wishlist data |
-| Deleting | a real `DELETE`; the studio never hard-deletes products or variants, only toggles `status` |
+| Deleting | a real `DELETE`. A variant is hard-deleted only after the manager reviews its impact and only while no linked order is in progress; saved rows for that variant are removed with it |
 | Availability | computed on every read, never stored |
 | Counts | public product page: compact, hidden at 0. Wishlist page: none. Studio + `/manager/wishlist-trend`: exact |
 
@@ -249,6 +249,9 @@ existing-row check runs **before** the count, so a re-save on a full list report
    **no number at all** on the wishlist page.
 10. The studio chip is a `<span>`: the whole variant row is a `Link`, and a nested
     button would be invalid HTML and would steal the tap target.
+11. A deleted variant takes its `wishlist_items` rows with it (the delete path
+    removes them explicitly and the FK cascade is the backstop). Do not turn a
+    vanished variant into an `unavailable` row - there is nothing left to restore.
 
 ## 10. Extending it
 

@@ -3,6 +3,7 @@
 import axios from "axios";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "../../../../i18n/routing";
 import toast from "react-hot-toast";
 import {
   AlertCircle,
@@ -15,6 +16,7 @@ import {
   Loader2,
   Package,
   RefreshCw,
+  Trash2,
   TrendingUp,
   X,
 } from "lucide-react";
@@ -38,10 +40,12 @@ import TagInput from "../../utils/TagInput";
 import type { TagRef } from "../../../../utils/Tags/tag.util";
 import ExistingPhotosModal from "./ExistingPhotosModal";
 import ConfirmDialog from "../../utils/ConfirmDialog";
+import DeletionImpactDialog from "./DeletionImpactDialog";
 import {
   VARIANT_ACTIVATION_RULES,
   type VariantDetailResponse,
 } from "../../../../utils/zod/product/manager.productDetail.zod";
+import type { DeletionImpact } from "../../../../utils/zod/product/manager.productDeletion.zod";
 
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
@@ -131,6 +135,7 @@ export default function VariantDetailClient({
   variantId: string;
 }) {
   const t = useTranslations("manager.variant");
+  const router = useRouter();
   const [data, setData] = useState<VariantDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -146,6 +151,54 @@ export default function VariantDetailClient({
   const [mediaOpen, setMediaOpen] = useState(false);
   const [existingOpen, setExistingOpen] = useState(false);
   const [disableOpen, setDisableOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteImpact, setDeleteImpact] = useState<DeletionImpact | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const openDelete = useCallback(async () => {
+    setDeleteOpen(true);
+    setDeleteImpact(null);
+    setDeleteError(null);
+    setDeleteLoading(true);
+    try {
+      const res = await axios.get<{ impact: DeletionImpact }>(
+        `/api/manager/product-studio/${productId}/variants/${variantId}/delete-preview`,
+        { withCredentials: true },
+      );
+      setDeleteImpact(res.data.impact);
+    } catch (err) {
+      setDeleteError(getAxiosErrorMessage(err, t("deletePreviewFailed")));
+    } finally {
+      setDeleteLoading(false);
+    }
+  }, [productId, variantId, t]);
+
+  const confirmDelete = useCallback(async () => {
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      await axios.delete(
+        `/api/manager/product-studio/${productId}/variants/${variantId}`,
+        { withCredentials: true },
+      );
+      toast.success(t("deleteSuccess"));
+      setDeleteOpen(false);
+      router.push(
+        `/manager/product-studio/products/${data?.variant.productCode || productId}`,
+      );
+      router.refresh();
+    } catch (err) {
+      const impact = (
+        err as { response?: { data?: { impact?: DeletionImpact } } }
+      )?.response?.data?.impact;
+      if (impact) setDeleteImpact(impact);
+      setDeleteError(getAxiosErrorMessage(err, t("deleteFailed")));
+    } finally {
+      setDeleteBusy(false);
+    }
+  }, [data, productId, router, t, variantId]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -388,6 +441,13 @@ export default function VariantDetailClient({
               >
                 <ImagePlus className="h-3.5 w-3.5" />
                 {t("manageImages")}
+              </button>
+              <button
+                onClick={() => void openDelete()}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-rose-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {t("deleteVariant")}
               </button>
             </div>
           </div>
@@ -1090,6 +1150,20 @@ export default function VariantDetailClient({
           loading={saving}
           onConfirm={() => void persist("inactive")}
           onClose={() => setDisableOpen(false)}
+        />
+        <DeletionImpactDialog
+          open={deleteOpen}
+          impact={deleteImpact}
+          loading={deleteLoading}
+          title={t("deleteDialogTitle")}
+          description={t("deleteDialogBody", {
+            name: data?.variant.name || data?.variant.sku || "",
+          })}
+          confirmLabel={t("deleteConfirm")}
+          busy={deleteBusy}
+          error={deleteError}
+          onConfirm={() => void confirmDelete()}
+          onClose={() => setDeleteOpen(false)}
         />
       </div>
     </PageWrapper>

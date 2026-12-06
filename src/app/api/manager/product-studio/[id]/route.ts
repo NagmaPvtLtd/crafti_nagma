@@ -20,6 +20,17 @@ import {
 } from "../../../../../utils/zod/product/manager.productDetail.zod";
 import type { PoolConnection } from "mysql2/promise";
 import { capitalizeFirst } from "../../../../../utils/Formator/capitalize.util";
+import { isCompleteVariant } from "../../../../../utils/ProductStudio/productStudio.variant.util";
+import {
+  applyProductDelete,
+  applyVariantRetirement,
+  loadProductImageFiles,
+  loadReviewImageFiles,
+  loadVariantImageFiles,
+  planOptionChange,
+  planProductDelete,
+} from "../../../../../utils/ProductStudio/productStudio.deletion.util";
+import type { DeletionImpact } from "../../../../../utils/zod/product/manager.productDeletion.zod";
 import {
   loadProductTags,
   loadTagsByIds,
@@ -57,11 +68,6 @@ interface ProductRow extends RowDataPacket {
 
 interface IdRow extends RowDataPacket {
   id: string;
-}
-
-interface OwnedFileRow extends RowDataPacket {
-  id: string;
-  file_id: string | null;
 }
 
 interface TotalRow extends RowDataPacket {
@@ -176,22 +182,6 @@ interface ProductValueRow extends RowDataPacket {
   status: "active" | "inactive";
 }
 
-interface VariantLinkRow extends RowDataPacket {
-  variant_id: string;
-}
-
-interface VariantOrderRow extends RowDataPacket {
-  variant_id: string;
-  total: number | string;
-}
-
-interface VariantImageRow extends RowDataPacket {
-  id: string;
-  variant_id: string;
-  file_id: string | null;
-  source_image_id: string | null;
-}
-
 interface MediaRow extends RowDataPacket {
   id: string;
   file_id: string | null;
@@ -217,11 +207,12 @@ type OptionsPlan = {
     { id: string; name: string; description: string | null }
   >;
   globalValues: Map<string, { id: string; option_id: string; value: string }>;
+  impact: DeletionImpact;
   deleteVariantIds: string[];
   disableVariantIds: string[];
+  autoDisableVariantIds: string[];
   removedValueIds: string[];
   removedOptionIds: string[];
-  originalImageIds: string[];
   /* Which choices the customer picked consume stock, and what is left. */
   requestedTracking: Map<string, boolean>;
   requestedValueStock: Map<string, number | null>;
@@ -489,11 +480,11 @@ export async function GET(
               COALESCE(SUM(oi.quantity), 0)   AS units_sold,
               COALESCE(SUM(oi.total), 0)      AS revenue
          FROM order_items oi
-         JOIN orders o           ON o.id = oi.order_id
-         JOIN product_variants v ON v.id = oi.variant_id
-        WHERE v.product_id = ?
+         JOIN orders o            ON o.id = oi.order_id
+         LEFT JOIN product_variants v ON v.id = oi.variant_id
+        WHERE (oi.product_id = ? OR v.product_id = ?)
           AND o.order_status <> 'cancelled'`,
-      [id],
+      [id, id],
     );
 
     const [reviewStatsRows] = await conn.query<ReviewStatsRow[]>(
@@ -517,7 +508,6 @@ export async function GET(
               LIMIT 1) AS photo_url
          FROM product_reviews
         WHERE product_id = ?
-        AND variant_id IS NOT NULL
         ORDER BY created_at DESC
         LIMIT 20`,
       [id],
@@ -580,6 +570,11 @@ export async function GET(
       });
       valuesByVariant.set(row.variant_id, list);
     }
+
+    const activeValueOptionById = new Map(
+      optionValueRows.map((value) => [value.id, value.option_id]),
+    );
+    const activeOptionIds = new Set(optionRows.map((option) => option.id));
 
     const variantStats = variantStatsRows[0];
     const orderStats = orderStatsRows[0];
@@ -647,6 +642,11 @@ export async function GET(
         minOrderQty: v.min_order_qty === null ? null : Number(v.min_order_qty),
         maxOrderQty: v.max_order_qty === null ? null : Number(v.max_order_qty),
         status: v.status,
+        isOutdated: !isCompleteVariant(
+          (valuesByVariant.get(v.id) ?? []).map((value) => value.id),
+          activeValueOptionById,
+          activeOptionIds,
+        ),
         optionValues: (valuesByVariant.get(v.id) ?? []).map((value) => ({
           option: value.option,
           value: value.value,
@@ -768,6 +768,10 @@ export async function GET(
  * @body {string[]} [careInstructions] - Full replacement of the care list (1-255 chars each)
  * @body {string[]} [tagIds] - Full replacement of the base product's tags (max 15, 10-40 chars each;
  *                            omitted leaves them untouched)
+ * @body {object[]} [options] - Full replacement of options and values. Variants left incomplete are
+ *                             deleted (no active order) or disabled (active order)
+ * @body {boolean} [confirmVariantRemoval] - Set after the manager reviews the option-change impact;
+ *                                           required whenever the change retires variants
  *
  * @returns {Promise<NextResponse>} JSON response with:
  *   - ok: `true`
@@ -779,7 +783,8 @@ export async function GET(
  * @throws {401} Unauthorized - No session, role too low, or session without a user id
  * @throws {403} Forbidden - Account not active or no role assigned
  * @throws {404} "Product not found"
- * @throws {409} Disabling is refused while variants appear in order items
+ * @throws {409} Disabling is refused while variants appear in order items; an option change that
+ *               retires variants without `confirmVariantRemoval` returns the fresh impact
  * @throws {500} "Could not update the product" - Database failure
  * @throws {502} ImageKit could not delete a variant image, so nothing was changed
  *
@@ -793,7 +798,8 @@ export async function GET(
  *   7. When `code` is sent: reject one already used by another product
  *   8. Detect an active → inactive transition
  *   9. When disabling: count `order_items` for its variants and return 409 when non-zero
- *   10. When disabling: collect its variants and their original (non-link) image rows
+ *   10. When `options` is sent: plan the retired variants, return 409 with the impact when the
+ *       manager has not confirmed, and collect the ImageKit files to remove
  *   11. Delete each ImageKit file first, returning 502 if any deletion fails
  *   12. Begin a transaction
  *   13. When disabling: delete link rows, count and delete the media rows, and set every
@@ -803,12 +809,14 @@ export async function GET(
  *   15. Replace `product_categories` when `categoryIds` was sent
  *   16. Replace `product_features` (new `feat` ULIDs, index as sort order) when sent
  *   17. Replace `product_care_instructions` (new `care` ULIDs) when sent
- *   18. Commit the transaction
- *   19. Write an UPDATE / PRODUCT audit entry noting replaced lists and any disabled variants,
+ *   18. Apply the option replacement plan: retire stale variants, remove/disable dropped choices,
+ *       then upsert the requested options and values
+ *   19. Commit the transaction and best-effort remove the retired variants' empty ImageKit folders
+ *   20. Write an UPDATE / PRODUCT audit entry noting replaced lists and any disabled variants,
  *       swallowing audit errors
- *   20. Return 200 response with the updated identity
- *   21. Roll back on error; map `ER_DUP_ENTRY` to a code field error
- *   22. Release the connection in `finally`
+ *   21. Return 200 response with the updated identity
+ *   22. Roll back on error; map `ER_DUP_ENTRY` to a code field error
+ *   23. Release the connection in `finally`
  */
 export async function PUT(
   req: NextRequest,
@@ -1032,82 +1040,19 @@ export async function PUT(
         .filter((row) => !requested.has(row.global_option_id))
         .map((row) => row.id);
 
-      let deleteVariantIds: string[] = [];
-      let disableVariantIds: string[] = [];
-      let originalImageIds: string[] = [];
-
-      if (removedValueIds.length > 0) {
-        const [linkRows] = await conn.query<VariantLinkRow[]>(
-          `SELECT DISTINCT variant_id
-             FROM variant_option_values
-            WHERE option_value_id IN (?)`,
-          [removedValueIds],
+      const impact = await planOptionChange(conn, id, data.options);
+      if (!impact) {
+        return NextResponse.json(
+          { error: "Product not found" },
+          { status: 404 },
         );
-        const affectedVariantIds = linkRows.map((row) => row.variant_id);
-
-        if (affectedVariantIds.length > 0) {
-          const [orderRows] = await conn.query<VariantOrderRow[]>(
-            `SELECT variant_id, COUNT(*) AS total
-               FROM order_items
-              WHERE variant_id IN (?)
-              GROUP BY variant_id`,
-            [affectedVariantIds],
-          );
-          const ordered = new Set(
-            orderRows
-              .filter((row) => Number(row.total) > 0)
-              .map((row) => row.variant_id),
-          );
-
-          /* A variant that already sold is disabled; one that never sold is
-             removed together with its photos. */
-          disableVariantIds = affectedVariantIds.filter((variantId) =>
-            ordered.has(variantId),
-          );
-          deleteVariantIds = affectedVariantIds.filter(
-            (variantId) => !ordered.has(variantId),
-          );
-
-          /* A product being disabled already removes every variant's photos
-             and disables all of them, so nothing is deleted twice here. */
-          if (disabling) {
-            deleteVariantIds = [];
-            disableVariantIds = [];
-          }
-
-          if (deleteVariantIds.length > 0) {
-            const [imageRows] = await conn.query<VariantImageRow[]>(
-              `SELECT id, entity_id AS variant_id, file_id, source_image_id
-                 FROM imagekit_files
-                WHERE entity_type = 'product_variant'
-                  AND file_purpose = 'product_variant_image'
-                  AND entity_id IN (?)`,
-              [deleteVariantIds],
-            );
-            const ownedFiles = imageRows.filter(
-              (row) => row.source_image_id === null,
-            );
-            originalImageIds = ownedFiles.map((row) => row.id);
-
-            /* ImageKit first — never leave an orphan object behind. */
-            for (const file of ownedFiles) {
-              if (!file.file_id) continue;
-              const removed = await ImageKitService.deleteFileStrict(
-                file.file_id,
-              );
-              if (!removed) {
-                return NextResponse.json(
-                  {
-                    error:
-                      "Could not delete the photos of the variants this change removes. Nothing was changed — try again.",
-                  },
-                  { status: 502 },
-                );
-              }
-            }
-          }
-        }
       }
+      const deleteVariantIds = impact.variants
+        .filter((variant) => variant.action === "delete")
+        .map((variant) => variant.id);
+      const disableVariantIds = impact.variants
+        .filter((variant) => variant.action === "disable")
+        .map((variant) => variant.id);
 
       optionsPlan = {
         requested,
@@ -1122,18 +1067,18 @@ export async function PUT(
           ]),
         ),
         globalValues: globalValueById,
+        impact,
         deleteVariantIds,
         disableVariantIds,
+        autoDisableVariantIds: impact.autoDisableVariantIds,
         removedValueIds,
         removedOptionIds,
-        originalImageIds,
         requestedTracking,
         requestedValueStock,
       };
     }
 
     const now = getCurrentDateTime();
-    let ownedFiles: OwnedFileRow[] = [];
     let variantIds: string[] = [];
     let removedImages = 0;
 
@@ -1160,48 +1105,64 @@ export async function PUT(
         [id],
       );
       variantIds = variantRows.map((row) => row.id);
+    }
 
-      if (variantIds.length > 0) {
-        const [fileRows] = await conn.query<OwnedFileRow[]>(
-          `SELECT id, file_id
-             FROM imagekit_files
-            WHERE entity_type = 'product_variant'
-              AND file_purpose = 'product_variant_image'
-              AND entity_id IN (?)
-              AND source_image_id IS NULL`,
-          [variantIds],
+    /* The edit form asks for this confirmation after it previews the same
+       impact. A stale tab can still arrive here; return the fresh impact
+       instead of silently retiring variants. */
+    if (
+      optionsPlan &&
+      optionsPlan.impact.variants.length > 0 &&
+      data.confirmVariantRemoval !== true
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "This change removes or disables variants. Review the impact and confirm.",
+          code: "VARIANT_REMOVAL_CONFIRMATION_REQUIRED",
+          impact: optionsPlan.impact,
+        },
+        { status: 409 },
+      );
+    }
+
+    /* One union keeps a file from being sent to ImageKit twice when the same
+       variant is retired by the option change and by disabling the product. */
+    const filesToDelete = new Map<string, { id: string; file_id: string }>();
+    if (optionsPlan) {
+      removedImages = optionsPlan.impact.totals.imagesDeleted;
+      for (const file of await loadVariantImageFiles(
+        conn,
+        optionsPlan.deleteVariantIds,
+      )) {
+        filesToDelete.set(file.id, { id: file.id, file_id: file.fileId });
+      }
+    }
+    if (disabling) {
+      for (const file of await loadVariantImageFiles(conn, variantIds)) {
+        filesToDelete.set(file.id, { id: file.id, file_id: file.fileId });
+      }
+    }
+
+    /* ImageKit first — a failed delete must never leave orphan objects
+       behind. A 404 counts as success (the file was already gone). */
+    for (const file of filesToDelete.values()) {
+      if (!file.file_id) continue;
+      const removed = await ImageKitService.deleteFileStrict(file.file_id);
+      if (!removed) {
+        return NextResponse.json(
+          {
+            error:
+              "Could not delete the affected variant image files from ImageKit. Nothing was changed — try again.",
+          },
+          { status: 502 },
         );
-        ownedFiles = fileRows;
-
-        /* ImageKit first — a failed delete must never leave orphan objects
-           behind. A 404 counts as success (the file was already gone). */
-        for (const file of ownedFiles) {
-          if (!file.file_id) continue;
-          const removed = await ImageKitService.deleteFileStrict(file.file_id);
-          if (!removed) {
-            return NextResponse.json(
-              {
-                error:
-                  "Could not delete this product's variant image files from ImageKit. Nothing was changed — try again.",
-              },
-              { status: 502 },
-            );
-          }
-        }
       }
     }
 
     await conn.beginTransaction();
 
     if (disabling && variantIds.length > 0) {
-      const originalImageIds = ownedFiles.map((file) => file.id);
-      if (originalImageIds.length > 0) {
-        await conn.query(
-          `DELETE FROM imagekit_files WHERE source_image_id IN (?)`,
-          [originalImageIds],
-        );
-      }
-
       const [mediaCountRows] = await conn.query<TotalRow[]>(
         `SELECT COUNT(*) AS total
            FROM imagekit_files
@@ -1347,77 +1308,30 @@ export async function PUT(
         globalValues,
         deleteVariantIds,
         disableVariantIds,
+        autoDisableVariantIds,
         removedValueIds,
         removedOptionIds,
-        originalImageIds,
         requestedTracking,
         requestedValueStock,
       } = optionsPlan;
 
+      await applyVariantRetirement(conn, {
+        productId: id,
+        deleteIds: deleteVariantIds,
+        disableIds: disableVariantIds,
+        autoDisableVariantIds,
+        managerId,
+        now,
+      });
+
       if (deleteVariantIds.length > 0) {
-        let affectedSiblings: string[] = [];
-
-        if (originalImageIds.length > 0) {
-          const [linkRows] = await conn.query<IdRow[]>(
-            `SELECT DISTINCT entity_id AS id
-               FROM imagekit_files
-              WHERE source_image_id IN (?)
-                AND entity_type = 'product_variant'
-                AND file_purpose = 'product_variant_image'
-                AND entity_id NOT IN (?)`,
-            [originalImageIds, deleteVariantIds],
-          );
-          affectedSiblings = linkRows.map((row) => row.id);
-
-          await conn.query(
-            `DELETE FROM imagekit_files WHERE source_image_id IN (?)`,
-            [originalImageIds],
-          );
-        }
-
-        await conn.query(
-          `DELETE FROM imagekit_files
-            WHERE entity_type = 'product_variant'
-              AND file_purpose = 'product_variant_image'
-              AND entity_id IN (?)`,
-          [deleteVariantIds],
+        const [remainingRows] = await conn.query<IdRow[]>(
+          `SELECT id FROM product_variants WHERE product_id = ?`,
+          [id],
         );
-
-        await conn.query(
-          `DELETE FROM product_variants WHERE product_id = ? AND id IN (?)`,
-          [id, deleteVariantIds],
-        );
-
-        /* Domino effect: a sibling that borrowed these photos may now have
-           none left, and a variant without photos cannot be presented. */
-        for (const siblingId of affectedSiblings) {
-          const [countRows] = await conn.query<TotalRow[]>(
-            `SELECT COUNT(*) AS total
-               FROM imagekit_files
-              WHERE entity_type = 'product_variant'
-                AND file_purpose = 'product_variant_image'
-                AND entity_id = ?`,
-            [siblingId],
-          );
-          if (Number(countRows[0]?.total ?? 0) > 0) continue;
-
-          await conn.query(
-            `UPDATE product_variants
-                SET status = 'inactive', updated_by = ?, updated_at = ?
-              WHERE id = ? AND status = 'active'`,
-            [managerId, now, siblingId],
-          );
-        }
-
-        await normalizeMediaSortOrder(conn, affectedSiblings);
-      }
-
-      if (disableVariantIds.length > 0) {
-        await conn.query(
-          `UPDATE product_variants
-              SET status = 'inactive', updated_by = ?, updated_at = ?
-            WHERE product_id = ? AND id IN (?)`,
-          [managerId, now, id, disableVariantIds],
+        await normalizeMediaSortOrder(
+          conn,
+          remainingRows.map((row) => row.id),
         );
       }
 
@@ -1576,6 +1490,16 @@ export async function PUT(
     }
     await conn.commit();
 
+    /* Variants retired by the option change are gone; empty folders are
+       best-effort cleanup and must never fail the save. */
+    if (optionsPlan) {
+      for (const variantId of optionsPlan.deleteVariantIds) {
+        await ImageKitService.deleteFolderPath(
+          ImageKitService.envFolder("products", id, "variants", variantId),
+        ).catch(() => {});
+      }
+    }
+
     if (tagIds) {
       await pruneUnusedTags(pool).catch(() => {});
     }
@@ -1614,6 +1538,171 @@ export async function PUT(
     console.error("[PRODUCT STUDIO - PRODUCT - PUT]", err);
     return NextResponse.json(
       { error: "Could not update the product" },
+      { status: 500 },
+    );
+  } finally {
+    conn.release();
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/*  DELETE /api/manager/product-studio/[id]                                   */
+/*  Hard-delete a base product once every linked order is finished.           */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Permanently deletes a base product, its variants, media, categories, tags,
+ * features, care list and reviews.
+ *
+ * @async
+ * @function DELETE
+ * @description Accepts the internal id or the readable product code. The
+ *              deletion is refused with 409 while any order item of the
+ *              product belongs to an order that is not `delivered` or
+ *              `cancelled`; finished order history keeps its snapshots and
+ *              has its `order_items.variant_id` cleared. ImageKit originals
+ *              are removed first, then every database row is deleted in one
+ *              transaction. Tags left without a product are pruned after
+ *              commit.
+ *
+ * @param {NextRequest} _req - Unused request
+ * @param {Object} context - Next.js route context
+ * @param {Promise<{ id: string }>} context.params - Route parameters
+ *
+ * @returns {Promise<NextResponse>} `ok`, `message` and deletion counters
+ *
+ * @throws {401} Unauthorized
+ * @throws {403} Forbidden
+ * @throws {404} "Product not found"
+ * @throws {409} An order is still in flight; the current impact is returned
+ * @throws {502} ImageKit could not delete an original; nothing was changed
+ * @throws {500} "Could not delete the product"
+ */
+export async function DELETE(
+  _req: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const guard = await requireManager({
+    label: "DELETE /api/manager/product-studio/[id]",
+  });
+  if (!guard.ok) return guard.response;
+
+  const managerId = guard.session.user.id;
+  if (!managerId) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { id: productRef } = await params;
+  if (!productRef || productRef.length < 2) {
+    return NextResponse.json(
+      { error: "Invalid product reference" },
+      { status: 400 },
+    );
+  }
+
+  const pool = await getPool();
+  const conn = await pool.getConnection();
+
+  try {
+    const [productRows] = await conn.query<IdRow[]>(
+      `SELECT id FROM products WHERE id = ? OR code = ? LIMIT 1`,
+      [productRef, productRef],
+    );
+    const productId = productRows[0]?.id;
+    if (!productId) {
+      return NextResponse.json({ error: "Product not found" }, { status: 404 });
+    }
+
+    const impact = await planProductDelete(conn, productId);
+    if (!impact) {
+      return NextResponse.json({ error: "Product not found" }, { status: 404 });
+    }
+
+    if (impact.blocked) {
+      return NextResponse.json(
+        {
+          error: impact.blockedReason ?? "This product cannot be deleted yet.",
+          code: "PRODUCT_HAS_ACTIVE_ORDERS",
+          impact,
+        },
+        { status: 409 },
+      );
+    }
+
+    const files = new Map<string, { id: string; fileId: string }>();
+    for (const file of await loadVariantImageFiles(
+      conn,
+      impact.variants.map((variant) => variant.id),
+    )) {
+      files.set(file.id, file);
+    }
+    for (const file of await loadProductImageFiles(conn, productId)) {
+      files.set(file.id, file);
+    }
+    for (const file of await loadReviewImageFiles(conn, productId)) {
+      files.set(file.id, file);
+    }
+
+    for (const file of files.values()) {
+      if (!file.fileId) continue;
+      const removed = await ImageKitService.deleteFileStrict(file.fileId);
+      if (!removed) {
+        return NextResponse.json(
+          {
+            error:
+              "Could not remove this product's images from ImageKit. Nothing was changed — try again.",
+          },
+          { status: 502 },
+        );
+      }
+    }
+
+    const now = getCurrentDateTime();
+    await conn.beginTransaction();
+    await applyProductDelete(conn, { productId, managerId, now });
+    await conn.commit();
+
+    /* Folders are best-effort: all files are already gone and an empty folder
+       must never turn a successful deletion into an error. */
+    await ImageKitService.deleteFolderPath(
+      ImageKitService.envFolder("products", productId),
+    ).catch(() => {});
+
+    await pruneUnusedTags(pool).catch(() => {});
+
+    try {
+      await auditLog.log(pool, {
+        userId: managerId,
+        action: "DELETE",
+        entityType: "PRODUCT",
+        entityId: productId,
+        description: `Base product deleted. [code=${impact.product.code}, name=${impact.product.name}, variants=${impact.totals.variantsDeleted}, images=${impact.totals.imagesDeleted}, ordersKept=${impact.totals.orderItemsKept}, reviews=${impact.totals.reviews}]`,
+      });
+    } catch {
+      /* audit must never break the response */
+    }
+
+    return NextResponse.json({
+      ok: true,
+      message: "Product deleted",
+      deleted: {
+        productId,
+        code: impact.product.code,
+        name: impact.product.name,
+        variants: impact.totals.variantsDeleted,
+        images: impact.totals.imagesDeleted,
+        reviews: impact.totals.reviews,
+        reviewPhotos: impact.totals.reviewPhotos,
+        orderItemsKept: impact.totals.orderItemsKept,
+        cartItems: impact.totals.cartItems,
+        wishlistSaves: impact.totals.wishlistSaves,
+      },
+    });
+  } catch (err) {
+    await conn.rollback().catch(() => {});
+    console.error("[PRODUCT STUDIO - PRODUCT - DELETE]", err);
+    return NextResponse.json(
+      { error: "Could not delete the product" },
       { status: 500 },
     );
   } finally {

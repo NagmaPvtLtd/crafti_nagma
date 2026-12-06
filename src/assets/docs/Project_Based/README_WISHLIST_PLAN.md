@@ -121,7 +121,7 @@ CREATE TABLE wishlist_items (
 - No `product_id` column: it is derived from the variant, so it cannot drift.
 - `UNIQUE (user_id, variant_id)` is the race guard; `ER_DUP_ENTRY` becomes 409, never 500.
 - `idx_wishlist_variant` serves the studio counts (grouped count by variant) and the trend report.
-- The studio **never deletes** variants or products - it only toggles `status` - so this cascade is a safety net, not a live path. The wishlist never has to handle a vanished variant; `unavailable` always means 'switched off', never 'deleted'.
+- The studio can now hard-delete a variant after a two-step impact review, and only while no linked order is in progress. The delete path removes these rows explicitly; the cascade is the backstop. The wishlist never has to handle a vanished variant: `unavailable` still means 'switched off', while a deleted variant simply has no row.
 - New table, so FKs go inline in `CREATE TABLE` (the initial schema does the same). TiDB still forbids FKs in `ALTER`.
 - Mirror the final table into `src/lib/Database/Dump/LATEST_SCHEMA.sql`.
 
@@ -345,7 +345,7 @@ Verify with `npx tsc --noEmit`, `npx eslint <changed files>` and `npx next typeg
 7. Guests return to the same product and version after login and save nothing until they tap again.
 8. The wishlist page shows available variants as cards with image, product name, version label, price, relative date, remove and move-to-cart.
 9. Unavailable variants appear only in the notice, named, with a working X; the chips are gone.
-10. Disabling and re-enabling a variant or product moves the card out of and back into the grid with no extra code - and nothing is ever deleted, so no saved row can vanish.
+10. Disabling and re-enabling a variant or product moves the card out of and back into the grid with no extra code. Deleting a variant removes its saved rows only after the manager confirms the impact; a blocked delete leaves them untouched.
 11. Move to cart adds that exact variant, respects stock and order limits, stamps `moved_to_cart_at` and keeps the row - all in one transaction.
 12. The studio shows a heart + exact count on every variant row in both groups (rose when active, monochrome when disabled), and the header shows the product's distinct shoppers - one grouped query plus one scalar, display-only, matching `wishlist_items`.
 13. `/manager/wishlist-trend` renders trend, totals and top products for all four ranges.
@@ -375,6 +375,8 @@ statement about runtime behaviour below is a reading of the code, verified by
 | `useWishlist` returns `toggle` | returns `{ status, variantIds, isSaved }` | The product page owns its busy flag, its toasts and its login redirect, so the toggle lives there and the store stays a store. |
 
 Deliberately **not** built, each with a `// TODO(wishlist)` in the tree where it belongs: a manager-facing list of the shoppers behind a count (needs its own endpoint and privacy copy), a `moved_to_cart_at` report (the trend endpoint is save-volume only), and any price-drop or restock notification.
+
+A later Product Studio change added hard delete for products and variants (see `README_PRODUCT_STUDIO.md`). It does not change the wishlist contract: an in-progress order blocks the delete, finished orders keep their line snapshots, and the delete path removes the saved rows only after the manager confirms the impact. The FK cascade remains the backstop, not the primary path.
 
 Files added or changed:
 
