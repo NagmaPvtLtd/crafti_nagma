@@ -1,6 +1,6 @@
 # Manual QA — Product & Variant Deletion, Option Retirement, Category History
 
-**Change under test:** product/variant hard delete, option-change retirement and immutable order-category snapshots.
+**Change under test:** product/variant hard delete, option-change deletion (add is inert), full recreate from Regenerate, and immutable order-category snapshots.
 **Migration:** `src/lib/Database/Migrations/20261206072441711_order_items_history_and_category_snapshots.sql`.
 **Status:** the migration has **not** been applied in this workspace. Apply it to the staging database before starting.
 
@@ -10,10 +10,10 @@
 
 - Base-product delete with the two-step impact dialog and the active-order gate.
 - Single-variant delete with cart, wishlist, image, review and order-history handling.
-- Option/value removal and option addition, including variants that must be disabled instead of deleted.
+- Option/value removal (deletes its variants, blocked by a live order) and option/value addition (never touches variants).
 - Shared-photo cleanup and automatic disabling of photo-less sibling variants.
-- Regeneration of a deleted combination.
-- Public-storefront filtering of incomplete (Outdated) variants.
+- Regeneration: append-only when every variant still matches the options, full recreate (confirm dialog, blocked by a live order) when one does not.
+- Public-storefront filtering of incomplete (Outdated) variants, including price, stock, photo, category count/thumbnail and the price filter.
 - Category revenue that survives product/variant deletion through `order_item_categories`.
 - A small regression pass over cart, wishlist, product status and i18n.
 
@@ -145,11 +145,11 @@ UPDATE orders SET order_status = 'pending', delivered_at = NULL, cancelled_at = 
 
 If time is limited, use this order:
 
-| Priority | Cases | Why |
-| --- | --- | --- |
-| P0 | PD-03, PD-04, VD-03, OP-02, CH-02 | The order gates and category-history promise are the core correctness checks. |
-| P1 | PD-02, VD-01, OP-01, OP-05, OP-09, RG-01 | Destructive happy paths, shared photos and regeneration. |
-| P2 | Remaining cases | Regression and defensive UI coverage. |
+| Priority | Cases                                           | Why                                                                           |
+| -------- | ----------------------------------------------- | ----------------------------------------------------------------------------- |
+| P0       | PD-03, PD-04, VD-03, OP-02, CH-02               | The order gates and category-history promise are the core correctness checks. |
+| P1       | PD-02, VD-01, OP-01, OP-05, OP-09, RG-01, RG-03 | Destructive happy paths, shared photos and recreation.                        |
+| P2       | Remaining cases                                 | Regression and defensive UI coverage.                                         |
 
 Use a fresh disposable product for each destructive case unless a case explicitly reuses one.
 
@@ -264,7 +264,7 @@ Use P3 (V1 owns the photo, V2 borrows it only).
 - [ ] On a separate product with one variant and no orders, delete that last variant.
 - [ ] The product remains, but its variants list is empty; the public page does not offer a purchasable version.
 
-## 7. Option and value retirement
+## 7. Option and value changes
 
 Use a fresh P3 copy for each destructive option case because the first save changes the option set.
 
@@ -275,7 +275,7 @@ Use a fresh P3 copy for each destructive option case because the first save chan
 - [ ] Unselect Blue under Colour (or unselect the Size value that makes a chosen variant incomplete).
 - [ ] Click **Save changes**.
 - [ ] The impact dialog appears **before** the write. It lists the removed choice and the affected variants with action **Delete**.
-- [ ] Continue, tick the acknowledgement and click **Retire variants**.
+- [ ] Continue, tick the acknowledgement and click **Delete variants**.
 - [ ] The Blue variants are gone; their cart/wishlist rows, image links and own originals are gone.
 - [ ] The `product_option_values` row is gone (no variant still links it); the global option value remains.
 - [ ] The product page and public page show the new option set only.
@@ -283,33 +283,29 @@ Use a fresh P3 copy for each destructive option case because the first save chan
 ### OP-02 — Remove a value used by an active-order variant
 
 - [ ] Seed a `pending` order against V3.
-- [ ] Add V3 to a customer cart and wishlist; optionally add a review to it.
 - [ ] Remove Blue and click **Save changes**.
-- [ ] The dialog shows V3 with action **Disable** and a non-zero active-order count.
-- [ ] The review metric is labeled **Reviews unlinked** for an option change.
-- [ ] On step 2, the summary says **1 variant** is removed (V4) and adds the sentence that **1 variant with an in-progress order is only disabled** (V3).
-- [ ] Continue, acknowledge and click **Retire variants**.
-- [ ] The variant row remains, with status `inactive`; the order line is untouched.
-- [ ] If V3 had a review, it stays linked.
-- [ ] V3's cart/wishlist rows remain because it was disabled, not deleted.
-- [ ] The product option value is now `inactive` rather than deleted, because the disabled variant still references it.
-- [ ] SQL: `SELECT pov.status FROM product_option_values pov JOIN product_options po ON po.id = pov.option_id WHERE po.product_id = '<product-id>' AND pov.value = 'Blue';` returns `inactive`.
+- [ ] The dialog opens **blocked**: an amber notice says the order is still in progress, **Continue** is disabled and nothing can be written from the UI.
+- [ ] Force the same request from the console (`fetch` PUT) without a confirmation flag: expect **409** with `code: OPTION_CHANGE_BLOCKED_BY_ORDERS` and the impact even with `confirmVariantRemoval: true`.
+- [ ] Nothing changed in the database: the Blue value, V3 and its order line are intact, and V3 is still `active`.
+- [ ] Deliver the order, reload **Edit product**, remove Blue again — the save now succeeds and V3 is **deleted**, never disabled.
 
 ### OP-03 — Finished-order variant is deleted
 
 - [ ] Seed a `delivered` order against V3.
 - [ ] Remove Blue and click **Save changes**.
-- [ ] The dialog shows action **Delete**, not Disable.
-- [ ] Continue, acknowledge and click **Retire variants**.
-- [ ] The variant is deleted; its order line keeps `product_id`, gets `variant_id = NULL`, and its category snapshot remains.
+- [ ] The dialog shows action **Delete** for V3 and does not offer any `Disable` action.
+- [ ] Continue, acknowledge and click **Delete variants**.
+- [ ] The variant is deleted; its order line keeps `product_id`, gets `variant_id = NULL`, and its category snapshot and `variant_name`/`sku`/`price` copies remain.
 - [ ] If V3 had a review, it moves to `variant_id = NULL` and remains visible on the product page.
 
-### OP-04 — Add an option
+### OP-04 — Add an option leaves the variants alone
 
-- [ ] On a fresh product with only Colour, add Size and two values.
-- [ ] Save. The dialog must list every old Colour-only variant as affected.
-- [ ] Confirm. The old combinations are retired (deleted when no active order, disabled when one exists).
-- [ ] Regenerate variants. The new Colour × Size combinations are created inactive; the public page does not sell an old incomplete combination.
+- [ ] On a fresh product with only Colour (one Red variant with a photo, an order line and a wishlist save), add Size with two values on **Edit product**.
+- [ ] Save. **No impact dialog appears** and nothing is deleted or disabled.
+- [ ] Reload: the Colour variant is still there with its photo, its photo links, its cart/wishlist rows and its order line. It is now marked **Outdated** on the product page.
+- [ ] The storefront card/page for the product is hidden until a complete variant exists (see RG-02).
+- [ ] Click **Regenerate variants** on the product page: the popup opens in recreate mode with the pink notice, hides the tick list and shows every Colour × Size combination read-only.
+- [ ] **Saving is possible the whole time**, including while the old variant sits in a live order — only the regenerate is refused (RG-03).
 
 ### OP-05 — Auto-disable a photo-less sibling
 
@@ -328,6 +324,7 @@ Do this on a fresh disposable product because the successful call changes the op
 - [ ] Change its `options` to drop Blue from `valueIds` **and** from the matching `values` array, remove `confirmVariantRemoval`, and send it with `fetch` from the page console.
 - [ ] Expect **409** with `code: VARIANT_REMOVAL_CONFIRMATION_REQUIRED` and the impact.
 - [ ] Add `confirmVariantRemoval: true` and resend; it succeeds.
+- [ ] On a copy where the affected variant has a `pending` order, the same call answers **409** `code: OPTION_CHANGE_BLOCKED_BY_ORDERS` even **with** the flag.
 - [ ] The affected variant is disabled (active order) or deleted (no active order), matching the impact.
 
 ### OP-07 — No option change means no dialog
@@ -347,44 +344,52 @@ Use a fresh P3 copy with no orders.
 
 - [ ] On **Edit product**, remove the Size option entirely (not just one value).
 - [ ] Click **Save changes**. The preview lists both Size values and every affected variant.
-- [ ] Continue, acknowledge and click **Retire variants**.
+- [ ] Continue, acknowledge and click **Delete variants**.
 - [ ] All four variants are deleted; the Size option and its values are gone; the Colour option and values remain.
-- [ ] Generate variants. You get one variant per Colour value, all inactive.
-- [ ] Repeat on a copy where one Size variant has a pending order: that variant is disabled; its Size value and the Size option are inactive (an unreferenced other value may be deleted); the order line remains.
+- [ ] Regenerate variants — nothing is outdated now, so the popup stays in append-only mode. You get one variant per Colour value, all inactive.
+- [ ] Repeat on a copy where one Size variant has a pending order: the dialog opens **blocked**, nothing is written, and the Size option, its values, the variant and its order line are all intact. Deliver the order first.
 
 ### OP-10 — Add a value to an existing option
 
 Create a new global value first if the UI only offers existing ones.
 
 - [ ] On a fresh P3 copy, add Green to Colour; keep Red and Blue selected.
-- [ ] Click **Save changes**. Existing variants are not retired, so there is no destructive preview; a zero-impact preview may close automatically.
+- [ ] Click **Save changes**. Adding never touches variants, so no dialog appears and nothing is deleted or disabled.
 - [ ] The existing variants and their photos/orders are untouched.
-- [ ] Generate variants. Green × S and Green × M are created inactive; existing combinations are skipped.
+- [ ] Generate variants. Nothing is outdated, so the popup stays in append-only mode with the tick list; Green × S and Green × M are created inactive and existing combinations are skipped.
 
 ## 8. Regeneration and storefront filtering
 
-### RG-01 — Regenerate a deleted combination
+### RG-01 — Regenerate a deleted combination (append-only)
 
 Use a fresh P3 copy, not the one used by VD-05 or the option tests.
 
 - [ ] Delete V4 alone (no order).
-- [ ] Open the generator and run **Generate all**.
-- [ ] The deleted combination is created again as a new inactive variant.
-- [ ] Existing combinations are skipped, not duplicated.
+- [ ] Open the generator. No variant is outdated, so the popup shows the tick list and V4's combination is pre-ticked.
+- [ ] Generate. Only that combination is created, as a new inactive variant.
+- [ ] Existing combinations are skipped, not duplicated; their prices, stock and photos are untouched.
 
-### RG-02 — Regenerate selected combinations
+### RG-02 — A product with only outdated variants leaves the storefront
 
-- [ ] If the generator offers selected mode, pick just one missing combination.
-- [ ] Only that combination is created; existing variants are untouched.
+- [ ] Add Size (+S, +M) to a product that had only Colour, and save (OP-04). Do **not** regenerate.
+- [ ] Open `/collections`. The product is not listed at all, and it does not appear in its category's count, thumbnail or the price filter's range.
+- [ ] Open the product's storefront URL directly. No colour-only version is offered or priced.
+- [ ] Regenerate (RG-03), activate the new variants with photos, and reload `/collections`. The product is back with the new price, stock and photo.
 
-### RG-03 — Outdated variant is hidden (optional data-drift test)
+### RG-03 — Regenerate rebuilds the whole set
 
-This is a defensive test because the normal save now retires incomplete variants.
+- [ ] On the product from RG-02, open the product page and click **Regenerate variants**.
+- [ ] The popup opens in recreate mode: pink notice, no tick list, every Colour × Size combination listed read-only, and the button reads **Recreate N variants**.
+- [ ] Click it. `DeletionImpactDialog` opens listing every current variant (Outdated ones included) with their photos, cart/wishlist rows and the order history kept.
+- [ ] Confirm (click **Delete every old variant and recreate**). The old variants — photos on ImageKit first — are deleted and every combination is created again as an inactive variant.
+- [ ] Reload: no **Outdated** group remains, and the audit log records one UPDATE with “Recreated the set: deleted all N old variant(s) with their photos.”.
+- [ ] Cancel the dialog once: nothing is written; the old variants and their photos still exist.
+- [ ] Repeat with a `pending` order on one old variant: the confirm answers 409 `VARIANT_RECREATE_BLOCKED`, the dialog shows the amber blocked notice and Confirm is disabled.
 
-- [ ] On a disposable product with at least one other complete active variant, temporarily delete one `variant_option_values` link from an **active** variant in the database.
-- [ ] Reload the manager product page. The variant moves to the **Outdated** group with the **Outdated** badge.
-- [ ] Open the public product page. That combination is not offered and cannot be selected.
-- [ ] Restore the link, reload, and confirm the variant returns to **Active**.
+### RG-04 — Direct generate guard
+
+- [ ] Post `{ "mode": "all" }` to `/api/manager/product-studio/<id>/variants` from the console with an outdated variant present: expect **409** `code: VARIANT_RECREATE_CONFIRMATION_REQUIRED` plus the impact.
+- [ ] Resend with `confirmRecreate: true` to apply it.
 
 ## 9. Category and order history
 
@@ -472,7 +477,8 @@ SELECT
 - Preview and execution can race. A cart row or order added between the preview and the confirm is re-planned by the server; the counts on screen may be stale.
 - Product delete is blocked by any linked order that is not `delivered`/`cancelled`. Finished order lines are kept as snapshots.
 - Variant delete is blocked only by an active order for that variant. Another variant's order does not block it.
-- Option retirement deletes stale variants with no active order and disables stale variants that have an active order. It never deletes the order line.
+- Removing a choice deletes its variants and is refused (never downgraded to “disable”) while one of them has an order that is not `delivered`/`cancelled`. Adding an option or value never touches variants.
+- Recreating deletes every variant of the product, so it is refused while **any** variant of the product has a live order. It never deletes an order line.
 - Reviews are kept for variant/option retirement (`variant_id = NULL`) and removed only when the whole product is deleted.
 - `order_item_categories` intentionally has no foreign key to `categories`; it must remain after a category is renamed or deleted.
 - Auto-disable applies only to active siblings that are left with zero image rows after their borrowed originals are removed.

@@ -458,9 +458,9 @@ export default function EditProductClient({
   };
 
   /**
-   * Asks the API which variants the new option set retires before writing
-   * anything. Adding an option is as destructive as removing one: old rows
-   * that do not fill the new choice become outdated and must be reviewed.
+   * Asks the API which variants the removed choices delete before writing
+   * anything. Additions come back empty — they leave the current rows alone
+   * and are repaired later from the product page's Regenerate button.
    */
   const reviewOptions = async (payload: ProductBaseUpdateInput) => {
     if (!optionsChanged) {
@@ -529,15 +529,22 @@ export default function EditProductClient({
         : undefined;
 
       /* The preview was stale: another save changed the combinations between
-         preview and write. Show the fresh impact instead of a dead-end toast. */
+         preview and write. Show the fresh impact instead of a dead-end toast.
+         A live order refuses the save outright, so the same panel opens in its
+         blocked state. */
       if (
-        response?.code === "VARIANT_REMOVAL_CONFIRMATION_REQUIRED" &&
+        (response?.code === "VARIANT_REMOVAL_CONFIRMATION_REQUIRED" ||
+          response?.code === "OPTION_CHANGE_BLOCKED_BY_ORDERS") &&
         response.impact
       ) {
         setPendingSave(payload);
         setRemoveImpact(response.impact);
         setRemoveOpen(true);
-        setImpactError(response.error ?? null);
+        setImpactError(
+          response.code === "OPTION_CHANGE_BLOCKED_BY_ORDERS"
+            ? null
+            : (response.error ?? null),
+        );
         return;
       }
 

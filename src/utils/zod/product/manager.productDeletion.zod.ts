@@ -6,14 +6,14 @@ import { productOptionsSchema } from "./manager.productDetail.zod";
 /*  Option-impact preview                                              */
 /* ------------------------------------------------------------------ */
 
-/** The same option replacement the edit form sends to the PUT endpoint. */
+/**
+ * The same option replacement the edit form sends to the PUT endpoint.
+ * Removals are what delete variants; additions leave every current variant
+ * alone and are only repaired later from the product page's Regenerate.
+ */
 export const productOptionImpactSchema = z.object({
   options: productOptionsSchema,
 });
-
-export type ProductOptionImpactInput = z.infer<
-  typeof productOptionImpactSchema
->;
 
 /* ------------------------------------------------------------------ */
 /*  Deletion impact                                                    */
@@ -67,7 +67,8 @@ export interface DeletionImpactTotals {
 }
 
 export interface DeletionImpact {
-  scope: "product" | "variant" | "options";
+  /** `recreate` replaces the whole variant set when the option shape changed. */
+  scope: "product" | "variant" | "options" | "recreate";
   product: {
     id: string;
     code: string;

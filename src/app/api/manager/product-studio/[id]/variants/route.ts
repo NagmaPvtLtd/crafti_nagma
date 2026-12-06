@@ -8,7 +8,14 @@ import { suggestPrice } from "../../../../../../utils/Pricing/pricing.util";
 import { getCurrentDateTime } from "../../../../../../utils/ValueFetcher/getDateTime.util";
 import { generateULID } from "../../../../../../utils/generateULID.util";
 import { auditLog } from "../../../../../../services/AuditLog.service";
+import { ImageKitService } from "../../../../../../services/Imagekit.service";
 import { capitalizeFirst } from "../../../../../../utils/Formator/capitalize.util";
+import { isCompleteVariant } from "../../../../../../utils/ProductStudio/productStudio.variant.util";
+import {
+  applyVariantRetirement,
+  deleteVariantImageFiles,
+  planVariantRecreate,
+} from "../../../../../../utils/ProductStudio/productStudio.deletion.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row types — must extend RowDataPacket for mysql2's generic query()        */
@@ -61,15 +68,23 @@ interface ExistingValueRow extends RowDataPacket {
 /*  Variant generation                                                        */
 /* -------------------------------------------------------------------------- */
 /*
- *  Variant generation is append-only. The UI sends `mode: "selected"` and the
- *  route skips signatures that already exist, so prices, stock and orders on
- *  current variants stay untouched. A combination whose variant was deleted is
- *  no longer in the existing-signature set, so it is offered again.
+ *  Two jobs share this endpoint, decided by the stored data, not the request:
  *
- *  Deleting or retiring variants lives in the DELETE routes and the product
- *  edit flow; generation itself never removes a row. Those paths clear
- *  `order_items.variant_id` for finished orders and refuse while an order is
- *  still in progress (see productStudio.deletion.util.ts).
+ *  - Every variant still fills exactly one active value of every active option:
+ *    generation is append-only. The UI sends `mode: "selected"` and the route
+ *    skips signatures that already exist, so prices, stock and orders on
+ *    current variants stay untouched. A combination whose variant was deleted
+ *    is no longer in the existing-signature set, so it is offered again.
+ *  - A variant is outdated (an option was added, or data was edited by hand):
+ *    the whole set is replaced. The first call answers 409 with the impact,
+ *    and `confirmRecreate: true` deletes every old variant with its photos,
+ *    cart/wishlist rows and review links before the full matrix is inserted.
+ *    A live order on any of them refuses the recreate outright — nothing is
+ *    ever disabled or remapped here.
+ *
+ *  Removing an option/value retires its variants at save time instead (product
+ *  PUT + productStudio.deletion.util.ts); finished order lines keep their
+ *  snapshot and only lose `order_items.variant_id`.
  *
  *  Pricing still defaults to `suggestPrice()`, the flat ₹100 placeholder — see
  *  src/utils/Pricing/pricing.util.ts.
@@ -104,12 +119,15 @@ interface ExistingValueRow extends RowDataPacket {
  * @body {number} [startingPrice] - Price for the new variants, 0-10000000 (default: `suggestPrice()`)
  * @body {number|null} [compareAtPrice] - Compare-at price, 0-10000000
  * @body {number} [stock] - Initial stock, integer 0-100000 (default: 0)
+ * @body {boolean} [confirmRecreate] - Required when outdated variants exist: acknowledges that
+ *                                    the whole old set (and its photos) will be deleted first
  *
  * @returns {Promise<NextResponse>} JSON response with:
  *   - ok: `true`
  *   - message: created count, noting how many already existed
  *   - createdCount: number of variants inserted
  *   - skippedCount: combinations that already existed
+ *   - deletedCount: outdated variants deleted by a recreate (0 otherwise)
  *   - variants: the created `{ id, name, sku }` rows
  *
  * @throws {400} Invalid product id, schema errors, no options, an option without values,
@@ -263,6 +281,30 @@ export async function POST(
       ),
     );
 
+    /* A variant that does not fill exactly one active value of every active
+       option is history: the option set changed under it (an option was added)
+       or it was hand-edited. Regenerating cannot append next to it — it must
+       replace the whole set. */
+    const [variantIdRows] = await conn.query<IdRow[]>(
+      `SELECT id FROM product_variants WHERE product_id = ?`,
+      [id],
+    );
+    const valueOptionById = new Map(
+      valueRows.map((row) => [row.id, row.option_id]),
+    );
+    const activeOptionIds = new Set(optionRows.map((row) => row.id));
+    const outdatedVariantIds = variantIdRows
+      .filter(
+        (row) =>
+          !isCompleteVariant(
+            valuesByExisting.get(row.id) ?? [],
+            valueOptionById,
+            activeOptionIds,
+          ),
+      )
+      .map((row) => row.id);
+    const recreate = outdatedVariantIds.length > 0;
+
     type ComboPart = {
       optionId: string;
       optionName: string;
@@ -273,7 +315,9 @@ export async function POST(
     const valuesById = new Map(valueRows.map((row) => [row.id, row]));
     const combos: ComboPart[][] = [];
 
-    if (data.mode === "selected") {
+    /* A recreate always rebuilds the complete matrix: the old rows are about
+       to disappear, so a partial selection would silently shrink the product. */
+    if (data.mode === "selected" && !recreate) {
       const selected = data.combinations ?? [];
       if (selected.length === 0) {
         return NextResponse.json(
@@ -374,17 +418,73 @@ export async function POST(
       );
     }
 
-    /* Existing combinations are skipped, never rebuilt: this lets a manager
-       add just the missing pairs (e.g. Yellow / Small) without touching
-       variants that already have prices, stock or orders. */
-    const pending = combos.filter((combo) => {
-      const signature = combo
-        .map((part) => part.valueId)
-        .sort()
-        .join("|");
-      return !existingSignatures.has(signature);
-    });
-    const skippedCount = combos.length - pending.length;
+    /* Two different jobs share this endpoint:
+       - current option set: append only. Existing combinations are skipped,
+         never rebuilt, so a manager can add just the missing pair without
+         touching variants that already have prices, stock or orders.
+       - changed option set: the old rows and their photos are deleted first and
+         the full matrix is created again. A live order refuses the delete. */
+    let pending: ComboPart[][] = combos;
+    let skippedCount = 0;
+    let deletedVariantIds: string[] = [];
+
+    if (recreate) {
+      const impact = await planVariantRecreate(conn, id);
+      if (!impact) {
+        return NextResponse.json({ error: "Product not found" }, { status: 404 });
+      }
+
+      if (data.confirmRecreate !== true) {
+        return NextResponse.json(
+          {
+            error:
+              "These variants predate the current options. Recreating deletes them, their photos and their cart/wishlist links. Review the impact and confirm.",
+            code: "VARIANT_RECREATE_CONFIRMATION_REQUIRED",
+            impact,
+          },
+          { status: 409 },
+        );
+      }
+
+      if (impact.blocked) {
+        return NextResponse.json(
+          {
+            error:
+              impact.blockedReason ??
+              "A variant of this product is still part of an order that is not finished.",
+            code: "VARIANT_RECREATE_BLOCKED",
+            impact,
+          },
+          { status: 409 },
+        );
+      }
+
+      /* ImageKit first — a failed delete must never leave orphan objects
+         behind. A 404 counts as success (the file was already gone). */
+      const removedFiles = await deleteVariantImageFiles(
+        conn,
+        impact.variants.map((variant) => variant.id),
+      );
+      if (!removedFiles.ok) {
+        return NextResponse.json(
+          {
+            error:
+              "Could not delete the old variant images from ImageKit. Nothing was changed — try again.",
+          },
+          { status: 502 },
+        );
+      }
+      deletedVariantIds = impact.variants.map((variant) => variant.id);
+    } else {
+      pending = combos.filter((combo) => {
+        const signature = combo
+          .map((part) => part.valueId)
+          .sort()
+          .join("|");
+        return !existingSignatures.has(signature);
+      });
+      skippedCount = combos.length - pending.length;
+    }
 
     if (pending.length === 0) {
       return NextResponse.json({
@@ -423,6 +523,21 @@ export async function POST(
     const now = getCurrentDateTime();
 
     await conn.beginTransaction();
+
+    let deletedCount = 0;
+    if (deletedVariantIds.length > 0) {
+      /* Finished order lines keep their snapshot and lose only the pointer
+         (applyVariantRetirement); a live order was refused above. */
+      await applyVariantRetirement(conn, {
+        productId: id,
+        deleteIds: deletedVariantIds,
+        disableIds: [],
+        autoDisableVariantIds: [],
+        managerId,
+        now,
+      });
+      deletedCount = deletedVariantIds.length;
+    }
 
     const created: { id: string; name: string; sku: string }[] = [];
 
@@ -541,14 +656,26 @@ export async function POST(
 
     await conn.commit();
 
+    /* Empty folders left by the deleted variants are best-effort cleanup and
+       must never fail the request. */
+    for (const variantId of deletedVariantIds) {
+      await ImageKitService.deleteFolderPath(
+        ImageKitService.envFolder("products", id, "variants", variantId),
+      ).catch(() => {});
+    }
+
     try {
       await auditLog.log(pool, {
         userId: managerId,
-        action: "CREATE",
+        action: recreate ? "UPDATE" : "CREATE",
         entityType: "VARIANT",
         entityId: id,
-        description: `Generated ${created.length} variant${created.length === 1 ? "" : "s"} (inactive by default, ${skippedCount} already existed). [productId=${id}, price=${price}, stock=${data.stock}]`,
-        metadata: { variants: created.map((v) => v.sku) },
+        description: `Generated ${created.length} variant${created.length === 1 ? "" : "s"} (inactive by default, ${skippedCount} already existed).` +
+          (deletedCount > 0
+            ? ` Recreated the set: deleted all ${deletedCount} old variant${deletedCount === 1 ? "" : "s"} with their photos.`
+            : "") +
+          ` [productId=${id}, price=${price}, stock=${data.stock}]`,
+        metadata: { variants: created.map((v) => v.sku), deletedCount },
       });
     } catch {
       /* audit must never break the response */
@@ -559,9 +686,13 @@ export async function POST(
         ok: true,
         message:
           `${created.length} variant${created.length === 1 ? "" : "s"} generated as inactive` +
-          (skippedCount > 0 ? ` · ${skippedCount} already existed` : ""),
+          (skippedCount > 0 ? ` · ${skippedCount} already existed` : "") +
+          (deletedCount > 0
+            ? ` · ${deletedCount} old variant${deletedCount === 1 ? "" : "s"} deleted`
+            : ""),
         createdCount: created.length,
         skippedCount,
+        deletedCount,
         variants: created,
       },
       { status: 201 },

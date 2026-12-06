@@ -124,8 +124,9 @@ export const productBaseUpdateSchema = z
 
     /**
      * Full replacement of the product's options and their values. Omit to leave
-     * them untouched; removing a value retires the variants that use it (or
-     * disables them when they still have live orders).
+     * them untouched. Adding an option or value leaves the current variants as
+     * they are (they become outdated and are replaced by a regenerate), while
+     * removing one deletes every variant that used it.
      */
     options: productOptionsSchema.optional(),
 
@@ -161,6 +162,13 @@ export const generateVariantsSchema = z.object({
   startingPrice: price.default(100),
   compareAtPrice: price.nullish(),
   stock: z.coerce.number().int().min(0).max(100_000).default(0),
+
+  /**
+   * Regeneration is incremental while every variant matches the option set.
+   * Once a variant is outdated the whole set is replaced instead — this flag
+   * acknowledges that the old rows and their photos will be deleted first.
+   */
+  confirmRecreate: z.boolean().optional(),
 });
 
 export type GenerateVariantsInput = z.infer<typeof generateVariantsSchema>;

@@ -9,6 +9,7 @@ import { Link, useRouter } from "../../../../i18n/routing";
 import toast from "react-hot-toast";
 import {
   AlertCircle,
+  AlertTriangle,
   Boxes,
   Check,
   CheckCircle2,
@@ -1206,6 +1207,21 @@ function GenerateVariantsModal({
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  /* A variant that no longer fills the active options means the option set
+     changed (an option was added). Appending next to it would leave history
+     rows for sale, so regenerating replaces the whole set instead. */
+  const outdated = useMemo(
+    () => product.variants.filter((variant) => variant.isOutdated),
+    [product.variants],
+  );
+  const recreate = outdated.length > 0;
+
+  const [recreateOpen, setRecreateOpen] = useState(false);
+  const [recreateImpact, setRecreateImpact] =
+    useState<DeletionImpact | null>(null);
+  const [recreateBusy, setRecreateBusy] = useState(false);
+  const [recreateError, setRecreateError] = useState<string | null>(null);
+
   const allSelected = combos.length > 0 && selected.length === combos.length;
 
   function toggleCombo(key: string) {
@@ -1218,11 +1234,17 @@ function GenerateVariantsModal({
     setSelected(allSelected ? [] : combos.map((combo) => combo.key));
   }
 
+  const generateUrl = `/api/manager/product-studio/${product.product.id}/variants`;
+  const priceAndStock = () => ({
+    startingPrice: Number(startingPrice || 0),
+    stock: Number(stock || 0),
+  });
+
   async function generate() {
     if (saving) return;
 
     const chosen = combos.filter((combo) => selected.includes(combo.key));
-    if (chosen.length === 0) {
+    if (!recreate && chosen.length === 0) {
       setFormError(t("tickOne"));
       return;
     }
@@ -1231,169 +1253,276 @@ function GenerateVariantsModal({
     setFormError(null);
     try {
       const res = await axios.post<{ message: string }>(
-        `/api/manager/product-studio/${product.product.id}/variants`,
-        {
-          mode: "selected",
-          combinations: chosen.map((combo) => combo.valueIds),
-          startingPrice: Number(startingPrice || 0),
-          stock: Number(stock || 0),
-        },
+        generateUrl,
+        recreate
+          ? { mode: "all", ...priceAndStock() }
+          : {
+              mode: "selected",
+              combinations: chosen.map((combo) => combo.valueIds),
+              ...priceAndStock(),
+            },
         { withCredentials: true },
       );
       toast.success(res.data.message ?? t("generated"));
       onGenerated();
     } catch (err) {
+      const payload = axios.isAxiosError(err)
+        ? (err.response?.data as
+            | { code?: string; error?: string; impact?: DeletionImpact }
+            | undefined)
+        : undefined;
+
+      /* The first call always answers with the impact so the manager sees
+         exactly what disappears; the blocked variant of the same code means
+         a live order refuses the recreate. */
+      if (
+        (payload?.code === "VARIANT_RECREATE_CONFIRMATION_REQUIRED" ||
+          payload?.code === "VARIANT_RECREATE_BLOCKED") &&
+        payload.impact
+      ) {
+        setRecreateImpact(payload.impact);
+        setRecreateError(payload.error ?? null);
+        setRecreateOpen(true);
+        return;
+      }
+
       setFormError(getAxiosErrorMessage(err, t("generateFailed")));
     } finally {
       setSaving(false);
     }
   }
 
-  return (
-    <StudioModal
-      open={open}
-      onClose={onClose}
-      title={t("generateTitle")}
-      subtitle={t("generateSubtitle")}
-      wide
-      footer={
-        <>
-          <button
-            type="button"
-            onClick={onClose}
-            className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-1.5 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50"
-          >
-            {t("cancel")}
-          </button>
-          <button
-            type="button"
-            onClick={() => void generate()}
-            disabled={saving || selected.length === 0}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-rose-500 px-4 py-1.5 text-xs font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {saving ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Check className="h-3.5 w-3.5" />
-            )}
-            {t("generateCount", { count: selected.length })}
-          </button>
-        </>
-      }
-    >
-      {product.options.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-rose-200/70 bg-rose-50/30 px-4 py-8 text-center">
-          <p className="text-sm font-semibold text-stone-800">
-            {t("noOptionsModal")}
-          </p>
-          <p className="mt-1 text-[11px] leading-relaxed text-stone-500">
-            {t("noOptionsModalBody")}
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-[11px] leading-relaxed text-amber-800">
-            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span>
-              <span className="font-semibold">{t("warningStrong")}</span>{" "}
-              {t("warningBody")}
-            </span>
-          </div>
+  async function confirmRecreate() {
+    if (recreateBusy) return;
+    setRecreateBusy(true);
+    setRecreateError(null);
+    try {
+      const res = await axios.post<{ message: string }>(
+        generateUrl,
+        { mode: "all", ...priceAndStock(), confirmRecreate: true },
+        { withCredentials: true },
+      );
+      toast.success(res.data.message ?? t("generated"));
+      setRecreateOpen(false);
+      setRecreateImpact(null);
+      onGenerated();
+    } catch (err) {
+      const impact = (
+        err as {
+          response?: {
+            data?: { code?: string; impact?: DeletionImpact };
+          };
+        }
+      )?.response?.data?.impact;
+      if (impact) setRecreateImpact(impact);
+      setRecreateError(getAxiosErrorMessage(err, t("generateFailed")));
+    } finally {
+      setRecreateBusy(false);
+    }
+  }
 
-          <div className="rounded-2xl border border-stone-200 bg-white px-3.5 py-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[10px] font-semibold tracking-wider text-stone-500 uppercase">
-                {t("combinations")}
-              </p>
-              <p className="text-[11px] text-stone-500">
-                {t("selectedOf", {
-                  selected: selected.length,
-                  total: comboCount,
-                })}
-              </p>
+  return (
+    <>
+      <StudioModal
+        open={open}
+        onClose={onClose}
+        title={t("generateTitle")}
+        subtitle={recreate ? t("recreateSubtitle") : t("generateSubtitle")}
+        wide
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={onClose}
+              className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-1.5 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50"
+            >
+              {t("cancel")}
+            </button>
+            <button
+              type="button"
+              onClick={() => void generate()}
+              disabled={saving || (!recreate && selected.length === 0)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-rose-500 px-4 py-1.5 text-xs font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {saving ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Check className="h-3.5 w-3.5" />
+              )}
+              {recreate
+                ? t("recreateAction", { count: combos.length })
+                : t("generateCount", { count: selected.length })}
+            </button>
+          </>
+        }
+      >
+        {product.options.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-rose-200/70 bg-rose-50/30 px-4 py-8 text-center">
+            <p className="text-sm font-semibold text-stone-800">
+              {t("noOptionsModal")}
+            </p>
+            <p className="mt-1 text-[11px] leading-relaxed text-stone-500">
+              {t("noOptionsModalBody")}
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {recreate ? (
+              <div className="flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-[11px] leading-relaxed text-rose-800">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>
+                  <span className="font-semibold">
+                    {t("recreateWarningStrong")}
+                  </span>{" "}
+                  {t("recreateWarningBody", {
+                    count: outdated.length,
+                    total: combos.length,
+                  })}
+                </span>
+              </div>
+            ) : (
+              <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-[11px] leading-relaxed text-amber-800">
+                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>
+                  <span className="font-semibold">{t("warningStrong")}</span>{" "}
+                  {t("warningBody")}
+                </span>
+              </div>
+            )}
+
+            <div className="rounded-2xl border border-stone-200 bg-white px-3.5 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[10px] font-semibold tracking-wider text-stone-500 uppercase">
+                  {t("combinations")}
+                </p>
+                <p className="text-[11px] text-stone-500">
+                  {recreate
+                    ? t("recreateAllCount", { count: combos.length })
+                    : t("selectedOf", {
+                        selected: selected.length,
+                        total: comboCount,
+                      })}
+                </p>
+              </div>
+
+              {!recreate && (
+                <label className="mt-2 flex cursor-pointer items-center gap-2 rounded-xl border border-stone-200 bg-stone-50/70 px-3 py-2 text-xs font-semibold text-stone-800">
+                  <input
+                    type="checkbox"
+                    checked={allSelected}
+                    onChange={toggleAll}
+                    className="h-3.5 w-3.5 cursor-pointer accent-rose-500"
+                  />
+                  {t("selectAll")}
+                </label>
+              )}
+
+              {recreate ? (
+                <ul className="mt-2 max-h-72 space-y-1.5 overflow-y-auto pr-1">
+                  {combos.map((combo) => (
+                    <li
+                      key={combo.key}
+                      className="rounded-xl border border-stone-200 bg-stone-50/70 px-3 py-2 text-xs font-medium wrap-break-word text-stone-600"
+                    >
+                      {combo.label}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <>
+                  <ul className="mt-2 max-h-72 space-y-1.5 overflow-y-auto pr-1">
+                    {combos.map((combo) => {
+                      const checked = selected.includes(combo.key);
+                      return (
+                        <li key={combo.key}>
+                          <label
+                            className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs transition-colors ${
+                              checked
+                                ? "border-rose-300 bg-rose-50/60 text-stone-900"
+                                : "border-stone-200 bg-white text-stone-600 hover:border-rose-200"
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleCombo(combo.key)}
+                              className="h-3.5 w-3.5 cursor-pointer accent-rose-500"
+                            />
+                            <span className="min-w-0 flex-1 font-medium wrap-break-word">
+                              {combo.label}
+                            </span>
+                          </label>
+                        </li>
+                      );
+                    })}
+                  </ul>
+
+                  <p className="mt-2 text-[11px] leading-relaxed text-stone-500">
+                    {t("skipsHint")}
+                  </p>
+                </>
+              )}
             </div>
 
-            <label className="mt-2 flex cursor-pointer items-center gap-2 rounded-xl border border-stone-200 bg-stone-50/70 px-3 py-2 text-xs font-semibold text-stone-800">
-              <input
-                type="checkbox"
-                checked={allSelected}
-                onChange={toggleAll}
-                className="h-3.5 w-3.5 cursor-pointer accent-rose-500"
-              />
-              {t("selectAll")}
-            </label>
-
-            <ul className="mt-2 max-h-72 space-y-1.5 overflow-y-auto pr-1">
-              {combos.map((combo) => {
-                const checked = selected.includes(combo.key);
-                return (
-                  <li key={combo.key}>
-                    <label
-                      className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs transition-colors ${
-                        checked
-                          ? "border-rose-300 bg-rose-50/60 text-stone-900"
-                          : "border-stone-200 bg-white text-stone-600 hover:border-rose-200"
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleCombo(combo.key)}
-                        className="h-3.5 w-3.5 cursor-pointer accent-rose-500"
-                      />
-                      <span className="min-w-0 flex-1 font-medium wrap-break-word">
-                        {combo.label}
-                      </span>
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
-
-            <p className="mt-2 text-[11px] leading-relaxed text-stone-500">
-              {t("skipsHint")}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field
-              label={t("startingPrice")}
-              action={
-                <PricingQuizButton
-                  onUse={(price) => setStartingPrice(String(price))}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field
+                label={t("startingPrice")}
+                action={
+                  <PricingQuizButton
+                    onUse={(price) => setStartingPrice(String(price))}
+                  />
+                }
+              >
+                <TextInput
+                  type="number"
+                  min={0}
+                  value={startingPrice}
+                  onChange={(e) => setStartingPrice(e.target.value)}
                 />
-              }
-            >
-              <TextInput
-                type="number"
-                min={0}
-                value={startingPrice}
-                onChange={(e) => setStartingPrice(e.target.value)}
-              />
-            </Field>
+              </Field>
 
-            <Field label={t("stockPerVariant")}>
-              <TextInput
-                type="number"
-                min={0}
-                value={stock}
-                onChange={(e) => setStock(e.target.value)}
-              />
-            </Field>
-          </div>
+              <Field label={t("stockPerVariant")}>
+                <TextInput
+                  type="number"
+                  min={0}
+                  value={stock}
+                  onChange={(e) => setStock(e.target.value)}
+                />
+              </Field>
+            </div>
 
-          <p className="text-[11px] leading-relaxed text-stone-500">
-            {t("copyHint", { code: product.product.code })}
-          </p>
-
-          {formError && (
-            <p className="flex items-start gap-1.5 text-xs text-rose-600">
-              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              {formError}
+            <p className="text-[11px] leading-relaxed text-stone-500">
+              {t("copyHint", { code: product.product.code })}
             </p>
-          )}
-        </div>
-      )}
-    </StudioModal>
+
+            {formError && (
+              <p className="flex items-start gap-1.5 text-xs text-rose-600">
+                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                {formError}
+              </p>
+            )}
+          </div>
+        )}
+      </StudioModal>
+
+      <DeletionImpactDialog
+        open={recreateOpen}
+        impact={recreateImpact}
+        loading={false}
+        title={t("recreateDialogTitle")}
+        description={t("recreateDialogBody", {
+          name: product.product.name,
+        })}
+        confirmLabel={t("recreateDialogConfirm")}
+        busy={recreateBusy}
+        error={recreateError}
+        onConfirm={() => void confirmRecreate()}
+        onClose={() => {
+          if (recreateBusy) return;
+          setRecreateOpen(false);
+          setRecreateImpact(null);
+        }}
+      />
+    </>
   );
 }

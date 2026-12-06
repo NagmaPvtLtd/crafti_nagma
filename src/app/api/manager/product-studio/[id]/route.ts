@@ -27,7 +27,7 @@ import {
   loadProductImageFiles,
   loadReviewImageFiles,
   loadVariantImageFiles,
-  planOptionChange,
+  planOptionRemoval,
   planProductDelete,
 } from "../../../../../utils/ProductStudio/productStudio.deletion.util";
 import type { DeletionImpact } from "../../../../../utils/zod/product/manager.productDeletion.zod";
@@ -1040,19 +1040,21 @@ export async function PUT(
         .filter((row) => !requested.has(row.global_option_id))
         .map((row) => row.id);
 
-      const impact = await planOptionChange(conn, id, data.options);
+      /* Only removals retire rows. A brand-new option (or a new value) must
+         leave the current variants exactly as they are: the manager keeps
+         saving while orders run, then regenerates when they are finished. */
+      const impact = await planOptionRemoval(conn, id, {
+        optionIds: removedOptionIds,
+        valueIds: removedValueIds,
+      });
       if (!impact) {
         return NextResponse.json(
           { error: "Product not found" },
           { status: 404 },
         );
       }
-      const deleteVariantIds = impact.variants
-        .filter((variant) => variant.action === "delete")
-        .map((variant) => variant.id);
-      const disableVariantIds = impact.variants
-        .filter((variant) => variant.action === "disable")
-        .map((variant) => variant.id);
+      const deleteVariantIds = impact.variants.map((variant) => variant.id);
+      const disableVariantIds: string[] = [];
 
       optionsPlan = {
         requested,
@@ -1107,9 +1109,25 @@ export async function PUT(
       variantIds = variantRows.map((row) => row.id);
     }
 
+    /* A live order refuses the whole save. The manager delivers or cancels it
+       and comes back; nothing is disabled or deleted in the meantime, so the
+       order keeps pointing at a row that still exists. */
+    if (optionsPlan && optionsPlan.impact.blocked) {
+      return NextResponse.json(
+        {
+          error:
+            optionsPlan.impact.blockedReason ??
+            "This change is blocked by an order that is still in progress.",
+          code: "OPTION_CHANGE_BLOCKED_BY_ORDERS",
+          impact: optionsPlan.impact,
+        },
+        { status: 409 },
+      );
+    }
+
     /* The edit form asks for this confirmation after it previews the same
        impact. A stale tab can still arrive here; return the fresh impact
-       instead of silently retiring variants. */
+       instead of silently deleting variants. */
     if (
       optionsPlan &&
       optionsPlan.impact.variants.length > 0 &&
@@ -1118,7 +1136,7 @@ export async function PUT(
       return NextResponse.json(
         {
           error:
-            "This change removes or disables variants. Review the impact and confirm.",
+            "Removing these choices deletes variants. Review the impact and confirm.",
           code: "VARIANT_REMOVAL_CONFIRMATION_REQUIRED",
           impact: optionsPlan.impact,
         },

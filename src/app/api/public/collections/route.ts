@@ -93,34 +93,70 @@ interface VariantImageRow extends RowDataPacket {
  * product has one, otherwise the first variant. Its price, compare-at price and
  * first photo are what the storefront shows, per the collection brief.
  */
+/**
+ * SQL twin of `isCompleteVariant`: a variant is sellable only when it fills
+ * exactly one ACTIVE value of every ACTIVE option of its product. Rows that
+ * predate an option change (for example the old colour-only variant of a product
+ * that now also asks for a size) stay in the database for their order history
+ * until the manager regenerates, and must never be quoted, illustrated or
+ * linked on the storefront. `variant` is the outer alias of product_variants.
+ */
+const COMPLETE_VARIANT = (variant: string) => `(
+  (SELECT COUNT(*) FROM variant_option_values cv
+    WHERE cv.variant_id = ${variant}.id) =
+  (SELECT COUNT(DISTINCT cpov.option_id)
+     FROM variant_option_values cv
+     JOIN product_option_values cpov ON cpov.id = cv.option_value_id
+     JOIN product_options cpo ON cpo.id = cpov.option_id
+    WHERE cv.variant_id = ${variant}.id
+      AND cpo.product_id = ${variant}.product_id
+      AND cpo.status = 'active' AND cpov.status = 'active')
+  AND (SELECT COUNT(DISTINCT cpov.option_id)
+     FROM variant_option_values cv
+     JOIN product_option_values cpov ON cpov.id = cv.option_value_id
+     JOIN product_options cpo ON cpo.id = cpov.option_id
+    WHERE cv.variant_id = ${variant}.id
+      AND cpo.product_id = ${variant}.product_id
+      AND cpo.status = 'active' AND cpov.status = 'active') =
+  (SELECT COUNT(*) FROM product_options apo
+    WHERE apo.product_id = ${variant}.product_id
+      AND apo.status = 'active')
+)`;
+
 /* A product only belongs on the storefront when at least one of its variants
-   is active — a product whose every variant is still inactive has no price
-   and no stock to show, so it must not render at all. */
+   is active AND still matches the option set — a product whose every variant
+   is inactive, or outdated by a new option, has no price and no stock to show,
+   so it must not render at all. */
 const ACTIVE_VARIANT_EXISTS = `
   EXISTS (SELECT 1 FROM product_variants v
-           WHERE v.product_id = p.id AND v.status = 'active')`;
+           WHERE v.product_id = p.id AND v.status = 'active'
+             AND ${COMPLETE_VARIANT("v")})`;
 
 const PRODUCT_SELECT = `
   SELECT p.id, p.code, p.name, p.slug, p.brief_description,
          p.is_featured, p.orders_count,
          (SELECT v.price FROM product_variants v
            WHERE v.product_id = p.id AND v.status = 'active'
+             AND ${COMPLETE_VARIANT("v")}
            ORDER BY v.is_featured DESC, v.created_at ASC, v.id ASC
            LIMIT 1)                                                   AS display_price,
          (SELECT v.compare_at_price FROM product_variants v
            WHERE v.product_id = p.id AND v.status = 'active'
+             AND ${COMPLETE_VARIANT("v")}
            ORDER BY v.is_featured DESC, v.created_at ASC, v.id ASC
            LIMIT 1)                                                   AS display_compare_at,
          (SELECT COALESCE(SUM(v.stock), 0) FROM product_variants v
            WHERE v.product_id = p.id AND v.status = 'active'
-             AND v.hide_stock = 0)                                    AS total_stock,
+             AND v.hide_stock = 0
+             AND ${COMPLETE_VARIANT("v")})                            AS total_stock,
          (SELECT f.url FROM imagekit_files f
             JOIN product_variants v ON v.id = f.entity_id
            WHERE f.entity_type = 'product_variant'
              AND f.file_purpose = 'product_variant_image'
              AND v.product_id = p.id
-           ORDER BY v.is_featured DESC, v.status = 'active' DESC,
-                    f.sort_order ASC, f.created_at ASC, f.id ASC
+             AND ${COMPLETE_VARIANT("v")}
+           ORDER BY v.is_featured DESC, f.sort_order ASC, f.created_at ASC,
+                    f.id ASC
            LIMIT 1)                                                   AS variant_image,
          (SELECT COUNT(*) FROM product_reviews r
            WHERE r.product_id = p.id AND r.is_hidden = 0)           AS review_count,
@@ -152,6 +188,7 @@ const DISPLAY_VARIANT_SELECT = `
                         LIMIT 1)) AS non_default_values
   FROM product_variants v
   WHERE v.product_id IN (?) AND v.status = 'active'
+    AND ${COMPLETE_VARIANT("v")}
   ORDER BY v.product_id ASC, v.is_featured DESC, non_default_values ASC,
            v.created_at ASC, v.id ASC`;
 
@@ -162,6 +199,7 @@ const VARIANT_IMAGE_SELECT = `
   WHERE f.entity_type = 'product_variant'
     AND f.file_purpose = 'product_variant_image'
     AND v.product_id IN (?)
+    AND ${COMPLETE_VARIANT("v")}
   ORDER BY v.product_id ASC, f.sort_order ASC, f.created_at ASC, f.id ASC`;
 
 /* A root's storefront total counts every distinct product reachable through
@@ -190,13 +228,14 @@ const CATEGORY_SELECT = `
             JOIN imagekit_files f ON f.entity_id = v2.id
              AND f.entity_type = 'product_variant'
              AND f.file_purpose = 'product_variant_image'
-           WHERE pc2.category_id = c.id
-              OR pc2.category_id IN (
-                   SELECT child.id FROM categories child
-                    WHERE child.parent_id = c.id
-                 )
+           WHERE (pc2.category_id = c.id
+                  OR pc2.category_id IN (
+                       SELECT child.id FROM categories child
+                        WHERE child.parent_id = c.id
+                     ))
+             AND v2.status = 'active'
+             AND ${COMPLETE_VARIANT("v2")}
            ORDER BY p2.is_featured DESC, v2.is_featured DESC,
-                    v2.status = 'active' DESC,
                     f.sort_order ASC, f.created_at ASC, f.id ASC
            LIMIT 1)                                                  AS thumbnail_url
     FROM categories c
@@ -228,7 +267,8 @@ const PRICE_RANGE_SELECT = `
   SELECT MIN(v.price) AS min_price, MAX(v.price) AS max_price
     FROM product_variants v
     JOIN products p ON p.id = v.product_id AND p.status = 'active'
-   WHERE v.status = 'active'`;
+   WHERE v.status = 'active'
+     AND ${COMPLETE_VARIANT("v")}`;
 
 /* -------------------------------------------------------------------------- */
 /*  Helpers                                                                  */

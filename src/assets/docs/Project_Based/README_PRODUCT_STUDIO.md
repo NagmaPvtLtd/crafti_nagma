@@ -10,26 +10,26 @@ Studio does and the rules specific to it.
 The manager surface for the catalogue: one hub page, the two shared pools every
 product draws from, and the base-product form that turns them into a product.
 
-| Path | What it does |
-|---|---|
-| `/manager/product-studio` | Hub — catalogue snapshot, section cards, recently updated products |
-| `/manager/product-studio/categories` | Global Categories — main categories and their sub categories |
-| `/manager/product-studio/options` | Global Options — option pools (Colour, Size, Material) and the values inside them |
-| `/manager/product-studio/tags` | Global Tags — the reusable tag master (search, rename, delete unused) |
-| `/manager/product-studio/products/new` | Add a product — create the **base** product |
-| `GET /api/manager/product-studio/overview` | Counts for the hub: products, variants, categories (`total`, `root`), options, recent products |
-| `GET/POST/PUT/DELETE /api/manager/product-studio/categories` | Read the category tree with totals; create, rename/move and delete |
-| `GET/POST/PUT/DELETE /api/manager/product-studio/options` | Read options with their values nested; create, rename and delete |
-| `POST/PUT/DELETE /api/manager/product-studio/options/values` | Add, rename and delete a value inside an option |
-| `GET/POST /api/manager/product-studio/tags` | List tags with usage counts (optional `?search=`), or create/reuse a tag |
-| `PUT/DELETE /api/manager/product-studio/tags/[tagId]` | Rename a tag (slug regenerated) or delete an unused one |
-| `POST /api/manager/product-studio` | Create a base product with its categories, options and values |
-| `GET/PUT/DELETE /api/manager/product-studio/[id]` | Read, edit or hard-delete a base product |
-| `GET /api/manager/product-studio/[id]/delete-preview` | Impact preview for deleting a base product |
-| `POST /api/manager/product-studio/[id]/option-impact` | Impact preview for an option/value change in the edit form |
-| `POST /api/manager/product-studio/[id]/variants` | Generate variants — always created `inactive`, existing combinations are skipped |
-| `GET /api/manager/product-studio/[id]/variants/[variantId]/delete-preview` | Impact preview for deleting one variant |
-| `DELETE /api/manager/product-studio/[id]/variants/[variantId]` | Hard-delete one variant when no linked order is in progress |
+| Path                                                                       | What it does                                                                                   |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `/manager/product-studio`                                                  | Hub — catalogue snapshot, section cards, recently updated products                             |
+| `/manager/product-studio/categories`                                       | Global Categories — main categories and their sub categories                                   |
+| `/manager/product-studio/options`                                          | Global Options — option pools (Colour, Size, Material) and the values inside them              |
+| `/manager/product-studio/tags`                                             | Global Tags — the reusable tag master (search, rename, delete unused)                          |
+| `/manager/product-studio/products/new`                                     | Add a product — create the **base** product                                                    |
+| `GET /api/manager/product-studio/overview`                                 | Counts for the hub: products, variants, categories (`total`, `root`), options, recent products |
+| `GET/POST/PUT/DELETE /api/manager/product-studio/categories`               | Read the category tree with totals; create, rename/move and delete                             |
+| `GET/POST/PUT/DELETE /api/manager/product-studio/options`                  | Read options with their values nested; create, rename and delete                               |
+| `POST/PUT/DELETE /api/manager/product-studio/options/values`               | Add, rename and delete a value inside an option                                                |
+| `GET/POST /api/manager/product-studio/tags`                                | List tags with usage counts (optional `?search=`), or create/reuse a tag                       |
+| `PUT/DELETE /api/manager/product-studio/tags/[tagId]`                      | Rename a tag (slug regenerated) or delete an unused one                                        |
+| `POST /api/manager/product-studio`                                         | Create a base product with its categories, options and values                                  |
+| `GET/PUT/DELETE /api/manager/product-studio/[id]`                          | Read, edit or hard-delete a base product                                                       |
+| `GET /api/manager/product-studio/[id]/delete-preview`                      | Impact preview for deleting a base product                                                     |
+| `POST /api/manager/product-studio/[id]/option-impact`                      | Impact preview for the choices an edit-form save removes (additions retire nothing)             |
+| `POST /api/manager/product-studio/[id]/variants`                           | Generate variants — created `inactive`; append-only, or full recreate when a row is outdated   |
+| `GET /api/manager/product-studio/[id]/variants/[variantId]/delete-preview` | Impact preview for deleting one variant                                                        |
+| `DELETE /api/manager/product-studio/[id]/variants/[variantId]`             | Hard-delete one variant when no linked order is in progress                                    |
 
 - `api/manager/products` was merged into `api/manager/product-studio` — never
   recreate the old folder, and treat a reference to the old path as a bug.
@@ -38,7 +38,7 @@ product draws from, and the base-product form that turns them into a product.
 
 - Page routes: `src/app/[locale]/manager/product-studio/{page.tsx,categories/page.tsx,options/page.tsx,products/page.tsx,products/new/page.tsx,products/[product_id]/page.tsx,products/[product_id]/edit/page.tsx,products/[product_id]/variants/[variant_id]/page.tsx}`
   — thin pages that render a client component. They sit inside `[locale]`, so
-  the studio renders in English *and* Hindi (`/hi/manager/product-studio`); see
+  the studio renders in English _and_ Hindi (`/hi/manager/product-studio`); see
   `README_INTERNALISATION.md` before adding copy.
 - Page clients: `src/app/(components)/Pages/Manager/{ProductManagerClient,GlobalCategoriesClient,GlobalOptionsClient,AddProductClient,EditProductClient,ProductDetailClient,VariantDetailClient}.tsx`
 - Destructive-action review: `src/app/(components)/Pages/Manager/DeletionImpactDialog.tsx`
@@ -104,10 +104,10 @@ Rules enforced in the APIs:
 Every variant snapshots its own copy of the base product's presentational data.
 Three of those fields are set on the variant page (`/manager/product-studio/products/[product_id]/variants/[variant_id]`):
 
-| Field | Column | Behaviour |
-|---|---|---|
-| Show as out of stock | `hide_stock` | Storefront reads the variant as **0 stock** (badge "Out of stock", cart refuses it, collection cards ignore it in `totalStock`). The real `stock` number is never changed, so unticking restores it instantly. |
-| Processing time | `processing_time` | Copied from `products.processing_time` when variants are generated; the variant page has a **Sync** button plus its own input. The product page shows the variant's value, falling back to the product's. |
+| Field                   | Column                           | Behaviour                                                                                                                                                                                                                                                                                                                    |
+| ----------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Show as out of stock    | `hide_stock`                     | Storefront reads the variant as **0 stock** (badge "Out of stock", cart refuses it, collection cards ignore it in `totalStock`). The real `stock` number is never changed, so unticking restores it instantly.                                                                                                               |
+| Processing time         | `processing_time`                | Copied from `products.processing_time` when variants are generated; the variant page has a **Sync** button plus its own input. The product page shows the variant's value, falling back to the product's.                                                                                                                    |
 | Minimum / maximum order | `min_order_qty`, `max_order_qty` | Optional, both 1–100 (`MAX_CART_QUANTITY`). Blank minimum = 1; blank maximum = no limit other than the shared 100-piece cart ceiling. Max must be ≥ min (zod `refine`). The product page and cart steppers start at the minimum and stop at the maximum; the cart API enforces the same bounds. Stock never caps a quantity. |
 
 - `hideStock` defaults to `false` on every existing and newly generated variant.
@@ -121,22 +121,22 @@ actually runs out is often the colour, not the pack. Without this rule a maker
 who runs out of red must zero every red pack by hand and can never bring them
 back together.
 
-| Column | Meaning |
-|---|---|
-| `product_options.tracks_stock` | `BOOLEAN NOT NULL DEFAULT TRUE`. `TRUE` = this option decides stock. A `FALSE` option only describes the box ("Set of 3", "Gift wrap") and never limits a sale. |
-| `product_option_values.stock` | `INT NULL`. Pieces left for one value ("Red: 14"). `NULL` = this value keeps no count of its own. |
-| `product_option_values.hide_stock` | `BOOLEAN NOT NULL DEFAULT FALSE`. A hidden value reads as sold out while its real count is untouched. Read by the storefront; no editor toggle yet. |
+| Column                             | Meaning                                                                                                                                                         |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `product_options.tracks_stock`     | `BOOLEAN NOT NULL DEFAULT TRUE`. `TRUE` = this option decides stock. A `FALSE` option only describes the box ("Set of 3", "Gift wrap") and never limits a sale. |
+| `product_option_values.stock`      | `INT NULL`. Pieces left for one value ("Red: 14"). `NULL` = this value keeps no count of its own.                                                               |
+| `product_option_values.hide_stock` | `BOOLEAN NOT NULL DEFAULT FALSE`. A hidden value reads as sold out while its real count is untouched. Read by the storefront; no editor toggle yet.             |
 
 Migration: `20261202155001564_option_stock_tracking.sql` (mirrored in
 `LATEST_SCHEMA.sql`). The rule itself lives only in
 `src/utils/Cart/stockAvailability.util.ts`:
 
-| Situation | Units that may be sold |
-|---|---|
-| No tracking value carries a count | the variant's own `stock` — unchanged behaviour |
-| At least one tracking value carries a count | `min(variant.stock, every counted value the variant stands on)` |
-| The option is untracked | it never limits the sale |
-| The variant is inactive or `hide_stock` is set | `0` |
+| Situation                                      | Units that may be sold                                          |
+| ---------------------------------------------- | --------------------------------------------------------------- |
+| No tracking value carries a count              | the variant's own `stock` — unchanged behaviour                 |
+| At least one tracking value carries a count    | `min(variant.stock, every counted value the variant stands on)` |
+| The option is untracked                        | it never limits the sale                                        |
+| The variant is inactive or `hide_stock` is set | `0`                                                             |
 
 - The recommended setup for "3 clips, 3 colours, Set of 3" is **Colour tracks
   stock with a count per colour, Sets does not track stock**. The product then
@@ -150,8 +150,8 @@ Migration: `20261202155001564_option_stock_tracking.sql` (mirrored in
   "This choice decides if it's in stock" switch and — while it is on — one count
   box per chosen value. A blank box means "no count here", exactly like the DB
   `NULL`. The **variant page** prints the same split in its "What makes up this
-  version" panel: *Decides if it's in stock* (with `{n} left`) and *Included in
-  the box* (choices that never run out). `hasNoTrackingOption()` tells the
+  version" panel: _Decides if it's in stock_ (with `{n} left`) and _Included in
+  the box_ (choices that never run out). `hasNoTrackingOption()` tells the
   manager screens when nothing on the product can ever say "sold out".
 - The public product API ships `available` / `soldOut` per variant and computes
   the open version's `stock` with the same rule, and the cart reads
@@ -222,12 +222,17 @@ Migration: `20261202155001564_option_stock_tracking.sql` (mirrored in
   `product_option_values` in a single transaction.
 - When an option is ticked, its first value is pre-selected as the default; the
   manager can add or remove values per option. On **Edit product**, saved values
-  and whole options can be unselected. Before writing, `POST
-  /…/option-impact` returns the variants whose combination no longer matches:
-  those with no in-progress order are **deleted**, those with an in-progress
-  order are **disabled** so their history stays valid. The same preview covers
-  adding an option, which also makes every old combination incomplete.
-- A save whose option set retires variants is a two-step action: the shared
+  and whole options can be unselected. **Adding is inert**: a save that only adds
+  options/values writes nothing to `product_variants`, so the manager can keep
+  saving while orders are in flight and repair the set later from the product
+  page's Regenerate.
+- **Removing is destructive.** Before writing, `POST /…/option-impact` returns
+  the variants that link a removed choice: they are **deleted**, with their
+  photos, links and cart/wishlist rows, and nothing is remapped or disabled. If
+  any of them sits in an order that is not `delivered`/`cancelled` the save is
+  refused with 409 `OPTION_CHANGE_BLOCKED_BY_ORDERS` plus the impact, and the
+  shared dialog shows its amber blocked panel with Continue disabled.
+- A save that deletes variants is a two-step action: the shared
   `DeletionImpactDialog` lists variants, photos, cart rows, wishlist saves,
   reviews/catalog links and the order history kept, then requires an explicit
   acknowledgement. The write carries `confirmVariantRemoval: true`; without it
@@ -236,8 +241,10 @@ Migration: `20261202155001564_option_stock_tracking.sql` (mirrored in
   race is deliberately accepted — the write re-plans and applies its own fresh
   impact.
 - Removed values/options that no variant still links are deleted; ones still
-  linked (for example by an ordered variant that had to be disabled) only become
-  `inactive`, preserving the FK and the historical combination.
+  linked only become `inactive` when no variant references them — but a variant
+  that linked them is gone by then, so in practice every removed choice that a
+  variant used takes that variant with it. A removed whole option always does,
+  because every variant links one of its values.
 - A product delete is blocked while any of its order lines is not `delivered`
   or `cancelled` (checked by `order_items.product_id`, so a previously nulled
   `variant_id` cannot hide it). Finished order lines keep `product_id` and the
@@ -262,14 +269,26 @@ Migration: `20261202155001564_option_stock_tracking.sql` (mirrored in
 - Do not re-add these removed cards: Options & values, Personalization fields,
   Features & care, Featured & showcase.
 
-## Variants: generate → activate → disable
+## Variants: generate → activate → delete
 
-- Generation creates every variant **inactive**. The generate popup warns that
-  changing base options can retire variants and that regeneration only adds
-  missing combinations; deleted combinations reappear because the signature set
-  comes from the variants that currently exist. **Starting price (₹)** and
-  **Stock per variant** sit side by side from `sm` up and stack top-to-bottom on
-  mobile (`grid-cols-1 sm:grid-cols-2`).
+- Generation creates every variant **inactive**. The popup has two modes:
+  - **Append-only** (every current variant still matches the options): only the
+    ticked missing combinations are added; existing ones are skipped, so prices,
+    stock and orders stay untouched. A combination whose variant was deleted
+    reappears here. The signature set comes from the variants that currently
+    exist.
+  - **Recreate** (at least one variant no longer fills the active options — the
+    product gained an option): the tick list is replaced by a read-only list of
+    the full matrix, and the pink notice states that every current variant is
+    deleted first. The call sends `mode: "all"`; without `confirmRecreate: true`
+    the API answers 409 `VARIANT_RECREATE_CONFIRMATION_REQUIRED` plus the impact,
+    which the client shows in `DeletionImpactDialog`. Confirming deletes every
+    variant of the product (photos on ImageKit first, then rows/links) and
+    creates the whole set again. A variant in an order that is not
+    `delivered`/`cancelled` refuses it with 409 `VARIANT_RECREATE_BLOCKED` and
+    the dialog opens blocked.
+    **Starting price (₹)** and **Stock per variant** sit side by side from `sm`
+    up and stack top-to-bottom on mobile (`grid-cols-1 sm:grid-cols-2`).
 - Activating a variant (`inactive → active`) is refused by the API unless it has
   a name (≥ 3 characters), a short description (≥ 10), a description (≥ 20) and
   at least one photo — an original upload or a shallow link. The limits live in
@@ -282,7 +301,7 @@ Migration: `20261202155001564_option_stock_tracking.sql` (mirrored in
   schema change, or the sync button and variant generation start failing.
 - A rejected save names the field and the rule, never the API's generic
   “Validation failed”: `invalidInput()` answers `{ error, details: { field:
-  [message] } }` and the variant page renders `details` (`describeDetails` +
+[message] } }` and the variant page renders `details` (`describeDetails` +
   `VARIANT_FIELD_LABELS` in `VariantDetailClient`). Every field in
   `variantUpdateSchema` needs an entry there, or the raw key is printed.
 - Disabling a variant asks for confirmation first (`ConfirmDialog`) because it
@@ -291,8 +310,9 @@ Migration: `20261202155001564_option_stock_tracking.sql` (mirrored in
   variant row itself stays, inactive.
 - A variant that appears in any `order_items` row can never be disabled through
   the variant form — the API answers 409 with a manager-readable sentence. The
-  option-change flow is different: a stale variant with an in-progress order is
-  **auto-disabled** instead of deleted, because its future is already sold.
+  option-change and recreate flows never disable: a stale variant with an
+  in-progress order **blocks** the action instead, so nothing is silently
+  dropped from a live order.
 - The variant page now has **Delete** next to Disable. Delete loads
   `/…/delete-preview`, shows the same two-step dialog and is refused with 409
   `VARIANT_HAS_ACTIVE_ORDERS` while a linked order is not delivered/cancelled;
@@ -301,16 +321,31 @@ Migration: `20261202155001564_option_stock_tracking.sql` (mirrored in
   `variant_id = NULL`; the product page still counts and lists them. Disable
   remains the non-destructive route and still removes photos.
 - **Outdated combinations** are variants that no longer fill exactly one active
-  value per active option. They cannot be sold: the public product route filters
-  them out before building chips or choosing a default version, and the product
-  page lists them in their own group with an **Outdated** badge. They return to
-  normal only if the missing option/value is restored; otherwise delete them.
+  value per active option (`isCompleteVariant` in
+  `productStudio.deletion.util.ts`). They cannot be sold: the public product
+  route filters them out before building chips or choosing a default version,
+  the product page lists them in their own group with an **Outdated** badge, and
+  `GET /api/public/collections` applies the same rule through its SQL twin
+  `COMPLETE_VARIANT` — a product with only outdated variants is not listed at
+  all, and an outdated variant can never supply a card price, stock, photo,
+  category thumbnail, category count or the price-range filter. They return to
+  normal only if the missing option/value is restored; otherwise delete them or
+  Regenerate. **Keep the JS helper and the SQL fragment in step.**
 - Disabling a **base product** asks the same confirmation, then deletes every
   variant's photos, marks every variant inactive and hides the product from the
   storefront. It is refused with 409 while any of its variants sits in an order.
 - Product lists are split into **active products** and **disabled products**
   (each with its own pagination); the product page splits variants into
   **outdated**, **active** and **disabled** groups the same way.
+
+## Version
+
+- **1.100.111** — Product Studio option changes are explicit: adding an option
+  or value no longer touches `product_variants`, removing one hard-deletes its
+  variants (refused while a linked order is in progress instead of downgraded to
+  “disable”), Regenerate replaces the whole set behind a confirmation when a
+  variant predates the options, and `/collections` now hides products whose
+  every variant is still outdated.
 
 ## Before you finish
 

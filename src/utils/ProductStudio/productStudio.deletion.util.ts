@@ -1,12 +1,12 @@
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 
 import { ACTIVE_ORDER_SQL } from "../Order/orderStatus.util";
+import { ImageKitService } from "../../services/Imagekit.service";
 import type {
   DeletionImpact,
   DeletionImpactTotals,
   ImpactVariant,
 } from "../zod/product/manager.productDeletion.zod";
-import type { ProductOptionImpactInput } from "../zod/product/manager.productDeletion.zod";
 
 /* ------------------------------------------------------------------ */
 /*  Row shapes                                                         */
@@ -66,21 +66,6 @@ interface ProductImageRow extends RowDataPacket {
   source_entity_id: string | null;
 }
 
-interface CurrentOptionRow extends RowDataPacket {
-  option_id: string;
-  global_option_id: string;
-  option_name: string;
-  value_id: string;
-  global_option_value_id: string;
-  value: string;
-}
-
-interface VariantLinkRow extends RowDataPacket {
-  variant_id: string;
-  global_option_id: string;
-  global_option_value_id: string;
-}
-
 interface VariantBaseRow extends RowDataPacket {
   id: string;
   name: string | null;
@@ -90,6 +75,15 @@ interface VariantBaseRow extends RowDataPacket {
 
 interface IdRow extends RowDataPacket {
   id: string;
+}
+
+interface RemovedChoiceRow extends RowDataPacket {
+  option_name: string;
+  value: string;
+}
+
+interface VariantChoiceRow extends RowDataPacket {
+  variant_id: string;
 }
 
 export interface OwnedImageFile {
@@ -117,6 +111,25 @@ export async function loadVariantImageFiles(
     [variantIds],
   );
   return rows.map((row) => ({ id: row.id, fileId: row.file_id ?? "" }));
+}
+
+/**
+ * Remove the originals uploaded to these variants from ImageKit.
+ *
+ * Runs before the transaction so a failed delete leaves every row untouched.
+ * A 404 counts as success (the object was already gone).
+ */
+export async function deleteVariantImageFiles(
+  conn: PoolConnection,
+  variantIds: string[],
+): Promise<{ ok: boolean; files: number }> {
+  const files = await loadVariantImageFiles(conn, variantIds);
+  for (const file of files) {
+    if (!file.fileId) continue;
+    const removed = await ImageKitService.deleteFileStrict(file.fileId);
+    if (!removed) return { ok: false, files: 0 };
+  }
+  return { ok: true, files: files.length };
 }
 
 /** Product-level originals, if any legacy row exists. */
@@ -156,7 +169,7 @@ export async function loadReviewImageFiles(
 /*  Impact loading                                                     */
 /* ------------------------------------------------------------------ */
 
-async function loadVariantImpacts(
+export async function loadVariantImpacts(
   conn: PoolConnection,
   productId: string,
   variantIds: string[],
@@ -484,10 +497,23 @@ export async function planVariantDelete(
   };
 }
 
-export async function planOptionChange(
+/* ------------------------------------------------------------------ */
+/*  Option removal                                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Impact of removing whole options and/or single values from a product.
+ *
+ * Every variant that still links a removed value disappears with it: dropping
+ * a whole option retires every variant (all of them link one of its values),
+ * while dropping one value retires only the variants that picked it. Additions
+ * are deliberately absent from this planner — a new option leaves the current
+ * rows untouched until the manager regenerates them ({@link planVariantRecreate}).
+ */
+export async function planOptionRemoval(
   conn: PoolConnection,
   productId: string,
-  options: ProductOptionImpactInput["options"],
+  removed: { optionIds: string[]; valueIds: string[] },
 ): Promise<DeletionImpact | null> {
   const [productRows] = await conn.query<ProductImpactRow[]>(
     `SELECT id, code, name, status FROM products WHERE id = ? LIMIT 1`,
@@ -496,99 +522,71 @@ export async function planOptionChange(
   const product = productRows[0];
   if (!product) return null;
 
-  const requested = new Map(
-    options.map((option) => [option.optionId, new Set(option.valueIds)]),
-  );
-
-  const [currentRows] = await conn.query<CurrentOptionRow[]>(
-    `SELECT po.id AS option_id, po.global_option_id, po.name AS option_name,
-            pov.id AS value_id, pov.global_option_value_id, pov.value
-       FROM product_options po
-       JOIN product_option_values pov ON pov.option_id = po.id
-      WHERE po.product_id = ? AND po.status = 'active' AND pov.status = 'active'
-      ORDER BY po.created_at ASC, po.id ASC, pov.created_at ASC, pov.id ASC`,
-    [productId],
-  );
+  const { optionIds, valueIds } = removed;
+  const scopeFilters: string[] = [];
+  const scopeParams: unknown[] = [productId];
+  if (valueIds.length > 0) {
+    scopeFilters.push("pov.id IN (?)");
+    scopeParams.push(valueIds);
+  }
+  if (optionIds.length > 0) {
+    scopeFilters.push("po.id IN (?)");
+    scopeParams.push(optionIds);
+  }
 
   const removedChoices: { option: string; value: string }[] = [];
-  for (const row of currentRows) {
-    const selected = requested.get(row.global_option_id);
-    if (!selected || !selected.has(row.global_option_value_id)) {
+  const affectedVariantIds: string[] = [];
+
+  if (scopeFilters.length > 0) {
+    const [choiceRows] = await conn.query<RemovedChoiceRow[]>(
+      `SELECT po.name AS option_name, pov.value
+         FROM product_option_values pov
+         JOIN product_options po ON po.id = pov.option_id
+        WHERE po.product_id = ? AND (${scopeFilters.join(" OR ")})
+          AND po.status = 'active' AND pov.status = 'active'
+        ORDER BY po.created_at ASC, po.id ASC, pov.created_at ASC, pov.id ASC`,
+      scopeParams,
+    );
+    for (const row of choiceRows) {
       removedChoices.push({ option: row.option_name, value: row.value });
     }
+
+    const [linkRows] = await conn.query<VariantChoiceRow[]>(
+      `SELECT DISTINCT vov.variant_id
+         FROM variant_option_values vov
+         JOIN product_option_values pov ON pov.id = vov.option_value_id
+         JOIN product_options po ON po.id = pov.option_id
+        WHERE po.product_id = ? AND (${scopeFilters.join(" OR ")})
+          AND po.status = 'active' AND pov.status = 'active'`,
+      scopeParams,
+    );
+    affectedVariantIds.push(...linkRows.map((row) => row.variant_id));
   }
 
-  const [variantRows] = await conn.query<VariantBaseRow[]>(
-    `SELECT id, name, sku, status FROM product_variants WHERE product_id = ?`,
-    [productId],
+  /* Removed choices take their variants with them — always pressed as a hard
+     delete. A live order refuses the whole save instead of disabling a row. */
+  const impactMap = await loadVariantImpacts(
+    conn,
+    productId,
+    affectedVariantIds,
   );
-  const [linkRows] = await conn.query<VariantLinkRow[]>(
-    `SELECT vov.variant_id, po.global_option_id, pov.global_option_value_id
-       FROM variant_option_values vov
-       JOIN product_option_values pov ON pov.id = vov.option_value_id
-       JOIN product_options po ON po.id = pov.option_id
-      WHERE po.product_id = ?`,
-    [productId],
-  );
+  const variants = affectedVariantIds
+    .map((variantId) => impactMap.get(variantId))
+    .filter((row): row is ImpactVariant => Boolean(row))
+    .sort((a, b) => a.name.localeCompare(b.name));
 
-  const linksByVariant = new Map<
-    string,
-    { optionId: string; valueId: string }[]
-  >();
-  for (const link of linkRows) {
-    const list = linksByVariant.get(link.variant_id) ?? [];
-    list.push({
-      optionId: link.global_option_id,
-      valueId: link.global_option_value_id,
-    });
-    linksByVariant.set(link.variant_id, list);
-  }
+  for (const variant of variants) variant.action = "delete";
 
-  const staleVariantIds: string[] = [];
-  for (const variant of variantRows) {
-    const links = linksByVariant.get(variant.id) ?? [];
-    if (links.length !== requested.size) {
-      staleVariantIds.push(variant.id);
-      continue;
-    }
-
-    const seen = new Set<string>();
-    let stale = false;
-    for (const link of links) {
-      const values = requested.get(link.optionId);
-      if (!values || !values.has(link.valueId) || seen.has(link.optionId)) {
-        stale = true;
-        break;
-      }
-      seen.add(link.optionId);
-    }
-    if (stale) staleVariantIds.push(variant.id);
-  }
-
-  const impactMap = await loadVariantImpacts(conn, productId, staleVariantIds);
-  const variants = staleVariantIds
-    .map((id) => impactMap.get(id))
-    .filter((row): row is ImpactVariant => Boolean(row));
-
-  for (const variant of variants) {
-    variant.action = variant.activeOrderItems > 0 ? "disable" : "delete";
-  }
-
-  const deleteIds = variants
-    .filter((variant) => variant.action === "delete")
-    .map((variant) => variant.id);
-  const disableIds = variants
-    .filter((variant) => variant.action === "disable")
-    .map((variant) => variant.id);
   const autoDisableVariantIds = await findAutoDisableVariants(
     conn,
     productId,
-    deleteIds,
-    disableIds,
+    affectedVariantIds,
   );
   const totals = totalsFromVariants(variants, { autoDisableVariantIds });
-  totals.linkedImages = await countRemovedLinks(conn, deleteIds);
+  totals.linkedImages = await countRemovedLinks(conn, affectedVariantIds);
 
+  const blocked = totals.activeOrderItems > 0;
+  const count = totals.activeOrderItems;
   return {
     scope: "options",
     product: {
@@ -603,8 +601,74 @@ export async function planOptionChange(
     catalog: null,
     totals,
     autoDisableVariantIds,
-    blocked: false,
-    blockedReason: null,
+    blocked,
+    blockedReason: blocked
+      ? `${count} order item${count === 1 ? "" : "s"} on these versions ${count === 1 ? "is" : "are"} still in progress. Deliver or cancel those orders before removing the choices.`
+      : null,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/*  Full recreate                                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Impact of replacing the product's whole variant set.
+ *
+ * Regeneration is incremental while every variant still matches the option
+ * set, but a variant that no longer fills the active options means the option
+ * shape changed (an option was added). The only safe repair is a full
+ * delete-and-rebuild: old rows and their photos disappear, fresh combinations
+ * are created. Any live order on any of them refuses the recreate.
+ */
+export async function planVariantRecreate(
+  conn: PoolConnection,
+  productId: string,
+): Promise<DeletionImpact | null> {
+  const [productRows] = await conn.query<ProductImpactRow[]>(
+    `SELECT id, code, name, status FROM products WHERE id = ? LIMIT 1`,
+    [productId],
+  );
+  const product = productRows[0];
+  if (!product) return null;
+
+  const [variantRows] = await conn.query<IdRow[]>(
+    `SELECT id FROM product_variants WHERE product_id = ?`,
+    [productId],
+  );
+  const variantIds = variantRows.map((row) => row.id);
+
+  const impactMap = await loadVariantImpacts(conn, productId, variantIds);
+  const variants = variantIds
+    .map((variantId) => impactMap.get(variantId))
+    .filter((row): row is ImpactVariant => Boolean(row))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  for (const variant of variants) variant.action = "delete";
+
+  const totals = totalsFromVariants(variants);
+  totals.linkedImages = await countRemovedLinks(conn, variantIds);
+
+  const blocked = totals.activeOrderItems > 0;
+  const count = totals.activeOrderItems;
+  return {
+    scope: "recreate",
+    product: {
+      id: product.id,
+      code: product.code,
+      name: product.name,
+      status: product.status,
+    },
+    removedChoices: [],
+    variants,
+    reviewPhotos: 0,
+    catalog: null,
+    totals,
+    autoDisableVariantIds: [],
+    blocked,
+    blockedReason: blocked
+      ? `${count} order item${count === 1 ? "" : "s"} on the current versions ${count === 1 ? "is" : "are"} still in progress. Recreating is allowed only after those orders are delivered or cancelled.`
+      : null,
   };
 }
 
