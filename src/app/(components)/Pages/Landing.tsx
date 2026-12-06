@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Image from "next/image";
 import {
   ArrowRight,
@@ -184,6 +185,10 @@ export default function Landing() {
   /* Base + completed orders, in slot reels; see useHappyCustomers. */
   const { value: happyCustomers, ready: ordersCounted } = useHappyCustomers();
 
+  /* The desktop strip reports whether it has cards; until it does, false keeps
+     its dividers out of the first paint. */
+  const [hasProducts, setHasProducts] = useState(false);
+
   return (
     <PageWrapper variant="content" position="fixed">
       <style dangerouslySetInnerHTML={{ __html: HERO_CSS }} />
@@ -320,16 +325,31 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className="relative">
+        {/* Phones: the strip sits inside the hero, so hero and info strip keep
+            their divider whatever the catalogue holds. */}
+        <section className="relative sm:hidden">
           <SectionDivider className="mx-auto max-w-7xl px-4 sm:px-6" />
         </section>
 
-        {/* Products sit above the info strip on desktop … */}
+        {/* Tablet / desktop: the strip runs between two dividers. When the
+            catalogue is empty, the strip, both dividers and the padding go
+            together, so the hero meets the info strip without a framed gap. */}
         <section className="relative hidden sm:block">
-          <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
-            <LandingProducts />
+          {hasProducts ? (
+            <SectionDivider className="mx-auto max-w-7xl px-4 sm:px-6" />
+          ) : null}
+
+          <div
+            className={
+              hasProducts ? "mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8" : ""
+            }
+          >
+            <LandingProducts onItemsChange={setHasProducts} />
           </div>
-          <SectionDivider className="mx-auto max-w-7xl px-4 sm:px-6" />
+
+          {hasProducts ? (
+            <SectionDivider className="mx-auto max-w-7xl px-4 sm:px-6" />
+          ) : null}
         </section>
 
         <section className="relative">

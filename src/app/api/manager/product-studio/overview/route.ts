@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { RowDataPacket } from "mysql2";
 import { requireManager } from "../../../../../utils/Auth/Auth.requireRole.util";
 import { getPool } from "../../../../../lib/Database/main.db";
+import { ownsStockSql } from "../../../../../utils/ProductStudio/productStudio.stock.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row types — must extend RowDataPacket for mysql2's generic query()        */
@@ -113,11 +114,15 @@ export async function GET() {
 
     /* ---- variant counts ---- */
     const [variantRows] = await conn.query<VariantCountRow[]>(
+      /* Own-stock variants only: synced variants carry no inventory of
+         their own, so alerting on them would name the wrong row. */
       `SELECT
          COUNT(*)                          AS total,
-         SUM(stock BETWEEN 1 AND 5)        AS low_stock,
-         SUM(stock = 0)                    AS out_of_stock
-       FROM product_variants`,
+         SUM(CASE WHEN ${ownsStockSql("v")} AND v.stock BETWEEN 1 AND 5
+                  THEN 1 ELSE 0 END)       AS low_stock,
+         SUM(CASE WHEN ${ownsStockSql("v")} AND v.stock = 0
+                  THEN 1 ELSE 0 END)       AS out_of_stock
+       FROM product_variants v`,
     );
 
     /* ---- category counts ---- */
@@ -157,9 +162,9 @@ export async function GET() {
     const [topRows] = await conn.query<TopProductRow[]>(
       `SELECT p.id, p.name, SUM(oi.quantity) AS units
          FROM order_items oi
-         JOIN orders o           ON o.id = oi.order_id
-         JOIN product_variants v ON v.id = oi.variant_id
-         JOIN products p         ON p.id = v.product_id
+         JOIN orders o                ON o.id = oi.order_id
+         LEFT JOIN product_variants v ON v.id = oi.variant_id
+         JOIN products p              ON p.id = COALESCE(oi.product_id, v.product_id)
         WHERE o.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)
           AND o.order_status NOT IN ('cancelled')
      GROUP BY p.id, p.name

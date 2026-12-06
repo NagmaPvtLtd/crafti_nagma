@@ -10,11 +10,8 @@ import { MAX_CART_QUANTITY } from "./cartLimit.util";
 import { toNumber } from "../Formator/toNumber.util";
 import { getCurrentDateTime } from "../ValueFetcher/getDateTime.util";
 import { generateULID } from "../generateULID.util";
-import {
-  availableUnits,
-  type OptionTracking,
-  type ValueTracking,
-} from "./stockAvailability.util";
+import { effectiveStockSql } from "../ProductStudio/productStudio.stock.util";
+import { availableUnits } from "./stockAvailability.util";
 
 interface CartRow extends RowDataPacket {
   id: string;
@@ -123,126 +120,6 @@ export async function touchCart(
   ]);
 }
 
-/* ------------------------------------------------------------------ */
-/* Availability — the single place that decides what may be bought */
-/* ------------------------------------------------------------------ */
-
-interface VariantOptionRow extends RowDataPacket {
-  variant_id: string;
-  option_value_id: string;
-  option_id: string;
-  option_name: string;
-  value: string;
-  value_stock: number | string | null;
-  value_hide_stock: number | boolean | null;
-  option_tracks_stock: number | boolean | null;
-}
-
-/** One option a variant fills, with the count that option keeps, if any. */
-export interface VariantAvailabilityMatch {
-  option: OptionTracking | undefined;
-  values: ValueTracking[];
-}
-
-/**
- * `variant_id →` the options it fills, ready to feed `availableUnits()`.
- *
- * @param {PoolConnection} conn - An open connection
- * @param {string[]} variantIds - Variants to read
- * @returns {Promise<Map<string, VariantAvailabilityMatch[]>>} Matches in `product_options` order
- *
- * @description One grouped query for every variant asked for; an unknown id
- * simply has no entry. `option_tracks_stock` comes back NULL when the option
- * has not been migrated yet, which `optionAvailability()` already reads as
- * "the variant's own stock decides".
- */
-export async function readVariantAvailability(
-  conn: PoolConnection,
-  variantIds: string[],
-): Promise<Map<string, VariantAvailabilityMatch[]>> {
-  const byVariant = new Map<string, VariantAvailabilityMatch[]>();
-  if (variantIds.length === 0) return byVariant;
-
-  const [rows] = await conn.query<VariantOptionRow[]>(
-    `SELECT vov.variant_id,
-            pov.id AS option_value_id,
-            po.id AS option_id,
-            po.name AS option_name,
-            pov.value,
-            pov.stock AS value_stock,
-            pov.hide_stock AS value_hide_stock,
-            po.tracks_stock AS option_tracks_stock
-     FROM variant_option_values vov
-     JOIN product_option_values pov ON pov.id = vov.option_value_id
-     JOIN product_options po ON po.id = pov.option_id
-     WHERE vov.variant_id IN (?)
-     ORDER BY po.created_at ASC, po.id ASC, pov.created_at ASC, pov.id ASC`,
-    [variantIds],
-  );
-
-  for (const row of rows) {
-    const list = byVariant.get(row.variant_id) ?? [];
-    let match = list.find((entry) => entry.option?.id === row.option_id);
-    if (!match) {
-      match = {
-        option: {
-          id: row.option_id,
-          name: row.option_name,
-          tracksStock:
-            row.option_tracks_stock === null
-              ? true
-              : Boolean(row.option_tracks_stock),
-        },
-        values: [],
-      };
-      list.push(match);
-      byVariant.set(row.variant_id, list);
-    }
-    match.values.push({
-      id: row.option_value_id,
-      optionId: row.option_id,
-      value: row.value,
-      stock: row.value_stock === null ? null : toNumber(row.value_stock),
-      hideStock: Boolean(row.value_hide_stock),
-    });
-  }
-
-  return byVariant;
-}
-
-/**
- * How many of one variant may still be sold, option-level counts included.
- *
- * @param {PoolConnection} conn - An open connection
- * @param {ProductVariantAvailabilityRow} variant - The variant's own numbers
- * @returns {Promise<number>} Units that may be sold (0 = sold out)
- */
-export async function readVariantUnits(
-  conn: PoolConnection,
-  variant: ProductVariantAvailabilityRow,
-): Promise<number> {
-  const matches = await readVariantAvailability(conn, [variant.id]);
-  return availableUnits(
-    {
-      stock: toNumber(variant.stock) ?? 0,
-      hideStock: Boolean(variant.hide_stock),
-      status: variant.status,
-    },
-    matches.get(variant.id) ?? [],
-  );
-}
-
-/**
- * The columns `readVariantUnits()` needs from `product_variants` - or from a
- * wishlist/cart join. Deliberately not a `RowDataPacket`: callers hand over a
- * plain object built from their own row type, so it has to stay structural.
- */
-export interface ProductVariantAvailabilityRow {
-  id: string;
-  stock: number | string | null;
-  hide_stock: number | boolean | null;
-  status: "active" | "inactive";
-}
 /**
  * Every line of a cart, with its variant, product and one representative photo.
  *
@@ -253,9 +130,10 @@ export interface ProductVariantAvailabilityRow {
  * @description One query joins `cart_items → product_variants → products`. The
  *              photo follows README_THUMBNAILS: the variant's first photo
  *              (`sort_order`, `created_at`, `id`), falling back to the product's
- *              first photo, and `null` when neither exists. A variant whose stock the
- *              manager hid (`hide_stock = 1`) is reported as `available: false` while its
- *              real `stock` count is passed through, and the variant's `min_order_qty` /
+ *              first photo, and `null` when neither exists. `stock` is the effective count
+ *              (own, or the sum of the variants it syncs from). A variant whose stock the
+ *              manager hid (`hide_stock = 1`) is reported as `available: false` while the
+ *              effective `stock` is passed through, and the variant's `min_order_qty` /
  *              `max_order_qty` travel with the line so the UI can bound its stepper.
  */
 export async function loadCart(
@@ -269,7 +147,7 @@ export async function loadCart(
             v.name AS variant_name,
             v.price,
             v.compare_at_price,
-            v.stock,
+            ${effectiveStockSql("v")} AS stock,
             v.hide_stock,
             v.min_order_qty,
             v.max_order_qty,
@@ -299,25 +177,17 @@ export async function loadCart(
     [cartId],
   );
 
-  const matchesByVariant = await readVariantAvailability(
-    conn,
-    rows.map((row) => row.variant_id),
-  );
-
   return rows.map((row) => {
     const price = toNumber(row.price) ?? 0;
     const quantity = Number(row.quantity ?? 0);
     const status = row.status === "inactive" ? "inactive" : "active";
-    /* A hidden variant, or a colour with nothing left, is sold out as far as
-    the shopper is concerned. Same rule as the product page and the cart. */
-    const stock = availableUnits(
-      {
-        stock: Number(row.stock ?? 0),
-        hideStock: Boolean(row.hide_stock),
-        status,
-      },
-      matchesByVariant.get(row.variant_id) ?? [],
-    );
+    /* A hidden or switched-off variant is sold out as far as the shopper is
+    concerned. Same rule as the product page and the add-to-cart route. */
+    const stock = availableUnits({
+      stock: Number(row.stock ?? 0),
+      hideStock: Boolean(row.hide_stock),
+      status,
+    });
 
     return {
       variantId: row.variant_id,

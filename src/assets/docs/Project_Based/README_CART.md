@@ -17,7 +17,7 @@ cart_items (id, cart_id, variant_id, quantity, personalization_data, …)
 
 - `carts.user_id` is the only owner column used.
 - `carts.status = 'active'` is the user's live cart. `uq_carts_user_active
-  (user_id, status)` makes it one-per-user, which is what
+(user_id, status)` makes it one-per-user, which is what
   `resolveUserCart()` relies on for its duplicate-key race handling.
 - **`carts.session_id` is reserved and unused.** It exists for a possible guest
   cart before login, which this feature deliberately does not build. Do not read
@@ -31,11 +31,11 @@ cart_items (id, cart_id, variant_id, quantity, personalization_data, …)
 
 ## The login-first rule
 
-| Where | Guest | Signed in |
-|---|---|---|
-| `POST /api/user/cart/items` | 401 from `src/proxy.ts` | Adds / increments |
-| `GET /api/user/cart` | 401 | Cart + items + summary |
-| `/cart` page | 307 → `/login?callbackUrl=%2Fcart` | Renders the cart |
+| Where                       | Guest                              | Signed in              |
+| --------------------------- | ---------------------------------- | ---------------------- |
+| `POST /api/user/cart/items` | 401 from `src/proxy.ts`            | Adds / increments      |
+| `GET /api/user/cart`        | 401                                | Cart + items + summary |
+| `/cart` page                | 307 → `/login?callbackUrl=%2Fcart` | Renders the cart       |
 
 `CollectionProduct.tsx` reacts to the 401 by navigating to
 
@@ -50,10 +50,10 @@ round-trip the shopper lands back on the same product with the item still queued
 
 The product page reads two query params on mount:
 
-| Param | Value | Meaning |
-|---|---|---|
-| `addCart` | `product_variants.id` | Add this variant once the page opens |
-| `qty` | integer 1–100 (optional) | How many; defaults to 1 |
+| Param     | Value                    | Meaning                              |
+| --------- | ------------------------ | ------------------------------------ |
+| `addCart` | `product_variants.id`    | Add this variant once the page opens |
+| `qty`     | integer 1–100 (optional) | How many; defaults to 1              |
 
 - A ref guard (`autoAddRef`) makes the add happen **exactly once** per mount, so
   React strict-mode double effects and re-renders cannot add twice.
@@ -72,13 +72,13 @@ All live under `/api/user/cart` — already guarded by `src/proxy.ts` (401 JSON 
 guests), and each handler calls `requireAuth()` so it has a trusted
 `session.user.id`. Responses are `Cache-Control: no-store`.
 
-| Endpoint | Behaviour | Errors |
-|---|---|---|
-| `GET /api/user/cart` | Creates the active cart lazily; returns items + summary. A brand-new user gets an empty cart, never a 404. | 401, 500 |
-| `POST /api/user/cart/items` | Body `{ variantId, quantity? }`. Adds a new line or increments the existing one. | 400 validation, 400 `"Out of stock"`, 400 min/max order messages, 409 missing/inactive/hidden variant, 401, 500 |
-| `PATCH /api/user/cart/items/[variantId]` | Body `{ quantity }` 0–100. `0` deletes the line. Setting 1–100 is **not** stock-capped, but must respect the variant's min/max order. | 400 validation, 404 line not in cart, 409 missing/inactive/hidden variant, 400 `"Out of stock"`, 400 min/max order messages, 401, 500 |
-| `DELETE /api/user/cart/items/[variantId]` | Removes one line. Idempotent. | 400 bad id, 401, 500 |
-| `DELETE /api/user/cart` | Empties the cart, keeps the cart row. Idempotent. | 401, 500 |
+| Endpoint                                  | Behaviour                                                                                                                             | Errors                                                                                                                                |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/user/cart`                      | Creates the active cart lazily; returns items + summary. A brand-new user gets an empty cart, never a 404.                            | 401, 500                                                                                                                              |
+| `POST /api/user/cart/items`               | Body `{ variantId, quantity? }`. Adds a new line or increments the existing one.                                                      | 400 validation, 400 `"Out of stock"`, 400 min/max order messages, 409 missing/inactive/hidden variant, 401, 500                       |
+| `PATCH /api/user/cart/items/[variantId]`  | Body `{ quantity }` 0–100. `0` deletes the line. Setting 1–100 is **not** stock-capped, but must respect the variant's min/max order. | 400 validation, 404 line not in cart, 409 missing/inactive/hidden variant, 400 `"Out of stock"`, 400 min/max order messages, 401, 500 |
+| `DELETE /api/user/cart/items/[variantId]` | Removes one line. Idempotent.                                                                                                         | 400 bad id, 401, 500                                                                                                                  |
+| `DELETE /api/user/cart`                   | Empties the cart, keeps the cart row. Idempotent.                                                                                     | 401, 500                                                                                                                              |
 
 Every mutation returns the **whole** cart (`{ ok, items, summary }`), so the UI
 never needs a second fetch. Every mutation also bumps `carts.updated_at` through
@@ -101,13 +101,11 @@ cannot drift from a normal cart add.
   (`product_variants.hide_stock = 1`) is unavailable even though its real stock
   count is untouched; the line stays in the list with the "not counted in your
   subtotal" badge.
-- `units` is not always the variant's own number. When an option tracks stock
-  with a count per value ("Red: 14"), the sale is capped by it:
-  `readVariantUnits()` returns `min(variant.stock, every counted value the
-  variant stands on)` and 0 for an inactive or hidden variant. Options that only
-  describe the box ("Set of 3") never limit anything. The rule lives in
-  `src/utils/Cart/stockAvailability.util.ts` and is shared with the storefront,
-  so a version the product page calls sold out cannot be added here.
+- `units` is the variant's own number: `availableUnits()` returns
+  `product_variants.stock`, and 0 when the variant is inactive or `hide_stock` is
+  set. Options only describe the piece ("Set of 3") and never limit a sale. The
+  rule lives in `src/utils/Cart/stockAvailability.util.ts` and is shared with the
+  storefront, so a version the product page calls sold out cannot be added here.
 - **Add / increment:** a missing or inactive variant is `409`; an active variant
   with `units <= 0` is `400 "Out of stock"`. Stock is **not** a quantity ceiling:
   a line may be taken past the stock count, because the maker reviews and
@@ -130,7 +128,7 @@ cannot drift from a normal cart add.
 
 ## Bulk availability notice
 
-When any *available* line reaches `BULK_AVAILABILITY_THRESHOLD` (6 pieces, in
+When any _available_ line reaches `BULK_AVAILABILITY_THRESHOLD` (6 pieces, in
 `src/utils/Cart/cartNotice.util.ts`), the cart shows an amber note above the order
 summary for a large order: place it without hesitation, and if more pieces are
 needed, contact the maker and that quantity is made and shipped as well. Nothing
@@ -151,17 +149,17 @@ the `Flower2` placeholder for `null`, like the rest of the storefront.
 
 ## Files
 
-| File | Role |
-|---|---|
-| `src/types/Cart.types.ts` | `CartItemView`, `CartSummary`, `CartResponse` |
-| `src/utils/Cart/cart.util.ts` | `resolveUserCart`, `touchCart`, `loadCart`, `cartTotals`, `readVariantUnits` |
-| `src/utils/Cart/stockAvailability.util.ts` | `availableUnits` and the option/value stock rules (pure, shared with the storefront) |
-| `src/utils/zod/cart/cart.zod.ts` | `cartAddSchema`, `cartUpdateSchema` |
-| `src/app/api/user/cart/**` | Route handlers |
-| `src/app/cart/page.tsx` | Thin route, `metadata.title = "Cart · Crafti Nagma"` |
-| `src/app/(components)/Pages/CartClient.tsx` | Cart UI |
-| `src/app/(components)/Navbar/CartBadge.tsx` | Navbar count bubble |
-| `src/app/(components)/Pages/CollectionProduct.tsx` | Add flow + login redirect + `addCart` consumer |
+| File                                               | Role                                                                           |
+| -------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `src/types/Cart.types.ts`                          | `CartItemView`, `CartSummary`, `CartResponse`                                  |
+| `src/utils/Cart/cart.util.ts`                      | `resolveUserCart`, `touchCart`, `loadCart`, `cartTotals`                       |
+| `src/utils/Cart/stockAvailability.util.ts`         | `availableUnits`, `isBuyable`, `stockLevel` (pure, shared with the storefront) |
+| `src/utils/zod/cart/cart.zod.ts`                   | `cartAddSchema`, `cartUpdateSchema`                                            |
+| `src/app/api/user/cart/**`                         | Route handlers                                                                 |
+| `src/app/cart/page.tsx`                            | Thin route, `metadata.title = "Cart · Crafti Nagma"`                           |
+| `src/app/(components)/Pages/CartClient.tsx`        | Cart UI                                                                        |
+| `src/app/(components)/Navbar/CartBadge.tsx`        | Navbar count bubble                                                            |
+| `src/app/(components)/Pages/CollectionProduct.tsx` | Add flow + login redirect + `addCart` consumer                                 |
 
 ## Client event
 

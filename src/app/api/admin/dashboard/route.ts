@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { getPool } from "../../../../lib/Database/main.db";
 import { requireAdmin } from "../../../../utils/Auth/Auth.requireRole.util";
+import { ownsStockSql } from "../../../../utils/ProductStudio/productStudio.stock.util";
 import {
   type RangeType,
   parseRange,
@@ -20,8 +21,9 @@ type DbPool = Awaited<ReturnType<typeof getPool>>;
 /* ------------------------------------------------------------------ */
 
 async function fetchSummary(p: DbPool) {
-  const [rows] = await p.query<any[]>(`
-    SELECT
+  const [rows] = await p.query<any[]>(
+    /* Own-stock variants only: a synced variant has no inventory to restock. */
+    `SELECT
       (SELECT COUNT(*)               FROM orders)                                 AS total_orders,
       (SELECT COUNT(*)               FROM orders WHERE order_status = 'pending')  AS pending_orders,
       (SELECT COUNT(*)               FROM orders WHERE order_status = 'delivered')AS delivered_orders,
@@ -30,8 +32,9 @@ async function fetchSummary(p: DbPool) {
       (SELECT COALESCE(AVG(total),0) FROM orders WHERE payment_status = 'paid')   AS avg_order_value,
       (SELECT COUNT(*)               FROM users  WHERE role = 'customer')         AS total_customers,
       (SELECT COUNT(*)               FROM products WHERE status = 'active')       AS active_products,
-      (SELECT COUNT(*)               FROM product_variants
-         WHERE stock <= 5 AND status = 'active')                                  AS low_stock_count
+      (SELECT COUNT(*)               FROM product_variants pv
+         WHERE pv.stock <= 5 AND pv.status = 'active'
+           AND ${ownsStockSql("pv")})                                             AS low_stock_count
   `);
   const r = rows[0] ?? {};
   return {
@@ -74,6 +77,7 @@ async function fetchLowStock(p: DbPool) {
       FROM product_variants pv
       JOIN products p ON pv.product_id = p.id
      WHERE pv.stock <= 5 AND pv.status = 'active' AND p.status = 'active'
+       AND ${ownsStockSql("pv")}
      ORDER BY pv.stock ASC, pv.updated_at DESC
      LIMIT 8
   `);
@@ -140,16 +144,14 @@ async function fetchTopProducts(p: DbPool) {
 
 async function fetchTopCategories(p: DbPool) {
   const [rows] = await p.query<any[]>(`
-    SELECT c.name,
+    SELECT oic.category_name AS name,
            COUNT(DISTINCT oi.order_id) AS orders,
            COALESCE(SUM(oi.total), 0)  AS revenue
       FROM order_items oi
-      JOIN orders o              ON oi.order_id = o.id
-      JOIN product_variants pv   ON oi.variant_id = pv.id
-      JOIN product_categories pc ON pv.product_id = pc.product_id
-      JOIN categories c          ON pc.category_id = c.id
+      JOIN orders o ON oi.order_id = o.id
+      JOIN order_item_categories oic ON oic.order_item_id = oi.id
      WHERE o.order_status != 'cancelled'
-     GROUP BY c.id, c.name
+     GROUP BY oic.category_slug, oic.category_name
      ORDER BY revenue DESC
      LIMIT 8
   `);

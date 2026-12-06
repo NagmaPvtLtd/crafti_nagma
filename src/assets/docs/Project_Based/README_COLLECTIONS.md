@@ -229,13 +229,16 @@ Amazon-style reading order, all of it top-to-bottom in one column:
      directly under the title** (average + review count, or "No reviews yet",
      vertically centred with the stars), featured pill, short description,
      price with strikethrough compare-at and "Save X%", then the availability
-     badge.
-3. **Availability wording** (only stock counts are public):
+     badge — which appears **only when it has something to warn about**.
+3. **Availability wording** (only stock counts are public). The badge is
+   urgency-only: a well-stocked piece renders no pill at all (the row keeps
+   just the featured pill, or disappears), so "In stock" is never printed.
 
    | Stock                               | Badge                                                                         |
    | ----------------------------------- | ----------------------------------------------------------------------------- |
-   | ≥ 15                                | `Only 20 left in stock!`                                                      |
-   | 5 – 14                              | `Only a few left in stock!`                                                   |
+   | ≥ 15 (or unknown/hidden count)      | none — a normally stocked piece shows no availability pill                    |
+   | 10 – 14                             | `Only 12 left in stock!`                                                     |
+   | 5 – 9                               | `Only a few left in stock!`                                                  |
    | 1 – 4                               | `Low stock! Hurry up!`                                                        |
    | 0                                   | `Out of stock`                                                                |
    | no active variant (`variant: null`) | `Currently unavailable`                                                       |
@@ -384,12 +387,19 @@ many of their values are not the option's first value) and returns
 | Param                      | Meaning                                                                                  |
 | -------------------------- | ---------------------------------------------------------------------------------------- |
 | `search` (or `q`)          | matches name, slug, code, brief description, base-product tags and variant-specific tags |
-| `minPrice` / `maxPrice`    | filters by the displayed variant price                                                   |
+| `minPrice` / `maxPrice`    | keeps a product when **any** of its variant prices falls inside the range (so a ₹299 – ₹799 bouquet answers a ₹500 – ₹799 search) — sent by the search page, never applied client-side |
 | `category` / `subcategory` | unchanged scope filters                                                                  |
 
-The response also carries `priceRange` (catalogue-wide active-variant min/max,
-for the search slider) and `query` (the term served). Ranking is strict, so a
-weak tag match never outranks a name match:
+The response also carries `priceRange` (catalogue-wide active-variant min/max)
+and `filterRange` — the **lowest `priceFrom` and highest `priceTo`** among the
+matched products, i.e. the cheapest version and the dearest version the results
+can show, measured **before** `minPrice` / `maxPrice` were applied and `null`
+when nothing matched — plus `query` (the term served). It is never the cheapest
+variant of the dearest product: a rose bouquet with ₹299 / ₹499 / ₹799 packs puts
+the maximum at ₹799, not ₹299. The search page draws its slider from `filterRange`, so
+narrowing the range never shrinks the track under the thumb; every price edit is
+debounced 1.5 s and re-fetched from this endpoint. Ranking is strict, so a weak
+tag match never outranks a name match:
 
 1. exact product name · 2. name prefix · 3. name contains · 4. exact tag ·
 2. tag contains · 6. slug/code · 7. description.
@@ -435,15 +445,26 @@ Categories→All-products divider only when Categories renders.
 
 ## 9. `/search` page
 
-Desktop: a sticky **price** filter on the left (min/max range inputs), the
-result grid on the right, and a query line above it — `Searched for “X”` with
-an ✕ that clears the query and the results, falling back to
-`Search to show products!`.
+URL-driven: `/search?q=<term>` is the only state, so the back button restores the
+query and the page's own bar runs the same 1.5 s countdown ring as the other
+public bars. The navbar search is hidden here entirely (desktop and mobile).
 
-Mobile: the filters scroll horizontally under the search bar, then the query
-line, then a grid of cards — **2 per row (1 below 360px)**, the same compact
-`CollectionCard` and the same column ramp as the collections grid (3 from
-`sm`, 4 from `lg`, 5 from `xl`).
+Desktop: a sticky **price** filter on the left (two range inputs over the
+`filterRange` bounds, plus a reset link while a custom range is set), the result
+grid on the right, and a query line above it — `Searched for “X”` with an ✕ that
+clears the query and the results, falling back to `Search to show products!`.
+
+Mobile: below the search bar sit the filter chips. **Price** opens a centred
+modal (`SearchPriceModal`, white/80 backdrop) with one track and two handles,
+the chosen minimum and maximum above it, and Apply; a **Reset Filters** chip
+appears right after Price only while a custom range is set, and clears it
+immediately. Then a grid of cards — **2 per row (1 below 360px)**, the same
+compact `CollectionCard` and the same column ramp as the collections grid (3
+from `sm`, 4 from `lg`, 5 from `xl`).
+
+Price is a request parameter, not a client-side cut: writes are debounced 1.5 s,
+sent as `minPrice` / `maxPrice`, and the grid dims while the refetch is in
+flight. The filter hides itself when the results span a single price.
 
 ## 10. Product page interaction rules
 
@@ -454,10 +475,15 @@ line, then a grid of cards — **2 per row (1 below 360px)**, the same compact
   `max_order_qty` when lower), an Add to Cart button and a square WhatsApp
   button. On **mobile** the stepper shares a row with WhatsApp (stepper
   stretches, WhatsApp at its right) and Add to Cart sits full width below
-  both; from `sm` up everything shares one row — quantity | Add to Cart |
-  WhatsApp (the inner row is flattened with `sm:contents` and flex ordering).
+  both; from `md` up everything shares one row — quantity | Add to Cart |
+  WhatsApp (the inner row is flattened with `md:contents` and flex ordering).
   Stepper and WhatsApp are touch-sized on mobile (`h-11`), compact on desktop
   (`h-10 w-9`).
+- A **sold-out** version swaps the stepper for the heart, so the mobile row is
+  heart | WhatsApp — the two controls split it 50/50 (`flex-1`, icons centred)
+  and Add to Cart, reading `Out of stock`, sits full width underneath it. On
+  desktop the heart returns to its compact square and the row stays
+  heart | Out of stock | WhatsApp.
 - Reaching 100 pieces shows: **“Bulk orders above 99 pieces are subject to terms
   and conditions and take longer to deliver.”**
 - Option chips: a value whose every matching active variant is sold out keeps

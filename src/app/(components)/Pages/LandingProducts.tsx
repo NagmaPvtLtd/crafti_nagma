@@ -80,6 +80,15 @@ function loadLandingItems(): Promise<StripItem[]> {
   return inFlightItems;
 }
 
+type LandingProductsProps = {
+  /**
+   * Fired once the strip knows whether it has cards to show. The desktop
+   * placement on the landing page reads it to take the dividers around the
+   * strip away together with the strip itself, instead of framing a gap.
+   */
+  onItemsChange?: (hasItems: boolean) => void;
+};
+
 /**
  * A slow, looping Embla strip of small product cards.
  *
@@ -91,7 +100,9 @@ function loadLandingItems(): Promise<StripItem[]> {
  * ships only `embla-carousel-react`. The API failures are silent on purpose:
  * a decorative strip that cannot load simply is not there.
  */
-export default function LandingProducts() {
+export default function LandingProducts({
+  onItemsChange,
+}: LandingProductsProps = {}) {
   const t = useTranslations("homeStrip");
   const [items, setItems] = useState<StripItem[] | null>(null);
 
@@ -116,6 +127,13 @@ export default function LandingProducts() {
       cancelled = true;
     };
   }, []);
+
+  /* Let the page know whether there is a strip worth framing. An empty or
+     failed load reports false, so the page drops the strip's dividers too. */
+  useEffect(() => {
+    if (!items) return;
+    onItemsChange?.(items.length > 0);
+  }, [items, onItemsChange]);
 
   /* ----------------------------- autoplay ----------------------------- */
   useEffect(() => {
@@ -198,8 +216,10 @@ export default function LandingProducts() {
 }
 
 /**
- * One small product card: a square photo, the name and — when the product has
- * no reviews yet — a one-line, truncated brief description in their place.
+ * One small product card: a square photo, the name, a one-line, truncated
+ * brief description and — always, so every card stacks the same way — the
+ * rating underneath. A product without reviews still shows five empty stars
+ * and "No reviews yet" instead of dropping the line.
  *
  * `draggable={false}` stops the browser's native image drag from taking the
  * pointer away from Embla while the shopper is swiping the strip.
@@ -238,31 +258,38 @@ function StripCard({ item }: { item: StripItem }) {
         <p className="line-clamp-2 text-[10px] leading-snug font-semibold text-stone-900 sm:text-[11px]">
           {item.name}
         </p>
-        {item.reviews.count > 0 ? (
-          <span
-            className="mt-1 flex min-w-0 items-center gap-1 text-[10px] font-medium text-stone-500 tabular-nums sm:text-[11px]"
-            aria-label={t("ratingLabel", {
-              average: formatRating(item.reviews.average),
-              count: item.reviews.count,
-            })}
-          >
-            <Stars value={item.reviews.average} size={10} />
-            <span className="truncate">
-              {formatRating(item.reviews.average)} ({item.reviews.count})
-            </span>
-          </span>
-        ) : item.briefDescription ? (
+
+        {item.briefDescription && (
           <p
             title={item.briefDescription}
-            className="mt-1 truncate text-[10px] leading-snug font-medium text-stone-500 sm:text-[11px]"
+            className="mt-0.5 truncate text-[10px] leading-snug font-medium text-stone-500 sm:text-[11px]"
           >
             {item.briefDescription}
           </p>
-        ) : (
-          <span className="mt-1 block truncate text-[10px] font-medium text-stone-400 sm:text-[11px]">
-            {t("noReviews")}
-          </span>
         )}
+
+        <span
+          className="mt-1 flex min-w-0 items-center gap-1 text-[10px] font-medium text-stone-500 tabular-nums sm:text-[11px]"
+          aria-label={
+            item.reviews.count > 0
+              ? t("ratingLabel", {
+                  average: formatRating(item.reviews.average),
+                  count: item.reviews.count,
+                })
+              : t("noReviews")
+          }
+        >
+          <Stars
+            value={item.reviews.average}
+            size={10}
+            muted={item.reviews.count === 0}
+          />
+          <span className="truncate">
+            {item.reviews.count > 0
+              ? `${formatRating(item.reviews.average)} (${item.reviews.count})`
+              : t("noReviews")}
+          </span>
+        </span>
       </div>
     </Link>
   );

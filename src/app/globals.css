@@ -227,3 +227,48 @@ body {
     }
   }
 }
+
+/* ==========================================================================
+ * Search countdown — the Enter key doubles as a clock. A keystroke starts the
+ * ring; when it drains the search runs without a click. The duration comes
+ * from the element's inline `animation-duration` (SEARCH_DEBOUNCE_MS), so the
+ * ring and the wait can never drift apart.
+ * ========================================================================== */
+
+.search-countdown-ring {
+  animation-name: search-countdown-drain;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@keyframes search-countdown-drain {
+  from {
+    stroke-dashoffset: 0;
+  }
+
+  to {
+    stroke-dashoffset: var(--ring-length, 88);
+  }
+}
+
+/* Fewer moving pixels, same countdown: drain in eight ticks, not a sweep. */
+@media (prefers-reduced-motion: reduce) {
+  .search-countdown-ring {
+    animation-timing-function: steps(8, end);
+  }
+}
+
+/* ==========================================================================
+ * Search fields — Chromium and WebKit draw their own ✕ inside
+ * <input type="search">, and it lands right beside the bar's countdown button.
+ * The bars carry their own controls, so the native glyph is dropped while the
+ * field keeps the search keyboard on mobile.
+ * ========================================================================== */
+
+input[type="search"]::-webkit-search-cancel-button,
+input[type="search"]::-webkit-search-decoration,
+input[type="search"]::-webkit-search-results-button,
+input[type="search"]::-webkit-search-results-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}

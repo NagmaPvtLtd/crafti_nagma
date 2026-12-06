@@ -125,6 +125,7 @@ function WishlistHeart({
   locked,
   onClick,
   large = false,
+  wide = false,
   saveLabel = "Save to wishlist",
   removeLabel = "Remove from wishlist",
 }: {
@@ -132,6 +133,11 @@ function WishlistHeart({
   locked: boolean;
   onClick: () => void;
   large?: boolean;
+  /**
+   * Sold-out mobile buy row: the heart shares the line 50/50 with WhatsApp
+   * instead of floating as a lone square at the far left.
+   */
+  wide?: boolean;
   saveLabel?: string;
   removeLabel?: string;
 }) {
@@ -145,8 +151,12 @@ function WishlistHeart({
       aria-pressed={saved}
       aria-label={label}
       title={label}
-      className={`inline-flex shrink-0 cursor-pointer items-center justify-center border transition-colors disabled:cursor-wait disabled:opacity-40 ${
-        large ? "h-11 w-12 rounded-xl sm:h-10 sm:w-10" : "h-8 w-8 rounded-full"
+      className={`inline-flex cursor-pointer items-center justify-center border transition-colors disabled:cursor-wait disabled:opacity-40 ${
+        wide
+          ? "h-11 flex-1 rounded-xl sm:h-10 md:w-10 md:flex-none"
+          : large
+            ? "h-11 w-12 shrink-0 rounded-xl sm:h-10 sm:w-10"
+            : "h-8 w-8 shrink-0 rounded-full"
       } ${
         saved
           ? "border-rose-200 bg-rose-50 text-rose-600"
@@ -201,9 +211,13 @@ function DetailList({ title, items }: { title: string; items: string[] }) {
 /* -------------------------------------------------------------------------- */
 
 /**
- * 15 or more  → "Only 20 left in stock!"
- * 5 – 14      → "Only a few left in stock!"
- * under 5     → "Low stock! Hurry up!"
+ * Urgency wording — the badge only appears once the shelf is nearly empty.
+ *
+ * 10 – 14       → "Only 12 left in stock!"
+ * 5 – 9         → "Only a few left in stock!"
+ * 1 – 4         → "Low stock! Hurry up!"
+ * 15 or more    → `null`: a normally stocked piece shows no stock badge at all
+ * unknown       → `null`: nothing public to warn about
  *
  * The wording is translated by the caller. The "only N left" string is an ICU
  * message, so the caller passes the count straight into `t()` — next-intl fills
@@ -212,16 +226,16 @@ function DetailList({ title, items }: { title: string; items: string[] }) {
 function stockLabel(
   stock: number | null,
   labels: {
-    inStock: string;
     lowStock: string;
     fewLeft: string;
     onlyN: string;
   },
-): string {
-  if (stock === null) return labels.inStock;
+): string | null {
+  if (stock === null) return null;
   if (stock < 5) return labels.lowStock;
   if (stock < 10) return labels.fewLeft;
-  return labels.onlyN;
+  if (stock < 15) return labels.onlyN;
+  return null;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -718,6 +732,22 @@ export default function CollectionProduct({ code }: { code: string }) {
   const compareAt = variant?.compareAtPrice ?? null;
   const stock = variant?.stock ?? null;
   const soldOut = stock !== null && stock <= 0;
+  /**
+   * The availability pill is urgency-only: a normally stocked piece renders no
+   * badge, so the row disappears instead of boasting "In stock". Unavailable and
+   * sold-out states always show, because there is something the shopper must not
+   * miss. `null` means "render nothing".
+   */
+  const availability =
+    !variant || variant.status !== "active"
+      ? t("unavailable")
+      : soldOut
+        ? t("outOfStock")
+        : stockLabel(stock, {
+            lowStock: t("lowStock"),
+            fewLeft: t("fewLeft"),
+            onlyN: t("onlyNLeft", { stock: stock ?? 0 }),
+          });
   const savedToWishlist = isSaved(variant?.id);
   const wishlistLocked =
     wishlistStatus === "unknown" || wishlistBusy || !variant;
@@ -1334,34 +1364,27 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
                   )}
                 </div>
 
-                {/* Availability */}
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
-                  <span
-                    className={`rounded-full px-2 py-0.5 font-semibold ${
-                      variant && !soldOut && variant.status === "active"
-                        ? "border border-emerald-200 bg-emerald-50 text-emerald-700"
-                        : "border border-stone-200 bg-stone-100 text-stone-500"
-                    }`}
-                  >
-                    {!variant
-                      ? t("unavailable")
-                      : variant.status === "inactive"
-                        ? t("unavailable")
-                        : soldOut
-                          ? t("outOfStock")
-                          : stockLabel(stock, {
-                              inStock: t("inStock"),
-                              lowStock: t("lowStock"),
-                              fewLeft: t("fewLeft"),
-                              onlyN: t("onlyNLeft", { stock: stock ?? 0 }),
-                            })}
-                  </span>
-                  {variant?.isFeatured && (
-                    <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 font-semibold text-rose-600">
-                      {t("bestseller")}
-                    </span>
-                  )}
-                </div>
+                {/* Availability — urgency only, nothing for a healthy shelf */}
+                {(availability || variant?.isFeatured) && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
+                    {availability && (
+                      <span
+                        className={`rounded-full px-2 py-0.5 font-semibold ${
+                          variant && !soldOut && variant.status === "active"
+                            ? "border border-emerald-200 bg-emerald-50 text-emerald-700"
+                            : "border border-stone-200 bg-stone-100 text-stone-500"
+                        }`}
+                      >
+                        {availability}
+                      </span>
+                    )}
+                    {variant?.isFeatured && (
+                      <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 font-semibold text-rose-600">
+                        {t("bestseller")}
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 {/* Options — pick values, the chosen variant is fetched by SKU */}
                 {options.length > 0 && (
@@ -1430,7 +1453,9 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
                   {/* Narrow: heart (or stepper) and WhatsApp share one line,
                       the buy button runs full width underneath. From md up,
                       where there is a real second column: stepper | buy |
-                      WhatsApp on a single line. */}
+                      WhatsApp on a single line. Sold out replaces the stepper
+                      with the heart, and the two squares split that line 50/50
+                      so the row still reads as one full-width bar. */}
                   <div className="flex flex-col items-stretch gap-2.5 md:flex-row md:gap-2">
                     <div className="flex items-stretch justify-between gap-2 md:contents">
                       {soldOut ? (
@@ -1439,6 +1464,7 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
                           locked={wishlistLocked}
                           onClick={() => void toggleWishlist()}
                           large
+                          wide
                           saveLabel={t("saveToWishlist")}
                           removeLabel={t("removeFromWishlist")}
                         />
@@ -1474,7 +1500,9 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
                         rel="noopener noreferrer"
                         aria-label={t("askOnWhatsApp")}
                         title={t("askOnWhatsApp")}
-                        className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-600 transition-colors hover:border-emerald-300 hover:bg-emerald-100 md:order-3 md:h-10 md:w-10"
+                        className={`inline-flex h-11 cursor-pointer items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-600 transition-colors hover:border-emerald-300 hover:bg-emerald-100 md:order-3 md:h-10 md:w-10 ${
+                          soldOut ? "flex-1 md:flex-none" : "w-11 shrink-0"
+                        }`}
                       >
                         <WhatsAppIcon className="h-4 w-4" />
                       </a>

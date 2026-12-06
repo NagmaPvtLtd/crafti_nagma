@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { RowDataPacket } from "mysql2";
 import { requireManager } from "../../../../../utils/Auth/Auth.requireRole.util";
 import { getPool } from "../../../../../lib/Database/main.db";
+import { ownsStockSql } from "../../../../../utils/ProductStudio/productStudio.stock.util";
 import { ProductListResponse } from "../../../../../utils/zod/product/manager.productDetail.zod";
 
 /* -------------------------------------------------------------------------- */
@@ -44,13 +45,15 @@ interface CountRow extends RowDataPacket {
 
 const MAX_LIMIT = 60;
 
+/* Own-stock variants only: a synced variant repeats its sources. */
 const PRODUCT_SELECT = `
   SELECT p.id, p.code, p.name, p.slug, p.status,
          p.is_featured, p.main_showcase, p.created_at, p.updated_at,
          (SELECT COUNT(*) FROM product_variants v
            WHERE v.product_id = p.id)                          AS variant_count,
          (SELECT COALESCE(SUM(v.stock), 0) FROM product_variants v
-           WHERE v.product_id = p.id)                          AS total_stock,
+           WHERE v.product_id = p.id
+             AND ${ownsStockSql("v")})                          AS total_stock,
          (SELECT MIN(v.price) FROM product_variants v
            WHERE v.product_id = p.id)                          AS min_price,
          (SELECT MAX(v.price) FROM product_variants v

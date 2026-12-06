@@ -4,11 +4,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { getPool } from "../../../../../../lib/Database/main.db";
 import { apiError } from "../../../../../../utils/Api/apiResponse.util";
 import { requireAuth } from "../../../../../../utils/Auth/Auth.requireRole.util";
-import {
-  addVariantToCart,
-  readVariantUnits,
-} from "../../../../../../utils/Cart/cart.util";
+import { addVariantToCart } from "../../../../../../utils/Cart/cart.util";
+import { availableUnits } from "../../../../../../utils/Cart/stockAvailability.util";
 import { MAX_CART_QUANTITY } from "../../../../../../utils/Cart/cartLimit.util";
+import { effectiveStockSql } from "../../../../../../utils/ProductStudio/productStudio.stock.util";
 import { getCurrentDateTime } from "../../../../../../utils/ValueFetcher/getDateTime.util";
 import { loadWishlist } from "../../../../../../utils/Wishlist/wishlist.util";
 
@@ -104,7 +103,7 @@ export async function POST(_req: NextRequest, context: VariantRouteContext) {
     const [rows] = await conn.query<MoveRow[]>(
       `SELECT wi.id,
               v.sku,
-              v.stock,
+              ${effectiveStockSql("v")} AS stock,
               v.hide_stock,
               v.min_order_qty,
               v.max_order_qty,
@@ -133,12 +132,11 @@ export async function POST(_req: NextRequest, context: VariantRouteContext) {
       );
     }
 
-    /* The colour's stock counts too when this pack is only a choice — the same
-     rule the product page and the cart use. */
-    const units = await readVariantUnits(conn, {
-      id: variantId,
-      stock: row.stock,
-      hide_stock: row.hide_stock,
+    /* The variant's effective number decides — the same rule the product page
+       and the cart use. */
+    const units = availableUnits({
+      stock: Number(row.stock ?? 0),
+      hideStock: Boolean(row.hide_stock),
       status: row.variant_status,
     });
     if (units <= 0) {

@@ -15,6 +15,7 @@ import {
 } from "../../../../../../utils/Cart/cart.util";
 import { getCurrentDateTime } from "../../../../../../utils/ValueFetcher/getDateTime.util";
 import { MAX_CART_QUANTITY } from "../../../../../../utils/Cart/cartLimit.util";
+import { effectiveStockSql } from "../../../../../../utils/ProductStudio/productStudio.stock.util";
 import { cartUpdateSchema } from "../../../../../../utils/zod/cart/cart.zod";
 
 type VariantRouteContext = {
@@ -150,9 +151,10 @@ export async function PATCH(req: NextRequest, ctx: VariantRouteContext) {
 
     try {
       const [variantRows] = await conn.query<CartVariantRow[]>(
-        `SELECT id, stock, hide_stock, min_order_qty, max_order_qty, status
-           FROM product_variants
-          WHERE id = ?
+        `SELECT v.id, ${effectiveStockSql("v")} AS stock,
+                v.hide_stock, v.min_order_qty, v.max_order_qty, v.status
+           FROM product_variants v
+          WHERE v.id = ?
           LIMIT 1`,
         [variantId],
       );

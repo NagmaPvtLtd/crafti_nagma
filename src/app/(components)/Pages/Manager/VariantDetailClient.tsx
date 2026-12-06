@@ -3,6 +3,7 @@
 import axios from "axios";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "../../../../i18n/routing";
 import toast from "react-hot-toast";
 import {
   AlertCircle,
@@ -12,14 +13,17 @@ import {
   ImagePlus,
   IndianRupee,
   Layers,
+  Link2,
   Loader2,
   Package,
   RefreshCw,
+  Trash2,
   TrendingUp,
   X,
 } from "lucide-react";
 
 import getAxiosErrorMessage from "../../../../utils/Auth/Auth.axiosErrorHelper.util";
+import { availableUnits } from "../../../../utils/Cart/stockAvailability.util";
 import { MAX_CART_QUANTITY } from "../../../../utils/Cart/cartLimit.util";
 import PageWrapper from "../../utils/PageWrapper";
 import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
@@ -38,10 +42,13 @@ import TagInput from "../../utils/TagInput";
 import type { TagRef } from "../../../../utils/Tags/tag.util";
 import ExistingPhotosModal from "./ExistingPhotosModal";
 import ConfirmDialog from "../../utils/ConfirmDialog";
+import DeletionImpactDialog from "./DeletionImpactDialog";
+import StockSyncModal from "./StockSyncModal";
 import {
   VARIANT_ACTIVATION_RULES,
   type VariantDetailResponse,
 } from "../../../../utils/zod/product/manager.productDetail.zod";
+import type { DeletionImpact } from "../../../../utils/zod/product/manager.productDeletion.zod";
 
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
@@ -60,6 +67,7 @@ const VARIANT_FIELD_KEYS: Record<string, string> = {
   price: "fieldPrice",
   compareAtPrice: "fieldCompareAt",
   stock: "fieldStock",
+  stockSourceIds: "fieldStockSync",
   weight: "fieldWeight",
   status: "fieldStatus",
   isFeatured: "fieldIsFeatured",
@@ -108,6 +116,8 @@ type FormState = {
   price: string;
   compareAtPrice: string;
   stock: string;
+  /** Variants this one draws its stock from; empty means it uses `stock`. */
+  stockSourceIds: string[];
   weight: string;
   processingTime: string;
   /** Shown as out of stock on the storefront; the stock count stays as entered. */
@@ -131,6 +141,7 @@ export default function VariantDetailClient({
   variantId: string;
 }) {
   const t = useTranslations("manager.variant");
+  const router = useRouter();
   const [data, setData] = useState<VariantDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -146,6 +157,55 @@ export default function VariantDetailClient({
   const [mediaOpen, setMediaOpen] = useState(false);
   const [existingOpen, setExistingOpen] = useState(false);
   const [disableOpen, setDisableOpen] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteImpact, setDeleteImpact] = useState<DeletionImpact | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const openDelete = useCallback(async () => {
+    setDeleteOpen(true);
+    setDeleteImpact(null);
+    setDeleteError(null);
+    setDeleteLoading(true);
+    try {
+      const res = await axios.get<{ impact: DeletionImpact }>(
+        `/api/manager/product-studio/${productId}/variants/${variantId}/delete-preview`,
+        { withCredentials: true },
+      );
+      setDeleteImpact(res.data.impact);
+    } catch (err) {
+      setDeleteError(getAxiosErrorMessage(err, t("deletePreviewFailed")));
+    } finally {
+      setDeleteLoading(false);
+    }
+  }, [productId, variantId, t]);
+
+  const confirmDelete = useCallback(async () => {
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      await axios.delete(
+        `/api/manager/product-studio/${productId}/variants/${variantId}`,
+        { withCredentials: true },
+      );
+      toast.success(t("deleteSuccess"));
+      setDeleteOpen(false);
+      router.push(
+        `/manager/product-studio/products/${data?.variant.productCode || productId}`,
+      );
+      router.refresh();
+    } catch (err) {
+      const impact = (
+        err as { response?: { data?: { impact?: DeletionImpact } } }
+      )?.response?.data?.impact;
+      if (impact) setDeleteImpact(impact);
+      setDeleteError(getAxiosErrorMessage(err, t("deleteFailed")));
+    } finally {
+      setDeleteBusy(false);
+    }
+  }, [data, productId, router, t, variantId]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -165,7 +225,8 @@ export default function VariantDetailClient({
           res.data.variant.compareAtPrice === null
             ? ""
             : String(res.data.variant.compareAtPrice),
-        stock: String(res.data.variant.stock),
+        stock: String(res.data.stockSync.ownStock),
+        stockSourceIds: res.data.stockSync.sourceIds,
         weight:
           res.data.variant.weight === null
             ? ""
@@ -261,6 +322,7 @@ export default function VariantDetailClient({
               ? null
               : Number(form.compareAtPrice),
           stock: Number(form.stock || 0),
+          stockSourceIds: form.stockSourceIds,
           hideStock: form.hideStock,
           processingTime: form.processingTime.trim(),
           minOrderQty,
@@ -312,12 +374,21 @@ export default function VariantDetailClient({
     await persist(form.status);
   }
 
-  /* Split what makes up this version: a choice that keeps a count decides
-     the sale, a choice that does not ("Set of 3") is only telling the
-     shopper what is inside. Both are part of this exact variant. */
-  const trackingChoices = data?.optionValues.filter((v) => v.tracksStock) ?? [];
-  const freeChoices = data?.optionValues.filter((v) => !v.tracksStock) ?? [];
-  const gateName = trackingChoices[0]?.option ?? "";
+  /* What the stock box shows while a staged sync is picked: the same rule the
+     API applies, so the number does not change when the save comes back. */
+  const stagedStock = (form?.stockSourceIds ?? []).reduce((sum, id) => {
+    const source = data?.stockSync.variants.find((item) => item.id === id);
+    if (!source) return sum;
+    return (
+      sum +
+      availableUnits({
+        stock: source.stock,
+        hideStock: source.hideStock,
+        status: source.status,
+      })
+    );
+  }, 0);
+  const stockSyncedNow = (form?.stockSourceIds.length ?? 0) > 0;
 
   return (
     <PageWrapper variant="content" position="fixed">
@@ -389,6 +460,13 @@ export default function VariantDetailClient({
                 <ImagePlus className="h-3.5 w-3.5" />
                 {t("manageImages")}
               </button>
+              <button
+                onClick={() => void openDelete()}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-rose-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {t("deleteVariant")}
+              </button>
             </div>
           </div>
         ) : (
@@ -437,7 +515,13 @@ export default function VariantDetailClient({
               <StatCard
                 label={t("statStock")}
                 value={data.variant.stock.toLocaleString("en-IN")}
-                hint={t("stockHint")}
+                hint={
+                  data.stockSync.synced
+                    ? t("stockSyncSyncedHint", {
+                        count: data.stockSync.sourceIds.length,
+                      })
+                    : t("stockHint")
+                }
                 icon={<Boxes className="h-3.5 w-3.5" />}
               />
               <StatCard
@@ -461,119 +545,6 @@ export default function VariantDetailClient({
                 icon={<IndianRupee className="h-3.5 w-3.5" />}
               />
             </div>
-
-            {/* What makes up this exact version. A choice that keeps a count
-              decides the sale; a pack size only tells the shopper what is in
-              the box, so it is shown apart and never reads as "sold out". */}
-            {data.optionValues.length > 0 && (
-              <section className="rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-5">
-                <SectionEyebrow>{t("partsEyebrow")}</SectionEyebrow>
-                <h2 className="mt-1 text-sm font-semibold text-stone-900">
-                  {t("partsTitle")}
-                </h2>
-                <p className="mt-0.5 text-[11px] text-stone-500">
-                  {data.variant.status === "active"
-                    ? t("partsHint")
-                    : t("partsInactive")}
-                </p>
-
-                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {trackingChoices.length > 0 && (
-                    <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/50 p-3">
-                      <div className="flex items-center gap-2">
-                        <Boxes className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
-                        <p className="text-[11px] font-semibold text-emerald-800">
-                          {t("partsTrackingTitle")}
-                        </p>
-                      </div>
-                      <p className="mt-1 text-[10px] leading-relaxed text-emerald-700/80">
-                        {t("partsTrackingHint")}
-                      </p>
-                      <ul className="mt-2 space-y-1.5">
-                        {trackingChoices.map((choice) => (
-                          <li
-                            key={choice.option}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/80 px-2 py-1.5"
-                          >
-                            <span className="text-[11px] text-stone-700">
-                              <span className="font-semibold">
-                                {choice.option}:
-                              </span>{" "}
-                              {choice.value}
-                            </span>
-                            <span
-                              className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                                choice.hideStock
-                                  ? "border-rose-200 bg-white text-rose-700"
-                                  : choice.stock === null
-                                    ? "border-stone-200 bg-white text-stone-500"
-                                    : "border-emerald-200 bg-white text-emerald-700"
-                              }`}
-                            >
-                              {choice.hideStock
-                                ? t("partsHidden")
-                                : choice.stock === null
-                                  ? t("partsCounted")
-                                  : t("partsLeft", { count: choice.stock })}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                      {/* Never entered is not the same as zero: a value with no
-                        count of its own leaves the sale to the version's own
-                        stock, exactly what the storefront and cart do. */}
-                      {trackingChoices.some(
-                        (choice) => choice.stock === null,
-                      ) && (
-                        <p className="mt-2 text-[10px] leading-relaxed text-emerald-700/80">
-                          {t("partsNoCountHint", {
-                            count: data.variant.stock,
-                          })}
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {freeChoices.length > 0 && (
-                    <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3">
-                      <div className="flex items-center gap-2">
-                        <Layers className="h-3.5 w-3.5 shrink-0 text-stone-500" />
-                        <p className="text-[11px] font-semibold text-stone-700">
-                          {t("partsFreeTitle")}
-                        </p>
-                      </div>
-                      <p className="mt-1 text-[10px] leading-relaxed text-stone-500">
-                        {t("partsFreeHint")}
-                      </p>
-                      <ul className="mt-2 flex flex-wrap gap-1.5">
-                        {freeChoices.map((choice) => (
-                          <li
-                            key={choice.option}
-                            className="rounded-full border border-stone-200 bg-white px-2 py-0.5 text-[10px] text-stone-600"
-                          >
-                            <span className="font-semibold">
-                              {choice.option}:
-                            </span>{" "}
-                            {choice.value}
-                            <span className="ml-1 text-stone-400">
-                              ·{" "}
-                              {choice.stock === null
-                                ? t("partsUncounted")
-                                : t("partsLeft", { count: choice.stock })}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                      {gateName && (
-                        <p className="mt-2 text-[10px] leading-relaxed text-stone-400">
-                          {t("partsFreeNote", { option: gateName })}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </section>
-            )}
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
               <section className="lg:col-span-5">
@@ -714,12 +685,42 @@ export default function VariantDetailClient({
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">
-                      <Field label={t("stockLabel")}>
+                      <Field
+                        label={t("stockLabel")}
+                        action={
+                          <button
+                            type="button"
+                            onClick={() => setSyncOpen(true)}
+                            disabled={data.stockSync.usedAsSource}
+                            title={
+                              data.stockSync.usedAsSource
+                                ? t("stockSyncUsedAsSource")
+                                : t("stockSyncAction")
+                            }
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-stone-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-stone-600 transition-colors hover:border-rose-200 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <Link2 className="h-3 w-3" />
+                            {data.stockSync.synced
+                              ? t("stockSyncManage")
+                              : t("stockSyncAction")}
+                          </button>
+                        }
+                        hint={
+                          stockSyncedNow
+                            ? t("stockSyncFieldHint", {
+                                count: form.stockSourceIds.length,
+                              })
+                            : undefined
+                        }
+                      >
                         <TextInput
                           type="number"
                           min={0}
-                          value={form.stock}
+                          value={
+                            stockSyncedNow ? String(stagedStock) : form.stock
+                          }
                           onChange={(e) => setField("stock", e.target.value)}
+                          disabled={stockSyncedNow}
                         />
                       </Field>
 
@@ -1091,6 +1092,32 @@ export default function VariantDetailClient({
           onConfirm={() => void persist("inactive")}
           onClose={() => setDisableOpen(false)}
         />
+        <DeletionImpactDialog
+          open={deleteOpen}
+          impact={deleteImpact}
+          loading={deleteLoading}
+          title={t("deleteDialogTitle")}
+          description={t("deleteDialogBody", {
+            name: data?.variant.name || data?.variant.sku || "",
+          })}
+          confirmLabel={t("deleteConfirm")}
+          busy={deleteBusy}
+          error={deleteError}
+          onConfirm={() => void confirmDelete()}
+          onClose={() => setDeleteOpen(false)}
+        />
+        {data && syncOpen && (
+          <StockSyncModal
+            open={syncOpen}
+            onClose={() => setSyncOpen(false)}
+            ownStock={data.stockSync.ownStock}
+            usedAsSource={data.stockSync.usedAsSource}
+            variants={data.stockSync.variants}
+            sourceIds={form?.stockSourceIds ?? []}
+            onApply={(sourceIds) => setField("stockSourceIds", sourceIds)}
+            onStop={() => setField("stockSourceIds", [])}
+          />
+        )}
       </div>
     </PageWrapper>
   );

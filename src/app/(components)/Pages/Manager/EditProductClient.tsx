@@ -2,7 +2,7 @@
 
 import axios from "axios";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "../../../../i18n/routing";
 import { useRouter } from "../../../../i18n/routing";
 import toast from "react-hot-toast";
@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 
 import getAxiosErrorMessage from "../../../../utils/Auth/Auth.axiosErrorHelper.util";
+import { slugify } from "../../../../utils/Slug/slug.util";
 import PageWrapper from "../../utils/PageWrapper";
 import ErrorState from "../../utils/ErrorState";
 import { topLevelErrors } from "../../utils/Form/formErrors";
@@ -32,9 +33,11 @@ import DimensionFields, {
 } from "../../utils/Form/DimensionFields";
 import CustomLoader from "../../CustomLoader";
 import ConfirmDialog from "../../utils/ConfirmDialog";
+import DeletionImpactDialog from "./DeletionImpactDialog";
 import { productBaseUpdateSchema } from "../../../../utils/zod/product/manager.productDetail.zod";
 import TagInput from "../../utils/TagInput";
 import type { TagRef } from "../../../../utils/Tags/tag.util";
+import type { DeletionImpact } from "../../../../utils/zod/product/manager.productDeletion.zod";
 import type {
   ProductBaseUpdateInput,
   ProductDetailResponse,
@@ -58,6 +61,7 @@ const OPTIONS_URL = "/api/manager/product-studio/options";
 type FormState = {
   name: string;
   code: string;
+  slug: string;
   briefDescription: string;
   description: string;
   metaTitle: string;
@@ -69,21 +73,10 @@ type FormState = {
   mainShowcase: boolean;
 };
 
-/**
- * Reads a typed stock box. Blank means "no count here", anything else is
- * floored at zero so a pasted "5 pcs" can never reach the database.
- */
-function parseCount(raw: string | undefined): number | null {
-  const text = (raw ?? "").trim();
-  if (text === "") return null;
-  const value = Math.trunc(Number(text));
-  if (!Number.isFinite(value)) return null;
-  return value > 0 ? value : 0;
-}
-
 const EMPTY_FORM: FormState = {
   name: "",
   code: "",
+  slug: "",
   briefDescription: "",
   description: "",
   metaTitle: "",
@@ -94,6 +87,18 @@ const EMPTY_FORM: FormState = {
   isFeatured: false,
   mainShowcase: false,
 };
+
+/**
+ * Keeps the slug field typeable without fighting the manager: lowercase, no
+ * leading slash (the field shows it as a fixed prefix) and dashes for spaces.
+ * Everything else is left alone and reported by the schema on save.
+ */
+function normalizeSlugInput(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/^\/+/, "")
+    .replace(/\s+/g, "-");
+}
 
 /** First issue per top-level field, e.g. `options.0.valueIds` → `options`. */
 
@@ -117,18 +122,6 @@ export default function EditProductClient({
   const [selectedValues, setSelectedValues] = useState<
     Record<string, string[]>
   >({});
-  /**
-   * global option id → does this choice decide whether a piece can be sold?
-   * A missing entry means true, which is how every product worked before.
-   */
-  const [tracksStock, setTracksStock] = useState<Record<string, boolean>>({});
-  /** global value id → units left for that choice, as typed. */
-  const [valueStock, setValueStock] = useState<Record<string, string>>({});
-
-  /** Choices already saved on the product today (global option id → its
-      saved global value ids). Unselecting one needs the variant-link
-      delete flow, which is not built yet — see the TODO in toggleValue. */
-  const existingValueIdsRef = useRef<Record<string, string[]>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -144,6 +137,9 @@ export default function EditProductClient({
   const [saving, setSaving] = useState(false);
   const [disableOpen, setDisableOpen] = useState(false);
   const [removeOpen, setRemoveOpen] = useState(false);
+  const [removeImpact, setRemoveImpact] = useState<DeletionImpact | null>(null);
+  const [impactLoading, setImpactLoading] = useState(false);
+  const [impactError, setImpactError] = useState<string | null>(null);
   const [pendingSave, setPendingSave] = useState<ProductBaseUpdateInput | null>(
     null,
   );
@@ -177,23 +173,6 @@ export default function EditProductClient({
           (value) => value.globalOptionValueId,
         );
       }
-      /* What each choice keeps today: which ones decide stock, and how many
-     pieces are left per value. An empty box is a real answer on an option
-     that keeps no count; on a counting option it means "none entered".
-     Both are written as-is, so reopening the form shows what is stored. */
-      const tracking: Record<string, boolean> = {};
-      const stocks: Record<string, string> = {};
-      for (const option of data.options) {
-        tracking[option.globalOptionId] = option.tracksStock;
-        for (const value of option.values) {
-          stocks[value.globalOptionValueId] =
-            value.stock === null ? "" : String(value.stock);
-        }
-      }
-      setTracksStock(tracking);
-      setValueStock(stocks);
-
-      existingValueIdsRef.current = preselected;
       setSelectedValues(preselected);
 
       setDimensions({
@@ -214,6 +193,7 @@ export default function EditProductClient({
       setForm({
         name: data.product.name,
         code: data.product.code,
+        slug: data.product.slug,
         briefDescription: data.product.briefDescription,
         description: data.product.description,
         metaTitle: data.product.metaTitle,
@@ -262,12 +242,6 @@ export default function EditProductClient({
   }, [t]);
 
   const toggleOption = (option: GlobalOption) => {
-    /* Unchecking a saved option would unselect every value already on the
-       product, which needs the delete flow that is not implemented yet. */
-    if ((existingValueIdsRef.current[option.id] ?? []).length > 0) {
-      toast.error(t("cannotUnselectOption"));
-      return;
-    }
     setSelectedValues((prev) => {
       if (option.id in prev) {
         const next = { ...prev };
@@ -281,15 +255,7 @@ export default function EditProductClient({
     });
   };
 
-  /* TODO: unselecting a saved option value requires deleting the variant
-     links (and the variants themselves when they were never sold) that use
-     it — that delete flow is not implemented yet, so a saved value is
-     locked with a toast until then. Freshly ticked values still toggle. */
   const toggleValue = (optionId: string, valueId: string) => {
-    if ((existingValueIdsRef.current[optionId] ?? []).includes(valueId)) {
-      toast.error(t("cannotUnselectValue"));
-      return;
-    }
     setSelectedValues((prev) => {
       const current = prev[optionId] ?? [];
       return {
@@ -316,6 +282,24 @@ export default function EditProductClient({
     return list;
   }, [product, selectedValues]);
 
+  /** A save that changes the option set must preview the variants it retires. */
+  const optionsChanged = useMemo(() => {
+    if (!product) return false;
+    const saved: [string, string[]][] = product.options
+      .map((option): [string, string[]] => [
+        option.globalOptionId,
+        option.values.map((value) => value.globalOptionValueId).sort(),
+      ])
+      .sort(([a], [b]) => a.localeCompare(b));
+    const next: [string, string[]][] = Object.entries(selectedValues)
+      .map(([optionId, valueIds]): [string, string[]] => [
+        optionId,
+        [...valueIds].sort(),
+      ])
+      .sort(([a], [b]) => a.localeCompare(b));
+    return JSON.stringify(saved) !== JSON.stringify(next);
+  }, [product, selectedValues]);
+
   /* ---- derived ---- */
 
   /** Readable code is the public reference; the id stays a working fallback. */
@@ -331,6 +315,7 @@ export default function EditProductClient({
    */
   const canSubmit =
     !saving &&
+    !impactLoading &&
     !loading &&
     form.name.trim().length >= 2 &&
     selectedCategoryIds.length > 0 &&
@@ -395,6 +380,7 @@ export default function EditProductClient({
     const payload = {
       name: form.name.trim(),
       code: form.code.trim(),
+      slug: form.slug.trim(),
       briefDescription: form.briefDescription.trim(),
       description: form.description.trim(),
       metaTitle: form.metaTitle.trim(),
@@ -410,20 +396,13 @@ export default function EditProductClient({
       width: dimensions.width,
       height: dimensions.height,
       dimensionUnit: dimensions.unit,
-      options: Object.entries(selectedValues).map(([optionId, valueIds]) => {
-        /* A choice that does not decide stock carries no counts: the
-           storefront never reads them and the API refuses them. */
-        const tracks = tracksStock[optionId] ?? true;
-        return {
-          optionId,
-          valueIds,
-          tracksStock: tracks,
-          values: valueIds.map((valueId) => ({
-            valueId,
-            stock: tracks ? parseCount(valueStock[valueId]) : null,
-          })),
-        };
-      }),
+      /* The base product page only picks the options and their values. Stock
+         belongs to each version, so no count is sent: the API keeps whatever
+         a value already stores and a value added now starts with none. */
+      options: Object.entries(selectedValues).map(([optionId, valueIds]) => ({
+        optionId,
+        valueIds,
+      })),
       features: features.map((item) => item.trim()).filter(Boolean),
       careInstructions: careInstructions
         .map((item) => item.trim())
@@ -448,15 +427,46 @@ export default function EditProductClient({
       return;
     }
 
-    /* Removing a choice never silently deletes data — the dialog explains
-       which variants will be disabled or removed. */
-    if (removedChoices.length > 0) {
-      setPendingSave(parsed.data);
-      setRemoveOpen(true);
+    setPendingSave(parsed.data);
+    await reviewOptions(parsed.data);
+  };
+
+  /**
+   * Asks the API which variants the removed choices delete before writing
+   * anything. Additions come back empty — they leave the current rows alone
+   * and are repaired later from the product page's Regenerate button.
+   */
+  const reviewOptions = async (payload: ProductBaseUpdateInput) => {
+    if (!optionsChanged) {
+      await submit(payload);
       return;
     }
 
-    await submit(parsed.data);
+    setRemoveOpen(true);
+    setRemoveImpact(null);
+    setImpactError(null);
+    setImpactLoading(true);
+    try {
+      const res = await axios.post<{ impact: DeletionImpact }>(
+        `/api/manager/product-studio/${productId}/option-impact`,
+        { options: payload.options },
+        { withCredentials: true },
+      );
+      const impact = res.data.impact;
+      if (impact.variants.length === 0 && impact.removedChoices.length === 0) {
+        setRemoveOpen(false);
+        await submit(payload);
+        return;
+      }
+      setRemoveImpact(impact);
+    } catch (err) {
+      const message = getAxiosErrorMessage(err, t("optionImpactFailed"));
+      setImpactError(message);
+      setFormError(message);
+      toast.error(message);
+    } finally {
+      setImpactLoading(false);
+    }
   };
 
   const submit = async (payload: ProductBaseUpdateInput) => {
@@ -474,18 +484,47 @@ export default function EditProductClient({
       const saved = res.data.product;
       toast.success(t("updated"));
       setDisableOpen(false);
+      setRemoveOpen(false);
+      setRemoveImpact(null);
       setPendingSave(null);
       router.push(
         `/manager/product-studio/products/${saved?.code || saved?.id || productKey}`,
       );
     } catch (err) {
-      const details = axios.isAxiosError(err)
-        ? (err.response?.data?.details as Record<string, string[]> | undefined)
+      const response = axios.isAxiosError(err)
+        ? (err.response?.data as
+            | {
+                code?: string;
+                error?: string;
+                impact?: DeletionImpact;
+                details?: Record<string, string[]>;
+              }
+            | undefined)
         : undefined;
 
-      const mapped = details
+      /* The preview was stale: another save changed the combinations between
+         preview and write. Show the fresh impact instead of a dead-end toast.
+         A live order refuses the save outright, so the same panel opens in its
+         blocked state. */
+      if (
+        (response?.code === "VARIANT_REMOVAL_CONFIRMATION_REQUIRED" ||
+          response?.code === "OPTION_CHANGE_BLOCKED_BY_ORDERS") &&
+        response.impact
+      ) {
+        setPendingSave(payload);
+        setRemoveImpact(response.impact);
+        setRemoveOpen(true);
+        setImpactError(
+          response.code === "OPTION_CHANGE_BLOCKED_BY_ORDERS"
+            ? null
+            : (response.error ?? null),
+        );
+        return;
+      }
+
+      const mapped = response?.details
         ? Object.fromEntries(
-            Object.entries(details).map(([key, messages]) => [
+            Object.entries(response.details).map(([key, messages]) => [
               key,
               messages?.[0] ?? "Invalid value",
             ]),
@@ -495,6 +534,7 @@ export default function EditProductClient({
       setErrors(mapped);
       const message = getAxiosErrorMessage(err, t("updateFailed"));
       setFormError(message);
+      setImpactError(message);
       setDisableOpen(false);
       toast.error(message);
     } finally {
@@ -572,6 +612,38 @@ export default function EditProductClient({
                     placeholder={t("codePlaceholder")}
                     maxLength={50}
                     className="font-mono"
+                  />
+                </Field>
+
+                {/* The slug is the public handle: editable, checked for
+                    uniqueness by the API, and skippable — Sync runs the product
+                    name through the same slugify used when a product is born. */}
+                <Field
+                  label={t("slugLabel")}
+                  error={errors.slug}
+                  hint={t("slugHint")}
+                  prefix="/"
+                  action={
+                    <CopyButton
+                      label={t("syncSlug")}
+                      disabled={!form.name.trim()}
+                      onClick={() =>
+                        setField(
+                          "slug",
+                          slugify(form.name, { fallback: "product" }),
+                        )
+                      }
+                    />
+                  }
+                >
+                  <TextInput
+                    value={form.slug}
+                    onChange={(e) =>
+                      setField("slug", normalizeSlugInput(e.target.value))
+                    }
+                    placeholder={t("slugPlaceholder")}
+                    maxLength={255}
+                    className="pl-6 font-mono"
                   />
                 </Field>
 
@@ -839,76 +911,6 @@ export default function EditProductClient({
                             )}
                           </div>
                         )}
-                        {included && (
-                          <div className="mt-2 space-y-2 border-t border-dashed border-stone-100 pt-2">
-                            <label className="flex cursor-pointer items-start gap-2 rounded-lg bg-stone-50/70 px-2.5 py-2">
-                              <input
-                                type="checkbox"
-                                checked={tracksStock[option.id] ?? true}
-                                onChange={(e) =>
-                                  setTracksStock((prev) => ({
-                                    ...prev,
-                                    [option.id]: e.target.checked,
-                                  }))
-                                }
-                                className="mt-0.5 h-3.5 w-3.5 shrink-0 cursor-pointer accent-rose-500"
-                              />
-                              <span className="min-w-0">
-                                <span className="text-[11px] font-semibold text-stone-700">
-                                  {t("tracksStockTitle")}
-                                </span>
-                                <span className="mt-0.5 block text-[10px] leading-relaxed text-stone-500">
-                                  {t("tracksStockHint")}
-                                </span>
-                              </span>
-                            </label>
-
-                            {tracksStock[option.id] === false ? (
-                              <p className="rounded-lg border border-stone-200 bg-white px-2.5 py-2 text-[10px] leading-relaxed text-stone-500">
-                                {t("tracksStockOff")}
-                              </p>
-                            ) : (
-                              chosen.length > 0 && (
-                                <div className="rounded-lg border border-stone-200 bg-white p-2.5">
-                                  <p className="text-[10px] leading-relaxed text-stone-500">
-                                    {t("stockPerValueHint")}
-                                  </p>
-                                  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                                    {chosen.map((valueId) => {
-                                      const value = option.values.find(
-                                        (item) => item.id === valueId,
-                                      );
-                                      if (!value) return null;
-                                      return (
-                                        <label
-                                          key={valueId}
-                                          className="block min-w-0"
-                                        >
-                                          <span className="block truncate text-[10px] font-medium text-stone-500">
-                                            {value.value}
-                                          </span>
-                                          <TextInput
-                                            type="number"
-                                            min={0}
-                                            value={valueStock[valueId] ?? ""}
-                                            onChange={(e) =>
-                                              setValueStock((prev) => ({
-                                                ...prev,
-                                                [valueId]: e.target.value,
-                                              }))
-                                            }
-                                            placeholder={t("stockNone")}
-                                            className="mt-1"
-                                          />
-                                        </label>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-                              )
-                            )}
-                          </div>
-                        )}
                       </div>
                     );
                   })}
@@ -1100,27 +1102,27 @@ export default function EditProductClient({
         )}
       </div>
 
-      <ConfirmDialog
+      <DeletionImpactDialog
         open={removeOpen}
+        impact={removeImpact}
+        loading={impactLoading}
         title={t("removeTitle")}
-        description={
-          <>
-            <span className="font-semibold">
-              {t("removeBodyCount", { count: removedChoices.length })}
-            </span>{" "}
-            {t("removeBodyRest", { list: removedChoices.join(", ") })}{" "}
-            {t("removeDetail")}
-          </>
-        }
+        description={t("removeStepBody", {
+          name: product?.product.name ?? "",
+        })}
         confirmLabel={t("removeConfirm")}
-        loading={saving}
+        busy={saving}
+        error={impactError}
         onConfirm={() => {
-          setRemoveOpen(false);
-          if (pendingSave) void submit(pendingSave);
+          if (pendingSave) {
+            void submit({ ...pendingSave, confirmVariantRemoval: true });
+          }
         }}
         onClose={() => {
           setRemoveOpen(false);
+          setRemoveImpact(null);
           setPendingSave(null);
+          setImpactError(null);
         }}
       />
 
@@ -1136,7 +1138,8 @@ export default function EditProductClient({
         confirmLabel={t("disableConfirm")}
         loading={saving}
         onConfirm={() => {
-          if (pendingSave) void submit(pendingSave);
+          setDisableOpen(false);
+          if (pendingSave) void reviewOptions(pendingSave);
         }}
         onClose={() => {
           setDisableOpen(false);
