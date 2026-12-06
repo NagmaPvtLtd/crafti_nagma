@@ -8,6 +8,7 @@ import type {
 } from "../../types/Wishlist.types";
 import { toNumber } from "../Formator/toNumber.util";
 import { buildVariantHref } from "../Product/productHref.util";
+import { effectiveStockSql } from "../ProductStudio/productStudio.stock.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row types                                                                 */
@@ -125,7 +126,7 @@ export async function loadWishlist(
             v.name            AS variant_name,
             v.price,
             v.compare_at_price,
-            v.stock,
+            ${effectiveStockSql("v")} AS stock,
             v.hide_stock,
             v.status          AS variant_status,
             p.id              AS product_id,

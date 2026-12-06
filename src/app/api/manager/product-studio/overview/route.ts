@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { RowDataPacket } from "mysql2";
 import { requireManager } from "../../../../../utils/Auth/Auth.requireRole.util";
 import { getPool } from "../../../../../lib/Database/main.db";
+import { ownsStockSql } from "../../../../../utils/ProductStudio/productStudio.stock.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row types — must extend RowDataPacket for mysql2's generic query()        */
@@ -113,11 +114,15 @@ export async function GET() {
 
     /* ---- variant counts ---- */
     const [variantRows] = await conn.query<VariantCountRow[]>(
+      /* Own-stock variants only: synced variants carry no inventory of
+         their own, so alerting on them would name the wrong row. */
       `SELECT
          COUNT(*)                          AS total,
-         SUM(stock BETWEEN 1 AND 5)        AS low_stock,
-         SUM(stock = 0)                    AS out_of_stock
-       FROM product_variants`,
+         SUM(CASE WHEN ${ownsStockSql("v")} AND v.stock BETWEEN 1 AND 5
+                  THEN 1 ELSE 0 END)       AS low_stock,
+         SUM(CASE WHEN ${ownsStockSql("v")} AND v.stock = 0
+                  THEN 1 ELSE 0 END)       AS out_of_stock
+       FROM product_variants v`,
     );
 
     /* ---- category counts ---- */

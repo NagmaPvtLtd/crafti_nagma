@@ -13,6 +13,9 @@ import type { PoolConnection } from "mysql2/promise";
 import {
   VARIANT_ACTIVATION_RULES,
   VariantDetailResponse,
+  type VariantOptionChoice,
+  type VariantStockSync,
+  type VariantStockSyncChoice,
   variantUpdateSchema,
 } from "../../../../../../../utils/zod/product/manager.productDetail.zod";
 import { requireManager } from "../../../../../../../utils/Auth/Auth.requireRole.util";
@@ -22,6 +25,12 @@ import { generateULID } from "../../../../../../../utils/generateULID.util";
 import { auditLog } from "../../../../../../../services/AuditLog.service";
 import { ImageKitService } from "../../../../../../../services/Imagekit.service";
 import { capitalizeFirst } from "../../../../../../../utils/Formator/capitalize.util";
+import {
+  effectiveStockSql,
+  hasStockSyncSql,
+  loadEffectiveStocks,
+  sourceContribution,
+} from "../../../../../../../utils/ProductStudio/productStudio.stock.util";
 import {
   applyVariantRetirement,
   loadVariantImageFiles,
@@ -61,7 +70,12 @@ interface VariantRow extends RowDataPacket {
   sku: string;
   price: number | string;
   compare_at_price: number | string | null;
+  /** Effective count: the own stock, or the sum of the linked sources. */
   stock: number | string;
+  /** The count kept on the row, used again once sync is removed. */
+  own_stock: number | string;
+  /** `1` when this variant draws its stock from other variants. */
+  stock_synced: number | boolean;
   hide_stock: number | boolean;
   min_order_qty: number | string | null;
   max_order_qty: number | string | null;
@@ -145,7 +159,11 @@ async function loadVariant(
             p.description AS product_description,
             p.processing_time AS product_processing_time,
             v.name, v.brief_description, v.description, v.processing_time, v.sku,
-            v.price, v.compare_at_price, v.stock, v.weight,
+            v.price, v.compare_at_price,
+            ${effectiveStockSql("v")} AS stock,
+            v.stock AS own_stock,
+            ${hasStockSyncSql("v")} AS stock_synced,
+            v.weight,
             v.hide_stock, v.min_order_qty, v.max_order_qty,
             v.length, v.width, v.height, v.dimension_unit,
             v.status, v.is_featured, v.main_showcase, v.orders_count,
@@ -157,6 +175,192 @@ async function loadVariant(
     [variantId, productId],
   );
   return rows[0];
+}
+
+interface StockSyncCandidateRow extends RowDataPacket {
+  id: string;
+  name: string | null;
+  sku: string;
+  stock: number | string;
+  hide_stock: number | boolean;
+  status: "active" | "inactive";
+}
+
+interface StockSyncValueRow extends RowDataPacket {
+  variant_id: string;
+  option_name: string;
+  value: string;
+}
+
+interface StockSyncLinkRow extends RowDataPacket {
+  variant_id: string;
+  source_variant_id: string;
+}
+
+/**
+ * Loads everything the stock-sync dialog needs in one round trip.
+ *
+ * @async
+ * @function loadStockSync
+ * @description Returns the current selection, the kept own count and every
+ *              sibling variant of the product (self excluded) with its option
+ *              labels. Each sibling carries `stockSynced`, so the dialog can
+ *              disable a variant that already draws its stock from elsewhere.
+ *              The total is computed with the same pure rule the SQL uses.
+ *
+ * @param {PoolConnection} conn - Open database connection
+ * @param {string} productId - Resolved product id
+ * @param {VariantRow} variant - The variant being edited
+ *
+ * @returns {Promise<VariantStockSync>} Sync state for the variant page
+ */
+async function loadStockSync(
+  conn: PoolConnection,
+  productId: string,
+  variant: VariantRow,
+): Promise<VariantStockSync> {
+  const [candidateRows] = await conn.query<StockSyncCandidateRow[]>(
+    `SELECT v.id, v.name, v.sku,
+            ${effectiveStockSql("v")} AS stock,
+            v.hide_stock, v.status
+       FROM product_variants v
+      WHERE v.product_id = ? AND v.id <> ?
+      ORDER BY v.created_at ASC, v.id ASC`,
+    [productId, variant.id],
+  );
+
+  const candidateIds = candidateRows.map((row) => row.id);
+  const valuesByVariant = new Map<string, VariantOptionChoice[]>();
+  if (candidateIds.length > 0) {
+    const [valueRows] = await conn.query<StockSyncValueRow[]>(
+      `SELECT vov.variant_id, po.name AS option_name, pov.value
+         FROM variant_option_values vov
+         JOIN product_option_values pov ON pov.id = vov.option_value_id
+         JOIN product_options po ON po.id = pov.option_id
+        WHERE vov.variant_id IN (?)
+        ORDER BY po.created_at ASC, po.id ASC, pov.created_at ASC, pov.id ASC`,
+      [candidateIds],
+    );
+    for (const row of valueRows) {
+      const list = valuesByVariant.get(row.variant_id) ?? [];
+      list.push({ option: row.option_name, value: row.value });
+      valuesByVariant.set(row.variant_id, list);
+    }
+  }
+
+  /* One query answers three questions: which siblings are synced, which
+     sources this variant picked, and whether it feeds another variant. */
+  const [linkRows] = await conn.query<StockSyncLinkRow[]>(
+    `SELECT variant_id, source_variant_id
+       FROM product_variant_stock_syncs
+      WHERE variant_id IN (?) OR source_variant_id = ?`,
+    [[variant.id, ...candidateIds], variant.id],
+  );
+  const syncedIds = new Set(linkRows.map((row) => row.variant_id));
+  const sourceIds = linkRows
+    .filter((row) => row.variant_id === variant.id)
+    .map((row) => row.source_variant_id);
+  const usedAsSource = linkRows.some(
+    (row) => row.source_variant_id === variant.id,
+  );
+
+  const choices: VariantStockSyncChoice[] = candidateRows.map((row) => ({
+    id: row.id,
+    name: row.name ?? "",
+    sku: row.sku,
+    stock: Number(row.stock ?? 0),
+    status: row.status,
+    hideStock: Boolean(row.hide_stock),
+    stockSynced: syncedIds.has(row.id),
+    optionValues: valuesByVariant.get(row.id) ?? [],
+  }));
+
+  const byId = new Map(choices.map((choice) => [choice.id, choice]));
+  const total = sourceIds.reduce((sum, sourceId) => {
+    const source = byId.get(sourceId);
+    return sum + (source ? sourceContribution(source) : 0);
+  }, 0);
+
+  return {
+    synced: Boolean(variant.stock_synced),
+    ownStock: Number(variant.own_stock ?? 0),
+    total,
+    usedAsSource,
+    sourceIds,
+    variants: choices,
+  };
+}
+
+interface CountRow extends RowDataPacket {
+  total: number | string;
+}
+
+/**
+ * Rejects a source list that would break the flat sync graph.
+ *
+ * @async
+ * @function validateStockSources
+ * @description A source must be another variant of the same product, must not
+ *              itself be synced (that would build a chain, and a cycle), and a
+ *              variant that already feeds another variant cannot start syncing
+ *              its own stock. Returns the field errors for `invalidInput`.
+ *
+ * @param {PoolConnection} conn - Open database connection
+ * @param {string} productId - Resolved product id
+ * @param {string} variantId - The variant being edited
+ * @param {string[]} sourceIds - Deduplicated source ids
+ *
+ * @returns {Promise<Record<string, string[]> | null>} Field errors or `null`
+ */
+async function validateStockSources(
+  conn: PoolConnection,
+  productId: string,
+  variantId: string,
+  sourceIds: string[],
+): Promise<Record<string, string[]> | null> {
+  if (sourceIds.includes(variantId)) {
+    return { stockSourceIds: ["A variant cannot sync stock from itself"] };
+  }
+
+  const [rows] = await conn.query<IdRow[]>(
+    `SELECT id FROM product_variants WHERE product_id = ? AND id IN (?)`,
+    [productId, sourceIds],
+  );
+  if (rows.length !== sourceIds.length) {
+    return {
+      stockSourceIds: ["Every source must be a variant of this product"],
+    };
+  }
+
+  const [syncedRows] = await conn.query<IdRow[]>(
+    `SELECT DISTINCT variant_id AS id
+       FROM product_variant_stock_syncs
+      WHERE variant_id IN (?)`,
+    [sourceIds],
+  );
+  if (syncedRows.length > 0) {
+    return {
+      stockSourceIds: [
+        "A variant that already syncs its own stock cannot be a source",
+      ],
+    };
+  }
+
+  const [usedRows] = await conn.query<CountRow[]>(
+    `SELECT COUNT(*) AS total
+       FROM product_variant_stock_syncs
+      WHERE source_variant_id = ?`,
+    [variantId],
+  );
+  if (Number(usedRows[0]?.total ?? 0) > 0) {
+    return {
+      stockSourceIds: [
+        "This variant feeds another variant's stock, so it cannot sync itself",
+      ],
+    };
+  }
+
+  return null;
 }
 
 /**
@@ -294,8 +498,10 @@ async function unlinkAndHideEmptyVariants(
  * @function GET
  * @description Resolves the product (id or code) then the variant (id or SKU) inside it, and
  *              returns the variant copy, price, stock, weight, badges, option-value pairs, media
- *              rows and order stats (cancelled orders excluded). `baseProduct` carries the copy
- *              the sync buttons pull from.
+ *              rows and order stats (cancelled orders excluded). `stock` is the effective
+ *              count — the own number, or the sum of the variants it syncs from — and
+ *              `stockSync` carries the current sources plus every sibling the dialog can tick.
+ *              `baseProduct` carries the copy the sync buttons pull from.
  *
  * @param {NextRequest} _req - The incoming HTTP request (unused)
  * @param {Object} context - Next.js route context
@@ -308,11 +514,13 @@ async function unlinkAndHideEmptyVariants(
  *              `description`, `processingTime`, `sku`, `price`, `compareAtPrice`, `stock`,
  *              `hideStock`, `minOrderQty`, `maxOrderQty`, `weight`, `status`, `isFeatured`,
  *              `mainShowcase`, `ordersCount`, `orderStats`, `createdAt`, `updatedAt`. `hideStock`
- *              is the "show as out of stock" toggle — `stock` keeps its real value; `minOrderQty`
- *              and `maxOrderQty` are `null` when the manager left them empty
+ *              is the "show as out of stock" toggle; `minOrderQty` and `maxOrderQty` are
+ *              `null` when the manager left them empty
  *   - tags: `{ inherited, additional }` — the base product's tags and this variant's own tags,
  *           each `{ id, name, slug }` in name order
  *   - optionValues: `{ option, value }` pairs
+ *   - stockSync: `synced`, `ownStock`, `total`, `usedAsSource`, `sourceIds` and `variants`
+ *                (every sibling with `stockSynced` and its option labels)
  *   - media: media items with `isLinked`, `sourceImageId`, `ownerVariantName`, `ownerSku` and
  *            `linkedVariantCount`
  *   - baseProduct: `name`, `briefDescription`, `description`, `processingTime`, `dimensions`,
@@ -497,6 +705,7 @@ export async function GET(
         option: row.option_name,
         value: row.value,
       })),
+      stockSync: await loadStockSync(conn, productId, variant),
       media,
       features: featureRows.map((row) => ({
         id: row.id,
@@ -563,7 +772,12 @@ export async function GET(
  * @description Validates with `variantUpdateSchema`, including the rule that `maxOrderQty` (when
  *              both limits are set) is never below `minOrderQty`. `hideStock` only flags the
  *              variant as out of stock for the storefront — `stock` is written as sent, so the
- *              real count survives. `processingTime` is stored per variant. Activating an
+ *              real count survives. `stockSourceIds` is a full replacement of the variants this
+ *              one draws its stock from: `[]` stops syncing, omission leaves the links alone,
+ *              and while a list is set the submitted `stock` is ignored so the own count stays
+ *              as the fallback. Sources must be other variants of the product, must not be
+ *              synced themselves, and must not feed another variant — the graph stays flat, so
+ *              no chain or cycle can be built. `processingTime` is stored per variant. Activating an
  *              inactive variant is gated on
  *              `VARIANT_ACTIVATION_RULES` (name ≥ 3, short description ≥ 10, description ≥ 20
  *              characters) and on at least one photo, uploaded or linked. Disabling is refused
@@ -581,7 +795,10 @@ export async function GET(
  * @body {string} [description] - Description (max 20000 chars, default: "")
  * @body {number} price - Price, 0-10000000
  * @body {number|null} [compareAtPrice] - Compare-at price, 0-10000000
- * @body {number} stock - Stock, integer 0-100000 (kept even when `hideStock` is on)
+ * @body {number} stock - Own stock, integer 0-100000 (kept even when `hideStock` is on, and
+ *                       ignored while `stockSourceIds` is non-empty)
+ * @body {string[]} [stockSourceIds] - Full replacement of the source variants (max 50);
+ *                                     `[]` stops syncing and restores `stock`
  * @body {boolean} [hideStock] - Show the variant as out of stock without touching `stock`
  * @body {string} [processingTime] - This variant's own processing time (max 100 chars)
  * @body {number|null} [minOrderQty] - Smallest order, 1-100; empty means 1
@@ -597,7 +814,7 @@ export async function GET(
  * @returns {Promise<NextResponse>} JSON response with:
  *   - ok: `true`
  *   - message: "Variant updated" or "Variant disabled"
- *   - variant: `id`, `price`, `stock`, `hideStock`, `status`
+ *   - variant: `id`, `price`, `stock` (effective), `stockSynced`, `hideStock`, `status`
  *   - removedImages: how many media rows were deleted while disabling
  *   - autoDisabledVariantIds: sibling variants left without photos and hidden
  *
@@ -617,25 +834,29 @@ export async function GET(
  *   4. Initialize the database pool and take a connection
  *   5. Resolve the product id and the variant id, returning 404 when either is missing
  *   6. Load the variant with `loadVariant`, returning 404 when missing
- *   7. Detect activation (inactive → active) and disabling (active → inactive)
- *   8. On activation: collect the copy-length problems from `VARIANT_ACTIVATION_RULES`
- *   9. On activation: require at least one media row, uploaded or linked
- *   10. On activation: return 400 with the first problem and the full `details` map
- *   11. On disabling: count `order_items` for the variant and return 409 when non-zero
- *   12. On disabling: load its original (non-link) image rows and delete each ImageKit file,
+ *   7. Validate `stockSourceIds` when present: dedupe, reject self, foreign variants,
+ *      already-synced sources and a variant that feeds another one
+ *   8. Detect activation (inactive → active) and disabling (active → inactive)
+ *   9. On activation: collect the copy-length problems from `VARIANT_ACTIVATION_RULES`
+ *   10. On activation: require at least one media row, uploaded or linked
+ *   11. On activation: return 400 with the first problem and the full `details` map
+ *   12. On disabling: count `order_items` for the variant and return 409 when non-zero
+ *   13. On disabling: load its original (non-link) image rows and delete each ImageKit file,
  *       returning 502 if any deletion fails
- *   13. Begin a transaction
- *   14. On disabling: unlink and hide emptied sibling variants, count and delete the media rows
- *   15. When featuring: clear `is_featured` on the product's other variants
- *   16. Update `product_variants` (copy, price, compare-at, stock, `hide_stock`,
+ *   14. Begin a transaction
+ *   15. On disabling: unlink and hide emptied sibling variants, count and delete the media rows
+ *   16. When featuring: clear `is_featured` on the product's other variants
+ *   17. Update `product_variants` (copy, price, compare-at, stock, `hide_stock`,
  *       `processing_time`, `min_order_qty`, `max_order_qty`, weight, status, badges,
- *       `updated_by`, `updated_at`)
- *   17. Touch `products.updated_by` and `updated_at`, then commit (rollback on error)
- *   18. Write an UPDATE / VARIANT audit entry with price, stock, hidden flag, order limits, status
- *       and media effects, swallowing audit errors
- *   19. Return 200 response with the new price, stock, `hideStock`, status and media effects
- *   20. Map `ER_DUP_ENTRY` to a field error; otherwise return 500
- *   21. Release the connection in `finally`
+ *       `updated_by`, `updated_at`); a synced variant keeps its own stock
+ *   18. Replace the sync links when `stockSourceIds` was sent
+ *   19. Touch `products.updated_by` and `updated_at`, then commit (rollback on error)
+ *   20. Resolve the effective stock and write the UPDATE / VARIANT audit entry with price,
+ *       stock, sync sources, hidden flag, order limits, status and media effects
+ *   21. Return 200 response with the new price, effective stock, `stockSynced`, `hideStock`,
+ *       status and media effects
+ *   22. Map `ER_DUP_ENTRY` to a field error; otherwise return 500
+ *   23. Release the connection in `finally`
  */
 export async function PUT(
   req: NextRequest,
@@ -709,6 +930,27 @@ export async function PUT(
         }
       }
     }
+
+    /* Stock sources: `undefined` leaves the links alone, `[]` stops syncing.
+       A non-empty list is checked against the flat-graph rules before anything
+       is written, so a failed save changes nothing. */
+    let nextSourceIds: string[] | null = null;
+    if (data.stockSourceIds !== undefined) {
+      nextSourceIds = [...new Set(data.stockSourceIds)];
+      if (nextSourceIds.length > 0) {
+        const problems = await validateStockSources(
+          conn,
+          productId,
+          variantId,
+          nextSourceIds,
+        );
+        if (problems) return invalidInput(problems);
+      }
+    }
+    const stockSyncedNext =
+      nextSourceIds !== null
+        ? nextSourceIds.length > 0
+        : Boolean(variant.stock_synced);
 
     const now = getCurrentDateTime();
     const activating =
@@ -883,7 +1125,9 @@ export async function PUT(
           data.description || null,
           data.price,
           data.compareAtPrice ?? null,
-          data.stock,
+          /* While synced the own count is the fallback, so a save from the
+             variant form can never overwrite it with the derived total. */
+          stockSyncedNext ? Number(variant.own_stock ?? 0) : data.stock,
           data.hideStock ? 1 : 0,
           data.processingTime || null,
           data.minOrderQty ?? null,
@@ -902,6 +1146,24 @@ export async function PUT(
           productId,
         ],
       );
+
+      /* Full replacement of the source list. Doing it after the variant row
+         exists keeps the foreign keys happy for a brand-new row, and the
+         delete-then-insert is safe inside the transaction. */
+      if (nextSourceIds !== null) {
+        await conn.query(
+          `DELETE FROM product_variant_stock_syncs WHERE variant_id = ?`,
+          [variantId],
+        );
+        if (nextSourceIds.length > 0) {
+          await conn.query(
+            `INSERT INTO product_variant_stock_syncs
+               (variant_id, source_variant_id, created_at)
+             VALUES ?`,
+            [nextSourceIds.map((sourceId) => [variantId, sourceId, now])],
+          );
+        }
+      }
 
       if (data.features) {
         await conn.query(
@@ -975,6 +1237,11 @@ export async function PUT(
       throw err;
     }
 
+    /* The saved variant's effective count, after the links were replaced. */
+    const effectiveStock =
+      (await loadEffectiveStocks(conn, [variantId])).get(variantId) ??
+      data.stock;
+
     if (tagIds) {
       await pruneUnusedTags(pool).catch(() => {});
     }
@@ -985,7 +1252,7 @@ export async function PUT(
         action: "UPDATE",
         entityType: "VARIANT",
         entityId: variantId,
-        description: `Variant updated. [id=${variantId}, sku=${variant.sku}, price=${data.price}, stock=${data.stock}, hidden=${data.hideStock ? 1 : 0}, minOrder=${data.minOrderQty ?? 1}, maxOrder=${data.maxOrderQty ?? "none"}, status=${data.status}${disabling ? `, removedImages=${removedImages}` : ""}${autoDisabledVariantIds.length > 0 ? `, autoDisabled=${autoDisabledVariantIds.join("|")}` : ""}]`,
+        description: `Variant updated. [id=${variantId}, sku=${variant.sku}, price=${data.price}, stock=${effectiveStock}, hidden=${data.hideStock ? 1 : 0}, minOrder=${data.minOrderQty ?? 1}, maxOrder=${data.maxOrderQty ?? "none"}, status=${data.status}${nextSourceIds !== null ? `, stockSync=${nextSourceIds.join("|") || "none"}` : ""}${disabling ? `, removedImages=${removedImages}` : ""}${autoDisabledVariantIds.length > 0 ? `, autoDisabled=${autoDisabledVariantIds.join("|")}` : ""}]`,
       });
     } catch {
       /* audit must never break the response */
@@ -997,7 +1264,8 @@ export async function PUT(
       variant: {
         id: variantId,
         price: data.price,
-        stock: data.stock,
+        stock: effectiveStock,
+        stockSynced: stockSyncedNext,
         hideStock: data.hideStock,
         status: data.status,
       },

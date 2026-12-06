@@ -10,6 +10,7 @@ import { MAX_CART_QUANTITY } from "./cartLimit.util";
 import { toNumber } from "../Formator/toNumber.util";
 import { getCurrentDateTime } from "../ValueFetcher/getDateTime.util";
 import { generateULID } from "../generateULID.util";
+import { effectiveStockSql } from "../ProductStudio/productStudio.stock.util";
 import { availableUnits } from "./stockAvailability.util";
 
 interface CartRow extends RowDataPacket {
@@ -129,9 +130,10 @@ export async function touchCart(
  * @description One query joins `cart_items → product_variants → products`. The
  *              photo follows README_THUMBNAILS: the variant's first photo
  *              (`sort_order`, `created_at`, `id`), falling back to the product's
- *              first photo, and `null` when neither exists. A variant whose stock the
- *              manager hid (`hide_stock = 1`) is reported as `available: false` while its
- *              real `stock` count is passed through, and the variant's `min_order_qty` /
+ *              first photo, and `null` when neither exists. `stock` is the effective count
+ *              (own, or the sum of the variants it syncs from). A variant whose stock the
+ *              manager hid (`hide_stock = 1`) is reported as `available: false` while the
+ *              effective `stock` is passed through, and the variant's `min_order_qty` /
  *              `max_order_qty` travel with the line so the UI can bound its stepper.
  */
 export async function loadCart(
@@ -145,7 +147,7 @@ export async function loadCart(
             v.name AS variant_name,
             v.price,
             v.compare_at_price,
-            v.stock,
+            ${effectiveStockSql("v")} AS stock,
             v.hide_stock,
             v.min_order_qty,
             v.max_order_qty,

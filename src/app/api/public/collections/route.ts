@@ -148,6 +148,8 @@ const PRODUCT_SELECT = `
          (SELECT COALESCE(SUM(v.stock), 0) FROM product_variants v
            WHERE v.product_id = p.id AND v.status = 'active'
              AND v.hide_stock = 0
+             AND NOT EXISTS (SELECT 1 FROM product_variant_stock_syncs ss
+                              WHERE ss.variant_id = v.id)
              AND ${COMPLETE_VARIANT("v")})                            AS total_stock,
          (SELECT f.url FROM imagekit_files f
             JOIN product_variants v ON v.id = f.entity_id

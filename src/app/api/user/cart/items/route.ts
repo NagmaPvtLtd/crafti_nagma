@@ -11,6 +11,7 @@ import {
   type CartVariantRow,
 } from "../../../../../utils/Cart/cart.util";
 import { availableUnits } from "../../../../../utils/Cart/stockAvailability.util";
+import { effectiveStockSql } from "../../../../../utils/ProductStudio/productStudio.stock.util";
 import { cartAddSchema } from "../../../../../utils/zod/cart/cart.zod";
 
 /* -------------------------------------------------------------------------- */
@@ -109,9 +110,10 @@ export async function POST(req: NextRequest) {
     await conn.beginTransaction();
 
     const [variantRows] = await conn.query<CartVariantRow[]>(
-      `SELECT id, stock, hide_stock, min_order_qty, max_order_qty, status
-         FROM product_variants
-        WHERE id = ?
+      `SELECT v.id, ${effectiveStockSql("v")} AS stock,
+              v.hide_stock, v.min_order_qty, v.max_order_qty, v.status
+         FROM product_variants v
+        WHERE v.id = ?
         LIMIT 1`,
       [variantId],
     );
@@ -135,8 +137,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    /* The variant's own number decides. Same helper the product page and the
-       cart use, so the two can never disagree. */
+    /* The variant's effective number decides. Same helper the product page and
+       the cart use, so the two can never disagree. */
     const stock = availableUnits({
       stock: Number(variant.stock ?? 0),
       hideStock: Boolean(variant.hide_stock),

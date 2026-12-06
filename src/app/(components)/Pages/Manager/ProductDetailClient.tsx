@@ -900,6 +900,14 @@ function VariantRow({
                 {t("hidden")}
               </span>
             )}
+            {variant.stockSynced && (
+              <span
+                title={t("stockSyncedTitle")}
+                className="rounded-full border border-emerald-200/70 bg-emerald-50 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-700"
+              >
+                {t("stockSyncedBadge")}
+              </span>
+            )}
             {variant.isOutdated && (
               <span className="rounded-full border border-amber-200/70 bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700">
                 {t("outdatedBadge")}
@@ -1217,8 +1225,9 @@ function GenerateVariantsModal({
   const recreate = outdated.length > 0;
 
   const [recreateOpen, setRecreateOpen] = useState(false);
-  const [recreateImpact, setRecreateImpact] =
-    useState<DeletionImpact | null>(null);
+  const [recreateImpact, setRecreateImpact] = useState<DeletionImpact | null>(
+    null,
+  );
   const [recreateBusy, setRecreateBusy] = useState(false);
   const [recreateError, setRecreateError] = useState<string | null>(null);
 

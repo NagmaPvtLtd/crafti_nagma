@@ -193,6 +193,15 @@ export const variantUpdateSchema = z
     price,
     compareAtPrice: price.nullish(),
     stock: z.coerce.number().int().min(0).max(100_000),
+
+    /**
+     * Full replacement of the variants this one draws its stock from. Omit to
+     * leave the links untouched; send `[]` to stop syncing and restore the
+     * variant's own `stock`. When the list is non-empty the submitted `stock`
+     * is ignored — the variant keeps its own count as the fallback.
+     */
+    stockSourceIds: z.array(id).max(50).optional(),
+
     weight: z.coerce.number().min(0).max(100_000).nullish(),
 
     status: z.enum(["active", "inactive"]).default("active"),
@@ -384,7 +393,10 @@ export interface ProductVariantSummary {
   sku: string;
   price: number;
   compareAtPrice: number | null;
+  /** Effective count: the own stock, or the sum of the linked sources. */
   stock: number;
+  /** `true` when this variant draws its stock from other variants. */
+  stockSynced: boolean;
   /** Shown as out of stock on the storefront while the stock count stays. */
   hideStock: boolean;
   minOrderQty: number | null;
@@ -496,6 +508,7 @@ export interface VariantDetail {
   sku: string;
   price: number;
   compareAtPrice: number | null;
+  /** Effective count: the own stock, or the sum of the linked sources. */
   stock: number;
   /** The real count is kept; the storefront reads this flag as "out of stock". */
   hideStock: boolean;
@@ -524,6 +537,41 @@ export interface VariantOptionChoice {
   value: string;
 }
 
+/** A sibling variant the manager can tick as a stock source. */
+export interface VariantStockSyncChoice {
+  id: string;
+  name: string;
+  sku: string;
+  /** Own units; the dialog preview applies status and `hideStock`. */
+  stock: number;
+  status: ProductStatus;
+  hideStock: boolean;
+  /** Already synced somewhere, so it cannot feed another variant. */
+  stockSynced: boolean;
+  optionValues: VariantOptionChoice[];
+}
+
+/**
+ * Stock sync state of one variant, as the variant page needs it.
+ *
+ * Every sibling is returned whether or not it is ticked, so the dialog can open
+ * with the current selection and a live total without another request.
+ */
+export interface VariantStockSync {
+  /** This variant draws its stock from at least one other variant. */
+  synced: boolean;
+  /** The own count, kept as the fallback while synced. */
+  ownStock: number;
+  /** Effective count: `ownStock` or the sum of the selected sources. */
+  total: number;
+  /** Another variant draws its stock from this one, so it cannot sync itself. */
+  usedAsSource: boolean;
+  /** Currently selected `source_variant_id`s. */
+  sourceIds: string[];
+  /** Every other variant of the product, self excluded. */
+  variants: VariantStockSyncChoice[];
+}
+
 export interface VariantDetailResponse {
   ok: true;
   variant: VariantDetail;
@@ -533,6 +581,8 @@ export interface VariantDetailResponse {
     additional: ProductTagRef[];
   };
   optionValues: VariantOptionChoice[];
+  /** Which variants feed this one's stock, plus every candidate. */
+  stockSync: VariantStockSync;
   media: ProductMediaItem[];
   /** This variant's own snapshot of the base product's lists. */
   features: ProductLineItem[];

@@ -202,6 +202,19 @@ CREATE TABLE variant_option_values (
     FOREIGN KEY (option_value_id) REFERENCES product_option_values(id) ON DELETE CASCADE
 );
 -- ===========================================================
+-- Variant Stock Sync
+-- One row per source variant. No row = the variant owns its stock.
+-- ===========================================================
+CREATE TABLE product_variant_stock_syncs (
+    variant_id CHAR(40) NOT NULL,
+    source_variant_id CHAR(40) NOT NULL,
+    created_at DATETIME NOT NULL,
+    PRIMARY KEY (variant_id, source_variant_id),
+    KEY idx_pvss_source (source_variant_id),
+    FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE CASCADE,
+    FOREIGN KEY (source_variant_id) REFERENCES product_variants(id) ON DELETE CASCADE
+);
+-- ===========================================================
 -- Product Personalizations
 -- ===========================================================
 CREATE TABLE product_personalizations (

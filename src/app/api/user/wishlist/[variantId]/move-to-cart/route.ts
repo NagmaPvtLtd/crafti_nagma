@@ -7,6 +7,7 @@ import { requireAuth } from "../../../../../../utils/Auth/Auth.requireRole.util"
 import { addVariantToCart } from "../../../../../../utils/Cart/cart.util";
 import { availableUnits } from "../../../../../../utils/Cart/stockAvailability.util";
 import { MAX_CART_QUANTITY } from "../../../../../../utils/Cart/cartLimit.util";
+import { effectiveStockSql } from "../../../../../../utils/ProductStudio/productStudio.stock.util";
 import { getCurrentDateTime } from "../../../../../../utils/ValueFetcher/getDateTime.util";
 import { loadWishlist } from "../../../../../../utils/Wishlist/wishlist.util";
 
@@ -102,7 +103,7 @@ export async function POST(_req: NextRequest, context: VariantRouteContext) {
     const [rows] = await conn.query<MoveRow[]>(
       `SELECT wi.id,
               v.sku,
-              v.stock,
+              ${effectiveStockSql("v")} AS stock,
               v.hide_stock,
               v.min_order_qty,
               v.max_order_qty,
@@ -131,8 +132,8 @@ export async function POST(_req: NextRequest, context: VariantRouteContext) {
       );
     }
 
-    /* The variant's own number decides — the same rule the product page and
-       the cart use. */
+    /* The variant's effective number decides — the same rule the product page
+       and the cart use. */
     const units = availableUnits({
       stock: Number(row.stock ?? 0),
       hideStock: Boolean(row.hide_stock),

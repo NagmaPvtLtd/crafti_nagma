@@ -13,6 +13,7 @@ import {
   ImagePlus,
   IndianRupee,
   Layers,
+  Link2,
   Loader2,
   Package,
   RefreshCw,
@@ -22,6 +23,7 @@ import {
 } from "lucide-react";
 
 import getAxiosErrorMessage from "../../../../utils/Auth/Auth.axiosErrorHelper.util";
+import { availableUnits } from "../../../../utils/Cart/stockAvailability.util";
 import { MAX_CART_QUANTITY } from "../../../../utils/Cart/cartLimit.util";
 import PageWrapper from "../../utils/PageWrapper";
 import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
@@ -41,6 +43,7 @@ import type { TagRef } from "../../../../utils/Tags/tag.util";
 import ExistingPhotosModal from "./ExistingPhotosModal";
 import ConfirmDialog from "../../utils/ConfirmDialog";
 import DeletionImpactDialog from "./DeletionImpactDialog";
+import StockSyncModal from "./StockSyncModal";
 import {
   VARIANT_ACTIVATION_RULES,
   type VariantDetailResponse,
@@ -64,6 +67,7 @@ const VARIANT_FIELD_KEYS: Record<string, string> = {
   price: "fieldPrice",
   compareAtPrice: "fieldCompareAt",
   stock: "fieldStock",
+  stockSourceIds: "fieldStockSync",
   weight: "fieldWeight",
   status: "fieldStatus",
   isFeatured: "fieldIsFeatured",
@@ -112,6 +116,8 @@ type FormState = {
   price: string;
   compareAtPrice: string;
   stock: string;
+  /** Variants this one draws its stock from; empty means it uses `stock`. */
+  stockSourceIds: string[];
   weight: string;
   processingTime: string;
   /** Shown as out of stock on the storefront; the stock count stays as entered. */
@@ -151,6 +157,7 @@ export default function VariantDetailClient({
   const [mediaOpen, setMediaOpen] = useState(false);
   const [existingOpen, setExistingOpen] = useState(false);
   const [disableOpen, setDisableOpen] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteImpact, setDeleteImpact] = useState<DeletionImpact | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
@@ -218,7 +225,8 @@ export default function VariantDetailClient({
           res.data.variant.compareAtPrice === null
             ? ""
             : String(res.data.variant.compareAtPrice),
-        stock: String(res.data.variant.stock),
+        stock: String(res.data.stockSync.ownStock),
+        stockSourceIds: res.data.stockSync.sourceIds,
         weight:
           res.data.variant.weight === null
             ? ""
@@ -314,6 +322,7 @@ export default function VariantDetailClient({
               ? null
               : Number(form.compareAtPrice),
           stock: Number(form.stock || 0),
+          stockSourceIds: form.stockSourceIds,
           hideStock: form.hideStock,
           processingTime: form.processingTime.trim(),
           minOrderQty,
@@ -364,6 +373,22 @@ export default function VariantDetailClient({
 
     await persist(form.status);
   }
+
+  /* What the stock box shows while a staged sync is picked: the same rule the
+     API applies, so the number does not change when the save comes back. */
+  const stagedStock = (form?.stockSourceIds ?? []).reduce((sum, id) => {
+    const source = data?.stockSync.variants.find((item) => item.id === id);
+    if (!source) return sum;
+    return (
+      sum +
+      availableUnits({
+        stock: source.stock,
+        hideStock: source.hideStock,
+        status: source.status,
+      })
+    );
+  }, 0);
+  const stockSyncedNow = (form?.stockSourceIds.length ?? 0) > 0;
 
   return (
     <PageWrapper variant="content" position="fixed">
@@ -490,7 +515,13 @@ export default function VariantDetailClient({
               <StatCard
                 label={t("statStock")}
                 value={data.variant.stock.toLocaleString("en-IN")}
-                hint={t("stockHint")}
+                hint={
+                  data.stockSync.synced
+                    ? t("stockSyncSyncedHint", {
+                        count: data.stockSync.sourceIds.length,
+                      })
+                    : t("stockHint")
+                }
                 icon={<Boxes className="h-3.5 w-3.5" />}
               />
               <StatCard
@@ -654,12 +685,42 @@ export default function VariantDetailClient({
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">
-                      <Field label={t("stockLabel")}>
+                      <Field
+                        label={t("stockLabel")}
+                        action={
+                          <button
+                            type="button"
+                            onClick={() => setSyncOpen(true)}
+                            disabled={data.stockSync.usedAsSource}
+                            title={
+                              data.stockSync.usedAsSource
+                                ? t("stockSyncUsedAsSource")
+                                : t("stockSyncAction")
+                            }
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-stone-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-stone-600 transition-colors hover:border-rose-200 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <Link2 className="h-3 w-3" />
+                            {data.stockSync.synced
+                              ? t("stockSyncManage")
+                              : t("stockSyncAction")}
+                          </button>
+                        }
+                        hint={
+                          stockSyncedNow
+                            ? t("stockSyncFieldHint", {
+                                count: form.stockSourceIds.length,
+                              })
+                            : undefined
+                        }
+                      >
                         <TextInput
                           type="number"
                           min={0}
-                          value={form.stock}
+                          value={
+                            stockSyncedNow ? String(stagedStock) : form.stock
+                          }
                           onChange={(e) => setField("stock", e.target.value)}
+                          disabled={stockSyncedNow}
                         />
                       </Field>
 
@@ -1045,6 +1106,18 @@ export default function VariantDetailClient({
           onConfirm={() => void confirmDelete()}
           onClose={() => setDeleteOpen(false)}
         />
+        {data && syncOpen && (
+          <StockSyncModal
+            open={syncOpen}
+            onClose={() => setSyncOpen(false)}
+            ownStock={data.stockSync.ownStock}
+            usedAsSource={data.stockSync.usedAsSource}
+            variants={data.stockSync.variants}
+            sourceIds={form?.stockSourceIds ?? []}
+            onApply={(sourceIds) => setField("stockSourceIds", sourceIds)}
+            onStop={() => setField("stockSourceIds", [])}
+          />
+        )}
       </div>
     </PageWrapper>
   );

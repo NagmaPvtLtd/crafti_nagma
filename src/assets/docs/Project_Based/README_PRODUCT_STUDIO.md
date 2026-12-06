@@ -109,6 +109,7 @@ Three of those fields are set on the variant page (`/manager/product-studio/prod
 | Show as out of stock    | `hide_stock`                     | Storefront reads the variant as **0 stock** (badge "Out of stock", cart refuses it, collection cards ignore it in `totalStock`). The real `stock` number is never changed, so unticking restores it instantly.                                                                                                               |
 | Processing time         | `processing_time`                | Copied from `products.processing_time` when variants are generated; the variant page has a **Sync** button plus its own input. The product page shows the variant's value, falling back to the product's.                                                                                                                    |
 | Minimum / maximum order | `min_order_qty`, `max_order_qty` | Optional, both 1–100 (`MAX_CART_QUANTITY`). Blank minimum = 1; blank maximum = no limit other than the shared 100-piece cart ceiling. Max must be ≥ min (zod `refine`). The product page and cart steppers start at the minimum and stop at the maximum; the cart API enforces the same bounds. Stock never caps a quantity. |
+| Sync stock              | `product_variant_stock_syncs`    | The variant's count becomes the total of the variants picked in the dialog, recalculated on every read. Its own `stock` is kept as the fallback and the link rows are the only state. See [Synced stock](#synced-stock).                                                                                                     |
 
 - `hideStock` defaults to `false` on every existing and newly generated variant.
 - The product overview list shows a small **Hidden** chip on variants whose stock
@@ -122,9 +123,11 @@ page, next to the "show as out of stock" toggle. Options only describe the piece
 cannot be sold out because of a value nobody can see.
 
 The single rule lives in `src/utils/Cart/stockAvailability.util.ts`:
-`availableUnits()` returns the variant's own `stock`, or 0 when the variant is
+`availableUnits()` returns the count handed to it, or 0 when the variant is
 inactive or `hide_stock` is set. The storefront, the collection cards and the
-cart all call it, so they can never disagree.
+cart all call it, so they can never disagree. The count they hand in is the
+**effective** count: the variant's own `stock`, or the total of the variants it
+syncs from (see below).
 
 - **`Only 1` should stay the first value of the Sets option.** The storefront
   opens a product on the plain pack — the variant whose values are all the first
@@ -133,12 +136,45 @@ cart all call it, so they can never disagree.
   **variant page** edits the stock number.
 - **Nothing decrements stock yet** — there is no checkout route. A future
   checkout must decrement `product_variants.stock` inside the same `FOR UPDATE`
-  transaction that reserves the variant.
+  transaction that reserves the variant, then recalculate every variant that
+  syncs from it. `syncedVariantsAffectedBy()` in
+  `src/utils/ProductStudio/productStudio.stock.util.ts` lists those dependants;
+  the checklist lives in `src/assets/docs/Brainstorming/variant-stock-sync.md`.
 - Earlier releases kept counts on option values (`tracks_stock`, `stock`,
   `hide_stock`). They are removed by
-  `20261207120000000_drop_option_stock_tracking.sql`; the columns and their stored
+  `20261206100049032_drop_option_stock_tracking.sql`; the columns and their stored
   data are gone, and no editor ever wrote them after the studio moved stock to
   the version.
+
+### Synced stock
+
+A colour like **RANDOM** has no shelf of its own: it is cut out of the other
+colourways, so its count is whatever RED + BLUE can still ship.
+
+- The link lives in `product_variant_stock_syncs(variant_id, source_variant_id)`
+  (`20261206132245971_variant_stock_sync.sql`). One row per source.
+- The **Sync stock** button next to the stock box opens the product's other
+  variants; ticking them and applying makes their total this variant's count.
+  The dialog shows each source's contribution, and a source that is inactive or
+  hidden contributes 0.
+- The total is **derived on read, never stored**: `effectiveStockSql(alias)` is
+  the SQL other queries use, `loadEffectiveStocks()` the JS equivalent. A source
+  going out of stock therefore empties the synced variant at the same moment,
+  with nothing to keep in step.
+- The variant's own `product_variants.stock` is **kept** as the fallback. It is
+  hidden while the list is non-empty, a variant save never overwrites it, and
+  stopping the sync (or deleting every source, which cascades the rows) brings
+  the variant back to it unchanged.
+- The graph is **flat**: a source cannot itself be synced, and a variant that
+  feeds another one cannot start syncing. This makes chains and cycles
+  impossible by construction.
+- `hide_stock` and `status` still apply on top — a synced variant the manager
+  marked hidden reads as 0 publicly while the total keeps updating behind it.
+- Product-level totals, low-stock alerts and the admin dashboard **skip synced
+  variants** (`ownsStockSql(alias)`), so units are counted once, on the sources.
+- The sync is **internal**: the manager's variant row shows a small
+  **Stock synced** badge, while the storefront only ever sees the resulting
+  count. The public API does not expose which variants are synced.
 
 ## Global tags
 
@@ -290,7 +326,7 @@ cart all call it, so they can never disagree.
 - A rejected save names the field and the rule, never the API's generic
   “Validation failed”: `invalidInput()` answers `{ error, details: { field:
 [message] } }` and the variant page renders `details` (`describeDetails` +
-  `VARIANT_FIELD_LABELS` in `VariantDetailClient`). Every field in
+  `VARIANT_FIELD_KEYS` in `VariantDetailClient`). Every field in
   `variantUpdateSchema` needs an entry there, or the raw key is printed.
 - Disabling a variant asks for confirmation first (`ConfirmDialog`) because it
   deletes the variant's photos to free space: its original ImageKit uploads,
@@ -328,6 +364,13 @@ cart all call it, so they can never disagree.
 
 ## Version
 
+- **1.100.114** — Variant stock sync: a variant can draw its stock from sibling
+  variants instead of holding its own — the stock box gains a **Sync stock**
+  dialog, the shown count is derived on read (the saved stock stays as the
+  fallback, only a flat graph is allowed, inactive/hidden sources contribute
+  zero), product totals and low-stock alerts count each unit once, and the
+  manager's variant row shows a **Stock synced** badge. The flag stays internal:
+  the storefront only receives the resulting count, never which variants sync.
 - **1.100.111** — Product Studio option changes are explicit: adding an option
   or value no longer touches `product_variants`, removing one hard-deletes its
   variants (refused while a linked order is in progress instead of downgraded to

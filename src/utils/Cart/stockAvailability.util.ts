@@ -5,10 +5,15 @@
  * Stock lives on the variant (`product_variants.stock`); an option only
  * describes the piece and never limits a sale by itself.
  *
+ * A variant may instead draw its stock from other variants of the same
+ * product (see `productStudio.stock.util.ts`). Callers pass the *effective*
+ * count in as `stock`, so the hidden/inactive rule below is unchanged and a
+ * synced variant still sells out on its own status.
+ *
  * Every helper here is pure, so a page and the cart cannot drift apart.
  */
 
-/** A variant's own numbers. */
+/** The numbers that decide availability. */
 export interface VariantTracking {
   stock: number;
   hideStock: boolean;
@@ -20,7 +25,8 @@ export type StockLevel = "in-stock" | "low-stock" | "out-of-stock";
 /**
  * How many of this variant may still be sold.
  *
- * A hidden or switched-off variant is sold out; otherwise its own count rules.
+ * A hidden or switched-off variant is sold out; otherwise the effective count
+ * rules — the synced total when the variant has sources, its own stock when not.
  *
  * @param variant - The variant's stock, stock visibility and status
  * @returns {number} Units that may be sold (0 = sold out)

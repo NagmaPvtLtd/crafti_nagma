@@ -6,6 +6,7 @@ import { getPool } from "../../../../../lib/Database/main.db";
 import { availableUnits } from "../../../../../utils/Cart/stockAvailability.util";
 import { buildProductHref } from "../../../../../utils/Product/productHref.util";
 import { isCompleteVariant } from "../../../../../utils/ProductStudio/productStudio.variant.util";
+import { loadSyncedStockByVariant } from "../../../../../utils/ProductStudio/productStudio.stock.util";
 import { productWishlistCount } from "../../../../../utils/Wishlist/wishlist.util";
 import { fetchVariantReviewSummary } from "../../../../../utils/Review/review.util";
 import type {
@@ -169,7 +170,8 @@ interface CategoryLinkRow extends RowDataPacket {
  *   - variant: the one active variant on screen, with copy, `processingTime`, `price`,
  *              `stock`, `minOrderQty`, `maxOrderQty`, `weight`, `status`, `isFeatured`,
  *              `images` and `optionValueIds`, or `null` when the product has no active variant.
- *   - variants: the SKU skeleton of every variant (`id`, `sku`, `status`, `optionValueIds`)
+ *   - variants: the SKU skeleton of every variant (`id`, `sku`, `status`, `optionValueIds`,
+ *               `available`, `soldOut`)
  *
  * @throws {400} Missing `code`, or a `code` / `variant` reference longer than 120 chars
  * @throws {404} "Product not found" - No active product matches the reference
@@ -387,16 +389,24 @@ export async function GET(req: NextRequest) {
       .filter((option) => option.values.length > 0);
 
     /* ---------------- what may actually be bought? ---------------- */
-    /* Availability is the variant's own count; options only describe the piece.
+    /* Availability is the variant's effective count — its own number, or the
+   sum of the variants it syncs from. Options only describe the piece.
    One entry per variant: the units it may sell, and whether every value it
-   carries is the FIRST value of its option — i.e. the plain "only 1" pack
-   the shop should land on, not the upgraded one. */
+   carries is the FIRST value of its option — i.e. the plain "only 1" pack the
+   shop should land on, not the upgraded one. */
+    const syncedStockByVariant = await loadSyncedStockByVariant(
+      conn,
+      variantRefRows.map((variant) => variant.id),
+    );
+
     const availabilityByVariant = new Map<
       string,
       { available: number; isDefaultPack: boolean }
     >();
     for (const item of variantRefRows) {
       const valueIds = valuesByVariant.get(item.id) ?? [];
+      /* Internal only: the storefront gets the total, never the flag. */
+      const isSynced = syncedStockByVariant.has(item.id);
 
       const isDefaultPack = valueIds.every((valueId) => {
         const optionId = activeValueOptionById.get(valueId);
@@ -406,7 +416,9 @@ export async function GET(req: NextRequest) {
 
       availabilityByVariant.set(item.id, {
         available: availableUnits({
-          stock: Number(item.stock ?? 0),
+          stock: isSynced
+            ? (syncedStockByVariant.get(item.id) ?? 0)
+            : Number(item.stock ?? 0),
           hideStock: Boolean(item.hide_stock),
           status: item.status === "inactive" ? "inactive" : "active",
         }),
@@ -529,7 +541,7 @@ export async function GET(req: NextRequest) {
           description: full.description,
           price: Number(full.price ?? 0),
           compareAtPrice: toNumber(full.compare_at_price),
-          /* What may actually be sold: the variant's own number. A hidden or
+          /* What may actually be sold: the variant's effective number. A hidden or
          switched-off variant comes back as 0, which is how the storefront
          already renders "Out of stock". */
           stock: unitsOf(full.id),

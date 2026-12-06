@@ -23,6 +23,11 @@ import { capitalizeFirst } from "../../../../../utils/Formator/capitalize.util";
 import { isSlugTaken } from "../../../../../utils/Slug/slug.util";
 import { isCompleteVariant } from "../../../../../utils/ProductStudio/productStudio.variant.util";
 import {
+  effectiveStockSql,
+  hasStockSyncSql,
+  ownsStockSql,
+} from "../../../../../utils/ProductStudio/productStudio.stock.util";
+import {
   applyProductDelete,
   applyVariantRetirement,
   loadProductImageFiles,
@@ -108,7 +113,10 @@ interface VariantRow extends RowDataPacket {
   sku: string;
   price: number | string;
   compare_at_price: number | string | null;
+  /** Effective count: own, or the sum of the variants it syncs from. */
   stock: number | string;
+  /** `1` when this variant draws its stock from other variants. */
+  stock_synced: number | boolean;
   hide_stock: number | boolean;
   min_order_qty: number | string | null;
   max_order_qty: number | string | null;
@@ -398,7 +406,9 @@ export async function GET(
 
     const [variantRows] = await conn.query<VariantRow[]>(
       `SELECT v.id, v.name, v.sku, v.price, v.compare_at_price,
-              v.stock, v.hide_stock, v.min_order_qty, v.max_order_qty, v.status,
+              ${effectiveStockSql("v")} AS stock,
+              ${hasStockSyncSql("v")} AS stock_synced,
+              v.hide_stock, v.min_order_qty, v.max_order_qty, v.status,
               (SELECT f.url
                  FROM imagekit_files f
                 WHERE f.file_purpose = 'product_variant_image'
@@ -449,14 +459,19 @@ export async function GET(
     );
 
     const [variantStatsRows] = await conn.query<VariantStatsRow[]>(
+      /* Own-stock variants only: a synced variant repeats units its sources
+         already own, so counting both would double the product's stock. */
       `SELECT COUNT(*)                                    AS variant_count,
-              COALESCE(SUM(stock), 0)                     AS total_stock,
-              COALESCE(SUM(stock BETWEEN 1 AND 5), 0)     AS low_stock,
-              COALESCE(SUM(stock = 0), 0)                 AS out_of_stock,
-              MIN(price)                                  AS min_price,
-              MAX(price)                                  AS max_price
-         FROM product_variants
-        WHERE product_id = ?`,
+              COALESCE(SUM(CASE WHEN ${ownsStockSql("v")} THEN v.stock ELSE 0 END), 0)
+                                                          AS total_stock,
+              COALESCE(SUM(CASE WHEN ${ownsStockSql("v")} AND v.stock BETWEEN 1 AND 5
+                                THEN 1 ELSE 0 END), 0)    AS low_stock,
+              COALESCE(SUM(CASE WHEN ${ownsStockSql("v")} AND v.stock = 0
+                                THEN 1 ELSE 0 END), 0)    AS out_of_stock,
+              MIN(v.price)                                AS min_price,
+              MAX(v.price)                                AS max_price
+         FROM product_variants v
+        WHERE v.product_id = ?`,
       [id],
     );
 
@@ -614,6 +629,7 @@ export async function GET(
         compareAtPrice:
           v.compare_at_price === null ? null : Number(v.compare_at_price),
         stock: Number(v.stock ?? 0),
+        stockSynced: Boolean(v.stock_synced),
         hideStock: Boolean(v.hide_stock),
         minOrderQty: v.min_order_qty === null ? null : Number(v.min_order_qty),
         maxOrderQty: v.max_order_qty === null ? null : Number(v.max_order_qty),
