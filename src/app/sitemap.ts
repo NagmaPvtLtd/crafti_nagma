@@ -10,8 +10,16 @@ import { loadSitemapPaths } from "../utils/Seo/sitemap.util";
 /*  out: they are either behind auth or no business of a search engine.       */
 /* -------------------------------------------------------------------------- */
 
-/** Rebuilt hourly instead of pinned to the deploy, so new products appear. */
-export const revalidate = 3600;
+/**
+ * Rendered per request, never at build time.
+ *
+ * The catalogue half of the sitemap needs a database, and `next build` runs in
+ * CI without one: the DB bootstrap calls `process.exit(1)` when it cannot
+ * connect, which no `try/catch` can absorb and which killed the build worker.
+ * Rendering on request keeps the build database-free and also lets the list
+ * follow the catalogue between deploys.
+ */
+export const dynamic = "force-dynamic";
 
 /** Sitemap links must be absolute; the metadata helpers return site-relative paths. */
 function absoluteLanguages(path: string): Record<string, string> {
