@@ -142,17 +142,19 @@ Migration: `20261202155001564_option_stock_tracking.sql` (mirrored in
   stock with a count per colour, Sets does not track stock**. The product then
   keeps its four versions (three colours of one clip + one Set of 3) and the
   colour decides availability for all of them: red at 0 empties every red pack
-  at once.
+  at once. Those counts are stored data only — the studio no longer asks for
+  them, because stock is entered on each version.
 - **`Only 1` must stay the first value of the Sets option.** The storefront
   opens a product on the plain pack — the variant whose values are all the first
   value of their option — so reordering throws the page onto the upgraded pack.
-- Where it is edited: **Edit product** shows, inside each ticked option, a
-  "This choice decides if it's in stock" switch and — while it is on — one count
-  box per chosen value. A blank box means "no count here", exactly like the DB
-  `NULL`. The **variant page** prints the same split in its "What makes up this
-  version" panel: _Decides if it's in stock_ (with `{n} left`) and _Included in
-  the box_ (choices that never run out). `hasNoTrackingOption()` tells the
-  manager screens when nothing on the product can ever say "sold out".
+- Where it is edited: stock is set on each **version**, on its variant page. The
+  **Edit product** page only picks the options and their values — it sends no
+  counts and no tracking flag, so the API keeps whatever a value already stores
+  and a newly added product starts with none. The **variant page** prints the
+  stored split in its "What makes up this version" panel: _Decides if it's in
+  stock_ (with `{n} left`, or _Uncounted_ when the value keeps no count) and
+  _Included in the box_ (choices that never run out). `hasNoTrackingOption()`
+  tells the manager screens when nothing on the product can ever say "sold out".
 - The public product API ships `available` / `soldOut` per variant and computes
   the open version's `stock` with the same rule, and the cart reads
   `readVariantUnits()`, so the page and the cart can never disagree.
@@ -213,8 +215,16 @@ Migration: `20261202155001564_option_stock_tracking.sql` (mirrored in
   draft, so the next Add a product starts blank. A blank form is never stored —
   the key is removed instead. **Reset form** (top right of the heading) wipes
   every field, every selection and the stored draft in one click.
-- `code` and `slug` are generated server-side from the name (unique via the
-  shared slug helper + a random code suffix); the manager never types them.
+- On **Add a product** the `code` and `slug` are generated server-side from the
+  name (unique via the shared slug helper + a random code suffix); the manager
+  never types them there. **Edit product** shows both at the top of "The basics":
+  the code can be retyped (uppercased, must stay unique) and the slug sits under
+  it behind a fixed `/` prefix. The slug's **Sync with the name** pill runs the
+  current name through the same `slugify` helper
+  (`src/utils/Slug/slug.util.ts`) and the manager saves afterwards. The API
+  refuses a code or slug another product already stores, answering 400 with the
+  field error. Changing the slug is safe for links: storefront URLs are built
+  from the code, and the public product page resolves by code, slug or id.
 - `is_featured` puts the product in the featured picks at the top of the
   **collections page** (`/collections`) — the home page shows no products at all;
   `main_showcase` makes it the thumbnail shown for its category.

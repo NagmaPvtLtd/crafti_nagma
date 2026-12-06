@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { MAX_CART_QUANTITY } from "../../Cart/cartLimit.util";
+import { slugRegex } from "../../Slug/slug.util";
 import {
   dimensionFields,
   requireUnitWithDimensions,
@@ -67,9 +68,10 @@ export const productOptionsSchema = z
 /* ------------------------------------------------------------------ */
 
 /**
- * Editing a base product never changes its `slug` — that stays stable so links
- * keep working. `code` may be edited, but the route refuses one that is
- * already taken by another product.
+ * Editing a base product may change its `code` and its `slug`, but the route
+ * refuses either one when another product already stores it. Storefront links
+ * are built from the code and the public page resolves a product by code, slug
+ * or id, so renaming the slug keeps every existing link working.
  */
 export const productBaseUpdateSchema = z
   .object({
@@ -89,6 +91,15 @@ export const productBaseUpdateSchema = z
         /^[A-Z0-9-_]+$/,
         "Use uppercase letters, digits, dash or underscore",
       )
+      .optional(),
+
+    /** Omit to leave the stored slug untouched; the route refuses a taken one. */
+    slug: z
+      .string()
+      .trim()
+      .min(2, "Slug must be at least 2 characters")
+      .max(255, "Slug must be at most 255 characters")
+      .regex(slugRegex, "Use lowercase words separated by dashes")
       .optional(),
 
     briefDescription: optionalText(500),

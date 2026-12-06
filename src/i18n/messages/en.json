@@ -1616,6 +1616,10 @@
       "codeLabel": "Product code",
       "codeHint": "Internal reference. Uppercase letters, digits, dash or underscore — must be unique.",
       "codePlaceholder": "CROCHET-BOUQUET-4F2A",
+      "slugLabel": "Product slug",
+      "slugHint": "The handle shown after the slash. Lowercase words separated by dashes — must be unique.",
+      "slugPlaceholder": "crochet-bouquet",
+      "syncSlug": "Sync with the name",
       "briefLabel": "Brief description",
       "briefHint": "One or two lines for cards and listings — keep it short.",
       "briefPlaceholder": "Hand-tied crochet flowers that never wilt.",
@@ -1706,12 +1710,7 @@
       "refreshTitle": "Reload categories and options",
       "refresh": "Refresh",
       "main": "Main",
-      "sub": "Sub",
-      "tracksStockTitle": "This choice decides if it's in stock",
-      "tracksStockHint": "Tick this for the choice that runs out first — usually the colour. When its count reaches zero, that version shows as sold out.",
-      "tracksStockOff": "Unticked: this choice only tells shoppers what's inside the box (pack size, gift wrap). It never runs out on its own — the version's own stock decides.",
-      "stockPerValueHint": "Pieces left for each choice. Leave a box blank to count stock on the version itself.",
-      "stockNone": "No count"
+      "sub": "Sub"
     },
     "deletion": {
       "cancel": "Cancel",

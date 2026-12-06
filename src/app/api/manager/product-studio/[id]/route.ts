@@ -20,6 +20,7 @@ import {
 } from "../../../../../utils/zod/product/manager.productDetail.zod";
 import type { PoolConnection } from "mysql2/promise";
 import { capitalizeFirst } from "../../../../../utils/Formator/capitalize.util";
+import { isSlugTaken } from "../../../../../utils/Slug/slug.util";
 import { isCompleteVariant } from "../../../../../utils/ProductStudio/productStudio.variant.util";
 import {
   applyProductDelete,
@@ -728,8 +729,8 @@ export async function GET(
 
 /* -------------------------------------------------------------------------- */
 /*  PUT /api/manager/product-studio/[id]                                      */
-/*  Edit the base product. `slug` stays stable; `code` may be changed but      */
-/*  must be unique. Categories are replaced only when `categoryIds` is sent.   */
+/*  Edit the base product. `code` and `slug` may be changed but must stay     */
+/*  unique. Categories are replaced only when `categoryIds` is sent.          */
 /* -------------------------------------------------------------------------- */
 
 /**
@@ -738,13 +739,14 @@ export async function GET(
  * @async
  * @function PUT
  * @description Validates with `productBaseUpdateSchema` and resolves the URL reference to the
- *              product. The slug is never touched so links stay stable; `code` may be changed but
- *              must be free. Sending `categoryIds` replaces the whole set (at least one, all must
- *              exist), `features` and `careInstructions` replace their lists entirely. Switching
- *              `active` → `inactive` is refused with 409 when any variant appears in
- *              `order_items`; otherwise every ImageKit file owned by the product's variants is
- *              deleted first, then the link rows, media rows and variants are disabled inside a
- *              transaction.
+ *              product. `code` and `slug` may be changed but must be free — storefront links are
+ *              built from the code and the public page resolves by code, slug or id, so renaming
+ *              the slug keeps them working. Sending `categoryIds` replaces the whole set (at
+ *              least one, all must exist), `features` and `careInstructions` replace their lists
+ *              entirely. Switching `active` → `inactive` is refused with 409 when any variant
+ *              appears in `order_items`; otherwise every ImageKit file owned by the product's
+ *              variants is deleted first, then the link rows, media rows and variants are disabled
+ *              inside a transaction.
  *
  * @param {NextRequest} req - The incoming HTTP request with a JSON body
  * @param {Object} context - Next.js route context
@@ -754,6 +756,8 @@ export async function GET(
  * @body {string} name - Product name (2-255 chars)
  * @body {string} [code] - Product code (2-50 chars, uppercase letters, digits, dash, underscore);
  *                         omitted leaves the stored code untouched
+ * @body {string} [slug] - URL slug (2-255 chars, lowercase words separated by dashes); omitted
+ *                         leaves the stored slug untouched
  * @body {string} [briefDescription] - Short description (max 500 chars, default: "")
  * @body {string} [description] - Full description (max 20000 chars, default: "")
  * @body {string} [metaTitle] - Meta title (max 255 chars, default: "")
@@ -776,10 +780,10 @@ export async function GET(
  * @returns {Promise<NextResponse>} JSON response with:
  *   - ok: `true`
  *   - message: "Product updated"
- *   - product: `id`, `code`, `name`, `status`, `isFeatured`, `mainShowcase`
+ *   - product: `id`, `code`, `slug`, `name`, `status`, `isFeatured`, `mainShowcase`
  *
- * @throws {400} Validation failed - Schema errors, empty or unknown category ids, a code taken
- *               by another product
+ * @throws {400} Validation failed - Schema errors, empty or unknown category ids, a code or slug
+ *               taken by another product
  * @throws {401} Unauthorized - No session, role too low, or session without a user id
  * @throws {403} Forbidden - Account not active or no role assigned
  * @throws {404} "Product not found"
@@ -795,7 +799,7 @@ export async function GET(
  *   4. Initialize the database pool and take a connection
  *   5. Load the product by id or code, returning 404 when missing
  *   6. When `categoryIds` is sent: de-duplicate, reject an empty list, verify all exist
- *   7. When `code` is sent: reject one already used by another product
+ *   7. When `code` or `slug` is sent: reject one already used by another product
  *   8. Detect an active → inactive transition
  *   9. When disabling: count `order_items` for its variants and return 409 when non-zero
  *   10. When `options` is sent: plan the retired variants, return 409 with the impact when the
@@ -804,8 +808,8 @@ export async function GET(
  *   12. Begin a transaction
  *   13. When disabling: delete link rows, count and delete the media rows, and set every
  *       variant of the product to `inactive`
- *   14. Update `products` (code via `COALESCE`, copy, delivery, processing time, flags, status,
- *       `updated_by`, `updated_at`)
+ *   14. Update `products` (code and slug via `COALESCE`, copy, delivery, processing time, flags,
+ *       status, `updated_by`, `updated_at`)
  *   15. Replace `product_categories` when `categoryIds` was sent
  *   16. Replace `product_features` (new `feat` ULIDs, index as sort order) when sent
  *   17. Replace `product_care_instructions` (new `care` ULIDs) when sent
@@ -893,6 +897,14 @@ export async function PUT(
           code: ["Another product already uses this code"],
         });
       }
+    }
+
+    /* The slug is part of the product's public identity — check it against the
+       unique index with the shared helper, exactly like a category or tag. */
+    if (data.slug && (await isSlugTaken(conn, "products", data.slug, id))) {
+      return invalidInput({
+        slug: ["Another product already uses this slug"],
+      });
     }
 
     /* Tags are a full replacement too. Every id must still exist; the mapping
@@ -1210,6 +1222,7 @@ export async function PUT(
     await conn.query(
       `UPDATE products
           SET code = COALESCE(?, code),
+              slug = COALESCE(?, slug),
               name = ?,
               brief_description = ?,
               description = ?,
@@ -1229,6 +1242,7 @@ export async function PUT(
         WHERE id = ?`,
       [
         data.code ?? null,
+        data.slug ?? null,
         data.name,
         data.briefDescription || null,
         data.description || null,
@@ -1540,6 +1554,7 @@ export async function PUT(
       product: {
         id,
         code: data.code ?? existingRows[0].code,
+        slug: data.slug ?? existingRows[0].slug,
         name: data.name,
         status: data.status,
         isFeatured: data.isFeatured,
@@ -1549,9 +1564,14 @@ export async function PUT(
   } catch (err) {
     await conn.rollback().catch(() => {});
     if (isDuplicateEntry(err)) {
-      return invalidInput({
-        code: ["Another product already uses this code"],
-      });
+      /* Both unique keys are checked above; a race between the check and the
+         write still trips the index, so name the field the database refused. */
+      const violated = String((err as { message?: string }).message ?? "");
+      return invalidInput(
+        violated.includes("slug")
+          ? { slug: ["Another product already uses this slug"] }
+          : { code: ["Another product already uses this code"] },
+      );
     }
     console.error("[PRODUCT STUDIO - PRODUCT - PUT]", err);
     return NextResponse.json(
