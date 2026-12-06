@@ -7,7 +7,6 @@ import {
   AlertCircle,
   ChevronDown,
   ChevronRight,
-  CornerDownLeft,
   RefreshCw,
   ScrollText,
   Search,
@@ -20,6 +19,7 @@ import ErrorState from "../../utils/ErrorState";
 import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
 import { formatDateTime } from "../../../../utils/Formator/formatDateTime.util";
 import { useDebouncedValue } from "../../utils/Hooks/useDebouncedValue";
+import SearchCountdownButton from "../../utils/SearchCountdownButton";
 import {
   type RangeType,
   RANGES,
@@ -148,6 +148,13 @@ export default function AdminAuditLogsClient() {
     apply();
   }, [debouncedSearch]);
 
+  /* The ring on the arrow and the debounce land together; Enter or a click
+     runs the same search now instead of waiting the 1.5 s out. */
+  const runSearch = () => {
+    setSearch(searchInput.trim());
+    setPage(1);
+  };
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -243,36 +250,41 @@ export default function AdminAuditLogsClient() {
         {/* Filters card */}
         <div className="mt-5 rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-5">
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-            <div className="relative flex-1">
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                runSearch();
+              }}
+              className="relative flex-1"
+            >
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
               <input
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder={t("searchPlaceholder")}
-                className="w-full rounded-xl border border-stone-200 bg-white py-2 pr-16 pl-9 text-xs text-stone-900 placeholder:text-stone-400 transition-colors focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300"
+                className="w-full rounded-xl border border-stone-200 bg-white py-2 pr-20 pl-9 text-xs text-stone-900 placeholder:text-stone-400 transition-colors focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300"
               />
               {searchInput && (
                 <button
                   type="button"
                   onClick={() => setSearchInput("")}
-                  className="absolute right-8 top-1/2 -translate-y-1/2 cursor-pointer rounded p-1 text-stone-400 hover:bg-rose-50 hover:text-rose-600"
+                  className="absolute right-10 top-1/2 -translate-y-1/2 cursor-pointer rounded p-1 text-stone-400 hover:bg-rose-50 hover:text-rose-600"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => {
-                  setSearch(searchInput.trim());
-                  setPage(1);
-                }}
-                aria-label={t("searchAria")}
+              <SearchCountdownButton
+                value={searchInput}
+                active={
+                  searchInput.trim().length > 0 && searchInput.trim() !== search
+                }
+                onComplete={runSearch}
+                label={t("searchAria")}
                 title={t("searchTitle")}
-                className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center text-stone-400 transition-colors hover:text-rose-600"
-              >
-                <CornerDownLeft className="h-3.5 w-3.5" />
-              </button>
-            </div>
+                size={14}
+                className="absolute right-2 top-1/2 -translate-y-1/2"
+              />
+            </form>
 
             <select
               value={action}

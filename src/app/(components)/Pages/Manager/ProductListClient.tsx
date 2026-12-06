@@ -11,7 +11,6 @@ import {
   Boxes,
   ChevronLeft,
   ChevronRight,
-  CornerDownLeft,
   Layers,
   Package,
   Plus,
@@ -25,6 +24,7 @@ import PageWrapper from "../../utils/PageWrapper";
 import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
 import { inputClass } from "../../utils/Form/fieldStyles";
 import { useDebouncedValue } from "../../utils/Hooks/useDebouncedValue";
+import SearchCountdownButton from "../../utils/SearchCountdownButton";
 import CustomLoader from "../../CustomLoader";
 import type {
   ProductListItem,
@@ -86,6 +86,14 @@ export default function ProductListClient() {
     };
     apply();
   }, [debouncedSearch]);
+
+  /* The ring on the arrow and the debounce land together; Enter or a click
+     runs the same search now instead of waiting the 1.5 s out. */
+  const runSearch = () => {
+    setQuery(searchInput.trim());
+    setActivePage(1);
+    setDisabledPage(1);
+  };
 
   useEffect(() => {
     let active = true;
@@ -251,28 +259,33 @@ export default function ProductListClient() {
             {/* Filters — one full-width row on mobile, search-first on desktop.
                 Every control is h-10 so the three sit on the same baseline. */}
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <div className="relative w-full sm:min-w-0 sm:flex-1">
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  runSearch();
+                }}
+                className="relative w-full sm:min-w-0 sm:flex-1"
+              >
                 <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
                 <input
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
                   placeholder={t("searchPlaceholder")}
-                  className={`${inputClass()} h-10 w-full pr-10 pl-9 text-xs`}
+                  className={`${inputClass()} h-10 w-full pr-12 pl-9 text-xs`}
                 />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setQuery(searchInput.trim());
-                    setActivePage(1);
-                    setDisabledPage(1);
-                  }}
-                  aria-label={t("searchAria")}
+                <SearchCountdownButton
+                  value={searchInput}
+                  active={
+                    searchInput.trim().length > 0 &&
+                    searchInput.trim() !== query
+                  }
+                  onComplete={runSearch}
+                  label={t("searchAria")}
                   title={t("searchTitle")}
-                  className="absolute top-1/2 right-2 inline-flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center text-stone-400 transition-colors hover:text-rose-600"
-                >
-                  <CornerDownLeft className="h-3.5 w-3.5" />
-                </button>
-              </div>
+                  size={14}
+                  className="absolute top-1/2 right-2 -translate-y-1/2"
+                />
+              </form>
 
               <select
                 value={categoryId}
