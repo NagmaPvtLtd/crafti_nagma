@@ -70,15 +70,16 @@ project — it only exists to help the next click.
 
 ## Search bars & debouncing
 
-Every search bar in the project uses **one** delay — never re-implement a timer per page:
+Every search bar in the project uses **one** delay and **one** ending — never re-implement a timer or an Enter button per page:
 
 - **Delay:** `SEARCH_DEBOUNCE_MS = 1500` in `src\app\(components)\utils\Hooks\useDebouncedValue.ts`.
-- **Public bars** (`/collections`, `/search`, navbar desktop + mobile) use `SearchCountdownButton` (`src\app\(components)\utils\SearchCountdownButton.tsx`): the `CornerDownLeft` (Enter) button stays at `right-2`, and while there is something left to search an SVG ring drains around it over the delay — when the ring empties the search fires by itself. Every keystroke restarts the ring, so typing never races it; the ring drops back to a plain Enter icon once the box already matches the URL.
+- **The ending:** every bar closes with `SearchCountdownButton` (`src\app\(components)\utils\SearchCountdownButton.tsx`) at `right-2` — the `CornerDownLeft` (Enter) icon, bare, `text-stone-400 hover:text-rose-600`, never a black “Search” pill. While there is something left to search an SVG ring drains around it over the delay; when the ring empties the search fires by itself, and every keystroke restarts it. The bar is a `<form>`, so Enter (or a click) searches immediately.
+- **Public bars** (`/collections`, `/search`, navbar desktop + mobile) are URL-driven: the ring commits the term on `onComplete` and drops back to a plain Enter icon once the box matches the URL.
+- **State-driven bars** (manager products list and global tags, admin audit log, reviews, user manager and settings) keep the hook: `const debounced = useDebouncedValue(input)` plus a `useEffect` on it, with the `setState` calls inside an inner function (see the `react-hooks/set-state-in-effect` note above). The ring mirrors that same pause — `active` is `input.trim() !== applied`, `onComplete` runs the same `runSearch()` the form's `onSubmit` does — and the hook stays as the fallback, so a tab that pauses animations still searches on time.
 - **`/search` hides the navbar search** (desktop form, mobile icon and mobile form): the page's own bar owns the term, so a stale navbar term can never push a different `?q=` behind the shopper's back.
-- **State-driven bars** (manager lists, admin tools) keep the hook: `const debounced = useDebouncedValue(input)` plus a `useEffect` on it, with the `setState` calls inside an inner function (see the `react-hooks/set-state-in-effect` note above).
-- **Bars already wired:** `/collections`, `/search`, navbar (desktop + mobile), manager products list (`ProductListClient`), manager global tags (`GlobalTagsClient`), admin audit log (`AuditLogClient`), admin settings.
-- **End of every search field:** a bare `CornerDownLeft` (Enter) icon button at `right-2` — no background, no border, `text-stone-400 hover:text-rose-600`. Never a black “Search” pill. Clicking it (or pressing Enter) searches immediately, without waiting for the countdown.
-- If a search bar is added somewhere new, reuse `SearchCountdownButton` (URL-driven) or the hook (state-driven) with the same delay — do not copy a `setTimeout` block from another file.
+- **Bars wired:** `/collections`, `/search`, navbar (desktop + mobile), `ProductListClient`, `GlobalTagsClient`, `AuditLogClient`, `ReviewManagerClient`, `UserManagerClient`, admin settings.
+- If a search bar is added somewhere new, reuse `SearchCountdownButton` (plus the hook for state-driven bars) with the same delay — do not copy a `setTimeout` block or a bare Enter icon from another file.
+- **Room for the controls:** the ring is 32 px wide at `right-2`; a clear-X sits at `right-10` and the input keeps `pr-12` (no X) or `pr-20` (with X) so the text never runs under them.
 
 ---
 

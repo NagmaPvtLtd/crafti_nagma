@@ -17,6 +17,7 @@ import PageWrapper from "../../utils/PageWrapper";
 import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
 import { CountBadge, Stars } from "../../utils/ReviewBits";
 import { useDebouncedValue } from "../../utils/Hooks/useDebouncedValue";
+import SearchCountdownButton from "../../utils/SearchCountdownButton";
 import { Link } from "../../../../i18n/routing";
 import { formatRating } from "../../../../utils/Review/formatRating.util";
 import { adminReviewsListResponseSchema } from "../../../../utils/zod-schema/review.schemas.zod";
@@ -38,12 +39,25 @@ export default function ReviewManagerClient() {
   const t = useTranslations("menu.adminReviews");
 
   const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(searchInput);
   const [page, setPage] = useState(1);
 
   const [data, setData] = useState<AdminReviewsListResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+
+  /* The ring on the arrow and the debounce land together; Enter or a click
+     runs the same search now instead of waiting the 1.5 s out. */
+  useEffect(() => {
+    const apply = () => setSearch(debouncedSearch.trim());
+    apply();
+  }, [debouncedSearch]);
+
+  const runSearch = () => {
+    setSearch(searchInput.trim());
+    setPage(1);
+  };
 
   /* ------------------------------ list ------------------------------ */
 
@@ -54,7 +68,7 @@ export default function ReviewManagerClient() {
     try {
       const response = await axios.get<AdminReviewsListResponse>(BASE, {
         params: {
-          search: debouncedSearch.trim() || undefined,
+          search: search || undefined,
           page,
           limit: PAGE_LIMIT,
         },
@@ -70,7 +84,7 @@ export default function ReviewManagerClient() {
     } finally {
       setLoading(false);
     }
-  }, [debouncedSearch, page]);
+  }, [search, page]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -81,7 +95,7 @@ export default function ReviewManagerClient() {
   }, [loadList]);
 
   const hasSearch = searchInput.trim().length > 0;
-  const isFiltered = debouncedSearch.trim().length > 0;
+  const isFiltered = search.length > 0;
 
   const products = useMemo(() => data?.products ?? [], [data]);
 
@@ -114,7 +128,13 @@ export default function ReviewManagerClient() {
         </header>
 
         <div className="mt-5 rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-5">
-          <div className="relative">
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              runSearch();
+            }}
+            className="relative"
+          >
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
             <input
               value={searchInput}
@@ -124,7 +144,7 @@ export default function ReviewManagerClient() {
               }}
               placeholder={t("searchPlaceholder")}
               aria-label={t("searchAria")}
-              className="w-full rounded-xl border border-stone-200 bg-white py-2 pr-9 pl-9 text-xs text-stone-900 placeholder:text-stone-400 transition-colors focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300"
+              className="w-full rounded-xl border border-stone-200 bg-white py-2 pr-20 pl-9 text-xs text-stone-900 placeholder:text-stone-400 transition-colors focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300"
             />
             {hasSearch && (
               <button
@@ -134,12 +154,23 @@ export default function ReviewManagerClient() {
                   setPage(1);
                 }}
                 aria-label={t("clearSearch")}
-                className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer rounded p-1 text-stone-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                className="absolute right-10 top-1/2 -translate-y-1/2 cursor-pointer rounded p-1 text-stone-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
               >
                 <X className="h-3.5 w-3.5" aria-hidden />
               </button>
             )}
-          </div>
+            <SearchCountdownButton
+              value={searchInput}
+              active={
+                searchInput.trim().length > 0 && searchInput.trim() !== search
+              }
+              onComplete={runSearch}
+              label={t("searchAria")}
+              title={t("searchTitle")}
+              size={14}
+              className="absolute right-2 top-1/2 -translate-y-1/2"
+            />
+          </form>
         </div>
 
         <SectionDivider className="my-6" size={11} />
@@ -188,7 +219,7 @@ export default function ReviewManagerClient() {
                 </p>
                 <p className="max-w-sm text-xs leading-relaxed text-stone-500">
                   {isFiltered
-                    ? t("emptyFilteredBody", { search: debouncedSearch.trim() })
+                    ? t("emptyFilteredBody", { search })
                     : t("emptyBody")}
                 </p>
               </div>
