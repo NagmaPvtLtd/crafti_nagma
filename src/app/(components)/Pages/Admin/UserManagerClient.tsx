@@ -17,6 +17,7 @@ import toast from "react-hot-toast";
 
 import getApiErrorMessage from "../../../../utils/Auth/Auth.axiosErrorHelper.util";
 import { useDebouncedValue } from "../../utils/Hooks/useDebouncedValue";
+import SearchCountdownButton from "../../utils/SearchCountdownButton";
 import ErrorState from "../../utils/ErrorState";
 import PageWrapper from "../../utils/PageWrapper";
 import ContactModal from "../../utils/ContactModal";
@@ -114,6 +115,7 @@ export default function UserManagerClient() {
   const [reloadToken, setReloadToken] = useState(0);
 
   const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(searchInput);
   const [role, setRole] = useState<UserRole | "">("");
   const [status, setStatus] = useState<UserStatus | "">("");
@@ -124,6 +126,18 @@ export default function UserManagerClient() {
     name: string;
   } | null>(null);
 
+  /* The ring on the arrow and the debounce land together; Enter or a click
+     runs the same search now instead of waiting the 1.5 s out. */
+  useEffect(() => {
+    const apply = () => setSearch(debouncedSearch.trim());
+    apply();
+  }, [debouncedSearch]);
+
+  const runSearch = () => {
+    setSearch(searchInput.trim());
+    setPage(1);
+  };
+
   useEffect(() => {
     let cancelled = false;
 
@@ -133,7 +147,7 @@ export default function UserManagerClient() {
       try {
         const res = await axios.get<UsersPayload>(BASE, {
           params: {
-            search: debouncedSearch.trim() || undefined,
+            search: search || undefined,
             role: role || undefined,
             status: status || undefined,
             page,
@@ -154,7 +168,7 @@ export default function UserManagerClient() {
     return () => {
       cancelled = true;
     };
-  }, [debouncedSearch, role, status, page, reloadToken, t]);
+  }, [search, role, status, page, reloadToken, t]);
 
   const isSuperAdmin = data?.scope === "super_admin";
 
@@ -230,7 +244,13 @@ export default function UserManagerClient() {
           </div>
 
           <div className="mt-3 flex flex-col gap-2.5 sm:flex-row sm:items-center">
-            <div className="relative flex-1">
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                runSearch();
+              }}
+              className="relative flex-1"
+            >
               <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
               <input
                 value={searchInput}
@@ -240,9 +260,20 @@ export default function UserManagerClient() {
                 }}
                 placeholder={t("searchPlaceholder")}
                 aria-label={t("searchAria")}
-                className="w-full rounded-xl border border-stone-200 bg-white py-2 pr-3 pl-9 text-xs text-stone-900 placeholder:text-stone-400 transition-colors focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300"
+                className="w-full rounded-xl border border-stone-200 bg-white py-2 pr-12 pl-9 text-xs text-stone-900 placeholder:text-stone-400 transition-colors focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300"
               />
-            </div>
+              <SearchCountdownButton
+                value={searchInput}
+                active={
+                  searchInput.trim().length > 0 && searchInput.trim() !== search
+                }
+                onComplete={runSearch}
+                label={t("searchAria")}
+                title={t("searchTitle")}
+                size={14}
+                className="absolute top-1/2 right-2 -translate-y-1/2"
+              />
+            </form>
 
             <select
               value={role}

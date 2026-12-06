@@ -6,7 +6,6 @@ import { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
   Check,
-  CornerDownLeft,
   Loader2,
   Pencil,
   Plus,
@@ -26,6 +25,7 @@ import ConfirmDialog from "../../utils/ConfirmDialog";
 import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
 import { inputClass } from "../../utils/Form/fieldStyles";
 import { useDebouncedValue } from "../../utils/Hooks/useDebouncedValue";
+import SearchCountdownButton from "../../utils/SearchCountdownButton";
 import type {
   TagListItem,
   TagListResponse,
@@ -58,6 +58,10 @@ export default function GlobalTagsClient() {
     const apply = () => setSearch(debouncedSearch.trim());
     apply();
   }, [debouncedSearch]);
+
+  /* The ring on the arrow and the debounce land together; Enter or a click
+     runs the same search now instead of waiting the 1.5 s out. */
+  const runSearch = () => setSearch(searchInput.trim());
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -186,35 +190,43 @@ export default function GlobalTagsClient() {
             </button>
           </form>
 
-          <div className="relative flex-1">
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              runSearch();
+            }}
+            className="relative flex-1"
+          >
             <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
             <input
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder={t("searchPlaceholder")}
               aria-label={t("searchAria")}
-              className={`${inputClass(false)} pr-16 pl-9`}
+              className={`${inputClass(false)} pr-20 pl-9`}
             />
             {searchInput && (
               <button
                 type="button"
                 onClick={() => setSearchInput("")}
                 aria-label={t("clearSearch")}
-                className="absolute top-1/2 right-8 -translate-y-1/2 cursor-pointer rounded-full p-0.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+                className="absolute top-1/2 right-10 -translate-y-1/2 cursor-pointer rounded-full p-0.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
               >
                 <X className="h-3 w-3" />
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => setSearch(searchInput.trim())}
-              aria-label={t("searchBtn")}
+            <SearchCountdownButton
+              value={searchInput}
+              active={
+                searchInput.trim().length > 0 && searchInput.trim() !== search
+              }
+              onComplete={runSearch}
+              label={t("searchBtn")}
               title={t("searchTitle")}
-              className="absolute top-1/2 right-2 inline-flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center text-stone-400 transition-colors hover:text-rose-600"
-            >
-              <CornerDownLeft className="h-3.5 w-3.5" />
-            </button>
-          </div>
+              size={14}
+              className="absolute top-1/2 right-2 -translate-y-1/2"
+            />
+          </form>
 
           <button
             onClick={() => void load()}

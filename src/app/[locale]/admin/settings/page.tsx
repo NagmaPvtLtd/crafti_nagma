@@ -5,7 +5,6 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
-  CornerDownLeft,
   Pencil,
   Plus,
   RefreshCw,
@@ -20,6 +19,7 @@ import {
   SectionEyebrow,
 } from "../../../(components)/utils/SectionDiv";
 import { useDebouncedValue } from "../../../(components)/utils/Hooks/useDebouncedValue";
+import SearchCountdownButton from "../../../(components)/utils/SearchCountdownButton";
 import {
   createSettingSchema,
   Setting,
@@ -49,7 +49,17 @@ export default function SettingsClient() {
   const [draftName, setDraftName] = useState<string>("");
 
   const [query, setQuery] = useState<string>("");
+  const [search, setSearch] = useState<string>("");
   const debouncedQuery = useDebouncedValue(query);
+
+  /* The ring on the arrow and the debounce land together; Enter or a click
+     runs the same filter now instead of waiting the 1.5 s out. */
+  useEffect(() => {
+    const apply = () => setSearch(debouncedQuery.trim());
+    apply();
+  }, [debouncedQuery]);
+
+  const runSearch = () => setSearch(query.trim());
 
   const markBusy = (key: string, value: boolean) =>
     setBusy((prev) => ({ ...prev, [key]: value }));
@@ -58,10 +68,10 @@ export default function SettingsClient() {
     [...list].sort((a, b) => a.field_name.localeCompare(b.field_name));
 
   const filtered = useMemo<Setting[]>(() => {
-    const q = debouncedQuery.trim().toLowerCase();
+    const q = search.toLowerCase();
     if (!q) return rows;
     return rows.filter((r) => r.field_name.toLowerCase().includes(q));
-  }, [rows, debouncedQuery]);
+  }, [rows, search]);
 
   const stats = useMemo(
     () => ({
@@ -352,24 +362,30 @@ export default function SettingsClient() {
 
           {/* Search + Refresh */}
           <div className="mb-3 flex flex-col gap-2 sm:mb-4 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-            <div className="relative w-full sm:max-w-xs">
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                runSearch();
+              }}
+              className="relative w-full sm:max-w-xs"
+            >
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t("searchPlaceholder")}
-                className="w-full cursor-text rounded-full border border-stone-200 bg-white py-2 pl-10 pr-10 text-sm text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-rose-300 focus:ring-1 focus:ring-rose-300"
+                className="w-full cursor-text rounded-full border border-stone-200 bg-white py-2 pl-10 pr-12 text-sm text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-rose-300 focus:ring-1 focus:ring-rose-300"
               />
-              <button
-                type="button"
-                onClick={() => setQuery((value) => value.trim())}
-                aria-label={t("search")}
+              <SearchCountdownButton
+                value={query}
+                active={query.trim().length > 0 && query.trim() !== search}
+                onComplete={runSearch}
+                label={t("search")}
                 title={t("searchTitle")}
-                className="absolute top-1/2 right-2 inline-flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center text-stone-400 transition-colors hover:text-rose-600"
-              >
-                <CornerDownLeft className="h-4 w-4" />
-              </button>
-            </div>
+                size={14}
+                className="absolute top-1/2 right-2 -translate-y-1/2"
+              />
+            </form>
             <button
               onClick={() => void load()}
               className="inline-flex cursor-pointer items-center justify-center gap-2 self-stretch rounded-full border border-rose-200/70 bg-white/70 px-3.5 py-2 text-xs font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50 sm:self-auto"
