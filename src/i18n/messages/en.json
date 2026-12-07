@@ -987,6 +987,50 @@
         "fileUploaded": "File uploaded",
         "fileDeleted": "File deleted"
       }
+    },
+    "placeholders": {
+      "eyebrow": "Admin",
+      "comingSoon": "Coming soon",
+      "enquiries": {
+        "metaTitle": "Enquiries · Admin",
+        "metaDescription": "Customer questions and custom-order requests in one inbox.",
+        "title": "Enquiries",
+        "lead": "Customer questions and custom-order requests will land here, so nothing gets lost in a DM.",
+        "comingSoonBody": "The enquiries inbox is being put together. Until then custom requests still reach us through the contact form and WhatsApp.",
+        "badge": "Inbox opens soon"
+      },
+      "orders": {
+        "metaTitle": "Orders · Admin",
+        "metaDescription": "Every order in one queue — what to craft next, what is packed and what has shipped.",
+        "title": "Orders",
+        "lead": "Every order in one queue — what to craft next, what is packed and what has shipped.",
+        "comingSoonBody": "The order queue is being stitched together. Until then the admin dashboard already counts orders, revenue and the busiest products.",
+        "badge": "Order queue opens soon"
+      },
+      "transactions": {
+        "metaTitle": "Transactions · Admin",
+        "metaDescription": "The money ledger — what came in, what went back out and what is still due.",
+        "title": "Transactions",
+        "lead": "The money ledger — what came in, what went back out and what is still due.",
+        "comingSoonBody": "The transaction ledger is being reconciled. Until then captured payments are broken down by method on the admin dashboard.",
+        "badge": "Ledger opens soon"
+      },
+      "payments": {
+        "metaTitle": "Transactions · Admin",
+        "metaDescription": "Captured, pending and refunded payments, each with the order it belongs to.",
+        "title": "Transactions",
+        "lead": "Captured, pending and refunded payments, each with the order it belongs to.",
+        "comingSoonBody": "Payment reconciliation is being wired up. Until then the admin dashboard already breaks captured payments down by method.",
+        "badge": "Payment desk opens soon"
+      },
+      "discounts": {
+        "metaTitle": "Discounts · Admin",
+        "metaDescription": "Coupon codes, seasonal offers and the rules that decide who gets them.",
+        "title": "Discounts",
+        "lead": "Coupon codes, seasonal offers and the rules that decide who gets them.",
+        "comingSoonBody": "There is no discounts table yet, so there is nothing to manage. The plan is coupon codes that sit alongside the handmade pricing rules.",
+        "badge": "Coupons open soon"
+      }
     }
   },
   "manager": {
@@ -1201,6 +1245,11 @@
       "unitHr": "hr",
       "packagingLabel": "Packaging (₹)",
       "marginLabel": "Margin (%)",
+      "marginHint": "{min} to {max}. A negative margin prices below cost.",
+      "marginClamped": "Margin was outside {min}-{max} and has been clamped.",
+      "lossWarning": "Below cost by {loss} per piece. Fix the answers above.",
+      "belowCostTag": "Below cost",
+      "lossBlocked": "You can't have a loss — this price is under the {cost} cost per piece.",
       "costPerPiece": "Cost per piece",
       "priceAtHourly": "Price at {rate}/hour",
       "suggestedPrice": "Suggested price",
@@ -2019,11 +2068,31 @@
       "notSet": "Not set",
       "email": "Email",
       "emailHint": "Email cannot be changed here",
-      "phoneHint": "+91 followed by 10-digit mobile number",
+      "phoneHint": "10-digit mobile number. We store it with +91.",
       "landmarkPlaceholder": "Nearby landmark",
       "currentPassword": "Current password",
       "newPassword": "New password",
       "confirmPassword": "Re-enter new password",
+      "strengthLabel": "Strength",
+      "strength": {
+        "weak": "Weak",
+        "fair": "Fair",
+        "good": "Good",
+        "strong": "Strong"
+      },
+      "checkpoints": {
+        "requiredTitle": "Must have",
+        "optionalTitle": "For a stronger password",
+        "identityHint": "your email or name",
+        "length": "At least {min} characters",
+        "notBreached": "Not a password seen in data breaches",
+        "notIdentity": "Not built from {name}",
+        "longer": "{strong} characters or more",
+        "case": "Both small and CAPITAL letters",
+        "number": "At least one number",
+        "symbol": "At least one symbol (!@#$…)",
+        "unique": "No repeated pattern like aaaa or 123123"
+      },
       "googleNote": "You signed up with Google. Set a password to login with email.",
       "currentRequired": "Enter your current password",
       "currentWrong": "Current password is incorrect",

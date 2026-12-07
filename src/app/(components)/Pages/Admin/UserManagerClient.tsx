@@ -16,6 +16,7 @@ import {
 import toast from "react-hot-toast";
 
 import getApiErrorMessage from "../../../../utils/Auth/Auth.axiosErrorHelper.util";
+import { formatIndianPhone } from "../../../../utils/Auth/Auth.phone.util";
 import { useDebouncedValue } from "../../utils/Hooks/useDebouncedValue";
 import SearchCountdownButton from "../../utils/SearchCountdownButton";
 import ErrorState from "../../utils/ErrorState";
@@ -390,7 +391,7 @@ export default function UserManagerClient() {
                               aria-label={t("contactAria", { name: user.name })}
                               className="cursor-pointer text-left text-[11px] text-stone-400 underline-offset-2 transition-colors hover:text-rose-600 hover:underline"
                             >
-                              +91 {user.phone}
+                              {formatIndianPhone(user.phone)}
                             </button>
                           )}
                         </div>

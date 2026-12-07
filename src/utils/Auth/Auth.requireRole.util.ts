@@ -50,14 +50,23 @@
  *
  * LOGS
  * ────
- *   Every line is prefixed with [AUTH] for easy filtering.
+ *   Every line is prefixed with [AUTH] for easy filtering, and only a
+ *   refused request is logged at the request level: the per-request
+ *   "checking" and "allowed" lines are DEBUG_AUTH-only, so production
+ *   logs carry denials (the thing worth alerting on) and nothing else.
  *   The route label is auto-derived from the caller's file path
  *   (e.g. "app/api/admin/settings/route.ts") unless you pass
  *   `label` explicitly.
  *
+ *   The account is identified as `id=… email=<hash>`, never by the raw
+ *   address, so log files stay free of personal data. Allowed requests
+ *   are already recorded by the audit log, which is the place a support
+ *   engineer looks when they need the address.
+ *
  * ═════════════════════════════════════════════════════════════════════
  */
 
+import { createHash } from "node:crypto";
 import { getServerSession } from "next-auth";
 import type { Session } from "next-auth";
 import { NextResponse } from "next/server";
@@ -66,6 +75,39 @@ import type { UserRole } from "../../types/User/UserRow.types";
 import type { UserSession } from "../../types/User/UserSession.types";
 import { authOptions } from "../../app/api/auth/[...nextauth]/route";
 import { getPool } from "../../lib/Database/main.db";
+
+/* ------------------------------------------------------------------ */
+/*  Logging                                                            */
+/* ------------------------------------------------------------------ */
+
+/* Set `DEBUG_AUTH=1` (or `true`) to also log every request that passes.
+   Left unset, only refusals reach stdout. */
+const DEBUG_AUTH = ["1", "true", "yes", "on"].includes(
+  (process.env.DEBUG_AUTH ?? "").trim().toLowerCase(),
+);
+
+/**
+ * @brief Names the caller in a log line without writing their email to disk.
+ *
+ * @function describeEmail
+ * @description A truncated SHA-256 of the lower-cased address is stable enough to
+ *              correlate several refusals from the same account in a log search,
+ *              and opaque enough that the log is not a list of customer emails.
+ *
+ * @param {string | null | undefined} email - Address from the session
+ *
+ * @returns {string} `email=<10 hex chars>`, or `email=unknown` when absent
+ */
+function describeEmail(email: string | null | undefined): string {
+  if (!email) return "email=unknown";
+
+  const hash = createHash("sha256")
+    .update(email.trim().toLowerCase())
+    .digest("hex")
+    .slice(0, 10);
+
+  return `email=${hash}`;
+}
 
 /* ------------------------------------------------------------------ */
 /*  Role hierarchy                                                     */
@@ -132,7 +174,11 @@ export async function requireRole(
   allowed: UserRole[],
   options: GuardOptions = {},
 ): Promise<GuardResult> {
-  const { label = deriveRouteLabel(), allowHigherRoles = true, forbiddenMessage } = options;
+  const {
+    label = deriveRouteLabel(),
+    allowHigherRoles = true,
+    forbiddenMessage,
+  } = options;
 
   /* ---- 0. sanity check the caller -------------------------------- */
   if (!Array.isArray(allowed) || allowed.length === 0) {
@@ -148,7 +194,11 @@ export async function requireRole(
     };
   }
 
-  console.log(`[AUTH - CHECKING] ➤ ${label} — required: ${allowed.join(", ")}`);
+  if (DEBUG_AUTH) {
+    console.log(
+      `[AUTH - CHECKING] ➤ ${label} — required: ${allowed.join(", ")}`,
+    );
+  }
 
   /* ---- 1. read the session -------------------------------------- */
   let session: Session | null = null;
@@ -175,7 +225,7 @@ export async function requireRole(
   }
 
   const { id, email, role, status } = session.user;
-  const who = `id=${id} email=${email} role=${role} status=${status}`;
+  const who = `id=${id} ${describeEmail(email)} role=${role} status=${status}`;
 
   /* ---- 3. inactive / banned → 403 ------------------------------- */
   if (status !== "active") {
@@ -216,7 +266,10 @@ export async function requireRole(
     );
     return {
       ok: false,
-      response: NextResponse.json({ error: forbiddenMessage ?? "Forbidden" }, { status: 403 }),
+      response: NextResponse.json(
+        { error: forbiddenMessage ?? "Forbidden" },
+        { status: 403 },
+      ),
     };
   }
 
@@ -266,7 +319,9 @@ export async function requireRole(
   }
 
   /* ---- 7. granted ----------------------------------------------- */
-  console.log(`[AUTH - ALLOW] >_ ${label} — access granted | ${who}`);
+  if (DEBUG_AUTH) {
+    console.log(`[AUTH - ALLOW] >_ ${label} — access granted | ${who}`);
+  }
 
   return { ok: true, session };
 }

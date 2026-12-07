@@ -65,7 +65,9 @@ export function productiveHoursPerMonth(
   daysPerMonth: number,
 ): number {
   const hours =
-    Math.max(0, hoursPerDay) * Math.max(0, daysPerMonth) * PRODUCTIVE_HOUR_SHARE;
+    Math.max(0, hoursPerDay) *
+    Math.max(0, daysPerMonth) *
+    PRODUCTIVE_HOUR_SHARE;
   return Math.round(hours * 10) / 10;
 }
 
@@ -93,17 +95,100 @@ export interface QuizPriceInput {
 
 /** @brief What one piece costs to make (material + labour + packaging). */
 export function quizCost(input: QuizPriceInput): number {
-  const labour = (Math.max(0, input.minutes) / 60) * Math.max(0, input.hourlyRate);
+  const labour =
+    (Math.max(0, input.minutes) / 60) * Math.max(0, input.hourlyRate);
   const cost =
     Math.max(0, input.materialCost) + labour + Math.max(0, input.packagingCost);
   return Math.round(cost * 100) / 100;
 }
 
-/** @brief Suggested selling price: cost plus margin. */
-export function quizPrice(input: QuizPriceInput): number {
+/**
+ * Margin the quiz will compute with, in percent. A negative margin is allowed
+ * on purpose: it is how the admin sees that the current answers price a piece
+ * below what it costs to make. The floor keeps the price at ₹0 instead of a
+ * negative number, and the ceiling stops a mis-typed labour hour (say 900% by
+ * accident) from turning into an absurd suggestion nobody asked to see.
+ */
+export const QUIZ_MARGIN_PERCENT = { min: -100, max: 1000 } as const;
+
+/**
+ * @brief Keeps a margin inside the range the quiz can reason about.
+ *
+ * @function clampMarginPercent
+ * @description `NaN`/`Infinity` read as 0, so a cleared field never poisons the
+ *              price. Everything else lands in `QUIZ_MARGIN_PERCENT`.
+ *
+ * @param {number} value - Raw margin in percent, possibly negative
+ *
+ * @returns {number} Margin between -100 and 1000
+ */
+export function clampMarginPercent(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(
+    QUIZ_MARGIN_PERCENT.max,
+    Math.max(QUIZ_MARGIN_PERCENT.min, value),
+  );
+}
+
+/**
+ * What the quiz shows besides the price: whether the margin had to be clamped
+ * and whether the current answers sell at a loss.
+ */
+export interface QuizPriceBreakdown {
+  /** Cost of one piece, as `quizCost` computed it. */
+  cost: number;
+  /** Selling price after the margin, clamped to ₹0 and above. */
+  price: number;
+  /** Margin actually used — the clamped value, not the raw input. */
+  marginPercent: number;
+  /** `true` when the raw margin was outside `QUIZ_MARGIN_PERCENT`. */
+  marginClamped: boolean;
+  /** `price - cost`; negative means a loss on every piece. */
+  profitPerPiece: number;
+  /** `true` while the price does not cover the cost. */
+  isLoss: boolean;
+}
+
+/**
+ * @brief Everything the pricing quiz needs to show one price honestly.
+ *
+ * @function quizPriceBreakdown
+ * @description `quizPrice` clamped the margin to zero, so a negative margin
+ *              silently became "sell at cost" and the admin never learned the
+ *              inputs were wrong. The breakdown keeps the loss visible — the UI
+ *              flags it and refuses to apply a below-cost price — while the
+ *              stored price can still never be negative.
+ *
+ * @param {QuizPriceInput} input - Material, labour, packaging and margin
+ *
+ * @returns {QuizPriceBreakdown} Cost, price, clamped margin and the loss flags
+ */
+export function quizPriceBreakdown(input: QuizPriceInput): QuizPriceBreakdown {
   const cost = quizCost(input);
-  const price = cost * (1 + Math.max(0, input.marginPercent) / 100);
-  return Math.round(price * 100) / 100;
+  const marginPercent = clampMarginPercent(input.marginPercent);
+  const rawPrice = cost * (1 + marginPercent / 100);
+  const price = Math.round(Math.max(0, rawPrice) * 100) / 100;
+
+  return {
+    cost,
+    price,
+    marginPercent,
+    marginClamped: marginPercent !== input.marginPercent,
+    profitPerPiece: Math.round((price - cost) * 100) / 100,
+    isLoss: price < cost,
+  };
+}
+
+/**
+ * @brief Suggested selling price: cost plus margin.
+ *
+ * @description Thin wrapper over `quizPriceBreakdown`, kept for the callers that
+ *              only need the number. A negative margin now lowers the price
+ *              instead of being clamped away, so callers that care must read the
+ *              breakdown rather than assume the price covers the cost.
+ */
+export function quizPrice(input: QuizPriceInput): number {
+  return quizPriceBreakdown(input).price;
 }
 
 /**
@@ -119,7 +204,9 @@ export function roundQuizPrice(price: number, mode: QuizRounding): number {
 
   const step = 100;
   const snapped =
-    (mode === "floor" ? Math.floor((price + 1) / step) : Math.ceil((price + 1) / step)) *
+    (mode === "floor"
+      ? Math.floor((price + 1) / step)
+      : Math.ceil((price + 1) / step)) *
       step -
     1;
 

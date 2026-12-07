@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import NextAuth, {
   NextAuthOptions,
   DefaultSession,
@@ -57,28 +58,68 @@ const TOGGLE_NEW_USER_BLOCKED: string = "backend:new_user_not_allowed_to_login";
 /*  Helpers                                                                   */
 /* -------------------------------------------------------------------------- */
 
+/** Characters a generated guest surname is built from — no I/O/0/1 to keep it readable. */
+const GUEST_SUFFIX_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/** Suffix length that makes a collision between two unnamed accounts unlikely. */
+const GUEST_SUFFIX_LENGTH = 6;
+
+/**
+ * @brief Builds the random surname given to a customer whose Google account has no name.
+ *
+ * @function randomGuestSuffix
+ * @description Six characters from a 32-character alphabet. `randomInt` draws with the
+ *              platform CSPRNG, so two first-time sign-ins on the same second still get
+ *              different names.
+ *
+ * @returns {string} Six uppercase letters/digits
+ */
+function randomGuestSuffix(): string {
+  let suffix = "";
+
+  for (let index = 0; index < GUEST_SUFFIX_LENGTH; index += 1) {
+    suffix += GUEST_SUFFIX_ALPHABET[randomInt(GUEST_SUFFIX_ALPHABET.length)];
+  }
+
+  return suffix;
+}
+
 /**
  * Splits a Google display name into first and last name
  *
  * @function splitFullName
- * @description Splits on the last space so multi-word first names stay intact. An empty name
- *              becomes "Customer" with no last name, and a single word becomes the first name.
+ * @description Splits on the last space so multi-word first names stay intact, and a single
+ *              word becomes the first name. Google sometimes returns no display name at all
+ *              (workspace accounts without a name). Storing the literal "Customer" with a
+ *              NULL surname there gives every such account the same blank-looking row, so
+ *              the missing name becomes "Customer" + a random six-character suffix —
+ *              the customer replaces it on their first profile visit.
  *
- * @param {string} fullName - Display name from the Google profile
+ * @param {string} fullName - Display name from the Google profile, possibly empty
  *
- * @returns {{ firstName: string, lastName: string | null }} Name parts for the `users` row
+ * @returns {{ firstName: string, lastName: string, fullName: string }} Parts for the `users` row;
+ *          `fullName` is the display name to store
  */
 function splitFullName(fullName: string): {
   firstName: string;
-  lastName: string | null;
+  lastName: string;
+  fullName: string;
 } {
-  const trimmed = fullName.trim();
-  if (!trimmed) return { firstName: "Customer", lastName: null };
+  const trimmed = fullName.trim().replace(/\s+/g, " ");
+
+  if (!trimmed) {
+    const suffix = randomGuestSuffix();
+    const guestName = `Customer ${suffix}`;
+    return { firstName: "Customer", lastName: suffix, fullName: guestName };
+  }
+
   const idx = trimmed.lastIndexOf(" ");
-  if (idx === -1) return { firstName: trimmed, lastName: null };
+  if (idx === -1) return { firstName: trimmed, lastName: "", fullName: trimmed };
+
   return {
     firstName: trimmed.slice(0, idx).trim() || "Customer",
-    lastName: trimmed.slice(idx + 1).trim() || null,
+    lastName: trimmed.slice(idx + 1).trim(),
+    fullName: trimmed,
   };
 }
 
@@ -395,11 +436,18 @@ const authOptions: NextAuthOptions = {
       const {
         email,
         sub: googleId,
-        name: fullName,
+        name: googleName,
         picture: googlePicture,
       } = parsed.data;
 
-      const { firstName, lastName } = splitFullName(fullName);
+      /* `displayName` carries the "Customer XXXXXX" fallback for a Google
+         account with no name; the raw `googleName` is what the existing-user
+         update writes, so a missing name never wipes one already stored. */
+      const {
+        firstName,
+        lastName,
+        fullName: displayName,
+      } = splitFullName(googleName);
       const now = getCurrentDateTime();
 
       const conn = await pool.getConnection();
@@ -514,11 +562,11 @@ const authOptions: NextAuthOptions = {
             `UPDATE users
                 SET google_id = COALESCE(google_id, ?),
                     google_profile_picture = ?,
-                    full_name = ?,
+                    full_name = COALESCE(NULLIF(?, ''), full_name),
                     email_verified = TRUE,
                     updated_at = ?
               WHERE id = ?`,
-            [googleId, googlePicture, fullName, now, googleLink.id],
+            [googleId, googlePicture, googleName, now, googleLink.id],
           );
 
           console.log(`[AUTH - SIGNIN] >_ existing user | ${email}`);
@@ -547,8 +595,8 @@ const authOptions: NextAuthOptions = {
             [
               newId,
               firstName,
-              lastName,
-              fullName,
+              lastName || null,
+              displayName,
               email,
               null,
               googleId,

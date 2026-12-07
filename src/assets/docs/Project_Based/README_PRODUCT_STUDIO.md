@@ -91,6 +91,13 @@ Rules enforced in the APIs:
   Making time carries a small **min / hr** select next to the input; switching the
   unit rewrites the shown number (90 → 1.5) while the cost model always receives
   minutes.
+- Margin keeps its sign (`-100` … `1000`, clamped by `QUIZ_MARGIN_PERCENT`),
+  because a negative margin is how the admin sees the answers price a piece
+  below cost. `quizPriceBreakdown` returns cost, price, the clamped margin and
+  `isLoss`; `quizPrice` is only the number from it.
+- A below-cost suggestion is shown, flagged on the step-2 summary and on every
+  rounding mode that lands under the cost — but **never applied**: "Use" is
+  disabled until the admin fixes the answers. No loss, no price.
 - Step 3 — floor / ceil / original ending, or a typed final price.
 - Step 1's three answers are remembered for the tab session in `sessionStorage`
   under `crafti:pricing-quiz:labour`: written on every edit, read in `openQuiz`
@@ -364,6 +371,13 @@ colourways, so its count is whatever RED + BLUE can still ship.
 
 ## Version
 
+- **1.100.119** — The pricing quiz can no longer hand back a loss-making
+  price: the margin keeps its sign and is clamped to `-100` … `1000`
+  (`QUIZ_MARGIN_PERCENT`), `quizPriceBreakdown` reports the cost, the price,
+  the clamped margin and `isLoss`, a below-cost suggestion is flagged on the
+  summary and on every rounding mode that lands under cost, and **Use** stays
+  disabled until the inputs are fixed. The making-time unit select now
+  matches the height of the field beside it.
 - **1.100.118** — Four dashboards, one per role. The profile menu gains a
   **Dashboard** entry for the customer account hub at `/dashboard`; **Admin
   Dashboard** moves to `/admin/dashboard` under the Admin section (it was

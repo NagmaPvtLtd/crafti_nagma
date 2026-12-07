@@ -60,6 +60,12 @@ The migration creates `user_sessions`, then drops the old shared
    profile changes when they refresh that API; no profile-to-JWT synchronization
    or extra per-request profile query is added.
 
+7. `requireRole` logs a line only when it refuses a request. The per-request
+   "checking" and "allowed" lines are behind `DEBUG_AUTH=1`; production logs
+   therefore carry denials and nothing else. Refusals name the account as
+   `id=<user id> email=<10-char sha256>`, never the raw address, so log files
+   (and whatever ships them off the box) hold no personal data.
+
 Files: `src/app/api/auth/[...nextauth]/route.ts`,
 `src/utils/Auth/Auth.requireRole.util.ts`,
 `src/app/api/auth/profile/update/route.ts`, `src/types/User/JWT.types.ts`,
@@ -95,6 +101,21 @@ Files: `src/utils/Auth/Auth.loginCooldown.util.ts` (pure, browser-safe),
 `src/app/api/auth/profile/update/route.ts`, `src/proxy.ts`,
 `src/app/(components)/Pages/LoginClient.tsx`,
 `src/lib/Database/Migrations/20261128101121314_password_attempt_state.sql`.
+
+## Password policy
+
+- One pure util, `src/utils/Auth/Auth.passwordPolicy.util.ts`, is the policy:
+  8-character minimum, a local blocklist of ~180 breached passwords (no
+  third-party lookup), and a refusal to reuse the account's email local part
+  or name. The browser form and `POST /api/auth/profile/update` both call
+  `checkNewPassword`, so the form cannot submit what the route rejects.
+- `profileUpdateSchema` checks the password alone; the account-aware half runs
+  in the route with the signed-in row's email and name.
+- The form shows a live 4-segment meter plus a two-column checklist:
+  **Must have** (the three rules the route enforces) and **For a stronger
+  password** (12+ characters, mixed case, a number, a symbol, no repeated
+  pattern — what carries the score to "Strong"). Satisfied lines are struck
+  through and greyed out rather than removed.
 
 ## Runtime checks
 

@@ -34,8 +34,9 @@ directly.
 
 ## What the screen shows
 
-- Stored profile photo with initials fallback, display name, email, clickable phone,
-  role, status, profile-completion badge, password badge, verified mark and join date.
+- Stored profile photo with initials fallback, display name, email, clickable phone
+  (always shown in its stored `+91XXXXXXXXXX` form via `formatIndianPhone`), role,
+  status, profile-completion badge, password badge, verified mark and join date.
 - Clicking a phone number opens the shared contact modal with Call and WhatsApp
   actions for that number.
 - Accounts are sorted A-Z by display name.
