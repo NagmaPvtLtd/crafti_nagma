@@ -235,14 +235,14 @@ The `manager` children map 1:1 to the screens under `src/app/[locale]/manager`:
 ### 5.3 ICU placeholders — the #1 source of runtime crashes
 
 ```json
-"onlyNLeft": "Only {stock} left in stock!"
-"onlyNLeft": "सिर्फ {stock} पीस बचे हैं!"
+"minOrderNote": "Minimum order: {min} pieces."
+"minOrderNote": "न्यूनतम ऑर्डर: {min} पीस।"
 ```
 
 ```tsx
-t("onlyNLeft", { stock: 12 });                // ✅ formatted by next-intl
-t("onlyNLeft");                              // ❌ FORMATTING_ERROR
-t("onlyNLeft").replace("{stock}", "12");     // ❌ crashes before the replace
+t("minOrderNote", { min: 3 });                // ✅ formatted by next-intl
+t("minOrderNote");                            // ❌ FORMATTING_ERROR
+t("minOrderNote").replace("{min}", "3");      // ❌ crashes before the replace
 ```
 
 Never hand-roll `.replace()` on a translated string. TypeScript will **not**

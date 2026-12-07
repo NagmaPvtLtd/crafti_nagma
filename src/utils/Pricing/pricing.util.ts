@@ -72,12 +72,26 @@ export function productiveHoursPerMonth(
   return Math.round(hours * 10) / 10;
 }
 
-/** @brief Monthly labour cost spread over the productive hours it buys. */
+/**
+ * @brief Monthly labour cost spread over the productive hours it buys.
+ *
+ * @description
+ * `null` means "cannot be known", never zero: with 0 or fewer productive hours
+ * there is no divisor, and returning ₹0/hour used to make labour vanish from
+ * the cost, so the quiz quietly suggested a price below what the piece costs.
+ * Callers refuse to move on until the hours are filled in instead.
+ *
+ * @param {number} monthlySalary - What the month of work is paid
+ * @param {number} productiveHours - Billed hours in that month (must be > 0)
+ *
+ * @returns {number | null} ₹ per productive hour, or `null` when it cannot be computed
+ */
 export function hourlyLabourRate(
   monthlySalary: number,
   productiveHours: number,
-): number {
-  if (!(monthlySalary > 0) || !(productiveHours > 0)) return 0;
+): number | null {
+  if (!Number.isFinite(monthlySalary) || monthlySalary <= 0) return null;
+  if (!Number.isFinite(productiveHours) || productiveHours <= 0) return null;
   return monthlySalary / productiveHours;
 }
 
@@ -86,16 +100,31 @@ export interface QuizPriceInput {
   materialCost: number;
   /** Minutes of productive work one piece takes. */
   minutes: number;
-  /** Hourly labour rate from `hourlyLabourRate`. */
-  hourlyRate: number;
+  /**
+   * Hourly labour rate from `hourlyLabourRate`. When that returns `null` the
+   * rate is unknown, and `quizCost` refuses to price the piece instead of
+   * treating labour as free.
+   */
+  hourlyRate: number | null;
   /** Packaging for one piece. */
   packagingCost: number;
   /** Markup over cost, in percent. */
   marginPercent: number;
 }
 
-/** @brief What one piece costs to make (material + labour + packaging). */
+/**
+ * @brief What one piece costs to make (material + labour + packaging).
+ *
+ * @description
+ * `NaN` means the cost cannot be known yet — no hourly rate, no making time. It
+ * is never 0, because a ₹0 cost would let every price through the loss check.
+ */
 export function quizCost(input: QuizPriceInput): number {
+  if (input.hourlyRate === null || !Number.isFinite(input.hourlyRate)) {
+    return NaN;
+  }
+  if (!Number.isFinite(input.minutes) || input.minutes <= 0) return NaN;
+
   const labour =
     (Math.max(0, input.minutes) / 60) * Math.max(0, input.hourlyRate);
   const cost =

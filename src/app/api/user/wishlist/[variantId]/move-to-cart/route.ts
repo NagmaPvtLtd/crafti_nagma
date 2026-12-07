@@ -24,6 +24,8 @@ interface MoveRow extends RowDataPacket {
   max_order_qty: number | string | null;
   variant_status: "active" | "inactive";
   product_status: "active" | "inactive";
+  moved_to_cart_at: string | null;
+  in_cart_quantity: number | string;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -44,6 +46,13 @@ interface MoveRow extends RowDataPacket {
  *              cart is not the same as giving up on it. The wishlist payload comes back, so
  *              the page never refetches.
  *
+ *              `moved_to_cart_at` means "last moved", not "moved once": every later move
+ *              rewrites it, so shopping for the same piece twice keeps its history honest.
+ *              The card decides what to offer from the cart itself (`inCartQuantity`), not
+ *              from that stamp - a version bought and later removed from the cart is
+ *              available again. A request for a version already in the cart changes nothing
+ *              and answers `alreadyInCart: true` instead of pretending to move it.
+ *
  * @param {NextRequest} _req - Unused; the version is in the path
  * @param {Object} context - Next.js route context
  * @param {Promise<{ variantId: string }>} context.params - `product_variants.id` from the path
@@ -51,9 +60,12 @@ interface MoveRow extends RowDataPacket {
  *
  * @returns {Promise<NextResponse>} JSON response with the wishlist after the move:
  *   - ok: always `true`
- *   - items: every saved version, newest first - the moved row is still present
+ *   - items: every saved version, newest first - the moved row is still present, with
+ *            `inCartQuantity` and `movedToCartAt`
  *   - summary: `itemCount`, `availableCount`, `unavailableCount`
  *   - variantIds: the saved variant ids
+ *   - alreadyInCart: `true` only when the version was already in the cart, so nothing
+ *                    was added
  *
  * @throws {400} "That version reference is not valid" - shorter than 2 or longer than 40 chars
  * @throws {400} `MIN_ORDER` - the cart line would end below `min_order_qty`
@@ -69,16 +81,18 @@ interface MoveRow extends RowDataPacket {
  *   1. Authenticate with `requireAuth()` and read the trusted user id
  *   2. Read `variantId` from the path and length-check it (2-40 chars) -> 400
  *   3. Initialize the pool, take a connection and begin a transaction
- *   4. Select the wishlist row joined to its variant and product, `FOR UPDATE`; missing ->
- *      404 `NOT_SAVED`
+ *   4. Select the wishlist row joined to its cart, variant and product, `FOR UPDATE`,
+ *      carrying the quantity already in the cart; missing -> 404 `NOT_SAVED`
  *   5. Inactive product or version -> 409 `PRODUCT_UNAVAILABLE`
  *   6. Hidden stock or `stock <= 0` -> 409 `OUT_OF_STOCK`
  *   7. Add the smallest legal order (`min_order_qty`, at least 1, capped at the maximum) with
  *      `addVariantToCart()`; any failure rolls back and is returned as-is,
  *      so `MIN_ORDER` / `MAX_ORDER` surface as 400 and `CART_UNAVAILABLE` as 500
- *   8. Stamp `moved_to_cart_at` on the wishlist row, commit
- *   9. Reload the whole wishlist, return 200 with `no-store`
- *  10. Release the connection in `finally`
+ *   8. A version already in the cart: commit nothing, return the payload with
+ *      `alreadyInCart: true`
+ *   9. Stamp `moved_to_cart_at` on the wishlist row, commit
+ *  10. Reload the whole wishlist, return 200 with `no-store`
+ *  11. Release the connection in `finally`
  */
 export async function POST(_req: NextRequest, context: VariantRouteContext) {
   const guard = await requireAuth({
@@ -102,6 +116,11 @@ export async function POST(_req: NextRequest, context: VariantRouteContext) {
 
     const [rows] = await conn.query<MoveRow[]>(
       `SELECT wi.id,
+              wi.moved_to_cart_at,
+              COALESCE((SELECT ci.quantity
+                          FROM cart_items ci
+                         WHERE ci.cart_id = c.id
+                           AND ci.variant_id = wi.variant_id), 0) AS in_cart_quantity,
               v.sku,
               ${effectiveStockSql("v")} AS stock,
               v.hide_stock,
@@ -110,6 +129,7 @@ export async function POST(_req: NextRequest, context: VariantRouteContext) {
               v.status AS variant_status,
               p.status AS product_status
          FROM wishlist_items wi
+         JOIN carts c            ON c.user_id = wi.user_id
          JOIN product_variants v ON v.id = wi.variant_id
          JOIN products p         ON p.id = v.product_id
         WHERE wi.user_id = ? AND wi.variant_id = ?
@@ -142,6 +162,20 @@ export async function POST(_req: NextRequest, context: VariantRouteContext) {
     if (units <= 0) {
       await conn.rollback();
       return apiError(409, "OUT_OF_STOCK", "Out of stock");
+    }
+
+    /* The card already says "in your cart" and offers no move button, so a second
+       request means a stale tab or a hand-made call - never a silent no-op. It still
+       moves nothing new, so answer `alreadyInCart` and let the client refresh
+       instead of claiming a move that changed nothing. */
+    if (Number(row.in_cart_quantity ?? 0) > 0) {
+      await conn.commit();
+
+      const payload = await loadWishlist(conn, userId);
+      return NextResponse.json(
+        { ...payload, alreadyInCart: true as const },
+        { headers: { "Cache-Control": "no-store" } },
+      );
     }
 
     /* A cart line can never end below the maker's minimum, so a move adds the

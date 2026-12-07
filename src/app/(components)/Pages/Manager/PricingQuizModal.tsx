@@ -166,10 +166,14 @@ export default function PricingQuizButton({
     toNumber(hoursPerDay),
     toNumber(daysPerMonth),
   );
+  /* `null` = the answers do not define a rate. Never ₹0, which would make
+     labour free and suggest a price below cost. */
   const hourlyRate = hourlyLabourRate(
     toNumber(monthlySalary),
     productiveHours,
   );
+  const hasHourlyRate = hourlyRate !== null;
+  const rate = hourlyRate ?? 0;
 
   /** The cost model always works in minutes, whatever unit is on screen. */
   const makingMinutes =
@@ -202,6 +206,10 @@ export default function PricingQuizButton({
      and fix the inputs before the quiz hands a number back. */
   const isLoss = breakdown.isLoss && cost > 0;
 
+  /* An unknown rate (no productive hours) or no making time leaves the cost
+     undefined; nothing can be priced then, and step 3 has to say why. */
+  const costReady = Number.isFinite(cost) && cost > 0;
+
   const roundedPrice = roundQuizPrice(
     suggested,
     rounding === "custom" ? "original" : rounding,
@@ -213,7 +221,9 @@ export default function PricingQuizButton({
 
   const chosenIsLoss = cost > 0 && chosenPrice < cost;
 
-  const canContinue = step === 0 ? hourlyRate > 0 : cost > 0;
+  /* Step 2 needs a real cost, not just a cost field: `quizCost` returns `NaN`
+     until there is an hourly rate and a making time. */
+  const canContinue = step === 0 ? hasHourlyRate : costReady;
 
   /** Any edit to a step 1 answer is remembered for the next opening. */
   const updateLabour = (patch: Partial<LabourAnswers>) => {
@@ -344,7 +354,7 @@ export default function PricingQuizButton({
                     {t("hourlyRate")}
                   </p>
                   <p className="mt-0.5 text-2xl font-semibold tabular-nums text-stone-900">
-                    {money(hourlyRate)}
+                    {hasHourlyRate ? money(rate) : "—"}
                     <span className="text-sm font-normal text-stone-500">
                       {" "}
                       {t("perHour")}
@@ -449,7 +459,7 @@ export default function PricingQuizButton({
               </div>
               <div className="mt-1 flex items-baseline justify-between gap-3">
                 <span className="text-[11px] text-stone-500">
-                  {t("priceAtHourly", { rate: money(hourlyRate) })}
+                  {t("priceAtHourly", { rate: money(rate) })}
                 </span>
                 <span className="font-semibold tabular-nums text-stone-900">
                   {money(suggested)}
@@ -460,6 +470,11 @@ export default function PricingQuizButton({
                   {t("lossWarning", {
                     loss: money(Math.abs(breakdown.profitPerPiece)),
                   })}
+                </p>
+              )}
+              {!Number.isFinite(cost) && (
+                <p className="mt-2 text-[11px] leading-relaxed text-amber-700">
+                  {t("costIncomplete")}
                 </p>
               )}
               {breakdown.marginClamped && (
@@ -487,6 +502,16 @@ export default function PricingQuizButton({
                 {t("perPiece")}
               </p>
             </div>
+
+            {!costReady && (
+              <div className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-3 py-2.5 text-[11px] leading-relaxed text-amber-800">
+                {!hasHourlyRate ? (
+                  <p>{t("rateRequired")}</p>
+                ) : (
+                  <p>{t("costIncomplete")}</p>
+                )}
+              </div>
+            )}
 
             <div className="grid grid-cols-3 gap-2">
               {(Object.keys(ROUNDING_KEYS) as QuizRounding[]).map((mode) => {
@@ -528,7 +553,10 @@ export default function PricingQuizButton({
               })}
             </div>
 
-            <QuizField label={t("finalPrice")}>
+            <QuizField
+              label={t("finalPrice")}
+              hint={!costReady ? t("costBlocksPrice") : undefined}
+            >
               <input
                 inputMode="decimal"
                 value={chosenInput}

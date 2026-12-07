@@ -10,6 +10,7 @@ import { getCurrentDateTime } from "../../../../../utils/ValueFetcher/getDateTim
 import { auditLog } from "../../../../../services/AuditLog.service";
 import {
   clearPasswordAttempts,
+  readPasswordAttemptState,
   recordFailedPasswordAttempt,
 } from "../../../../../utils/Auth/Auth.loginGuard.util";
 import {
@@ -196,12 +197,22 @@ export async function POST(req: NextRequest) {
           );
         }
 
+        /* Same shape as the login route: read the failure counter on an
+           autocommit query, then verify outside the transaction, because bcrypt
+           holds the event loop for ~250 ms and the row lock would be held with
+           no progress (ticket M11). */
+        const attemptPlan = await readPasswordAttemptState(pool, dbUser.id);
+
         const ok = await bcrypt.compare(
           data.currentPassword,
           dbUser.password_hash,
         );
         if (!ok) {
-          const result = await recordFailedPasswordAttempt(conn, dbUser.id);
+          const result = await recordFailedPasswordAttempt(
+            conn,
+            dbUser.id,
+            attemptPlan ?? undefined,
+          );
           if (result?.cooldownTill) {
             return NextResponse.json(
               { error: loginCooldownMessage(result.cooldownTill) },

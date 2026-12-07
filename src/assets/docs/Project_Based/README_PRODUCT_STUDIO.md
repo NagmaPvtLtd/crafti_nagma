@@ -90,6 +90,12 @@ Rules enforced in the APIs:
   rate (`productiveHoursPerMonth` already applies `PRODUCTIVE_HOUR_SHARE = 0.85`).
   Working days are clamped to **31** (digits only via `clampDaysPerMonth`), so a
   month can never hold 45 days.
+- **No hours, no rate.** `hourlyLabourRate` returns `null` — never ₹0 — when the
+  salary or the productive hours are ≤ 0, because a ₹0 rate makes labour free and
+  the quiz would suggest a price below cost. Step 1 then shows "—" and refuses
+  to continue until the three answers define a rate; `quizCost` returns `NaN`
+  (not 0) while the rate or the making time is missing, and step 3 says which
+  input is missing instead of offering a price.
 - Step 2 — material, making time, packaging, margin → cost per piece and price.
   Making time carries a small **min / hr** select next to the input; switching the
   unit rewrites the shown number (90 → 1.5) while the cost model always receives
@@ -391,13 +397,29 @@ colourways, so its count is whatever RED + BLUE can still ship.
 
 ## Version
 
+- **1.100.124** — Moving a saved piece to the cart stops being one-shot.
+  `moved_to_cart_at` is rewritten on every move (it means *last moved*), the wishlist
+  payload carries the quantity already in the cart, and the card swaps the move button
+  for an "In your cart" link instead of offering a no-op. A request for a version that
+  is already there changes nothing and answers `alreadyInCart`.
+- **1.100.123** — A failed audit write is a visible gap, not silence. Routes keep
+  swallowing `auditLog.log` failures so the admin's action still succeeds, but the
+  service now counts each lost row (`AuditGap`), and `/admin/audit-logs` shows an
+  "N actions succeeded without an audit row" banner — last failure time, plus the
+  recent events — above the entries; the super-admin dashboard carries the same
+  snapshot as `analytics.auditGap`. Pinned by `npm run test:audit`.
 - **1.100.122** — A Redis outage is a degraded mode, not an off switch. One Lua
   script keeps every counter TTL in milliseconds (`PX`/`PEXPIRE`/`PTTL`, via
   `RateLimiter.windowTtlMs()`), and a rule with no Redis counts in a capped
   per-process bucket; `/api/auth/callback/credentials`,
   `/api/auth/profile/update` and `/api/public/reviews/submit` are `closed` on
   purpose. Pinned by `npm run test:ratelimit`.
-- **1.100.121** — Pricing is never guessed. `suggestPrice()` returns ₹0 instead
+- **1.100.121** — No hours, no rate, no price: `hourlyLabourRate` returns `null`
+  instead of 0 when the salary or productive hours are empty, so a missing answer
+  can no longer make labour free and the suggestion can no longer be silently too
+  low. `quizCost` follows with `NaN`, and the quiz names the missing input
+  instead of pricing.
+- **1.100.120** — Pricing is never guessed. `suggestPrice()` returns ₹0 instead
   of a flat ₹100, the schema stops defaulting a new variant to 100, the
   generate form starts empty and refuses a price-less submit, and the API
   answers 400 rather than creating a variant at a placeholder rate. The quiz

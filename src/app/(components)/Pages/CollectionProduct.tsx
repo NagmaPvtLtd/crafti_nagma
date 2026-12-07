@@ -211,31 +211,18 @@ function DetailList({ title, items }: { title: string; items: string[] }) {
 /* -------------------------------------------------------------------------- */
 
 /**
- * Urgency wording — the badge only appears once the shelf is nearly empty.
+ * Urgency wording — the badge only appears once the shelf is nearly empty, and
+ * it never carries a number: the exact unit count is the maker's business, and
+ * "only 3 left" is both a stock-level leak and a promise the shop may not keep.
+ * Every low band shares one generic line instead.
  *
- * 10 – 14       → "Only 12 left in stock!"
- * 5 – 9         → "Only a few left in stock!"
- * 1 – 4         → "Low stock! Hurry up!"
- * 15 or more    → `null`: a normally stocked piece shows no stock badge at all
- * unknown       → `null`: nothing public to warn about
- *
- * The wording is translated by the caller. The "only N left" string is an ICU
- * message, so the caller passes the count straight into `t()` — next-intl fills
- * `{stock}` in and this helper just returns the finished sentence.
+ * below 15  → the urgency line, translated by the caller
+ * 15 or more → `null`: a normally stocked piece shows no stock badge at all
+ * unknown    → `null`: nothing public to warn about
  */
-function stockLabel(
-  stock: number | null,
-  labels: {
-    lowStock: string;
-    fewLeft: string;
-    onlyN: string;
-  },
-): string | null {
+function stockLabel(stock: number | null, label: string): string | null {
   if (stock === null) return null;
-  if (stock < 5) return labels.lowStock;
-  if (stock < 10) return labels.fewLeft;
-  if (stock < 15) return labels.onlyN;
-  return null;
+  return stock < 15 ? label : null;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -743,11 +730,7 @@ export default function CollectionProduct({ code }: { code: string }) {
       ? t("unavailable")
       : soldOut
         ? t("outOfStock")
-        : stockLabel(stock, {
-            lowStock: t("lowStock"),
-            fewLeft: t("fewLeft"),
-            onlyN: t("onlyNLeft", { stock: stock ?? 0 }),
-          });
+        : stockLabel(stock, t("lowStock"));
   const savedToWishlist = isSaved(variant?.id);
   const wishlistLocked =
     wishlistStatus === "unknown" || wishlistBusy || !variant;

@@ -28,6 +28,7 @@ import { getPool } from "../../../../lib/Database/main.db";
 import { credentialsSchema } from "../../../../utils/zod/auth.credentialsLogin.schemas.zod";
 import {
   clearPasswordAttempts,
+  readPasswordAttemptState,
   recordFailedPasswordAttempt,
 } from "../../../../utils/Auth/Auth.loginGuard.util";
 import {
@@ -259,10 +260,21 @@ const authOptions: NextAuthOptions = {
             if (cooling) throw new Error(cooling);
 
             /* ---- password check ---- */
+            /* bcrypt blocks the event loop for ~250 ms. Read the failure counter
+               first (one autocommit SELECT), so the hash runs with no connection
+               checked out and no lock held — a burst of sign-ins no longer pins
+               the pool on a transaction nobody can use until the hashing ends. */
+            const attemptPlan = await readPasswordAttemptState(pool, dbUser.id);
+            if (!attemptPlan) return null;
+
             const valid = await bcrypt.compare(password, dbUser.password_hash);
 
             if (!valid) {
-              const result = await recordFailedPasswordAttempt(conn, dbUser.id);
+              const result = await recordFailedPasswordAttempt(
+                conn,
+                dbUser.id,
+                attemptPlan,
+              );
               if (!result) return null;
 
               if (result.cooldownTill) {

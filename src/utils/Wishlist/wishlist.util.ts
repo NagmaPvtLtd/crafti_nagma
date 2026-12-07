@@ -24,6 +24,8 @@ interface WishlistRow extends RowDataPacket {
   stock: number | string;
   hide_stock: number | boolean;
   variant_status: "active" | "inactive";
+  moved_to_cart_at: string | null;
+  in_cart_quantity: number | string;
   product_id: string;
   product_code: string;
   product_name: string;
@@ -112,6 +114,9 @@ export function wishlistAvailability(row: {
  *              photo query for every variant and product involved, one option
  *              query for the `Red / M` label, and one category query so the
  *              `href` matches the product page exactly.
+ *              How many of each version already sit in the shopper's cart rides
+ *              along in the first query as a correlated subquery, so a card can
+ *              say "in your cart" without a second request per row.
  *              Unavailable rows are NOT filtered out - the page needs their
  *              names for the notice - and `availability` is computed here.
  */
@@ -129,6 +134,12 @@ export async function loadWishlist(
             ${effectiveStockSql("v")} AS stock,
             v.hide_stock,
             v.status          AS variant_status,
+            wi.moved_to_cart_at,
+            COALESCE((SELECT ci.quantity
+                        FROM cart_items ci
+                        JOIN carts c ON c.id = ci.cart_id
+                       WHERE c.user_id = wi.user_id
+                         AND ci.variant_id = wi.variant_id), 0) AS in_cart_quantity,
             p.id              AS product_id,
             p.code            AS product_code,
             p.name            AS product_name,
@@ -258,6 +269,8 @@ export async function loadWishlist(
       href: buildVariantHref(row.product_code, category, subcategory, row.sku),
       availability,
       unavailableReason: reason,
+      inCartQuantity: Number(row.in_cart_quantity ?? 0),
+      movedToCartAt: row.moved_to_cart_at,
       addedAt: row.created_at,
     };
   });

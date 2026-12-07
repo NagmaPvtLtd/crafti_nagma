@@ -73,6 +73,12 @@ Every accepted role change writes a `ROLE_CHANGED` row in `audit_logs`
 `/admin/audit-logs`. Every accepted status change writes a matching
 `STATUS_CHANGED` row with the same metadata shape.
 
+A role change that succeeds while its audit insert fails still returns success, so
+the trail can be **incomplete**. That gap is not silent: the service counts it and
+`/admin/audit-logs` shows an "N actions succeeded without an audit row" banner
+(with the last failure time and the recent events) above the entries. Read it
+before trusting a quiet log.
+
 ## Notes
 
 - `carts.session_id` remains reserved and unused. The only session write here is the
