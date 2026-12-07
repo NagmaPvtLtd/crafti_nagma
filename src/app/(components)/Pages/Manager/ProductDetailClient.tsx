@@ -1258,6 +1258,14 @@ function GenerateVariantsModal({
       return;
     }
 
+    /* Nothing suggests a price on its own: a variant created at 0 would sit on
+       the storefront for free. The manager runs the quiz (or types a rate)
+       first. */
+    if (!Number(priceAndStock().startingPrice)) {
+      setFormError(t("priceRequired"));
+      return;
+    }
+
     setSaving(true);
     setFormError(null);
     try {
@@ -1474,8 +1482,14 @@ function GenerateVariantsModal({
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {/* No suggested number: the quiz is the only source of a real
+                  price, and the field refuses to generate without one. */}
               <Field
                 label={t("startingPrice")}
+                hint={t("startingPriceHint")}
+                error={
+                  formError === t("priceRequired") ? formError : undefined
+                }
                 action={
                   <PricingQuizButton
                     onUse={(price) => setStartingPrice(String(price))}
@@ -1486,7 +1500,11 @@ function GenerateVariantsModal({
                   type="number"
                   min={0}
                   value={startingPrice}
-                  onChange={(e) => setStartingPrice(e.target.value)}
+                  onChange={(e) => {
+                    setStartingPrice(e.target.value);
+                    if (formError === t("priceRequired")) setFormError(null);
+                  }}
+                  placeholder={t("startingPricePlaceholder")}
                 />
               </Field>
 

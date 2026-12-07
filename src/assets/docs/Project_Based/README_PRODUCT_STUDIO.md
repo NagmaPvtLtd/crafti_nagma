@@ -69,10 +69,13 @@ Rules enforced in the APIs:
   shared helper does the suffixing, the API does not.
 - Deleting an option cascades its own values. A category, option or value is
   refused with a 409 and a readable reason only while something still uses it.
-  An unused main category is deleted **together with its unused sub categories**;
-  a main category is never stuck just because sub categories exist. Dead links
-  left behind by an earlier product edit (`status = 'inactive'`) are cleaned up
-  first when no variant points at them, so they cannot block a delete.
+  A category that still has sub categories is **never deleted**: `parent_id` is
+  `ON DELETE SET NULL`, so the children would be promoted to the top level and
+  every category-path URL would change. The API refuses with a 409 and the UI
+  disables the delete, asking the manager to move the sub categories to another
+  category or delete them first. Dead links left behind by an earlier product
+  edit (`status = 'inactive'`) are cleaned up first when no variant points at
+  them, so they cannot block a delete.
 - Per-product options reference the global pools by id — the option/value labels
   are copied into `product_options`/`product_option_values` at creation time, but
   the ids still point at the global pool.
@@ -87,10 +90,23 @@ Rules enforced in the APIs:
   rate (`productiveHoursPerMonth` already applies `PRODUCTIVE_HOUR_SHARE = 0.85`).
   Working days are clamped to **31** (digits only via `clampDaysPerMonth`), so a
   month can never hold 45 days.
+- **No hours, no rate.** `hourlyLabourRate` returns `null` — never ₹0 — when the
+  salary or the productive hours are ≤ 0, because a ₹0 rate makes labour free and
+  the quiz would suggest a price below cost. Step 1 then shows "—" and refuses
+  to continue until the three answers define a rate; `quizCost` returns `NaN`
+  (not 0) while the rate or the making time is missing, and step 3 says which
+  input is missing instead of offering a price.
 - Step 2 — material, making time, packaging, margin → cost per piece and price.
   Making time carries a small **min / hr** select next to the input; switching the
   unit rewrites the shown number (90 → 1.5) while the cost model always receives
   minutes.
+- Margin keeps its sign (`-100` … `1000`, clamped by `QUIZ_MARGIN_PERCENT`),
+  because a negative margin is how the admin sees the answers price a piece
+  below cost. `quizPriceBreakdown` returns cost, price, the clamped margin and
+  `isLoss`; `quizPrice` is only the number from it.
+- A below-cost suggestion is shown, flagged on the step-2 summary and on every
+  rounding mode that lands under the cost — but **never applied**: "Use" is
+  disabled until the admin fixes the answers. No loss, no price.
 - Step 3 — floor / ceil / original ending, or a typed final price.
 - Step 1's three answers are remembered for the tab session in `sessionStorage`
   under `crafti:pricing-quiz:labour`: written on every edit, read in `openQuiz`
@@ -98,6 +114,13 @@ Rules enforced in the APIs:
   the server HTML).
 - Money inside the quiz uses `formatCurrency(value, { maximumFractionDigits: 2 })`
   because it deals in paise-accurate amounts.
+- **The quiz is the only source of a price — nothing is guessed for it.**
+  `suggestPrice()` returns `QUIZ_SUGGESTED_PRICE = 0` (it used to return a flat
+  ₹100 that read like a calculation). The generate-variants form starts empty
+  and refuses to create without a rate, the API answers 400 for a missing/0
+  `startingPrice`, and the schema no longer defaults it to 100. A real price
+  only comes from step 1's labour answers run through steps 2–3, or from the
+  manager typing the rate they already know.
 
 ## Variant fields beyond price and stock
 
@@ -232,13 +255,23 @@ colourways, so its count is whatever RED + BLUE can still ship.
 - On **Add a product** the `code` and `slug` are generated server-side from the
   name (unique via the shared slug helper + a random code suffix); the manager
   never types them there. **Edit product** shows both at the top of "The basics":
-  the code can be retyped (uppercased, must stay unique) and the slug sits under
-  it behind a fixed `/` prefix. The slug's **Sync with the name** pill runs the
-  current name through the same `slugify` helper
-  (`src/utils/Slug/slug.util.ts`) and the manager saves afterwards. The API
-  refuses a code or slug another product already stores, answering 400 with the
-  field error. Changing the slug is safe for links: storefront URLs are built
-  from the code, and the public product page resolves by code, slug or id.
+  the **code is read-only** (greyed, `aria-readonly`) and the slug sits under it
+  behind a fixed `/` prefix. The slug's **Sync with the name** pill runs the
+  current name through the same `slugify` helper (`src/utils/Slug/slug.util.ts`)
+  and the manager saves afterwards. The API refuses a slug another product
+  already stores, answering 400 with the field error; it answers 400 for a
+  `code` that differs from the stored one (an unchanged echo is accepted), so the
+  field can never pretend a rename went through. Changing the slug is safe for
+  links: storefront URLs are built from the code, and the public product page
+  resolves by code, slug or id.
+- **The prefix is born once and never moves.** `buildProductCode` draws four
+  random distinct letters from the name *at creation* and stores them inside the
+  code; `productCodePrefix(code)` (not the name) is what every variant SKU and
+  later regeneration reads, so renaming a product keeps its SKUs — and the codes
+  customers already quoted on WhatsApp — intact. See
+  `src/utils/Formator/productIdentity.util.ts`:
+  `product → PREFIX-P{YY}00-{last 4 of id}`, `variant → PREFIX-P{YY}{NN}-{last 4
+  of id}-{VALUES}`. A hand-typed short code falls back to `PRD`.
 - `is_featured` puts the product in the featured picks at the top of the
   **collections page** (`/collections`) — the home page shows no products at all;
   `main_showcase` makes it the thumbnail shown for its category.
@@ -364,6 +397,78 @@ colourways, so its count is whatever RED + BLUE can still ship.
 
 ## Version
 
+- **1.100.126** — Sessions slide, then stop. `user_sessions` carries
+  `last_seen_at`, so a device in use keeps its row while an idle one is pruned;
+  the guard enforces the same idle (180 days) and absolute (365 days) windows
+  the sign-in prune removes, and answers expired tokens with their own sentence
+  instead of "no longer active". Both windows live in
+  `Auth.sessionPolicy.util.ts` and are compared in SQL, so the table and the
+  guard cannot drift apart.
+- **1.100.125** — The admin user manager works on a phone. Rows become one card
+  per account (tidier chips, a two-column action grid), the filter bar is a
+  two-column grid, the pager is desktop-only, and refresh is a labelled button
+  at every width instead of a lone icon hiding its own label below `sm`.
+- **1.100.124** — Moving a saved piece to the cart stops being one-shot.
+  `moved_to_cart_at` is rewritten on every move (it means *last moved*), the wishlist
+  payload carries the quantity already in the cart, and the card swaps the move button
+  for an "In your cart" link instead of offering a no-op. A request for a version that
+  is already there changes nothing and answers `alreadyInCart`.
+- **1.100.123** — A failed audit write is a visible gap, not silence. Routes keep
+  swallowing `auditLog.log` failures so the admin's action still succeeds, but the
+  service now counts each lost row (`AuditGap`), and `/admin/audit-logs` shows an
+  "N actions succeeded without an audit row" banner — last failure time, plus the
+  recent events — above the entries; the super-admin dashboard carries the same
+  snapshot as `analytics.auditGap`. Pinned by `npm run test:audit`.
+- **1.100.122** — A Redis outage is a degraded mode, not an off switch. One Lua
+  script keeps every counter TTL in milliseconds (`PX`/`PEXPIRE`/`PTTL`, via
+  `RateLimiter.windowTtlMs()`), and a rule with no Redis counts in a capped
+  per-process bucket; `/api/auth/callback/credentials`,
+  `/api/auth/profile/update` and `/api/public/reviews/submit` are `closed` on
+  purpose. Pinned by `npm run test:ratelimit`.
+- **1.100.121** — No hours, no rate, no price: `hourlyLabourRate` returns `null`
+  instead of 0 when the salary or productive hours are empty, so a missing answer
+  can no longer make labour free and the suggestion can no longer be silently too
+  low. `quizCost` follows with `NaN`, and the quiz names the missing input
+  instead of pricing.
+- **1.100.120** — Pricing is never guessed. `suggestPrice()` returns ₹0 instead
+  of a flat ₹100, the schema stops defaulting a new variant to 100, the
+  generate form starts empty and refuses a price-less submit, and the API
+  answers 400 rather than creating a variant at a placeholder rate. The quiz
+  (labour answers → hourly rate → piece cost → margin) is the only real source.
+- **1.100.120** — A product's code prefix is drawn once, at creation, and stored
+  inside the code; every variant SKU reads it back from there, so renaming the
+  product or regenerating its variants can no longer move a SKU a customer is
+  already quoting. The code itself is read-only: the API answers 400 for a
+  different one and **Edit product** shows it greyed out.
+- **1.100.119** — The pricing quiz can no longer hand back a loss-making
+  price: the margin keeps its sign and is clamped to `-100` … `1000`
+  (`QUIZ_MARGIN_PERCENT`), `quizPriceBreakdown` reports the cost, the price,
+  the clamped margin and `isLoss`, a below-cost suggestion is flagged on the
+  summary and on every rounding mode that lands under cost, and **Use** stays
+  disabled until the inputs are fixed. The making-time unit select now
+  matches the height of the field beside it.
+- **1.100.118** — Four dashboards, one per role. The profile menu gains a
+  **Dashboard** entry for the customer account hub at `/dashboard`; **Admin
+  Dashboard** moves to `/admin/dashboard` under the Admin section (it was
+  listed under Super Admin), and `/admin` becomes the **Super Admin
+  Dashboard**. Both admin routes share one client and one endpoint —
+  `GET /api/admin/dashboard` reads the caller's role and returns the analytics
+  block only for `super_admin` — so nothing is duplicated; the eyebrow now
+  follows the scope instead of always reading “SUPER ADMIN”.
+- **1.100.118** — Synced orphan disabling: disabling a variant that feeds
+  others no longer deletes the links. A dependant is switched off only when
+  every source it syncs to is inactive, so a variant still fed by a live
+  sibling keeps selling; product disable inherits the same rule because it
+  retires every variant. Links survive a disable, so re-enabling a source
+  restores the graph instead of silently leaving the dependant on its own
+  stock. An inactive variant can no longer be picked as a stock source; it
+  must be reactivated first.
+- **1.100.118** — Catalogue deletes are atomic: ImageKit files are removed
+  first and the transaction commits only if that succeeded, with the file IDs
+  logged as `orphanedFileIds` when a rollback leaves them behind. Google
+  sign-in races return `signin_race_retry` / `google_identity_conflict`
+  instead of a generic failure, and the landing-page order count documents
+  that `baseHappyCustomers` is a base offset, not a real order count.
 - **1.100.114** — Variant stock sync: a variant can draw its stock from sibling
   variants instead of holding its own — the stock box gains a **Sync stock**
   dialog, the shown count is derived on read (the saved stock stays as the

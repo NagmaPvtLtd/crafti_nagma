@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import axios from "axios";
 import {
   AlertCircle,
+  CheckCircle2,
   ChevronDown,
   Flower2,
   Heart,
@@ -31,6 +32,9 @@ import type {
   WishlistItemView,
   WishlistResponse,
 } from "../../../../types/Wishlist.types";
+
+/** The move answer, plus the one extra flag the route adds when it added nothing. */
+type MoveToCartResponse = WishlistResponse & { alreadyInCart?: boolean };
 
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
@@ -166,6 +170,10 @@ export default function WishlistClient() {
    * The row stays saved on purpose - moving a piece to the cart is not the same
    * as giving up on it - so only the server's payload (and a fresh cart badge)
    * change. `cart:updated` is what the navbar listens for.
+   *
+   * `alreadyInCart` is a stale tab, not a failure: the refreshed payload shows the
+   * truth (the card moves to its "in your cart" state) and the toast says so
+   * instead of claiming a move that changed nothing.
    */
   async function moveToCart(item: WishlistItemView) {
     if (busyId) return;
@@ -173,13 +181,22 @@ export default function WishlistClient() {
     setBusyId(item.variantId);
 
     try {
-      const { data } = await axios.post<WishlistResponse>(
+      const { data } = await axios.post<MoveToCartResponse>(
         `/api/user/wishlist/${encodeURIComponent(item.variantId)}/move-to-cart`,
       );
-      setPayload(data);
+      setPayload({
+        ok: data.ok,
+        items: data.items,
+        summary: data.summary,
+        variantIds: data.variantIds,
+      });
       setWishlistIds(data.variantIds);
       window.dispatchEvent(new CustomEvent("cart:updated"));
-      toast.success(t("moved", { name: item.productName }));
+      toast.success(
+        data.alreadyInCart
+          ? t("alreadyInCart", { name: item.productName })
+          : t("moved", { name: item.productName }),
+      );
     } catch (err) {
       const status = axios.isAxiosError(err) ? err.response?.status : null;
 
@@ -417,6 +434,16 @@ function WishlistCard({
               })}
         </p>
 
+        {/* The stamp is "last moved", so a second move for the same piece keeps
+            its own date instead of hiding behind the save date. */}
+        {item.movedToCartAt && (
+          <p className="mt-1 text-[10px] leading-relaxed text-emerald-600">
+            {t("movedLast", {
+              time: formatDateTime(item.movedToCartAt, { format: "relative" }),
+            })}
+          </p>
+        )}
+
         <div className="mt-3 flex items-baseline gap-2">
           <span className="text-base font-semibold tabular-nums text-stone-900">
             {formatCurrency(item.price)}
@@ -428,19 +455,33 @@ function WishlistCard({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => onMoveToCart(item)}
-          disabled={busy || locked}
-          className="relative z-20 mt-4 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-rose-500 px-3 py-2 text-[11px] font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600 disabled:cursor-wait disabled:opacity-60"
-        >
-          {busy ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <ShoppingBag className="h-3.5 w-3.5" />
-          )}
-          {t("moveToCart")}
-        </button>
+        {/* Already in the cart: the move cannot do anything, so offer the honest
+            state and a way to see it instead of a button that would be a no-op. */}
+        {item.inCartQuantity > 0 ? (
+          <Link
+            href="/cart"
+            className="relative z-20 mt-4 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-emerald-200/70 bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-700 transition-colors hover:border-emerald-300 hover:bg-emerald-100"
+          >
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            {item.inCartQuantity === 1
+              ? t("inCart")
+              : t("inCartCount", { count: item.inCartQuantity })}
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onMoveToCart(item)}
+            disabled={busy || locked}
+            className="relative z-20 mt-4 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-rose-500 px-3 py-2 text-[11px] font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600 disabled:cursor-wait disabled:opacity-60"
+          >
+            {busy ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <ShoppingBag className="h-3.5 w-3.5" />
+            )}
+            {t("moveToCart")}
+          </button>
+        )}
       </div>
     </article>
   );

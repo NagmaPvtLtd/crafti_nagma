@@ -36,6 +36,10 @@ import {
   planOptionRemoval,
   planProductDelete,
 } from "../../../../../utils/ProductStudio/productStudio.deletion.util";
+import {
+  commitCatalogueDeletion,
+  deleteImageKitFilesFirst,
+} from "../../../../../utils/ProductStudio/productStudio.deletionContract.util";
 import type { DeletionImpact } from "../../../../../utils/zod/product/manager.productDeletion.zod";
 import {
   loadProductTags,
@@ -717,8 +721,9 @@ export async function GET(
 
 /* -------------------------------------------------------------------------- */
 /*  PUT /api/manager/product-studio/[id]                                      */
-/*  Edit the base product. `code` and `slug` may be changed but must stay     */
-/*  unique. Categories are replaced only when `categoryIds` is sent.          */
+/*  Edit the base product. The `code` is read-only (it is the prefix of every */
+/*  variant SKU and what customers quote), the `slug` may change but must    */
+/*  stay unique. Categories are replaced only when `categoryIds` is sent.    */
 /* -------------------------------------------------------------------------- */
 
 /**
@@ -727,9 +732,13 @@ export async function GET(
  * @async
  * @function PUT
  * @description Validates with `productBaseUpdateSchema` and resolves the URL reference to the
- *              product. `code` and `slug` may be changed but must be free — storefront links are
- *              built from the code and the public page resolves by code, slug or id, so renaming
- *              the slug keeps them working. Sending `categoryIds` replaces the whole set (at
+ *              product. The `code` is read-only: it carries the prefix every variant SKU is
+ *              built from and is what customers quote on WhatsApp, so a rename there would
+ *              orphan SKUs already in a chat. Sending it (other than the stored value) is
+ *              refused with 400 instead of silently ignored, so the admin UI cannot pretend a
+ *              change went through. The `slug` stays editable — storefront links are built
+ *              from the code and the public page resolves by code, slug or id, so renaming the
+ *              slug keeps them working. Sending `categoryIds` replaces the whole set (at
  *              least one, all must exist), `features` and `careInstructions` replace their lists
  *              entirely. Switching `active` → `inactive` is refused with 409 when any variant
  *              appears in `order_items`; otherwise every ImageKit file owned by the product's
@@ -742,8 +751,8 @@ export async function GET(
  *                                                  product id or product code, min 2 chars)
  *
  * @body {string} name - Product name (2-255 chars)
- * @body {string} [code] - Product code (2-50 chars, uppercase letters, digits, dash, underscore);
- *                         omitted leaves the stored code untouched
+ * @body {string} [code] - Read-only. Accepted only when it equals the stored code (the UI
+ *                         echoes it back); any other value is refused with 400
  * @body {string} [slug] - URL slug (2-255 chars, lowercase words separated by dashes); omitted
  *                         leaves the stored slug untouched
  * @body {string} [briefDescription] - Short description (max 500 chars, default: "")
@@ -770,8 +779,8 @@ export async function GET(
  *   - message: "Product updated"
  *   - product: `id`, `code`, `slug`, `name`, `status`, `isFeatured`, `mainShowcase`
  *
- * @throws {400} Validation failed - Schema errors, empty or unknown category ids, a code or slug
- *               taken by another product
+ * @throws {400} Validation failed - Schema errors, empty or unknown category ids, a changed code,
+ *               a slug taken by another product
  * @throws {401} Unauthorized - No session, role too low, or session without a user id
  * @throws {403} Forbidden - Account not active or no role assigned
  * @throws {404} "Product not found"
@@ -787,7 +796,8 @@ export async function GET(
  *   4. Initialize the database pool and take a connection
  *   5. Load the product by id or code, returning 404 when missing
  *   6. When `categoryIds` is sent: de-duplicate, reject an empty list, verify all exist
- *   7. When `code` or `slug` is sent: reject one already used by another product
+ *   7. Reject a `code` different from the stored one; reject a `slug` already used by another
+ *      product
  *   8. Detect an active → inactive transition
  *   9. When disabling: count `order_items` for its variants and return 409 when non-zero
  *   10. When `options` is sent: plan the retired variants, return 409 with the impact when the
@@ -796,8 +806,8 @@ export async function GET(
  *   12. Begin a transaction
  *   13. When disabling: delete link rows, count and delete the media rows, and set every
  *       variant of the product to `inactive`
- *   14. Update `products` (code and slug via `COALESCE`, copy, delivery, processing time, flags,
- *       status, `updated_by`, `updated_at`)
+ *   14. Update `products` (slug via `COALESCE`, copy, delivery, processing time, flags, status,
+ *       `updated_by`, `updated_at`; `code` is never written)
  *   15. Replace `product_categories` when `categoryIds` was sent
  *   16. Replace `product_features` (new `feat` ULIDs, index as sort order) when sent
  *   17. Replace `product_care_instructions` (new `care` ULIDs) when sent
@@ -842,6 +852,11 @@ export async function PUT(
   const pool = await getPool();
   const conn = await pool.getConnection();
 
+  /* ImageKit files already deleted when the transaction starts; cleared on
+     commit. Declared outside the try so the catch can still report them. */
+  let removedImageFileIds: string[] = [];
+  let resolvedProductId: string | null = null;
+
   try {
     /* Accept either the readable code or the internal id in the url. */
     const [existingRows] = await conn.query<ProductRow[]>(
@@ -875,16 +890,16 @@ export async function PUT(
       }
     }
 
-    if (data.code) {
-      const [taken] = await conn.query<IdRow[]>(
-        `SELECT id FROM products WHERE code = ? AND id <> ? LIMIT 1`,
-        [data.code, id],
-      );
-      if (taken.length > 0) {
-        return invalidInput({
-          code: ["Another product already uses this code"],
-        });
-      }
+    /* The code is the product's permanent public reference: it holds the prefix
+       every variant SKU is built from and it is what a customer quotes on
+       WhatsApp. A stale form echoing the same code is fine; a real change is
+       refused here rather than written. */
+    if (data.code && data.code !== existingRows[0].code) {
+      return invalidInput({
+        code: [
+          "The product code cannot be changed — variant SKUs and every quoted reference are built from it",
+        ],
+      });
     }
 
     /* The slug is part of the product's public identity — check it against the
@@ -1116,22 +1131,31 @@ export async function PUT(
     }
 
     /* ImageKit first — a failed delete must never leave orphan objects
-       behind. A 404 counts as success (the file was already gone). */
-    for (const file of filesToDelete.values()) {
-      if (!file.file_id) continue;
-      const removed = await ImageKitService.deleteFileStrict(file.file_id);
-      if (!removed) {
-        return NextResponse.json(
-          {
-            error:
-              "Could not delete the affected variant image files from ImageKit. Nothing was changed — try again.",
-          },
-          { status: 502 },
-        );
-      }
+       behind. A 404 counts as success (the file was already gone). The
+       outcome is kept so a failed save can record what is now orphaned
+       instead of losing it in a stack trace. */
+    const images = await deleteImageKitFilesFirst(
+      pool,
+      [...filesToDelete.values()].map((file) => ({
+        id: file.id,
+        fileId: file.file_id,
+      })),
+      { productId: id, managerId, scope: "option-removal" },
+    );
+    if (images.failedFileIds.length > 0) {
+      return NextResponse.json(
+        {
+          error:
+            "Could not delete the affected variant image files from ImageKit. Nothing was changed — try again.",
+          failedFiles: images.failedFileIds.length,
+        },
+        { status: 502 },
+      );
     }
 
+    resolvedProductId = id;
     await conn.beginTransaction();
+    removedImageFileIds = images.deletedFileIds;
 
     if (disabling && variantIds.length > 0) {
       const [mediaCountRows] = await conn.query<TotalRow[]>(
@@ -1162,8 +1186,7 @@ export async function PUT(
 
     await conn.query(
       `UPDATE products
-          SET code = COALESCE(?, code),
-              slug = COALESCE(?, slug),
+          SET slug = COALESCE(?, slug),
               name = ?,
               brief_description = ?,
               description = ?,
@@ -1182,7 +1205,6 @@ export async function PUT(
               updated_at = ?
         WHERE id = ?`,
       [
-        data.code ?? null,
         data.slug ?? null,
         data.name,
         data.briefDescription || null,
@@ -1435,6 +1457,9 @@ export async function PUT(
     }
     await conn.commit();
 
+    /* Rows and files are both gone — nothing left to compensate. */
+    removedImageFileIds = [];
+
     /* Variants retired by the option change are gone; empty folders are
        best-effort cleanup and must never fail the save. */
     if (optionsPlan) {
@@ -1455,7 +1480,7 @@ export async function PUT(
         action: "UPDATE",
         entityType: "PRODUCT",
         entityId: id,
-        description: `Base product updated. [id=${id}, code=${data.code ?? existingRows[0].code}, name=${data.name}, status=${data.status}, categories=${categoryIds ? categoryIds.length : "unchanged"}, features=${data.features ? data.features.length : "unchanged"}, care=${data.careInstructions ? data.careInstructions.length : "unchanged"}${disabling ? `, disabledVariants=${variantIds.length}, removedImages=${removedImages}` : ""}]`,
+        description: `Base product updated. [id=${id}, code=${existingRows[0].code}, name=${data.name}, status=${data.status}, categories=${categoryIds ? categoryIds.length : "unchanged"}, features=${data.features ? data.features.length : "unchanged"}, care=${data.careInstructions ? data.careInstructions.length : "unchanged"}${disabling ? `, disabledVariants=${variantIds.length}, removedImages=${removedImages}` : ""}]`,
       });
     } catch {
       /* audit must never break the response */
@@ -1466,7 +1491,7 @@ export async function PUT(
       message: "Product updated",
       product: {
         id,
-        code: data.code ?? existingRows[0].code,
+        code: existingRows[0].code,
         slug: data.slug ?? existingRows[0].slug,
         name: data.name,
         status: data.status,
@@ -1476,6 +1501,29 @@ export async function PUT(
     });
   } catch (err) {
     await conn.rollback().catch(() => {});
+
+    /* The save failed AFTER ImageKit objects were already deleted, so they
+       are orphans now. Record them rather than losing them. */
+    if (removedImageFileIds.length > 0) {
+      await auditLog
+        .log(pool, {
+          userId: managerId,
+          action: "FILE_DELETED",
+          entityType: "PRODUCT",
+          entityId: resolvedProductId,
+          description: `Product save rolled back after ${removedImageFileIds.length} ImageKit file(s) were already deleted. Those objects are orphaned and need cleanup.`,
+          metadata: {
+            scope: "option-removal",
+            phase: "db-rollback-after-files",
+            orphanedFileIds: removedImageFileIds,
+            retryable: false,
+          },
+        })
+        .catch(() => {
+          /* audit must never mask the real failure */
+        });
+    }
+
     if (isDuplicateEntry(err)) {
       /* Both unique keys are checked above; a race between the check and the
          write still trips the index, so name the field the database refused. */
@@ -1594,24 +1642,33 @@ export async function DELETE(
       files.set(file.id, file);
     }
 
-    for (const file of files.values()) {
-      if (!file.fileId) continue;
-      const removed = await ImageKitService.deleteFileStrict(file.fileId);
-      if (!removed) {
-        return NextResponse.json(
-          {
-            error:
-              "Could not remove this product's images from ImageKit. Nothing was changed — try again.",
-          },
-          { status: 502 },
-        );
-      }
+    /* ImageKit first, rows second, no silent partial state — the ordering
+       contract lives in productStudio.deletionContract.util.ts. */
+    const images = await deleteImageKitFilesFirst(pool, [...files.values()], {
+      productId,
+      managerId,
+      scope: "product-delete",
+    });
+
+    if (images.failedFileIds.length > 0) {
+      return NextResponse.json(
+        {
+          error:
+            "Could not remove this product's images from ImageKit. Nothing was changed — try again.",
+          failedFiles: images.failedFileIds.length,
+        },
+        { status: 502 },
+      );
     }
 
     const now = getCurrentDateTime();
-    await conn.beginTransaction();
-    await applyProductDelete(conn, { productId, managerId, now });
-    await conn.commit();
+    await commitCatalogueDeletion(
+      conn,
+      pool,
+      images.deletedFileIds,
+      { productId, managerId, scope: "product-delete" },
+      () => applyProductDelete(conn, { productId, managerId, now }),
+    );
 
     /* Folders are best-effort: all files are already gone and an empty folder
        must never turn a successful deletion into an error. */

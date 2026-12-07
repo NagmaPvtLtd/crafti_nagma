@@ -94,10 +94,7 @@ const EMPTY_FORM: FormState = {
  * Everything else is left alone and reported by the schema on save.
  */
 function normalizeSlugInput(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/^\/+/, "")
-    .replace(/\s+/g, "-");
+  return value.toLowerCase().replace(/^\/+/, "").replace(/\s+/g, "-");
 }
 
 /** First issue per top-level field, e.g. `options.0.valueIds` → `options`. */
@@ -599,19 +596,17 @@ export default function EditProductClient({
                   />
                 </Field>
 
-                <Field
-                  label={t("codeLabel")}
-                  error={errors.code}
-                  hint={t("codeHint")}
-                >
+                {/* The code is the product's permanent reference: it holds the
+                    prefix every variant SKU is built from, so the API refuses
+                    a change. Read-only here instead of an editable box that
+                    would fail on save. */}
+                <Field label={t("codeLabel")} hint={t("codeHint")}>
                   <TextInput
                     value={form.code}
-                    onChange={(e) =>
-                      setField("code", e.target.value.toUpperCase())
-                    }
-                    placeholder={t("codePlaceholder")}
-                    maxLength={50}
-                    className="font-mono"
+                    readOnly
+                    title={t("codeLocked")}
+                    aria-readonly
+                    className="cursor-not-allowed bg-stone-100 font-mono text-stone-500"
                   />
                 </Field>
 

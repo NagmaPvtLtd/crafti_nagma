@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { getPool } from "../../../../lib/Database/main.db";
 import { requireAdmin } from "../../../../utils/Auth/Auth.requireRole.util";
+import { AuditGap } from "../../../../services/AuditLog.service";
 import { ownsStockSql } from "../../../../utils/ProductStudio/productStudio.stock.util";
 import {
   type RangeType,
@@ -272,7 +273,8 @@ async function fetchAuditSummary(p: DbPool) {
  *   - lowStock: up to 8 active variants with `stock <= 5`
  *   - analytics (super_admin only): `revenueTrend`, `ordersTrend`, `customersTrend`,
  *     `orderStatusMix`, `paymentMethodMix`, `topProducts`, `topCategories`, `cartMetrics`,
- *     `customerMetrics`, `settingsOverview` and `auditSummary`
+ *     `customerMetrics`, `settingsOverview`, `auditSummary` and `auditGap` (swallowed
+ *     audit writes since this process started: `total`, `lastFailureAt`, `recent`)
  *
  * @throws {401} Unauthorized - No session
  * @throws {403} Forbidden - Account not active, no role, or role below admin
@@ -391,6 +393,9 @@ export async function GET(req: NextRequest) {
         customerMetrics,
         settingsOverview,
         auditSummary,
+        /* Swallowed audit writes since this process started — the dashboard must
+           not present a partial log as the whole story. */
+        auditGap: AuditGap.snapshot(),
       },
     });
   } catch (err) {

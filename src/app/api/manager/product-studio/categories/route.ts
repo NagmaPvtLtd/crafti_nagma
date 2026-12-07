@@ -53,12 +53,6 @@ interface CountRow extends RowDataPacket {
   total: number | string;
 }
 
-interface ChildUsageRow extends RowDataPacket {
-  id: string;
-  name: string;
-  product_count: number | string;
-}
-
 /* -------------------------------------------------------------------------- */
 /*  Helpers                                                                   */
 /* -------------------------------------------------------------------------- */
@@ -498,19 +492,21 @@ export async function PUT(req: NextRequest) {
 
 /* -------------------------------------------------------------------------- */
 /*  DELETE /api/manager/product-studio/categories?id=<id>                     */
-/*  Refused only while products still use the category or a sub category;     */
-/*  unused sub categories are deleted together with their parent.             */
+/*  Refused while products still use the category, and while it still has     */
+/*  sub categories — deleting a parent would flatten the tree.                */
 /* -------------------------------------------------------------------------- */
 
 /**
- * Deletes a category once no product uses it, taking its unused sub categories along.
+ * Deletes a leaf category once no product uses it.
  *
  * @async
  * @function DELETE
  * @description Reads the id from `?id=` first and falls back to a JSON body `id`, validates it
  *              with `categoryDeleteSchema`, then refuses with 409 while the category or any of
- *              its sub categories is still assigned through `product_categories`. Unused sub
- *              categories are deleted with the parent, so an unused branch never gets stuck.
+ *              its sub categories is still assigned through `product_categories`, or while the
+ *              category still has sub categories at all. A parent is never deleted, because
+ *              the `parent_id` FK is `ON DELETE SET NULL` and would promote its children to
+ *              the top level, breaking every category-path URL built from them.
  *
  * @param {NextRequest} req - The incoming HTTP request with `?id=` or a JSON body
  * @query {string} id - Category id (10-40 chars); used when present, otherwise the body id wins
@@ -525,7 +521,7 @@ export async function PUT(req: NextRequest) {
  * @throws {401} Unauthorized - No session, role too low, or session without a user id
  * @throws {403} Forbidden - Account not active or no role assigned
  * @throws {404} "Category not found"
- * @throws {409} The category is assigned to products, or one of its sub categories is
+ * @throws {409} The category is assigned to products, or it still has sub categories
  * @throws {500} `server_error` - Database failure while reading or deleting `categories`
  *
  * @description Workflow:
@@ -535,13 +531,12 @@ export async function PUT(req: NextRequest) {
  *   4. Initialize the database pool and take a connection
  *   5. Load the category through `CATEGORY_SELECT`, returning 404 when missing
  *   6. Return 409 with the product count when products still reference the category itself
- *   7. When sub categories exist, load each child's `product_categories` count and return 409
- *      naming the sub categories that are assigned to products
- *   8. Delete the unused sub categories (`DELETE FROM categories WHERE parent_id = ?`)
- *   9. Delete the row from `categories`
- *   10. Write a DELETE / CATEGORY audit entry with name and slug, swallowing audit errors
- *   11. Return 200 response with `ok`, `message` and `deletedId`
- *   12. Release the connection in `finally`
+ *   7. Return 409 when the category still has sub categories, telling the manager to move or
+ *      delete them first
+ *   8. Delete the row from `categories`
+ *   9. Write a DELETE / CATEGORY audit entry with name and slug, swallowing audit errors
+ *   10. Return 200 response with `ok`, `message` and `deletedId`
+ *   11. Release the connection in `finally`
  */
 export async function DELETE(req: NextRequest) {
   const guard = await requireManager({
@@ -594,35 +589,18 @@ export async function DELETE(req: NextRequest) {
     }
 
     /*
-     * A main category goes away together with its sub categories, but only when
-     * none of them is used by a product — an unused sub category must never be
-     * a reason to keep the whole branch alive.
+     * A category with sub categories is never deleted: `parent_id` is
+     * `ON DELETE SET NULL`, so the children would be promoted to the top level
+     * and every URL built from their category path would change.
      */
     const subCount = Number(existing.subcategory_count ?? 0);
     if (subCount > 0) {
-      const [childRows] = await conn.query<ChildUsageRow[]>(
-        `SELECT c.id, c.name,
-                (SELECT COUNT(*) FROM product_categories pc
-                  WHERE pc.category_id = c.id) AS product_count
-           FROM categories c
-          WHERE c.parent_id = ?`,
-        [id],
+      return NextResponse.json(
+        {
+          error: `"${existing.name}" still has ${subCount} sub categor${subCount === 1 ? "y" : "ies"}. Move ${subCount === 1 ? "it" : "them"} to another category or delete ${subCount === 1 ? "it" : "them"} before deleting "${existing.name}".`,
+        },
+        { status: 409 },
       );
-
-      const usedChildren = childRows.filter(
-        (child) => Number(child.product_count ?? 0) > 0,
-      );
-      if (usedChildren.length > 0) {
-        const names = usedChildren.map((child) => `"${child.name}"`).join(", ");
-        return NextResponse.json(
-          {
-            error: `${names} ${usedChildren.length === 1 ? "is" : "are"} assigned to products. Reassign ${usedChildren.length === 1 ? "it" : "them"} before deleting "${existing.name}".`,
-          },
-          { status: 409 },
-        );
-      }
-
-      await conn.query(`DELETE FROM categories WHERE parent_id = ?`, [id]);
     }
 
     await conn.query(`DELETE FROM categories WHERE id = ?`, [id]);

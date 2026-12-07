@@ -48,9 +48,9 @@ function loadCompletedOrders(): Promise<number | null> {
  * completed orders count once it arrives. If the request fails the base stays,
  * because a failed count is not an error a shopper should ever see.
  *
- * TODO(orders): the orders API is not live yet — revisit what "completed" means
- * and whether one shopper with several orders should count once at checkout.
- * See /api/public/landing-page/total-orders-completed
+ * The base alone is shown until the count arrives, so the figure is never
+ * blank and never drops: a count of 0 or a failed request both leave it at
+ * `baseHappyCustomers`. See /api/public/landing-page/total-orders-completed
  */
 export function useHappyCustomers() {
   const [completedOrders, setCompletedOrders] = useState<number | null>(null);

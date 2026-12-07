@@ -24,11 +24,14 @@ export const runtime = "nodejs";
  *              purchase actually finished. The response is never cached so a
  *              just-delivered order shows up on the next landing-page load.
  *
- * TODO(orders): the orders API / checkout is not built yet, so this stays at 0
- * until real rows exist. When the orders module ships, revisit what "completed"
- * means for the public counter and whether a shopper with several orders should
- * count once (`COUNT(DISTINCT user_id)`) instead of one per order. Keep the
- * `{ ok, count }` shape stable — the landing page adds `baseHappyCustomers`.
+ * The returned count is the *extra* figure on top of `baseHappyCustomers`
+ * (120 in `utils/main.util.ts`), so a store with no deliveries yet still shows
+ * a sensible number instead of zero. Keep the `{ ok, count }` shape stable —
+ * both the landing hero and the About stats add the base to it.
+ *
+ * A shopper with several delivered orders currently counts once per order;
+ * `COUNT(DISTINCT user_id)` would count them once. Left as-is so the public
+ * figure tracks delivered orders, which is what "happy customers" celebrates.
  *
  * @returns {Promise<NextResponse>} JSON response with `ok: true` and `count`
  *

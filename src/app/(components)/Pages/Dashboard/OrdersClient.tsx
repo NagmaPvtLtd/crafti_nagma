@@ -56,10 +56,7 @@ const STATUS_ICONS = {
 function OrderRow({ order }: { order: OrderListItem }) {
   const t = useTranslations("dashboard.orders");
   const StatusIcon = STATUS_ICONS[order.status];
-  const itemCount = order.items.reduce(
-    (sum, item) => sum + item.quantity,
-    0,
-  );
+  const itemCount = order.items.reduce((sum, item) => sum + item.quantity, 0);
 
   return (
     <li className="grid gap-3 px-4 py-4 sm:grid-cols-[1.4fr_0.8fr_auto] sm:items-center sm:gap-4 sm:px-5">

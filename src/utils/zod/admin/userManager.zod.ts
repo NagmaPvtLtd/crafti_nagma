@@ -17,9 +17,18 @@ export const USER_STATUSES = [
   "banned",
 ] as const satisfies readonly UserStatus[];
 
-/** `PATCH /api/admin/users/[userId]` — a full role replacement. */
-export const userRoleUpdateSchema = z.object({
-  role: z.enum(USER_ROLES),
-});
+/**
+ * `PATCH /api/admin/users/[userId]` — a role change, a status change (ban / suspend /
+ * reactivate), or both. At least one of the two must be present.
+ */
+export const userUpdateSchema = z
+  .object({
+    role: z.enum(USER_ROLES).optional(),
+    status: z.enum(USER_STATUSES).optional(),
+  })
+  .refine((value) => value.role !== undefined || value.status !== undefined, {
+    message: "Send a role, a status, or both",
+    path: ["role"],
+  });
 
-export type UserRoleUpdateInput = z.infer<typeof userRoleUpdateSchema>;
+export type UserUpdateInput = z.infer<typeof userUpdateSchema>;

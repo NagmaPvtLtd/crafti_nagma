@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "i18n:check": "node scripts/i18n-check.mjs"
+    "i18n:check": "node scripts/i18n-check.mjs",
+    "test:ratelimit": "node --experimental-strip-types scripts/rate-limit-check.mjs",
+    "test:audit": "node scripts/audit-gap-check.mjs"
   },
   "dependencies": {
     "@imagekit/next": "^2.1.6",
@@ -41,6 +43,8 @@
   },
   "allowScripts": {
     "sharp@0.34.5": true,
-    "unrs-resolver@1.12.2": true
+    "unrs-resolver@1.12.2": true,
+    "@swc/core@1.16.22": true,
+    "@parcel/watcher@2.6.0": true
   }
 }

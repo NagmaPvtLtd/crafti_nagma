@@ -92,6 +92,25 @@ type Facets = {
   entityTypes: { entityType: string; count: number }[];
 };
 
+/**
+ * Writes the API failed to audit since this process started. Shown as a gap
+ * banner: an empty log must never read as "nothing happened" when it can also
+ * mean "nothing was recorded".
+ */
+type AuditGapPayload = {
+  total: number;
+  lastFailureAt: string | null;
+  recent: {
+    id: string;
+    occurredAt: string;
+    action: string;
+    entityType: string;
+    entityId: string | null;
+    userId: string | null;
+    reason: string;
+  }[];
+};
+
 type AuditLogsPayload = {
   scope: "admin" | "super_admin";
   generatedAt: string;
@@ -113,6 +132,7 @@ type AuditLogsPayload = {
   };
   logs: AuditLogEntry[];
   facets: Facets;
+  gap: AuditGapPayload;
 };
 
 /* ------------------------------------------------------------------ */
@@ -336,6 +356,8 @@ export default function AdminAuditLogsClient() {
           )}
         </div>
 
+        {data && data.gap.total > 0 && <AuditGapNotice gap={data.gap} />}
+
         <SectionDivider className="my-6" size={11} />
 
         {loading && !data && <LogsSkeleton />}
@@ -392,6 +414,83 @@ export default function AdminAuditLogsClient() {
         )}
       </div>
     </PageWrapper>
+  );
+}
+
+/* ================================================================== */
+/*  Audit gap notice                                                   */
+/* ================================================================== */
+
+/**
+ * Says out loud how much of the log is missing. Routes swallow an audit
+ * failure so the admin's action still succeeds; the cost is a gap that has to
+ * be visible, otherwise the page presents an incomplete log as the whole truth.
+ */
+function AuditGapNotice({ gap }: { gap: AuditGapPayload }) {
+  const t = useTranslations("admin.audit");
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="mt-3 rounded-xl border border-rose-200/70 bg-rose-50 px-3 py-2.5 text-xs text-rose-800">
+      <div className="flex items-start gap-2">
+        <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold">
+            {t("gapTitle", { count: gap.total })}
+          </p>
+          <p className="mt-0.5 text-rose-700/90">
+            {gap.lastFailureAt
+              ? t("gapBody", {
+                  time: formatDateTime(gap.lastFailureAt),
+                })
+              : t("gapBodyNoTime")}
+          </p>
+
+          {gap.recent.length > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                aria-expanded={open}
+                className="mt-1.5 inline-flex cursor-pointer items-center gap-1 font-semibold underline-offset-2 hover:underline"
+              >
+                {open ? (
+                  <ChevronDown className="h-3 w-3" />
+                ) : (
+                  <ChevronRight className="h-3 w-3" />
+                )}
+                {t("gapShowEvents", { count: gap.recent.length })}
+              </button>
+
+              {open && (
+                <ul className="mt-1.5 space-y-1">
+                  {gap.recent.map((f) => (
+                    <li
+                      key={f.id}
+                      className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg bg-white/70 px-2 py-1"
+                    >
+                      <span className="font-mono text-[10px] font-semibold uppercase tracking-wide">
+                        {f.action}
+                      </span>
+                      <span className="text-rose-700">
+                        {f.entityType}
+                        {f.entityId ? ` · ${f.entityId}` : ""}
+                      </span>
+                      <span className="text-stone-500">
+                        {formatDateTime(f.occurredAt)}
+                      </span>
+                      <span className="font-mono text-[10px] text-stone-400">
+                        {f.reason}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 

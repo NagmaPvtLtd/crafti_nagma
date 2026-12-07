@@ -80,13 +80,29 @@ export async function ensureDatabaseExists() {
 }
 
 /**
+ * @brief Simultaneous connections one pool may hold.
+ *
+ * Sized by what this server actually does, not by the cluster's ceiling: one
+ * Node process runs every request, so more sockets than handlers that can make
+ * progress only add server-side contention and p99 latency (the TiDB guide says
+ * exactly this). Ten was one full batch of hashing sign-ins — each holding a
+ * connection through a ~250 ms bcrypt — so ten concurrent sign-ins starved every
+ * read. Password verification now happens off the connection, and this number
+ * covers ten sign-ins plus the dashboard reads beside them.
+ *
+ * Starter/Essential allow up to 400 total connections per cluster.
+ */
+export const DB_POOL_CONNECTION_LIMIT = 20;
+
+/**
  * @brief Creates and returns a MySQL connection pool.
  *
  * - Uses production or local database credentials.
  * - Enables SSL/TLS for production TiDB Cloud connections.
  * - Keeps local MySQL connections unchanged.
- * - Supports multiple SQL statements for migrations.
- * - Uses a maximum of 10 simultaneous connections.
+ * - Refuses multi-statement SQL: every query runs exactly one statement.
+ * - Uses a maximum of `DB_POOL_CONNECTION_LIMIT` simultaneous connections and
+ *   queues requests instead of failing them when the pool is saturated.
  */
 export function createPool() {
   try {
@@ -98,9 +114,9 @@ export function createPool() {
       port: dbPort,
       ssl: dbSsl,
       waitForConnections: true,
-      connectionLimit: 10,
+      connectionLimit: DB_POOL_CONNECTION_LIMIT,
       queueLimit: 0,
-      multipleStatements: true,
+      multipleStatements: false,
     });
   } catch (err: unknown) {
     console.error("[DB - FAILED] Connection to database failed:", err);

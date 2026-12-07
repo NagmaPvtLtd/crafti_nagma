@@ -422,9 +422,10 @@ Baseline pool settings that behave well against TiDB Cloud:
 ```ts
 mysql.createPool({
   uri,
-  connectionLimit: 10, // Starter/Essential allows up to 400 total connections
+  connectionLimit: 20, // Starter/Essential allows up to 400 total connections
   waitForConnections: true,
   queueLimit: 0, // queue, never error, when saturated
+  multipleStatements: false, // never on a pool that serves user input
   enableKeepAlive: true,
   ssl: { minVersion: "TLSv1.2" },
   timezone: "Z", // treat and send everything as UTC
@@ -437,8 +438,15 @@ mysql.createPool({
   some public endpoints close idle TCP after ~340 s with no keep-alive. Mitigate with keep-alive, a
   modest `idleTimeout`/`maxIdle`, and code that treats `PROTOCOL_CONNECTION_LOST` / `ECONNRESET` as
   "retryable, possibly before the query ran".
+- **Never hold a connection across `bcrypt`.** Hashing blocks the event loop for ~250 ms, so a
+  connection held through it makes no progress while still counting against the pool. Read what the
+  attempt needs first, verify with no connection out, then write the outcome in its own short
+  transaction.
 - **`waitForConnections` + `queueLimit: 0`** makes requests queue rather than fail when saturated —
   watch p99 latency before raising `connectionLimit`; more connections usually make it worse.
+- **`multipleStatements` stays off.** It is an SQL-injection amplifier, and mysql2 offers it only
+  through `query()`, never `execute()`. The migration runner splits each file and sends one statement
+  per query instead.
 - **Quota exhaustion on Starter/Essential** refuses _new connections_ until the monthly RU budget
   resets or is raised. It surfaces as a connection error, not a SQL error — do not debug it as SQL.
 - **No VPC peering** on the lower tiers (public or private endpoint only), and no managed backups,

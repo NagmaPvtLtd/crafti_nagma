@@ -332,6 +332,7 @@ export const adminReviewVariantResponseSchema = z.object({
       reviewerId: z.string().nullable(),
       reviewerImage: z.string().nullable(),
       isHidden: z.boolean(),
+      verifiedPurchase: z.boolean(),
       photo: reviewPhotoResponseSchema.nullable(),
       createdAt: z.string(),
     }),

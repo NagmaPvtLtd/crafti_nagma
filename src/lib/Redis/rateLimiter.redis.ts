@@ -17,7 +17,7 @@ import { getDBName } from "../../utils/ValueFetcher/getDBName.util";
  * - Request fingerprinting for clients without valid IPs
  * - Path-based exclusion system
  * - Comprehensive monitoring and logging
- * - Fallback mode when Redis is unavailable
+ * - Degraded mode when Redis is unavailable (see `degradedResponse`)
  */
 
 export interface RateLimitResponse {
@@ -37,8 +37,27 @@ export interface RateLimitConfig {
   trustProxy: boolean;
   prefix: string;
   enabled: boolean;
+  /**
+   * Rules that must not be given up on (credentials, profile update) keep this
+   * `false`, which keeps them `closed` while Redis is down. Everything else
+   * degrades to the in-process bucket — an outage never means "no limit".
+   */
   failOpen: boolean;
+  /** Explicit degraded-mode policy; overrides `failOpen` when set. */
+  fallback?: RateLimitFallback;
 }
+
+/**
+ * What a rule does when Redis cannot be reached at all.
+ *
+ * - `degraded` (default): count in this process instead of Redis, so abuse is
+ *   still slowed down while a single instance cannot forget the window.
+ * - `open`: let everything through — for rules whose cost of a false block is
+ *   higher than the abuse (a public catalogue read).
+ * - `closed`: answer 429 — for a rule that must never be unthrottled, even if a
+ *   Redis outage means the whole route waits.
+ */
+export type RateLimitFallback = "degraded" | "open" | "closed";
 
 /**
  * Rate Limiter Class
@@ -79,6 +98,23 @@ export class RateLimiter {
     enabled: true,
     failOpen: true,
   };
+
+  /* ---- degraded mode ---------------------------------------------------- */
+
+  /**
+   * Per-process counters used while Redis is unreachable. Node runs a single
+   * process, so a `Map` is enough: no timers, no cross-process surprises. They
+   * are reset by a restart, which is acceptable — this is the fallback, not the
+   * authoritative counter.
+   */
+  private static localBuckets = new Map<
+    string,
+    { count: number; blockedUntil: number; expiresAt: number }
+  >();
+
+
+  /** Bucket keys are `${prefix}|${ip}|${windowIndex}` — bounded by this cap. */
+  private static readonly LOCAL_BUCKET_MAX_ENTRIES = 5000;
 
   private static getValidIp(ip: string): string | null {
     if (!ip) return null;
@@ -172,12 +208,28 @@ export class RateLimiter {
     }
   }
 
+  /**
+   * @function windowTtlMs
+   * @description The expiry the Redis counter gets for one window. The Lua script
+   *              passes this to `PX`, so it is **milliseconds** — dividing by
+   *              1000 there would expire a 60 s window in 60 ms and silently
+   *              disable the limit. Pinned by a unit test.
+   *
+   * @param {number} windowMs - The configured window
+   * @returns {number} Whole milliseconds, never below 1
+   */
+  static windowTtlMs(windowMs: number): number {
+    if (!Number.isFinite(windowMs) || windowMs <= 0) return 1;
+    return Math.max(1, Math.ceil(windowMs));
+  }
+
   private static getRateLimitLuaScript(): string {
     return `
       -- KEYS[1]: block key
       -- KEYS[2]: limit key
       -- ARGV[1]: current timestamp (ms)
       -- ARGV[2]: window size (ms)
+      -- ARGV[5]: window size for PX (ms, from windowTtlMs)
       -- ARGV[3]: max requests
       -- ARGV[4]: block duration (ms)
       
@@ -187,6 +239,7 @@ export class RateLimiter {
       local windowMs = tonumber(ARGV[2])
       local maxRequests = tonumber(ARGV[3])
       local blockTimeMs = tonumber(ARGV[4])
+      local windowTtl = tonumber(ARGV[5])
       
       -- Check if currently blocked
       local blockedUntil = redis.call('GET', blockKey)
@@ -200,10 +253,10 @@ export class RateLimiter {
         end
       end
       
-      -- Get current count and reset time
+      -- Get current count and reset time (PTTL replies in milliseconds).
       local count = tonumber(redis.call('GET', limitKey) or 0)
-      local ttl = redis.call('TTL', limitKey)
-      local resetTime = now + (ttl > 0 and ttl * 1000 or windowMs)
+      local ttl = redis.call('PTTL', limitKey)
+      local resetTime = now + (ttl > 0 and ttl or windowMs)
       
       -- Check if limit exceeded
       if count >= maxRequests then
@@ -215,16 +268,17 @@ export class RateLimiter {
         return {1, blockTimeMs, maxRequests, 0, newBlockUntil}
       end
       
-      -- Increment counter
+      -- Increment counter. PX takes MILLISECONDS: the window arrives in ms and
+      -- must stay in ms, otherwise a 60 s window expires after 60 ms.
       if count == 0 then
-        redis.call('SET', limitKey, 1, 'PX', math.ceil(windowMs / 1000))
+        redis.call('SET', limitKey, 1, 'PX', windowTtl)
       else
         redis.call('INCR', limitKey)
       end
       
-      -- Update TTL if needed
+      -- Update TTL if needed — PEXPIRE, also milliseconds.
       if ttl <= 0 then
-        redis.call('EXPIRE', limitKey, math.ceil(windowMs / 1000))
+        redis.call('PEXPIRE', limitKey, windowTtl)
       end
       
       local newCount = count + 1
@@ -257,12 +311,13 @@ export class RateLimiter {
     try {
       const redis = await this.getRedisClient();
 
-      // Fallback if Redis is unavailable
+      // Redis is unreachable — the degraded mode keeps counting here instead of
+      // turning the outage into a full bypass (or a wall of 429s).
       if (!redis) {
         console.warn(
-          "[RATELIMIT - FALLBACK] ➤ Redis unavailable, applying fallback policy",
+          "[RATELIMIT - DEGRADED] ➤ Redis unavailable, counting in-process",
         );
-        return this.fallbackResponse(ip, config);
+        return this.degradedResponse(ip, config, pathname);
       }
 
       const blockKey = `${config.prefix}:blocked:${ip}`;
@@ -271,6 +326,7 @@ export class RateLimiter {
       )}`;
 
       const now = Date.now();
+      const ttlMs = this.windowTtlMs(config.windowMs);
       const luaScript = this.getRateLimitLuaScript();
 
       // Execute atomic Lua script
@@ -282,6 +338,7 @@ export class RateLimiter {
           config.windowMs.toString(),
           config.maxRequests.toString(),
           config.blockTimeMs.toString(),
+          ttlMs.toString(),
         ],
       )) as [number, number, number, number, number];
 
@@ -312,21 +369,135 @@ export class RateLimiter {
       return response;
     } catch (error: unknown) {
       console.error("[RATELIMIT - FAILED] Rate limit check failed :", error);
-      return this.fallbackResponse(ip, config);
+      return this.degradedResponse(ip, config, pathname);
     }
   }
 
-  private static fallbackResponse(
+  /**
+   * @function degradedResponse
+   * @description What a rule answers while Redis is unreachable.
+   *
+   *              `degraded` counts the request in `localBuckets`, using the same
+   *              window, limit and block time as the Redis path, so the API keeps
+   *              returning real 429s instead of having no protection at all.
+   *              `open` lets the request through untouched and `closed` blocks
+   *              it — both are explicit per-rule choices, never an accident.
+   *
+   * @param {string} ip - Client fingerprint
+   * @param {RateLimitConfig} config - The rule
+   * @param {string} pathname - For the log line only
+   *
+   * @returns {RateLimitResponse} The decision
+   */
+  private static degradedResponse(
     ip: string,
     config: RateLimitConfig,
+    pathname: string,
   ): RateLimitResponse {
-    return {
-      blocked: !config.failOpen,
-      retryAfter: config.failOpen ? undefined : 60,
-      ip,
-      limit: config.maxRequests,
-      remaining: config.failOpen ? config.maxRequests : 0,
+    const policy = this.fallbackPolicyFor(config);
+
+    if (policy === "open") {
+      return {
+        blocked: false,
+        ip,
+        limit: config.maxRequests,
+        remaining: config.maxRequests,
+      };
+    }
+
+    if (policy === "closed") {
+      return {
+        blocked: true,
+        retryAfter: Math.ceil(config.blockTimeMs / 1000),
+        ip,
+        limit: config.maxRequests,
+        remaining: 0,
+      };
+    }
+
+    const now = Date.now();
+    const windowMs = this.windowTtlMs(config.windowMs);
+    const key = `${config.prefix}|${ip}|${Math.floor(now / windowMs)}`;
+
+    this.pruneLocalBuckets(now);
+
+    const bucket = this.localBuckets.get(key) ?? {
+      count: 0,
+      blockedUntil: 0,
+      expiresAt: now + windowMs,
     };
+
+    if (bucket.blockedUntil > now) {
+      return {
+        blocked: true,
+        retryAfter: Math.ceil((bucket.blockedUntil - now) / 1000),
+        ip,
+        limit: config.maxRequests,
+        remaining: 0,
+        resetTime: bucket.blockedUntil,
+      };
+    }
+
+    bucket.count += 1;
+    bucket.blockedUntil = 0;
+    bucket.expiresAt = now + windowMs;
+
+    let response: RateLimitResponse;
+
+    if (bucket.count > config.maxRequests) {
+      bucket.blockedUntil = now + config.blockTimeMs;
+      bucket.expiresAt = now + config.blockTimeMs;
+      response = {
+        blocked: true,
+        retryAfter: Math.ceil(config.blockTimeMs / 1000),
+        ip,
+        limit: config.maxRequests,
+        remaining: 0,
+        resetTime: bucket.blockedUntil,
+      };
+      console.warn(
+        `[RATELIMIT - DEGRADED BLOCK] ➤ IP ${ip} on ${pathname} — local bucket full`,
+      );
+    } else {
+      response = {
+        blocked: false,
+        ip,
+        limit: config.maxRequests,
+        remaining: config.maxRequests - bucket.count,
+        resetTime: bucket.expiresAt,
+      };
+    }
+
+    this.localBuckets.set(key, bucket);
+    return response;
+  }
+
+  /**
+   * The policy a rule follows while Redis is down. `failOpen` is the explicit
+   * override the auth rules carry (`false` = never unthrottled); every other
+   * rule degrades instead of choosing a blanket answer.
+   */
+  private static fallbackPolicyFor(config: RateLimitConfig): RateLimitFallback {
+    if (config.fallback) return config.fallback;
+    return config.failOpen ? "degraded" : "closed";
+  }
+
+  /**
+   * Drops expired buckets, then the oldest ones once the map grows past its cap
+   * — a flood of distinct fingerprints must not turn the fallback into a leak.
+   */
+  private static pruneLocalBuckets(now: number): void {
+    if (this.localBuckets.size < this.LOCAL_BUCKET_MAX_ENTRIES / 2) return;
+
+    for (const [key, bucket] of this.localBuckets) {
+      if (bucket.expiresAt <= now) this.localBuckets.delete(key);
+    }
+
+    while (this.localBuckets.size > this.LOCAL_BUCKET_MAX_ENTRIES) {
+      const oldest = this.localBuckets.keys().next().value;
+      if (oldest === undefined) break;
+      this.localBuckets.delete(oldest);
+    }
   }
 }
 

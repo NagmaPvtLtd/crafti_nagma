@@ -31,6 +31,44 @@ export function nextPasswordAttemptCount(
   return withinWindow ? previousAttempts + 1 : 1;
 }
 
+/** The next failure count, plus whether that failure starts a cooldown. */
+export type NextPasswordAttempt = {
+  attempts: number;
+  cooldownTill: Date | null;
+};
+
+/**
+ * Pure decision shared by both password paths: how many failures this one makes
+ * and whether the account must cool down afterwards.
+ *
+ * @function planPasswordAttempt
+ * @description Login and profile update decide identically, and deciding it
+ *              without a connection is what lets both routes hash and compare
+ *              outside a transaction (ticket M11).
+ *
+ * @param {number} previousAttempts - Failures already recorded
+ * @param {number | null} secondsSinceLastFailure - Age of the latest failure
+ * @param {number} [now] - Current timestamp in ms (default: `Date.now()`)
+ *
+ * @returns {NextPasswordAttempt} The new count and the cooldown end, if any
+ */
+export function planPasswordAttempt(
+  previousAttempts: number,
+  secondsSinceLastFailure: number | null,
+  now = Date.now(),
+): NextPasswordAttempt {
+  const attempts = nextPasswordAttemptCount(
+    previousAttempts,
+    secondsSinceLastFailure,
+  );
+  const cooldownTill =
+    attempts >= MAX_FAILED_PASSWORD_ATTEMPTS
+      ? new Date(now + LOGIN_COOLDOWN_MS)
+      : null;
+
+  return { attempts, cooldownTill };
+}
+
 /** Marks a thrown credentials error whose suffix is already user-facing text. */
 export const LOGIN_COOLDOWN_PREFIX = "login_cooldown|";
 

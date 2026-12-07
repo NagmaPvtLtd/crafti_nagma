@@ -66,9 +66,16 @@ ADD INDEX`, `DROP TABLE IF EXISTS`, plain `INSERT/UPDATE`.
    triggers, events, `ADD/DROP COLUMN IF NOT EXISTS`, `ALGORITHM=`/`LOCK=`
    clauses, generated columns, `AFTER` pointing at a new column, and foreign keys
    in `ALTER`.
-4. **Update `src/lib/Database/Dump/LATEST_SCHEMA.sql` in the same change**, so the
+4. **Tighten before you backfill.** A runner stops at the first failing file, and
+   files are applied in filename order, so the statements inside one file run in
+   sequence and order matters. Put the `ALTER … NOT NULL` first: it aborts loudly
+   when real rows still hold NULL, which is the only honest option, because MySQL
+   rewrites those to `''` and the default the column would have got is gone. A
+   placeholder like `'-'` must be written after the tightening, never before it.
+   Do not rely on a later file to repair what an earlier one is about to enforce.
+5. **Update `src/lib/Database/Dump/LATEST_SCHEMA.sql` in the same change**, so the
    current schema is always readable in one place.
-5. **Comments:** `-- ` at the start of the line, no `;` inside a comment.
+6. **Comments:** `-- ` at the start of the line, no `;` inside a comment.
 
 ## Template
 
@@ -98,5 +105,9 @@ ADD COLUMN processing_time VARCHAR(100) DEFAULT NULL;
    ALTER TABLE product_variants DROP COLUMN processing_time;
    ```
 
-4. Never insert a `migrations` row by hand to "make it stop" — that hides a
+4. A multi-statement file can leave the schema **half applied**: the statements
+   that ran did happen, so re-running the fixed file from the top may fail on
+   "already exists". Inspect each statement's result (step 2) and undo or finish
+   the ones that landed before retrying.
+5. Never insert a `migrations` row by hand to "make it stop" — that hides a
    schema that does not match the code.

@@ -4,33 +4,19 @@ import { requireRole } from "../../../../../utils/Auth/Auth.requireRole.util";
 import { profileUpdateSchema } from "../../../../../utils/zod/auth.profile.zod";
 import { getPool } from "../../../../../lib/Database/main.db";
 import { UserRow } from "../../../../../types/User/UserRow.types";
+import { isValidIndianMobile } from "../../../../../utils/Auth/Auth.phone.util";
+import { checkNewPassword } from "../../../../../utils/Auth/Auth.passwordPolicy.util";
 import { getCurrentDateTime } from "../../../../../utils/ValueFetcher/getDateTime.util";
 import { auditLog } from "../../../../../services/AuditLog.service";
 import {
   clearPasswordAttempts,
+  readPasswordAttemptState,
   recordFailedPasswordAttempt,
 } from "../../../../../utils/Auth/Auth.loginGuard.util";
 import {
   activeCooldown,
   loginCooldownMessage,
 } from "../../../../../utils/Auth/Auth.loginCooldown.util";
-
-/* Indian mobile — same shape as the zod preprocess step, kept local so the
-   backend can flip phone_verified only on a real validated number. */
-/**
- * Checks whether a normalized phone string is a valid Indian mobile number
- *
- * @function isValidIndianMobile
- * @description Mirrors the zod preprocess shape locally so `phone_verified` is only set to
- *              true for a real 10-digit Indian mobile number starting with 6-9.
- *
- * @param {string} phone - Phone string without the `+91` prefix
- *
- * @returns {boolean} `true` when the value matches `^[6-9]\\d{9}$`
- */
-function isValidIndianMobile(phone: string): boolean {
-  return /^[6-9]\d{9}$/.test(phone);
-}
 
 /* -------------------------------------------------------------------------- */
 /*  POST /api/auth/profile/update                                             */
@@ -49,13 +35,17 @@ function isValidIndianMobile(phone: string): boolean {
  *              compared with bcrypt, and is stored as a bcrypt hash with cost 12.
  *              A password change revokes the account's other device sessions and keeps
  *              the current device signed in.
+ *              The phone is stored as `+91XXXXXXXXXX` (see `Auth.phone.util`), so the same
+ *              value can be shown, dialled and sent to WhatsApp without the reader re-adding
+ *              the country code.
  *              `phone_verified` becomes true only for a valid new Indian mobile, false when the
  *              phone is cleared, and otherwise keeps its stored value.
  *
  * @param {NextRequest} req - The incoming HTTP request with a JSON body
  * @body {string} first_name - First name (1-100 chars)
  * @body {string} last_name - Last name (1-100 chars)
- * @body {string} phone - `+91` mobile, 6-9 followed by 9 digits; stored without the prefix
+ * @body {string} phone - Indian mobile (6-9 + 9 digits), with or without `+91`; stored as
+ *                       `+91XXXXXXXXXX`
  * @body {string} address_line_1 - Address line 1 (1-255 chars)
  * @body {string} address_line_2 - Address line 2 (1-255 chars)
  * @body {string} landmark - Landmark (1-255 chars)
@@ -63,9 +53,11 @@ function isValidIndianMobile(phone: string): boolean {
  * @body {string} state - State (1-100 chars)
  * @body {string} postal_code - 6-digit Indian pincode, first digit 1-9
  * @body {string} [company_name] - Company name (optional, max 255, default: "")
- * @body {string} [gstin] - GSTIN (optional, uppercased, 15-char GSTIN pattern, default: "")
+ * @body {string} [gstin] - GSTIN (optional, uppercased, state code + mod-36 check digit validated,
+ *                          default: "")
  * @body {string} [currentPassword] - Required when changing a password that already exists
- * @body {string} [newPassword] - New password (min 8 chars when any password field is set)
+ * @body {string} [newPassword] - New password: min 8 chars, not a known breached password and
+ *                               not the account's own email or name
  * @body {string} [confirmPassword] - Must match `newPassword`
  *
  * @returns {Promise<NextResponse>} JSON response with:
@@ -84,20 +76,23 @@ function isValidIndianMobile(phone: string): boolean {
  *   2. Read the trusted user id from the session and return 401 when it is missing
  *   3. Parse the JSON body and validate it with `profileUpdateSchema`
  *   4. Initialize the database pool and take a connection
- *   5. Load the stored `password_hash`, `phone` and `phone_verified`, returning 404 if absent
- *   6. When a new password is set: require the current password if a hash exists, enforce
+ *   5. Load the stored `password_hash`, `phone`, `phone_verified` and the name/email the
+ *      password policy compares against, returning 404 if absent
+ *   6. Reject a new password that is (or contains) the account's own email or name — the
+ *      browser form runs the same check, the route is the authority
+ *   7. When a new password is set: require the current password if a hash exists, enforce
  *      the shared cooldown, verify with `bcrypt.compare`, record failures, then hash the
  *      new one with `bcrypt.hash(..., 12)`
- *   7. Derive `full_name` from first and last name
- *   8. Derive `phone_verified`: true for a valid Indian mobile, false when cleared, else keep
- *   9. Timestamp the update with `getCurrentDateTime`
- *   10. Update the profile columns on `users` (empty values stored as `NULL`)
- *   11. On a password change, delete every other row from `user_sessions` while keeping
+ *   8. Derive `full_name` from first and last name
+ *   9. Derive `phone_verified`: true for a valid Indian mobile, false when cleared, else keep
+ *   10. Timestamp the update with `getCurrentDateTime`
+ *   11. Update the profile columns on `users` (empty values stored as `NULL`)
+ *   12. On a password change, delete every other row from `user_sessions` while keeping
  *       the current device's row; a legacy token without a session id clears them all
- *   12. Write an UPDATE / USER audit entry listing the changed `phone` / `password` fields,
+ *   13. Write an UPDATE / USER audit entry listing the changed `phone` / `password` fields,
  *       swallowing any audit error
- *   13. Return 200 response with `{ ok: true }`
- *   14. Release the connection in `finally`
+ *   14. Return 200 response with `{ ok: true }`
+ *   15. Release the connection in `finally`
  */
 export async function POST(req: NextRequest) {
   /* ---- auth ---- */
@@ -134,7 +129,8 @@ export async function POST(req: NextRequest) {
   try {
     /* ---- fetch current user ---- */
     const [rows] = await conn.query<UserRow[]>(
-      `SELECT id, password_hash, phone, phone_verified, cooldown_till
+      `SELECT id, email, first_name, last_name, password_hash, phone,
+              phone_verified, cooldown_till
          FROM users
         WHERE id = ?
         LIMIT 1`,
@@ -146,6 +142,29 @@ export async function POST(req: NextRequest) {
     }
 
     const dbUser = rows[0];
+
+    /* ---- password policy, account-aware half (optional) ---- */
+    /* `profileUpdateSchema` already checked length and the breached-password
+       list. Only the route knows who the password belongs to, so the
+       "not your own email or name" half runs here and reports through the
+       same `details.newPassword` shape the browser form understands. */
+    if (data.newPassword) {
+      const policyError = checkNewPassword(data.newPassword, {
+        email: dbUser.email,
+        firstName: dbUser.first_name,
+        lastName: dbUser.last_name,
+      });
+
+      if (policyError) {
+        return NextResponse.json(
+          {
+            error: "invalid_input",
+            details: { newPassword: [policyError] },
+          },
+          { status: 400 },
+        );
+      }
+    }
 
     /* ---- password change (optional) ---- */
     let passwordHash = dbUser.password_hash;
@@ -178,12 +197,22 @@ export async function POST(req: NextRequest) {
           );
         }
 
+        /* Same shape as the login route: read the failure counter on an
+           autocommit query, then verify outside the transaction, because bcrypt
+           holds the event loop for ~250 ms and the row lock would be held with
+           no progress (ticket M11). */
+        const attemptPlan = await readPasswordAttemptState(pool, dbUser.id);
+
         const ok = await bcrypt.compare(
           data.currentPassword,
           dbUser.password_hash,
         );
         if (!ok) {
-          const result = await recordFailedPasswordAttempt(conn, dbUser.id);
+          const result = await recordFailedPasswordAttempt(
+            conn,
+            dbUser.id,
+            attemptPlan ?? undefined,
+          );
           if (result?.cooldownTill) {
             return NextResponse.json(
               { error: loginCooldownMessage(result.cooldownTill) },
@@ -218,7 +247,14 @@ export async function POST(req: NextRequest) {
 
     /* phone_verified: only flip TRUE when the phone is a valid Indian
        mobile AND it changed to a new valid number. If the phone is
-       cleared, reset to FALSE. */
+       cleared, reset to FALSE.
+
+       TODO(phone-verification): there is no OTP flow yet, so a saved phone is
+       trusted on shape alone and the badge in the profile UI claims a check
+       that never happened. Keep the optimistic TRUE until an SMS/WhatsApp OTP
+       verification route exists; then this flag must only be set by the
+       verification callback, and changing the number must reset it to FALSE.
+       Decision on ticket 10-M4-phone-verified-unverified. */
     const phoneChanged = (dbUser.phone ?? "") !== data.phone;
     const phoneIsValid = data.phone !== "" && isValidIndianMobile(data.phone);
 

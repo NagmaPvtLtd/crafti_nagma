@@ -4,13 +4,70 @@ import { getToken } from "next-auth/jwt";
 import createMiddleware from "next-intl/middleware";
 
 import { MyJWT } from "./types/User/JWT.types";
-import { rateLimitMiddleware } from "./lib/Redis/rateLimiter.redis";
+import {
+  rateLimitMiddleware,
+  type RateLimitFallback,
+} from "./lib/Redis/rateLimiter.redis";
 import { UserRole } from "./types/User/UserRow.types";
 import {
   LOCALE_SCOPED_PREFIXES,
+  AppLocale,
+  isAppLocale,
   routing,
   stripLocalePath,
 } from "./i18n/routing";
+
+/* Locale resolution mirrors next-intl's middleware: path segment →
+ * `NEXT_LOCALE` cookie → `Accept-Language` → default locale. The redirect
+ * helpers below use this so an auth bounce keeps the visitor on the page
+ * they were reading (e.g. `/hi/cart` → `/hi/login`), not the unprefixed
+ * default. */
+function localePrefixed(
+  req: NextRequest,
+  targetPath: string,
+): string {
+  const prefixMatch = targetPath.match(/^\/(en|hi)\//);
+  if (prefixMatch) return targetPath;
+
+  const cookieConfig =
+    routing.localeCookie && typeof routing.localeCookie === "object"
+      ? routing.localeCookie
+      : undefined;
+  const cookieName = cookieConfig?.name ?? "NEXT_LOCALE";
+  const cookie = req.cookies.get(cookieName);
+  if (
+    cookie?.value &&
+    isAppLocale(cookie.value as AppLocale)
+  ) {
+    return `/${cookie.value}${targetPath}`;
+  }
+
+  const accept = req.headers.get("accept-language");
+  if (accept) {
+    const headerLocales = accept
+      .split(",")
+      .map((entry) => {
+        const [tag, ...rest] = entry.split(";");
+        const q = rest.find((part) => part.startsWith("q="))?.slice(2);
+        const priority = q != null ? parseFloat(q) : 1;
+        return { tag: tag.trim().toLowerCase(), priority };
+      });
+    const sorted = headerLocales.sort(
+      (a, b) => b.priority - a.priority || a.tag.localeCompare(b.tag),
+    );
+    for (const entry of sorted) {
+      if (isAppLocale(entry.tag as AppLocale)) {
+        return `/${entry.tag}${targetPath}`;
+      }
+    }
+    const match = sorted.find((entry) =>
+      isAppLocale(entry.tag as AppLocale),
+    );
+    if (match) return `/${match.tag}${targetPath}`;
+  }
+
+  return targetPath;
+}
 
 /* =============================================================================
  * PROXY / MIDDLEWARE — REFERENCE
@@ -29,6 +86,7 @@ import {
  *   /api/admin-super   super_admin  settings, roles
  *
  * PAGE GROUPS:
+ *   /admin/settings  super_admin only (settings / access control)
  *   /admin/*       staff (manager and above)
  *   /manager/*     staff (manager and above)
  *   /dashboard/*   any authenticated user
@@ -81,6 +139,8 @@ const API_ADMIN = "/api/admin";
 const API_ADMIN_SUPER = "/api/admin-super";
 
 const PAGES_ADMIN = "/admin";
+/** Pages under /admin that a plain admin must not reach — super_admin only. */
+const PAGES_ADMIN_SUPER: readonly string[] = ["/admin/settings"];
 const PAGES_DASHBOARD = "/dashboard";
 const PAGES_CART = "/cart";
 const PAGES_MANAGER = "/manager";
@@ -91,12 +151,21 @@ const RATE_LIMIT_EXCLUDED_PATHS: ReadonlySet<string> = new Set([
   `${API_AUTH}/csrf`,
 ]);
 
+/**
+ * One rate-limit rule. `fallback` is what the rule does while Redis is down:
+ * `degraded` (the default) keeps throttling from an in-process bucket, `open`
+ * lets the request through, `closed` answers 429.
+ *
+ * Sign-in, profile updates and review submits are `closed`: an outage must not
+ * hand out an unmetered password oracle or a spam cannon. Reading routes
+ * degrade, so a Redis hiccup slows the storefront down instead of breaking it.
+ */
 interface RateLimitRule {
   prefix: string;
   maxRequests: number;
   windowMs: number;
   blockTimeMs: number;
-  failOpen?: boolean;
+  fallback?: RateLimitFallback;
 }
 
 const RATE_LIMIT_RULES: readonly RateLimitRule[] = [
@@ -105,28 +174,27 @@ const RATE_LIMIT_RULES: readonly RateLimitRule[] = [
     maxRequests: 250,
     windowMs: 60_000,
     blockTimeMs: 5 * 60_000,
-    failOpen: false,
+    fallback: "closed",
   },
   {
     prefix: `${API_AUTH}/profile/update`,
     maxRequests: 250,
     windowMs: 60_000,
     blockTimeMs: 5 * 60_000,
-    failOpen: false,
+    fallback: "closed",
   },
   {
     prefix: API_AUTH,
     maxRequests: 250,
     windowMs: 60_000,
     blockTimeMs: 5 * 60_000,
-    failOpen: true,
   },
   {
     prefix: `${API_PUBLIC}/reviews/submit`,
     maxRequests: 10,
     windowMs: 60_000,
     blockTimeMs: 5 * 60_000,
-    failOpen: true,
+    fallback: "closed",
   },
   {
     prefix: API_PUBLIC,
@@ -204,7 +272,7 @@ function respondUnauthorized(req: NextRequest, path: string): NextResponse {
     );
   }
   const url = req.nextUrl.clone();
-  url.pathname = "/login";
+  url.pathname = localePrefixed(req, "/login");
   url.searchParams.set(
     "callbackUrl",
     req.nextUrl.pathname + req.nextUrl.search,
@@ -217,7 +285,7 @@ function respondForbidden(req: NextRequest, path: string): NextResponse {
     return NextResponse.json({ error: "Access denied" }, { status: 403 });
   }
   const url = req.nextUrl.clone();
-  url.pathname = "/";
+  url.pathname = localePrefixed(req, "/");
   return NextResponse.redirect(url);
 }
 
@@ -279,6 +347,15 @@ function pageGuard(
   path: string,
   user: MyJWT | null,
 ): NextResponse | null {
+  if (matchesPrefix(path, PAGES_ADMIN_SUPER)) {
+    if (!user) return respondUnauthorized(req, path);
+    if (!hasRole(user, "super_admin")) {
+      console.warn(`Super-admin page denied → ${user.email} → ${path}`);
+      return respondForbidden(req, path);
+    }
+    return null;
+  }
+
   if (matchesPrefix(path, [PAGES_ADMIN])) {
     if (!user) return respondUnauthorized(req, path);
     if (!hasRole(user, "manager")) {
