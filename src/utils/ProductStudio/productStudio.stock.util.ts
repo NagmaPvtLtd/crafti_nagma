@@ -19,6 +19,21 @@
  * Sources must be own-stock variants: a synced variant cannot feed another
  * one, so a chain (and therefore a cycle) can never be created. The variant
  * page enforces that on save.
+ *
+ * Lifetime of a link. A link is only removed when its source variant is
+ * deleted, because that is the one case where it can never come back (the
+ * foreign key cascades). Disabling keeps it, so re-enabling the source leaves
+ * the dependants free to be switched back on with their sync list intact.
+ *
+ * Because a disabled source contributes 0, disabling one switches off the
+ * dependants that synced from it alone — see
+ * `disableOrphanedSyncedVariants`. A dependant with another active source
+ * keeps running.
+ *
+ * Once a variant has no links left, `effectiveStockSql` falls back to its own
+ * `stock`, which is why that column is preserved rather than cleared. The one
+ * case that does read as zero on purpose is a *live* source with no units:
+ * the link is still valid, the item is simply sold out.
  */
 
 import type { RowDataPacket } from "mysql2";
@@ -219,45 +234,67 @@ export async function loadEffectiveStocks(
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Propagation                                                               */
+/*  Disable propagation                                                       */
 /* -------------------------------------------------------------------------- */
 
-export interface SyncedStockChange {
-  variantId: string;
-  /** New derived total for the synced variant. */
-  total: number;
-}
-
 /**
- * What a stock change on these variants does to the variants synced to them.
+ * Disables the variants that these sources left with no live source.
  *
- * Reads resolve the total on every request, so nothing needs writing back.
- * Call this after a mutation when something else has to react — a stock alert,
- * a cache invalidation, an audit line. TODO(checkout): after an order reserves
- * or releases units, decrement the source variants and pass their ids here to
- * get the synced variants whose total changed.
+ * @description
+ * Disabling a source makes it contribute 0, so a variant that synced *only* to
+ * it would read as sold out while still looking active in the manager. This
+ * closes that gap by switching the dependant off as well.
  *
- * @param {PoolConnection} conn - An open connection
- * @param {string[]} sourceVariantIds - Variants whose own stock just changed
- * @returns {Promise<SyncedStockChange[]>} Affected synced variants
+ * A variant with several sources survives: it is only disabled when every one
+ * of its sources is inactive. Sources that are merely out of stock are not
+ * touched — the link is still valid and the item is honestly sold out.
+ *
+ * Links are never removed. The manager can re-enable the source and the
+ * dependant can be switched back on, with its sync list still intact.
+ *
+ * @param {PoolConnection} conn - Open connection, inside the caller's transaction
+ * @param {string[]} sourceVariantIds - Variants that just became inactive
+ * @param {string} managerId - Recorded as the updater
+ * @param {string} now - Timestamp string
+ * @returns {Promise<string[]>} Ids of the dependants that were disabled
  */
-export async function syncedVariantsAffectedBy(
+export async function disableOrphanedSyncedVariants(
   conn: PoolConnection,
   sourceVariantIds: string[],
-): Promise<SyncedStockChange[]> {
+  managerId: string,
+  now: string,
+): Promise<string[]> {
   if (sourceVariantIds.length === 0) return [];
 
-  const [linkRows] = await conn.query<SyncLinkRow[]>(
-    `SELECT DISTINCT variant_id, source_variant_id
-       FROM ${VARIANT_STOCK_SYNC_TABLE}
-      WHERE source_variant_id IN (?)`,
+  /* Synced variants that still have at least one active source are fine. */
+  const stillFedSql = `AND NOT EXISTS (
+    SELECT 1
+      FROM ${VARIANT_STOCK_SYNC_TABLE} live
+      JOIN product_variants live_src ON live_src.id = live.source_variant_id
+     WHERE live.variant_id = v.id
+       AND live_src.status = 'active'
+  )`;
+
+  const [rows] = await conn.query<SyncLinkRow[]>(
+    `SELECT DISTINCT v.id AS variant_id
+       FROM product_variants v
+       JOIN ${VARIANT_STOCK_SYNC_TABLE} link ON link.variant_id = v.id
+      WHERE link.source_variant_id IN (?)
+        AND v.status = 'active'
+        ${stillFedSql}`,
     [sourceVariantIds],
   );
-  const affectedIds = [...new Set(linkRows.map((row) => row.variant_id))];
 
-  const totals = await loadSyncedStockByVariant(conn, affectedIds);
-  return affectedIds.map((variantId) => ({
-    variantId,
-    total: totals.get(variantId) ?? 0,
-  }));
+  /* The id column is aliased as variant_id to reuse the row shape. */
+  const ids = rows.map((row) => row.variant_id);
+  if (ids.length === 0) return [];
+
+  await conn.query(
+    `UPDATE product_variants
+        SET status = 'inactive', updated_by = ?, updated_at = ?
+      WHERE status = 'active' AND id IN (?)`,
+    [managerId, now, ids],
+  );
+
+  return ids;
 }

@@ -320,7 +320,6 @@ export default function GlobalCategoriesClient() {
       {toDelete && (
         <ConfirmDelete
           category={toDelete}
-          subcategories={childrenByParent.get(toDelete.id) ?? []}
           busy={deleting}
           onCancel={() => setToDelete(null)}
           onConfirm={() => void confirmDelete()}
@@ -712,25 +711,22 @@ function CategoryModal({
 
 function ConfirmDelete({
   category,
-  subcategories,
   busy,
   onCancel,
   onConfirm,
 }: {
   category: GlobalCategory;
-  subcategories: GlobalCategory[];
   busy: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
   /**
-   * A product assignment on the category or on any of its sub categories blocks
-   * the delete — the same rule the API applies. Sub categories nothing uses are
-   * removed with the parent, so their presence alone must not stop it.
+   * Products using the category, or any sub category under it, block the
+   * delete — the same rule the API applies. Sub categories are never deleted
+   * with their parent, so the manager must move or delete them first.
    */
   const t = useTranslations("manager.categories");
-  const usedChildren = subcategories.filter((sub) => sub.productCount > 0);
-  const blocked = category.productCount > 0 || usedChildren.length > 0;
+  const blocked = category.productCount > 0 || category.subcategoryCount > 0;
 
   return (
     <Overlay onClose={busy ? undefined : onCancel}>
@@ -752,23 +748,14 @@ function ConfirmDelete({
             <div className="mt-3 space-y-1 rounded-xl border border-amber-200/70 bg-amber-50 px-3 py-2 text-xs text-amber-800">
               {category.subcategoryCount > 0 && (
                 <p>
-                  {t("deleteSubsWarning", { count: category.subcategoryCount })}
+                  {t("deleteChildrenBlocked", {
+                    count: category.subcategoryCount,
+                  })}
                 </p>
               )}
               {category.productCount > 0 && (
                 <p>
                   {t("deleteProductsWarning", { count: category.productCount })}
-                </p>
-              )}
-              {usedChildren.length > 0 && (
-                <p>
-                  {t("deleteChildrenWarning", {
-                    names: usedChildren
-                      .map((sub) => `“${sub.name}”`)
-                      .join(", "),
-                    count: usedChildren.length,
-                    name: category.name,
-                  })}
                 </p>
               )}
             </div>

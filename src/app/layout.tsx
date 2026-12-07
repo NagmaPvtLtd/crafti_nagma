@@ -68,7 +68,19 @@ async function requestMessages(): Promise<Record<string, string>> {
 const siteDescription =
   "Shop handmade crochet gifts, embroidery hoops, and custom decor. Made with love by Crafti Nagma";
 
-export const metadata: Metadata = {
+/*
+ * Document-level defaults. The canonical URL and its hreflang twins are absent
+ * on purpose: a layout cannot see the pathname, so a blanket `canonical: "/"`
+ * here would make every page that does not override it claim to be the
+ * homepage — which is exactly how the Hindi storefront ended up declaring
+ * itself a duplicate of the English one. Each page builds its own canonical,
+ * hreflang pair and Open Graph locale with `buildPageMetadata()`.
+ *
+ * `websiteLink` is the literal production domain, so `metadataBase` is the
+ * same in preview and production channels. A canonical has to point at the
+ * domain that serves the indexed copy, never at a `*.vercel.app` preview host.
+ */
+const baseMetadata: Metadata = {
   metadataBase: new URL(websiteLink),
   title: {
     default: "Crafti Nagma — Handmade Crochet & Embroidery",
@@ -119,10 +131,8 @@ export const metadata: Metadata = {
       "max-snippet": -1,
     },
   },
-  alternates: { canonical: "/" },
   openGraph: {
     type: "website",
-    locale: "en_US",
     url: websiteLink,
     siteName: "Crafti Nagma",
     title: "Crafti Nagma — Handmade Crochet & Embroidery",
@@ -168,6 +178,25 @@ export const metadata: Metadata = {
     "apple-mobile-web-app-capable": "yes",
   },
 };
+
+/**
+ * Resolves the document defaults against the active locale, so the Open Graph
+ * language pair matches the page instead of a hard-coded `en_US`. Pages that
+ * build their own metadata (`buildPageMetadata`) still win over this object.
+ */
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await documentLanguage();
+  const isHi = locale === "hi";
+
+  return {
+    ...baseMetadata,
+    openGraph: {
+      ...baseMetadata.openGraph,
+      locale: isHi ? "hi_IN" : "en_US",
+      alternateLocale: isHi ? "en_US" : "hi_IN",
+    },
+  };
+}
 
 export const viewport: Viewport = {
   themeColor: PWA_THEME_COLOR,

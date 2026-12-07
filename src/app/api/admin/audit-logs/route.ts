@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { getPool } from "../../../../lib/Database/main.db";
 import { requireAdmin } from "../../../../utils/Auth/Auth.requireRole.util";
+import { AuditGap } from "../../../../services/AuditLog.service";
 import {
   type RangeType,
   parseRange,
@@ -109,6 +110,10 @@ function parseMetadata(v: unknown): Record<string, unknown> | null {
  *   - logs: rows with `id`, `userId`, `userEmail`, `userName`, `action`, `entityType`,
  *           `entityId`, `description`, `metadata` and `createdAt`
  *   - facets: `actions` and `entityTypes`, each with a `count`
+ *   - gap: writes this process failed to audit since it started — `total`,
+ *          `lastFailureAt` and `recent` (newest first). A failed insert is
+ *          swallowed by design, so without this the page would read as if
+ *          nothing unrecorded ever happened.
  *
  * @throws {401} Unauthorized - No session
  * @throws {403} Forbidden - Account not active, no role, or role below admin
@@ -128,7 +133,8 @@ function parseMetadata(v: unknown): Record<string, unknown> | null {
  *   11. Select the page slice with `USER_NAME_EXPR` as display name, newest first
  *   12. Normalize `metadata` through `parseMetadata`
  *   13. Load action and entity-type facet counts over the whole table
- *   14. Return 200 response with scope, range, query, pagination, logs and facets
+ *   14. Read the in-process audit gap (`AuditGap.snapshot()`)
+ *   15. Return 200 response with scope, range, query, pagination, logs, facets and gap
  */
 export async function GET(req: NextRequest) {
   const guard = await requireAdmin({ label: "GET /api/admin/audit-logs" });
@@ -155,6 +161,10 @@ export async function GET(req: NextRequest) {
 
   // A 40-char alnum id → exact lookup, bypasses the date window.
   const isIdLookup = ID_PATTERN.test(searchRaw);
+
+  /* Read before the queries so the number matches the rows above it even when
+     an audit insert fails while this request is running. */
+  const gap = AuditGap.snapshot();
 
   try {
     const p = await getPool();
@@ -301,6 +311,7 @@ export async function GET(req: NextRequest) {
           count: Number(r.count),
         })),
       },
+      gap,
     });
   } catch (err) {
     console.error("[audit-logs] GET failed:", err);

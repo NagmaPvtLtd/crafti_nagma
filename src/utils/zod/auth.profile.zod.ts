@@ -1,31 +1,100 @@
 import { z } from "zod";
 
+import { isValidIndianMobile, toIndianE164 } from "../Auth/Auth.phone.util";
+import { checkNewPassword } from "../Auth/Auth.passwordPolicy.util";
+
+/* -------------------------------------------------------------------------- */
+/*  Phone                                                                     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Optional Indian mobile number.
+ *
+ * Accepts every format the app produces or a person types — `9876543210`,
+ * `+91 98765 43210`, `919876543210` — and always resolves to the stored
+ * `+91XXXXXXXXXX` shape. An empty string stays empty; an unparsable value is
+ * rejected here instead of being stored as a half-number.
+ */
 export const indianPhoneSchema = z
   .string()
   .trim()
-  .transform((v) => v.replace(/[\s\-()]/g, ""))
-  .transform((v) => {
-    if (v.startsWith("+91")) return v.slice(3);
-    if (v.startsWith("91") && v.length === 12) return v.slice(2);
-    return v;
-  })
-  .refine((v) => v === "" || /^[6-9]\d{9}$/.test(v), {
+  .refine((value) => value === "" || isValidIndianMobile(value), {
     message: "Enter a valid 10-digit Indian mobile number",
-  });
+  })
+  .transform(toIndianE164);
 
-const profilePhoneSchema = z
-  .string()
-  .trim()
-  .transform((v) => v.replace(/[\s\-()]/g, ""))
-  .refine((v) => v !== "" && v !== "+91", {
-    message: "Phone number is required",
-  })
-  .refine((v) => /^\+91[6-9]\d{9}$/.test(v), {
-    message: "Enter +91 followed by a valid 10-digit mobile number",
-  })
-  .transform((v) => v.slice(3));
+/**
+ * The profile form's phone field: required, and stored with the country code.
+ *
+ * Runs on top of `indianPhoneSchema`, so the `+91` is added once, here, and
+ * every writer of `users.phone` — the browser form and the API route — sends
+ * the same shape.
+ */
+const profilePhoneSchema = indianPhoneSchema.refine((value) => value !== "", {
+  message: "Phone number is required",
+});
+
+/* -------------------------------------------------------------------------- */
+/*  GSTIN                                                                     */
+/* -------------------------------------------------------------------------- */
 
 const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+
+/** Digits and letters the GSTIN check digit is computed over, base 36. */
+const GSTIN_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+/**
+ * @brief Computes the 15th (check) character of a GSTIN.
+ *
+ * @function gstinCheckCharacter
+ * @description The GSTIN checksum is a mod-36 Luhn variant: each of the first
+ *              fourteen characters is worth its base-36 value, multiplied by 1
+ *              on even positions and 2 on odd ones. Products above 35 are folded
+ *              back with their own digit sum, and the check character is whatever
+ *              brings the total to a multiple of 36. Without this, any typo that
+ *              happens to keep the 15-character shape passes the regex and is only
+ *              refused later by the invoicing system.
+ *
+ * @param {string} firstFourteen - Uppercased GSTIN without its check character
+ *
+ * @returns {string} The character the GSTIN must end with
+ */
+function gstinCheckCharacter(firstFourteen: string): string {
+  let sum = 0;
+
+  for (let index = 0; index < firstFourteen.length; index += 1) {
+    const value = GSTIN_ALPHABET.indexOf(firstFourteen[index]);
+    const product = value * (index % 2 === 0 ? 1 : 2);
+    sum += Math.floor(product / 36) + (product % 36);
+  }
+
+  return GSTIN_ALPHABET[(36 - (sum % 36)) % 36];
+}
+
+/**
+ * @brief Full GSTIN validation: shape, state code and check digit.
+ *
+ * @function isValidGstin
+ * @description The regex alone accepts `22AAAAA0000A1Z5`, a placeholder with a
+ *              wrong check digit. State codes run 01-38, plus 97 (other territory)
+ *              and 99 (centre jurisdiction / OIDAR), so a number can never claim a
+ *              state that does not exist.
+ *
+ * @param {string} value - GSTIN in any case, untrimmed
+ *
+ * @returns {boolean} `true` when the number is structurally valid
+ */
+export function isValidGstin(value: string): boolean {
+  const gstin = value.trim().toUpperCase();
+  if (!GSTIN_REGEX.test(gstin)) return false;
+
+  const stateCode = Number(gstin.slice(0, 2));
+  const stateCodeValid =
+    (stateCode >= 1 && stateCode <= 38) || stateCode === 97 || stateCode === 99;
+  if (!stateCodeValid) return false;
+
+  return gstinCheckCharacter(gstin.slice(0, 14)) === gstin[14];
+}
 
 const PINCODE_REGEX = /^[1-9][0-9]{5}$/;
 
@@ -61,8 +130,8 @@ export const profileUpdateSchema = z
       .string()
       .trim()
       .toUpperCase()
-      .refine((v) => v === "" || GSTIN_REGEX.test(v), {
-        message: "Enter a valid 15-character GSTIN",
+      .refine((v) => v === "" || isValidGstin(v), {
+        message: "Enter a valid GSTIN — check the state code and last digit",
       })
       .optional()
       .default(""),
@@ -92,11 +161,16 @@ export const profileUpdateSchema = z
       return;
     }
 
-    if (data.newPassword.length < 8) {
+    /* Length, breached-password list and "not your own email/name" live in
+       one pure util so the browser form and the API route agree exactly. The
+       account-specific half is checked again in the route, which knows the
+       signed-in user's email and name. */
+    const policyError = checkNewPassword(data.newPassword);
+    if (policyError) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["newPassword"],
-        message: "Password must be at least 8 characters",
+        message: policyError,
       });
       return;
     }

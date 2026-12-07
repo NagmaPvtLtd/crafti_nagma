@@ -119,7 +119,9 @@ function splitSqlStatements(sql: string): string[] {
  *
  * @description
  * Splits the provided SQL script into individual statements and executes them
- * sequentially using the supplied database connection.
+ * one at a time on the supplied database connection. The pool runs with
+ * `multipleStatements: false` (an injection amplifier must never be on for the
+ * pool that serves requests), so each statement is sent on its own.
  */
 async function runSqlFile(conn: PoolConnection, sql: string) {
   const statements = splitSqlStatements(sql);

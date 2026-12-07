@@ -3,6 +3,7 @@ import { requireRole } from "../../../../utils/Auth/Auth.requireRole.util";
 import { getPool } from "../../../../lib/Database/main.db";
 import { UserRow } from "../../../../types/User/UserRow.types";
 import { ProfileResponse } from "../../../../types/User/ProfileClient.types";
+import { formatIndianPhone } from "../../../../utils/Auth/Auth.phone.util";
 
 /* -------------------------------------------------------------------------- */
 /*  GET /api/auth/profile                                                     */
@@ -22,7 +23,8 @@ import { ProfileResponse } from "../../../../types/User/ProfileClient.types";
  *   - id: the user id
  *   - first_name, last_name, full_name: name fields (empty string when null)
  *   - email: the account email
- *   - phone: phone number (empty string when null)
+ *   - phone: phone number as `+91XXXXXXXXXX` (empty string when null; older rows that
+ *            still hold ten bare digits are upgraded here)
  *   - email_verified, phone_verified: verification flags as booleans
  *   - has_password: `true` when `password_hash` is set
  *   - address_line_1, address_line_2, landmark, city, state, postal_code: address fields
@@ -87,7 +89,7 @@ export async function GET() {
       last_name: row.last_name ?? "",
       full_name: row.full_name ?? "",
       email: row.email,
-      phone: row.phone ?? "",
+      phone: formatIndianPhone(row.phone),
       email_verified: Boolean(row.email_verified),
       phone_verified: Boolean(row.phone_verified),
       has_password: Boolean(row.password_hash),

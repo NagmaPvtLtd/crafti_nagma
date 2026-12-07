@@ -6,6 +6,8 @@ import { useTranslations } from "next-intl";
 import axios from "axios";
 import {
   AlertCircle,
+  BadgeCheck,
+  BadgeX,
   Check,
   Flower2,
   Loader2,
@@ -325,6 +327,25 @@ export default function AdminReviewDetailClient({
                             {review.isHidden === false
                               ? t("approvedLabel")
                               : t("pendingLabel")}
+                          </span>
+                          {/* The purchase signal: recorded when the review was
+                              posted, shown so a moderator sees at a glance
+                              whether this shopper ever bought the version. */}
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold ${
+                              review.verifiedPurchase
+                                ? "border-emerald-200/70 bg-emerald-50 text-emerald-700"
+                                : "border-stone-200/70 bg-stone-50 text-stone-500"
+                            }`}
+                          >
+                            {review.verifiedPurchase ? (
+                              <BadgeCheck className="h-3 w-3" aria-hidden />
+                            ) : (
+                              <BadgeX className="h-3 w-3" aria-hidden />
+                            )}
+                            {review.verifiedPurchase
+                              ? t("verifiedPurchase")
+                              : t("unverifiedPurchase")}
                           </span>
                           <span className="ml-auto text-[10px] text-stone-400">
                             {formatDateTime(review.createdAt, {

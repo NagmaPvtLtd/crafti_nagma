@@ -14,6 +14,12 @@ export const APP_ERRORS = {
   region_error: "Sign-in is currently available from India only.",
   service_offline: "Sign-in is temporarily disabled. Please try again later.",
   signups_closed: "New registrations are temporarily closed.",
+  /* Accounts are created through Google only, so this fires when the email is
+     already attached to a different Google account than the one signing in.
+     Remedy: use the Google account the email was first registered with. */
+  google_identity_conflict:
+    "This email is already linked to a different Google account. Sign in with the Google account you registered with.",
+  signin_race_retry: "Your account was just created. Please try signing in again.",
 } as const;
 
 export const FALLBACK_ERROR = "Something went wrong. Please try again.";

@@ -13,8 +13,14 @@ import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
 import Field from "../../utils/Form/Field";
 import TextInput from "../../utils/Form/TextInput";
 import PasswordInput from "../../utils/Form/PasswordInput";
+import PasswordStrength from "../../utils/Form/PasswordStrength";
 import { ProfileResponse } from "../../../../types/User/ProfileClient.types";
 import { profileUpdateSchema } from "../../../../utils/zod/auth.profile.zod";
+import {
+  formatIndianPhone,
+  normalizeIndianMobile,
+} from "../../../../utils/Auth/Auth.phone.util";
+import { checkNewPassword } from "../../../../utils/Auth/Auth.passwordPolicy.util";
 import CustomLoader from "../../CustomLoader";
 import PageWrapper from "../../utils/PageWrapper";
 import UserAvatar from "../../utils/UserAvatar";
@@ -37,16 +43,6 @@ type EditFormState = {
 };
 
 type FieldErrors = Record<string, string>;
-
-function withIndianPrefix(raw: string): string {
-  if ("+91".startsWith(raw)) return "+91";
-  const digits = raw.replace(/\D/g, "");
-  const national =
-    raw.startsWith("+91") || (digits.length === 12 && digits.startsWith("91"))
-      ? digits.slice(2)
-      : digits;
-  return `+91${national.slice(0, 10)}`;
-}
 
 function flattenFieldErrors(
   source: ZodError | Record<string, string[] | undefined> | undefined,
@@ -225,7 +221,7 @@ function ViewMode({ profile }: { profile: ProfileResponse }) {
         <Row label={t("lastName")} value={profile.last_name} />
         <Row
           label={t("phone")}
-          value={profile.phone ? `+91${profile.phone}` : ``}
+          value={formatIndianPhone(profile.phone)}
           badge={
             profile.phone && profile.phone_verified ? (
               <span className="inline-flex items-center gap-1 rounded-full text-xs font-medium text-emerald-700">
@@ -278,7 +274,9 @@ function EditForm({
   const [form, setForm] = useState<EditFormState>({
     first_name: profile.first_name,
     last_name: profile.last_name,
-    phone: profile.phone ? withIndianPrefix(profile.phone) : "+91",
+    /* The `+91` is a fixed prefix next to the input, so the field itself holds
+       only the ten national digits the customer types. */
+    phone: normalizeIndianMobile(profile.phone),
     address_line_1: profile.address_line_1,
     address_line_2: profile.address_line_2,
     landmark: profile.landmark,
@@ -315,6 +313,22 @@ function EditForm({
     const local = profileUpdateSchema.safeParse(form);
     if (!local.success) {
       setErrors(flattenFieldErrors(local.error));
+      return;
+    }
+
+    /* The schema knows the password itself, not who it belongs to. The account
+       half of the policy runs here so the customer sees the refusal under the
+       field instead of in a 400 after the round trip — the route repeats it. */
+    const policyError = form.newPassword
+      ? checkNewPassword(form.newPassword, {
+          email: profile.email,
+          firstName: form.first_name,
+          lastName: form.last_name,
+        })
+      : null;
+
+    if (policyError) {
+      setErrors({ newPassword: policyError });
       return;
     }
 
@@ -396,15 +410,19 @@ function EditForm({
           required
           error={errors.phone}
           hint={t("phoneHint")}
+          prefix="+91"
         >
           <TextInput
             type="tel"
-            inputMode="tel"
+            inputMode="numeric"
             value={form.phone}
-            onChange={(e) => set("phone", withIndianPrefix(e.target.value))}
-            autoComplete="tel"
-            maxLength={13}
-            placeholder="+91XXXXXXXXXX"
+            onChange={(e) =>
+              set("phone", e.target.value.replace(/\D/g, "").slice(0, 10))
+            }
+            autoComplete="tel-national"
+            maxLength={10}
+            placeholder="9876543210"
+            className="pl-10"
             invalid={Boolean(errors.phone)}
           />
         </Field>
@@ -503,14 +521,22 @@ function EditForm({
                 invalid={Boolean(errors.currentPassword)}
               />
             </Field>
-            <Field label={t("newPassword")} error={errors.newPassword}>
-              <PasswordInput
-                value={form.newPassword}
-                onChange={(e) => set("newPassword", e.target.value)}
-                autoComplete="new-password"
-                invalid={Boolean(errors.newPassword)}
+            <div>
+              <Field label={t("newPassword")} error={errors.newPassword}>
+                <PasswordInput
+                  value={form.newPassword}
+                  onChange={(e) => set("newPassword", e.target.value)}
+                  autoComplete="new-password"
+                  invalid={Boolean(errors.newPassword)}
+                />
+              </Field>
+              <PasswordStrength
+                password={form.newPassword}
+                email={profile.email}
+                firstName={form.first_name}
+                lastName={form.last_name}
               />
-            </Field>
+            </div>
             <Field label={t("confirmPassword")} error={errors.confirmPassword}>
               <PasswordInput
                 value={form.confirmPassword}
@@ -525,14 +551,22 @@ function EditForm({
             <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-600">
               {t("googleNote")}
             </p>
-            <Field label={t("newPassword")} error={errors.newPassword}>
-              <PasswordInput
-                value={form.newPassword}
-                onChange={(e) => set("newPassword", e.target.value)}
-                autoComplete="new-password"
-                invalid={Boolean(errors.newPassword)}
+            <div>
+              <Field label={t("newPassword")} error={errors.newPassword}>
+                <PasswordInput
+                  value={form.newPassword}
+                  onChange={(e) => set("newPassword", e.target.value)}
+                  autoComplete="new-password"
+                  invalid={Boolean(errors.newPassword)}
+                />
+              </Field>
+              <PasswordStrength
+                password={form.newPassword}
+                email={profile.email}
+                firstName={form.first_name}
+                lastName={form.last_name}
               />
-            </Field>
+            </div>
             <Field label={t("confirmPassword")} error={errors.confirmPassword}>
               <PasswordInput
                 value={form.confirmPassword}

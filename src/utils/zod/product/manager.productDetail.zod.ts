@@ -51,10 +51,12 @@ export const productOptionsSchema = z
 /* ------------------------------------------------------------------ */
 
 /**
- * Editing a base product may change its `code` and its `slug`, but the route
- * refuses either one when another product already stores it. Storefront links
- * are built from the code and the public page resolves a product by code, slug
- * or id, so renaming the slug keeps every existing link working.
+ * Editing a base product may change its `slug`, but never its `code`: the code
+ * carries the prefix every variant SKU is built from and is what customers
+ * quote on WhatsApp, so the route refuses a different one with 400 (the field
+ * is read-only in the UI and only echoes the stored value back). Storefront
+ * links are built from the code and the public page resolves a product by
+ * code, slug or id, so renaming the slug keeps every existing link working.
  */
 export const productBaseUpdateSchema = z
   .object({
@@ -64,7 +66,10 @@ export const productBaseUpdateSchema = z
       .min(2, "Name must be at least 2 characters")
       .max(255),
 
-    /** Omit to leave the stored code untouched. */
+    /**
+     * Read-only. Accepted only when it equals the stored code (the form echoes
+     * it back); the route answers 400 for any other value.
+     */
     code: z
       .string()
       .trim()
@@ -153,7 +158,11 @@ export const generateVariantsSchema = z.object({
   /** Used when mode is `selected`; one array of option-value ids per variant. */
   combinations: z.array(z.array(id).min(1).max(20)).max(200).optional(),
 
-  startingPrice: price.default(100),
+  /**
+   * No guessed default. 0 means "the request carries no price" and the route
+   * refuses it, so a variant can never be created at a placeholder rate.
+   */
+  startingPrice: price.default(0),
   compareAtPrice: price.nullish(),
   stock: z.coerce.number().int().min(0).max(100_000).default(0),
 

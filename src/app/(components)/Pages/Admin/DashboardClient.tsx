@@ -179,7 +179,9 @@ export default function AdminDashboardClient() {
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <SectionEyebrow>{t("eyebrow")}</SectionEyebrow>
+                <SectionEyebrow>
+                  {isSuper ? t("eyebrow") : t("eyebrowAdmin")}
+                </SectionEyebrow>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <h1 className="text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
                     {t("title")}

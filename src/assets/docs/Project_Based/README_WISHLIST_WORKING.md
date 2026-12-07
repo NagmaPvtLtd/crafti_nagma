@@ -50,7 +50,10 @@ Why it looks like this:
 - **No `wishlists` parent table.** Rows have no lifecycle of their own, so a parent
   would add a join and a resolve-or-create race for nothing.
 - **`moved_to_cart_at`** is the only conversion signal. Moving a piece to the cart does
-  **not** remove the row, so the column is what tells you it happened.
+  **not** remove the row, so the column is what tells you it happened. It means **last
+  moved**, not **moved once**: every later move rewrites it, so shopping for the same
+  piece twice keeps both dates honest instead of freezing the first one. It is an audit
+  stamp, never a lock - the card decides what to offer from the cart itself.
 - **`idx_wishlist_variant`** serves the studio's grouped count and the admin trend;
   `idx_wishlist_user_created` serves the list and the ids call.
 
@@ -196,7 +199,7 @@ wishlist page or the trend report.
 | `POST /api/user/wishlist` | `{ variantId }` | the whole list | 400 `VALIDATION` / `WISHLIST_FULL`, 404 `VARIANT_NOT_FOUND` / `PRODUCT_UNAVAILABLE`, 409 `ALREADY_SAVED` |
 | `DELETE /api/user/wishlist/[variantId]` | - | the whole list | 400 bad id, 404 `NOT_SAVED` |
 | `DELETE /api/user/wishlist` | - | the empty list | 401, 500 |
-| `POST /api/user/wishlist/[variantId]/move-to-cart` | - | the whole list, row kept | 400 `VALIDATION` / `MIN_ORDER` / `MAX_ORDER`, 404 `NOT_SAVED`, 409 `PRODUCT_UNAVAILABLE` / `OUT_OF_STOCK` |
+| `POST /api/user/wishlist/[variantId]/move-to-cart` | - | the whole list, row kept, `alreadyInCart` when nothing was added | 400 `VALIDATION` / `MIN_ORDER` / `MAX_ORDER`, 404 `NOT_SAVED`, 409 `PRODUCT_UNAVAILABLE` / `OUT_OF_STOCK` |
 | `GET /api/manager/wishlist-trend?range=` | - | `{ ok, range, summary, trend, topProducts, topVariants }` | 401, 403, 500 |
 
 Every user response is `Cache-Control: no-store`; every error body is `{ error, code }`
@@ -244,7 +247,9 @@ existing-row check runs **before** the count, so a re-save on a full list report
 6. Guests are redirected with `callbackUrl`; nothing is written for them and no
    auto-save exists.
 7. Availability is read-time. Never persist it.
-8. Move to cart keeps the row and stamps `moved_to_cart_at`.
+8. Move to cart keeps the row and stamps `moved_to_cart_at` on every move - it is the
+   **last** move, never a one-shot lock. A row already in the cart changes nothing and
+   answers `alreadyInCart: true`; the card reads `inCartQuantity`, never the stamp.
 9. Exact numbers on every staff surface, compact only on the public product page, and
    **no number at all** on the wishlist page.
 10. The studio chip is a `<span>`: the whole variant row is a `Link`, and a nested
@@ -261,7 +266,9 @@ existing-row check runs **before** the count, so a re-save on a full list report
   a dated copy line - do not bolt it onto the product detail payload.
 - **A restock or price-drop notice**: the data is already there (`variant_id` -> stock
   and price). Add a read-only report first; do not write to `wishlist_items` from a job.
-- **A conversion report**: `moved_to_cart_at` is populated and unused so far. Sum it per
+- **A conversion report**: `moved_to_cart_at` is populated (last move per row) and unused
+  so far; because it is rewritten, it counts rows moved at least once in the window,
+  not every move. Sum it per
   bucket with `fetchTrend(pool, { from: 'wishlist_items wi', dateColumn:
   'wi.moved_to_cart_at', valueExpr: 'COUNT(*)', ... })` - but note the existing
   `fetchTrend` filters `>= start`, so `NULL` stamps drop out naturally.

@@ -26,6 +26,7 @@ import { auditLog } from "../../../../../../../services/AuditLog.service";
 import { ImageKitService } from "../../../../../../../services/Imagekit.service";
 import { capitalizeFirst } from "../../../../../../../utils/Formator/capitalize.util";
 import {
+  disableOrphanedSyncedVariants,
   effectiveStockSql,
   hasStockSyncSql,
   loadEffectiveStocks,
@@ -36,6 +37,10 @@ import {
   loadVariantImageFiles,
   planVariantDelete,
 } from "../../../../../../../utils/ProductStudio/productStudio.deletion.util";
+import {
+  commitCatalogueDeletion,
+  deleteImageKitFilesFirst,
+} from "../../../../../../../utils/ProductStudio/productStudio.deletionContract.util";
 import {
   excludeInheritedTagIds,
   loadProductTags,
@@ -300,10 +305,13 @@ interface CountRow extends RowDataPacket {
  *
  * @async
  * @function validateStockSources
- * @description A source must be another variant of the same product, must not
- *              itself be synced (that would build a chain, and a cycle), and a
- *              variant that already feeds another variant cannot start syncing
- *              its own stock. Returns the field errors for `invalidInput`.
+ * @description A source must be another variant of the same product, must be
+ *              active (an inactive source contributes 0 through
+ *              `availableUnits`, so linking to one would silently sell out the
+ *              synced variant), must not itself be synced (that would build a
+ *              chain, and a cycle), and a variant that already feeds another
+ *              variant cannot start syncing its own stock. Returns the field
+ *              errors for `invalidInput`.
  *
  * @param {PoolConnection} conn - Open database connection
  * @param {string} productId - Resolved product id
@@ -329,6 +337,22 @@ async function validateStockSources(
   if (rows.length !== sourceIds.length) {
     return {
       stockSourceIds: ["Every source must be a variant of this product"],
+    };
+  }
+
+  /* An inactive source contributes 0, so a link to one would make the synced
+     variant read as sold out with no visible cause. Refuse it at save time
+     instead of letting the storefront silently drop the variant. */
+  const [inactiveRows] = await conn.query<IdRow[]>(
+    `SELECT id FROM product_variants
+        WHERE product_id = ? AND id IN (?) AND status <> 'active'`,
+    [productId, sourceIds],
+  );
+  if (inactiveRows.length > 0) {
+    return {
+      stockSourceIds: [
+        "An inactive variant cannot be a stock source. Activate it first.",
+      ],
     };
   }
 
@@ -1082,6 +1106,21 @@ export async function PUT(
               AND entity_id = ?`,
           [variantId],
         );
+
+        /* This variant no longer sells, so any variant that synced its stock
+           from it alone would read as sold out while still looking active.
+           Disable those too. Links are kept: re-enabling this variant leaves
+           the dependants free to be switched back on with their sync list
+           intact. A dependant with another active source is left alone. */
+        const stockDependants = await disableOrphanedSyncedVariants(
+          conn,
+          [variantId],
+          managerId,
+          now,
+        );
+        autoDisabledVariantIds = [
+          ...new Set([...autoDisabledVariantIds, ...stockDependants]),
+        ];
       }
 
       /* Only one variant per product can be featured. Featuring this one clears
@@ -1419,43 +1458,47 @@ export async function DELETE(
     /* ImageKit first. If any file cannot be deleted, abort before touching
        the database — a failed variant delete must never leave an orphan file
        behind. A 404 counts as success (the file was already gone). */
-    for (const file of fileRows) {
-      if (!file.fileId) continue;
-      const removed = await ImageKitService.deleteFileStrict(file.fileId);
-      if (!removed) {
-        return NextResponse.json(
-          {
-            error:
-              "Could not delete this variant's image files from ImageKit. Nothing was removed — try again.",
-          },
-          { status: 502 },
-        );
-      }
+    const images = await deleteImageKitFilesFirst(pool, fileRows, {
+      productId,
+      managerId,
+      scope: "variant-delete",
+    });
+    if (images.failedFileIds.length > 0) {
+      return NextResponse.json(
+        {
+          error:
+            "Could not delete this variant's image files from ImageKit. Nothing was removed — try again.",
+          failedFiles: images.failedFileIds.length,
+        },
+        { status: 502 },
+      );
     }
 
     const now = getCurrentDateTime();
-    await conn.beginTransaction();
     let autoDisabledVariantIds: string[] = [];
-    try {
-      const retired = await applyVariantRetirement(conn, {
-        productId,
-        deleteIds: [variantId],
-        disableIds: [],
-        autoDisableVariantIds: impact.autoDisableVariantIds,
-        managerId,
-        now,
-      });
-      autoDisabledVariantIds = retired.autoDisabledVariantIds;
 
-      await conn.query(
-        `UPDATE products SET updated_by = ?, updated_at = ? WHERE id = ?`,
-        [managerId, now, productId],
-      );
-      await conn.commit();
-    } catch (err) {
-      await conn.rollback().catch(() => {});
-      throw err;
-    }
+    await commitCatalogueDeletion(
+      conn,
+      pool,
+      images.deletedFileIds,
+      { productId, managerId, scope: "variant-delete" },
+      async () => {
+        const retired = await applyVariantRetirement(conn, {
+          productId,
+          deleteIds: [variantId],
+          disableIds: [],
+          autoDisableVariantIds: impact.autoDisableVariantIds,
+          managerId,
+          now,
+        });
+        autoDisabledVariantIds = retired.autoDisabledVariantIds;
+
+        await conn.query(
+          `UPDATE products SET updated_by = ?, updated_at = ? WHERE id = ?`,
+          [managerId, now, productId],
+        );
+      },
+    );
 
     /* Folder cleanup is best-effort: every file is already gone and an empty
        folder must never turn a successful variant delete into an error. */

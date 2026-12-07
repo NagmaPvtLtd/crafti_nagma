@@ -39,6 +39,17 @@ export type WishlistItemView = {
   availability: WishlistAvailability;
   /** Shopper-facing reason for the notice, null when available. */
   unavailableReason: string | null;
+  /**
+   * How many of this version already sit in the shopper's cart, so a card can
+   * say "in your cart" instead of offering a move that would look like a no-op.
+   * Never a second caused by the move itself: the wishlist row is untouched.
+   */
+  inCartQuantity: number;
+  /**
+   * Audit stamp, rewritten on EVERY move to the cart. It says "last moved", not
+   * "moved once", so shopping for the same piece twice keeps the history honest.
+   */
+  movedToCartAt: string | null;
   addedAt: string;
 };
 

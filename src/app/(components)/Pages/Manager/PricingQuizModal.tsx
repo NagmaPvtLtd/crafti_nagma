@@ -6,10 +6,11 @@ import { ArrowLeft, ArrowRight, Sparkles, Wand2 } from "lucide-react";
 
 import StudioModal from "./StudioModal";
 import {
+  QUIZ_MARGIN_PERCENT,
   hourlyLabourRate,
   productiveHoursPerMonth,
   quizCost,
-  quizPrice,
+  quizPriceBreakdown,
   roundQuizPrice,
   type QuizRounding,
 } from "../../../../utils/Pricing/pricing.util";
@@ -24,6 +25,16 @@ const money = (value: number) =>
 const toNumber = (value: string) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+};
+
+/**
+ * Margin keeps its sign: a negative percentage is how the admin sees that the
+ * piece is priced below cost. The range itself is clamped inside the pricing
+ * util, which also reports whether it had to.
+ */
+const toSignedNumber = (value: string) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
 };
 
 /** 487.34 stays "487.34", 499 becomes "499". */
@@ -42,6 +53,12 @@ const clampDaysPerMonth = (raw: string) => {
 
 /** The making-time field can be read in minutes or in hours. */
 type TimeUnit = "min" | "hr";
+
+/* Chevron for the time-unit select, inlined so the modal needs no extra
+   asset: a select keeps its own (taller) line box, and an `appearance-none`
+   one would lose the platform arrow it relies on. */
+const TIME_UNIT_CHEVRON =
+  "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none' stroke='%2378716c' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M1 1l4 4 4-4'/></svg>\")";
 
 /** Step 1 answers — the same numbers for every product, so they are remembered. */
 type LabourAnswers = {
@@ -149,10 +166,14 @@ export default function PricingQuizButton({
     toNumber(hoursPerDay),
     toNumber(daysPerMonth),
   );
+  /* `null` = the answers do not define a rate. Never ₹0, which would make
+     labour free and suggest a price below cost. */
   const hourlyRate = hourlyLabourRate(
     toNumber(monthlySalary),
     productiveHours,
   );
+  const hasHourlyRate = hourlyRate !== null;
+  const rate = hourlyRate ?? 0;
 
   /** The cost model always works in minutes, whatever unit is on screen. */
   const makingMinutes =
@@ -175,10 +196,19 @@ export default function PricingQuizButton({
     minutes: makingMinutes,
     hourlyRate,
     packagingCost: toNumber(packagingCost),
-    marginPercent: toNumber(marginPercent),
+    marginPercent: toSignedNumber(marginPercent),
   };
   const cost = quizCost(priceInput);
-  const suggested = quizPrice(priceInput);
+  const breakdown = quizPriceBreakdown(priceInput);
+  const suggested = breakdown.price;
+
+  /* Below-cost prices are shown, never applied: the admin has to see the loss
+     and fix the inputs before the quiz hands a number back. */
+  const isLoss = breakdown.isLoss && cost > 0;
+
+  /* An unknown rate (no productive hours) or no making time leaves the cost
+     undefined; nothing can be priced then, and step 3 has to say why. */
+  const costReady = Number.isFinite(cost) && cost > 0;
 
   const roundedPrice = roundQuizPrice(
     suggested,
@@ -189,7 +219,11 @@ export default function PricingQuizButton({
   const chosenInput =
     rounding === "custom" ? typedPrice : asInputValue(roundedPrice);
 
-  const canContinue = step === 0 ? hourlyRate > 0 : cost > 0;
+  const chosenIsLoss = cost > 0 && chosenPrice < cost;
+
+  /* Step 2 needs a real cost, not just a cost field: `quizCost` returns `NaN`
+     until there is an hourly rate and a making time. */
+  const canContinue = step === 0 ? hasHourlyRate : costReady;
 
   /** Any edit to a step 1 answer is remembered for the next opening. */
   const updateLabour = (patch: Partial<LabourAnswers>) => {
@@ -256,7 +290,7 @@ export default function PricingQuizButton({
             ) : (
               <button
                 type="button"
-                disabled={!(chosenPrice > 0)}
+                disabled={!(chosenPrice > 0) || chosenIsLoss}
                 onClick={() => {
                   onUse(Math.round(chosenPrice * 100) / 100);
                   close();
@@ -320,7 +354,7 @@ export default function PricingQuizButton({
                     {t("hourlyRate")}
                   </p>
                   <p className="mt-0.5 text-2xl font-semibold tabular-nums text-stone-900">
-                    {money(hourlyRate)}
+                    {hasHourlyRate ? money(rate) : "—"}
                     <span className="text-sm font-normal text-stone-500">
                       {" "}
                       {t("perHour")}
@@ -356,8 +390,13 @@ export default function PricingQuizButton({
                     onChange={(e) => setMakingTime(e.target.value)}
                     className={inputClass()}
                   />
-                  {/* Same shared input styling (and therefore the same height)
-                      as the field next to it — only the width is fixed. */}
+                  {/* Same shared input styling, and the select is told to match
+                      the text field next to it line for line: an input's line
+                      box comes from `text-sm`, while a select would take it
+                      from its own font. Deleting the native arrow and drawing
+                      it as a background image is what lets `appearance-none`
+                      drop the platform chevron without losing the affordance.
+                      Only the width is fixed. */}
                   <div className="w-20 shrink-0">
                     <select
                       value={timeUnit}
@@ -365,7 +404,13 @@ export default function PricingQuizButton({
                         changeTimeUnit(e.target.value as TimeUnit)
                       }
                       aria-label={t("timeUnit")}
-                      className={`${inputClass(false)} cursor-pointer`}
+                      className={`${inputClass(false)} cursor-pointer appearance-none pr-7 pl-3 text-sm leading-5`}
+                      style={{
+                        backgroundImage: TIME_UNIT_CHEVRON,
+                        backgroundPosition: "right 0.6rem center",
+                        backgroundRepeat: "no-repeat",
+                        backgroundSize: "0.7rem",
+                      }}
                     >
                       <option value="min">{t("unitMin")}</option>
                       <option value="hr">{t("unitHr")}</option>
@@ -384,12 +429,21 @@ export default function PricingQuizButton({
                   className={inputClass()}
                 />
               </QuizField>
-              <QuizField label={t("marginLabel")}>
+              <QuizField
+                label={t("marginLabel")}
+                hint={t("marginHint", {
+                  min: QUIZ_MARGIN_PERCENT.min,
+                  max: QUIZ_MARGIN_PERCENT.max,
+                })}
+              >
                 <input
-                  inputMode="decimal"
+                  inputMode="text"
                   value={marginPercent}
                   onChange={(e) => setMarginPercent(e.target.value)}
-                  className={inputClass()}
+                  aria-invalid={isLoss}
+                  className={`${inputClass()} ${
+                    isLoss ? "border-rose-300 text-rose-700" : ""
+                  }`}
                 />
               </QuizField>
             </div>
@@ -405,12 +459,32 @@ export default function PricingQuizButton({
               </div>
               <div className="mt-1 flex items-baseline justify-between gap-3">
                 <span className="text-[11px] text-stone-500">
-                  {t("priceAtHourly", { rate: money(hourlyRate) })}
+                  {t("priceAtHourly", { rate: money(rate) })}
                 </span>
                 <span className="font-semibold tabular-nums text-stone-900">
                   {money(suggested)}
                 </span>
               </div>
+              {isLoss && (
+                <p className="mt-2 rounded-xl border border-rose-200 bg-white/70 px-2.5 py-1.5 text-[11px] leading-relaxed text-rose-700">
+                  {t("lossWarning", {
+                    loss: money(Math.abs(breakdown.profitPerPiece)),
+                  })}
+                </p>
+              )}
+              {!Number.isFinite(cost) && (
+                <p className="mt-2 text-[11px] leading-relaxed text-amber-700">
+                  {t("costIncomplete")}
+                </p>
+              )}
+              {breakdown.marginClamped && (
+                <p className="mt-2 text-[11px] leading-relaxed text-amber-700">
+                  {t("marginClamped", {
+                    min: QUIZ_MARGIN_PERCENT.min,
+                    max: QUIZ_MARGIN_PERCENT.max,
+                  })}
+                </p>
+              )}
             </div>
           </div>
         )}
@@ -429,9 +503,25 @@ export default function PricingQuizButton({
               </p>
             </div>
 
+            {!costReady && (
+              <div className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-3 py-2.5 text-[11px] leading-relaxed text-amber-800">
+                {!hasHourlyRate ? (
+                  <p>{t("rateRequired")}</p>
+                ) : (
+                  <p>{t("costIncomplete")}</p>
+                )}
+              </div>
+            )}
+
             <div className="grid grid-cols-3 gap-2">
               {(Object.keys(ROUNDING_KEYS) as QuizRounding[]).map((mode) => {
                 const active = rounding === mode;
+                const modePrice = roundQuizPrice(suggested, mode);
+                /* Flooring a loss-making price makes it worse, so every mode
+                   that lands below cost says so instead of looking like a
+                   normal choice. */
+                const modeIsLoss = cost > 0 && modePrice < cost;
+
                 return (
                   <button
                     key={mode}
@@ -451,14 +541,22 @@ export default function PricingQuizButton({
                       {t(ROUNDING_KEYS[mode] as "rounding.floor")}
                     </span>
                     <span className="mt-0.5 block text-sm font-semibold tabular-nums text-stone-900">
-                      {money(roundQuizPrice(suggested, mode))}
+                      {money(modePrice)}
                     </span>
+                    {modeIsLoss && (
+                      <span className="mt-0.5 block text-[10px] font-medium text-rose-600">
+                        {t("belowCostTag")}
+                      </span>
+                    )}
                   </button>
                 );
               })}
             </div>
 
-            <QuizField label={t("finalPrice")}>
+            <QuizField
+              label={t("finalPrice")}
+              hint={!costReady ? t("costBlocksPrice") : undefined}
+            >
               <input
                 inputMode="decimal"
                 value={chosenInput}
@@ -466,9 +564,20 @@ export default function PricingQuizButton({
                   setRounding("custom");
                   setTypedPrice(e.target.value);
                 }}
-                className={inputClass()}
+                aria-invalid={chosenIsLoss}
+                className={`${inputClass()} ${
+                  chosenIsLoss ? "border-rose-300 text-rose-700" : ""
+                }`}
               />
             </QuizField>
+
+            {chosenIsLoss && (
+              <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] leading-relaxed text-rose-700">
+                {t("lossBlocked", {
+                  cost: money(cost),
+                })}
+              </p>
+            )}
           </div>
         )}
       </StudioModal>
