@@ -47,6 +47,8 @@
     }
   },
   "menu": {
+    "dashboard": "Dashboard",
+    "superAdminDashboard": "Super Admin Dashboard",
     "home": "Home",
     "myCart": "My Cart",
     "myOrders": "My Orders",
@@ -703,6 +705,7 @@
   "admin": {
     "dashboard": {
       "eyebrow": "SUPER ADMIN",
+      "eyebrowAdmin": "ADMIN",
       "title": "Dashboard",
       "superAdminBadge": "Super Admin",
       "refresh": "Refresh",
@@ -1959,6 +1962,21 @@
     "noMatchBody": "Try another word, or clear the price filter."
   },
   "dashboard": {
+    "home": {
+      "metaTitle": "My Account · Crafti Nagma",
+      "metaDescription": "Track your orders, save the pieces you love and keep your details up to date.",
+      "eyebrow": "Your account",
+      "title": "My account",
+      "lead": "Everything you have ordered, saved or set up with us in one place.",
+      "ordersTitle": "My orders",
+      "ordersBody": "Follow a piece from the studio to your door.",
+      "wishlistTitle": "My wishlist",
+      "wishlistBody": "The designs you saved for later.",
+      "profileTitle": "My profile",
+      "profileBody": "Your details, addresses and password.",
+      "customOrderTitle": "Custom order",
+      "customOrderBody": "Something made only for you."
+    },
     "customOrder": {
       "metaTitle": "Custom Order · Crafti Nagma",
       "metaDescription": "Pick a base design and customise the colours, size or a name — crafted just for you.",

@@ -41,6 +41,13 @@ export interface NavSection {
 /* ------------------------------------------------------------------ */
 export const CUSTOMER_LINKS: NavLink[] = [
   { href: "/", label: "Home", labelKey: "home", icon: Home, exact: true },
+  {
+    href: "/dashboard",
+    label: "Dashboard",
+    labelKey: "dashboard",
+    icon: LayoutDashboard,
+    exact: true,
+  },
   { href: "/cart", label: "My Cart", labelKey: "myCart", icon: ShoppingCart },
   {
     href: "/dashboard/orders",
@@ -135,6 +142,13 @@ export const MANAGER_LINKS: NavLink[] = [
 /* ------------------------------------------------------------------ */
 export const ADMIN_LINKS: NavLink[] = [
   {
+    href: "/admin/dashboard",
+    label: "Admin Dashboard",
+    labelKey: "adminDashboard",
+    icon: LayoutDashboard,
+    exact: true,
+  },
+  {
     href: "/admin/audit-logs",
     label: "Audit Logs",
     labelKey: "auditLogs",
@@ -171,17 +185,17 @@ export const ADMIN_LINKS: NavLink[] = [
 /* ------------------------------------------------------------------ */
 export const SUPER_ADMIN_LINKS: NavLink[] = [
   {
+    href: "/admin",
+    label: "Super Admin Dashboard",
+    labelKey: "superAdminDashboard",
+    icon: LayoutDashboard,
+    exact: true,
+  },
+  {
     href: "/admin/settings",
     label: "Access Control",
     labelKey: "accessControl",
     icon: ShieldCheck,
-  },
-  {
-    href: "/admin/dashboard",
-    label: "Admin Dashboard",
-    labelKey: "adminDashboard",
-    icon: LayoutDashboard,
-    exact: true,
   },
 ];
 

@@ -36,6 +36,10 @@ import {
   planOptionRemoval,
   planProductDelete,
 } from "../../../../../utils/ProductStudio/productStudio.deletion.util";
+import {
+  commitCatalogueDeletion,
+  deleteImageKitFilesFirst,
+} from "../../../../../utils/ProductStudio/productStudio.deletionContract.util";
 import type { DeletionImpact } from "../../../../../utils/zod/product/manager.productDeletion.zod";
 import {
   loadProductTags,
@@ -842,6 +846,11 @@ export async function PUT(
   const pool = await getPool();
   const conn = await pool.getConnection();
 
+  /* ImageKit files already deleted when the transaction starts; cleared on
+     commit. Declared outside the try so the catch can still report them. */
+  let removedImageFileIds: string[] = [];
+  let resolvedProductId: string | null = null;
+
   try {
     /* Accept either the readable code or the internal id in the url. */
     const [existingRows] = await conn.query<ProductRow[]>(
@@ -1116,22 +1125,31 @@ export async function PUT(
     }
 
     /* ImageKit first — a failed delete must never leave orphan objects
-       behind. A 404 counts as success (the file was already gone). */
-    for (const file of filesToDelete.values()) {
-      if (!file.file_id) continue;
-      const removed = await ImageKitService.deleteFileStrict(file.file_id);
-      if (!removed) {
-        return NextResponse.json(
-          {
-            error:
-              "Could not delete the affected variant image files from ImageKit. Nothing was changed — try again.",
-          },
-          { status: 502 },
-        );
-      }
+       behind. A 404 counts as success (the file was already gone). The
+       outcome is kept so a failed save can record what is now orphaned
+       instead of losing it in a stack trace. */
+    const images = await deleteImageKitFilesFirst(
+      pool,
+      [...filesToDelete.values()].map((file) => ({
+        id: file.id,
+        fileId: file.file_id,
+      })),
+      { productId: id, managerId, scope: "option-removal" },
+    );
+    if (images.failedFileIds.length > 0) {
+      return NextResponse.json(
+        {
+          error:
+            "Could not delete the affected variant image files from ImageKit. Nothing was changed — try again.",
+          failedFiles: images.failedFileIds.length,
+        },
+        { status: 502 },
+      );
     }
 
+    resolvedProductId = id;
     await conn.beginTransaction();
+    removedImageFileIds = images.deletedFileIds;
 
     if (disabling && variantIds.length > 0) {
       const [mediaCountRows] = await conn.query<TotalRow[]>(
@@ -1435,6 +1453,9 @@ export async function PUT(
     }
     await conn.commit();
 
+    /* Rows and files are both gone — nothing left to compensate. */
+    removedImageFileIds = [];
+
     /* Variants retired by the option change are gone; empty folders are
        best-effort cleanup and must never fail the save. */
     if (optionsPlan) {
@@ -1476,6 +1497,29 @@ export async function PUT(
     });
   } catch (err) {
     await conn.rollback().catch(() => {});
+
+    /* The save failed AFTER ImageKit objects were already deleted, so they
+       are orphans now. Record them rather than losing them. */
+    if (removedImageFileIds.length > 0) {
+      await auditLog
+        .log(pool, {
+          userId: managerId,
+          action: "FILE_DELETED",
+          entityType: "PRODUCT",
+          entityId: resolvedProductId,
+          description: `Product save rolled back after ${removedImageFileIds.length} ImageKit file(s) were already deleted. Those objects are orphaned and need cleanup.`,
+          metadata: {
+            scope: "option-removal",
+            phase: "db-rollback-after-files",
+            orphanedFileIds: removedImageFileIds,
+            retryable: false,
+          },
+        })
+        .catch(() => {
+          /* audit must never mask the real failure */
+        });
+    }
+
     if (isDuplicateEntry(err)) {
       /* Both unique keys are checked above; a race between the check and the
          write still trips the index, so name the field the database refused. */
@@ -1594,24 +1638,33 @@ export async function DELETE(
       files.set(file.id, file);
     }
 
-    for (const file of files.values()) {
-      if (!file.fileId) continue;
-      const removed = await ImageKitService.deleteFileStrict(file.fileId);
-      if (!removed) {
-        return NextResponse.json(
-          {
-            error:
-              "Could not remove this product's images from ImageKit. Nothing was changed — try again.",
-          },
-          { status: 502 },
-        );
-      }
+    /* ImageKit first, rows second, no silent partial state — the ordering
+       contract lives in productStudio.deletionContract.util.ts. */
+    const images = await deleteImageKitFilesFirst(pool, [...files.values()], {
+      productId,
+      managerId,
+      scope: "product-delete",
+    });
+
+    if (images.failedFileIds.length > 0) {
+      return NextResponse.json(
+        {
+          error:
+            "Could not remove this product's images from ImageKit. Nothing was changed — try again.",
+          failedFiles: images.failedFileIds.length,
+        },
+        { status: 502 },
+      );
     }
 
     const now = getCurrentDateTime();
-    await conn.beginTransaction();
-    await applyProductDelete(conn, { productId, managerId, now });
-    await conn.commit();
+    await commitCatalogueDeletion(
+      conn,
+      pool,
+      images.deletedFileIds,
+      { productId, managerId, scope: "product-delete" },
+      () => applyProductDelete(conn, { productId, managerId, now }),
+    );
 
     /* Folders are best-effort: all files are already gone and an empty folder
        must never turn a successful deletion into an error. */

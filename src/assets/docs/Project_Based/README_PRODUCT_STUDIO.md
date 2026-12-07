@@ -364,6 +364,28 @@ colourways, so its count is whatever RED + BLUE can still ship.
 
 ## Version
 
+- **1.100.118** — Four dashboards, one per role. The profile menu gains a
+  **Dashboard** entry for the customer account hub at `/dashboard`; **Admin
+  Dashboard** moves to `/admin/dashboard` under the Admin section (it was
+  listed under Super Admin), and `/admin` becomes the **Super Admin
+  Dashboard**. Both admin routes share one client and one endpoint —
+  `GET /api/admin/dashboard` reads the caller's role and returns the analytics
+  block only for `super_admin` — so nothing is duplicated; the eyebrow now
+  follows the scope instead of always reading “SUPER ADMIN”.
+- **1.100.118** — Synced orphan disabling: disabling a variant that feeds
+  others no longer deletes the links. A dependant is switched off only when
+  every source it syncs to is inactive, so a variant still fed by a live
+  sibling keeps selling; product disable inherits the same rule because it
+  retires every variant. Links survive a disable, so re-enabling a source
+  restores the graph instead of silently leaving the dependant on its own
+  stock. An inactive variant can no longer be picked as a stock source; it
+  must be reactivated first.
+- **1.100.118** — Catalogue deletes are atomic: ImageKit files are removed
+  first and the transaction commits only if that succeeded, with the file IDs
+  logged as `orphanedFileIds` when a rollback leaves them behind. Google
+  sign-in races return `signin_race_retry` / `google_identity_conflict`
+  instead of a generic failure, and the landing-page order count documents
+  that `baseHappyCustomers` is a base offset, not a real order count.
 - **1.100.114** — Variant stock sync: a variant can draw its stock from sibling
   variants instead of holding its own — the stock box gains a **Sync stock**
   dialog, the shown count is derived on read (the saved stock stays as the

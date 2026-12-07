@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import { MessageCircle, Sparkles } from "lucide-react";
-
 import PageWrapper from "../../../(components)/utils/PageWrapper";
+import ComingSoonCard from "../../../(components)/utils/ComingSoonCard";
 import {
   SectionDivider,
   SectionEyebrow,
@@ -31,21 +30,11 @@ export default async function CustomOrderPage() {
 
         <SectionDivider className="my-6" size={11} />
 
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 bg-white/70 px-6 py-14 text-center backdrop-blur-sm sm:rounded-3xl">
-          <span className="flex h-14 w-14 items-center justify-center rounded-full border border-rose-200/70 bg-rose-50 text-rose-500">
-            <Sparkles aria-hidden className="h-6 w-6" strokeWidth={1.5} />
-          </span>
-          <h2 className="mt-4 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
-            {t("comingSoon")}
-          </h2>
-          <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-stone-600">
-            {t("comingSoonBody")}
-          </p>
-          <span className="mt-5 inline-flex items-center gap-1.5 rounded-full border border-rose-200/70 bg-white px-3 py-1.5 text-xs font-semibold text-rose-600">
-            <MessageCircle className="h-3.5 w-3.5" />
-            {t("badge")}
-          </span>
-        </div>
+        <ComingSoonCard
+          title={t("comingSoon")}
+          body={t("comingSoonBody")}
+          badge={t("badge")}
+        />
       </div>
     </PageWrapper>
   );

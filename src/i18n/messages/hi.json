@@ -47,6 +47,8 @@
     }
   },
   "menu": {
+    "dashboard": "डैशबोर्ड",
+    "superAdminDashboard": "सुपर एडमिन डैशबोर्ड",
     "home": "होम",
     "myCart": "मेरा कार्ट",
     "myOrders": "मेरे ऑर्डर",
@@ -703,6 +705,7 @@
   "admin": {
     "dashboard": {
       "eyebrow": "सुपर एडमिन",
+      "eyebrowAdmin": "एडमिन",
       "title": "डैशबोर्ड",
       "superAdminBadge": "सुपर एडमिन",
       "refresh": "रीफ़्रेश",
@@ -1959,6 +1962,21 @@
     "noMatchBody": "दूसरा शब्द आज़माओ, या क़ीमत फ़िल्टर हटाओ।"
   },
   "dashboard": {
+    "home": {
+      "metaTitle": "मेरा अकाउंट · Crafti Nagma",
+      "metaDescription": "अपने ऑर्डर ट्रैक करो, पसंद के पीस सेव करो और अपनी जानकारी अपडेट रखो।",
+      "eyebrow": "तुम्हारा अकाउंट",
+      "title": "मेरा अकाउंट",
+      "lead": "तुमने हमसे जो भी ऑर्डर किया, सेव किया या सेट किया — सब एक जगह।",
+      "ordersTitle": "मेरे ऑर्डर",
+      "ordersBody": "स्टूडियो से तुम्हारे घर तक पीस का सफ़र देखो।",
+      "wishlistTitle": "मेरी विशलिस्ट",
+      "wishlistBody": "जो डिज़ाइन तुमने बाद के लिए सेव किए।",
+      "profileTitle": "मेरी प्रोफ़ाइल",
+      "profileBody": "तुम्हारी जानकारी, पते और पासवर्ड।",
+      "customOrderTitle": "कस्टम ऑर्डर",
+      "customOrderBody": "कुछ बना हुआ सिर्फ़ तुम्हारे लिए।"
+    },
     "customOrder": {
       "metaTitle": "कस्टम ऑर्डर · Crafti Nagma",
       "metaDescription": "बेस डिज़ाइन चुनो और रंग, साइज़ या नाम बदलवाओ — सिर्फ़ तुम्हारे लिए हाथ से बना।",

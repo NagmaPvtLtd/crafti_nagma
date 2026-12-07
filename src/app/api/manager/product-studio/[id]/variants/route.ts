@@ -13,9 +13,10 @@ import { capitalizeFirst } from "../../../../../../utils/Formator/capitalize.uti
 import { isCompleteVariant } from "../../../../../../utils/ProductStudio/productStudio.variant.util";
 import {
   applyVariantRetirement,
-  deleteVariantImageFiles,
+  loadVariantImageFiles,
   planVariantRecreate,
 } from "../../../../../../utils/ProductStudio/productStudio.deletion.util";
+import { deleteImageKitFilesFirst } from "../../../../../../utils/ProductStudio/productStudio.deletionContract.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row types — must extend RowDataPacket for mysql2's generic query()        */
@@ -203,6 +204,10 @@ export async function POST(
 
   const pool = await getPool();
   const conn = await pool.getConnection();
+
+  /* ImageKit files already deleted when the transaction starts; cleared on
+     commit. Declared outside the try so the catch can still report them. */
+  let removedFileIds: string[] = [];
 
   try {
     const [productRows] = await conn.query<ProductRow[]>(
@@ -460,20 +465,28 @@ export async function POST(
       }
 
       /* ImageKit first — a failed delete must never leave orphan objects
-         behind. A 404 counts as success (the file was already gone). */
-      const removedFiles = await deleteVariantImageFiles(
-        conn,
-        impact.variants.map((variant) => variant.id),
+         behind. A 404 counts as success (the file was already gone). The
+         outcome is kept so a later rollback can record what is now orphaned
+         instead of losing it. */
+      const images = await deleteImageKitFilesFirst(
+        pool,
+        await loadVariantImageFiles(
+          conn,
+          impact.variants.map((variant) => variant.id),
+        ),
+        { productId: id, managerId, scope: "variant-recreate" },
       );
-      if (!removedFiles.ok) {
+      if (images.failedFileIds.length > 0) {
         return NextResponse.json(
           {
             error:
               "Could not delete the old variant images from ImageKit. Nothing was changed — try again.",
+            failedFiles: images.failedFileIds.length,
           },
           { status: 502 },
         );
       }
+      removedFileIds = images.deletedFileIds;
       deletedVariantIds = impact.variants.map((variant) => variant.id);
     } else {
       pending = combos.filter((combo) => {
@@ -656,6 +669,9 @@ export async function POST(
 
     await conn.commit();
 
+    /* Rows and files are both gone — nothing left to compensate. */
+    removedFileIds = [];
+
     /* Empty folders left by the deleted variants are best-effort cleanup and
        must never fail the request. */
     for (const variantId of deletedVariantIds) {
@@ -699,6 +715,29 @@ export async function POST(
     );
   } catch (err) {
     await conn.rollback().catch(() => {});
+
+    /* The transaction died AFTER ImageKit objects were already deleted, so
+       they are orphans now. Say so instead of losing them in a stack trace. */
+    if (removedFileIds.length > 0) {
+      await auditLog
+        .log(pool, {
+          userId: managerId,
+          action: "FILE_DELETED",
+          entityType: "PRODUCT",
+          entityId: id,
+          description: `Variant generation rolled back after ${removedFileIds.length} ImageKit file(s) were already deleted. Those objects are orphaned and need cleanup.`,
+          metadata: {
+            scope: "variant-recreate",
+            phase: "db-rollback-after-files",
+            orphanedFileIds: removedFileIds,
+            retryable: false,
+          },
+        })
+        .catch(() => {
+          /* audit must never mask the real failure */
+        });
+    }
+
     console.error("[PRODUCT STUDIO - VARIANTS - GENERATE]", err);
     return NextResponse.json(
       { error: "Could not generate the variants" },

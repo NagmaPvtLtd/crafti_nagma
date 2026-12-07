@@ -294,13 +294,64 @@ const authOptions: NextAuthOptions = {
      *
      *   1. Global lock     — nobody_can_login        → `service_offline`
      *   2. Zod parse       — malformed Google data   → silent `false`
-     *   3. Signup lock     — new_user_not_allowed    → `signups_closed`
-     *                          (only fires when the user does not exist)
-     *   4. Geo             — outside India           → `region_error`
-     *                          (SIGN-UPS ONLY — a returning user is not re-checked)
-     *   5. Ban / inactive  — status checks           → `account_banned` / `account_inactive`
-     *   6. Cooldown        — active password lock    → cooldown wait message
-     *   7. Upsert          — refresh existing / create new
+     *   3. Resolve identity— `google_id`, then email → see the account rules below
+     *     3a. Foreign link — email owns another     → `google_identity_conflict`
+     *                         google_id
+     *     3b. Signup lock  — new_user_not_allowed    → `signups_closed`
+     *                         (only fires when the user does not exist)
+     *     3c. Geo          — outside India           → `region_error`
+     *                         (SIGN-UPS ONLY — a returning user is not re-checked)
+     *   4. Ban / inactive  — status checks           → `account_banned` / `account_inactive`
+     *   5. Cooldown        — active password lock    → cooldown wait message
+     *   6. Upsert          — refresh existing / create new
+     *
+     * ---------------------------------------------------------------------
+     * Account-merging rules (Google ↔ password). These are the contract; the
+     * code below implements them and must not drift from them.
+     *
+     * Account creation model — this is what makes the rules simple:
+     *
+     *     Google sign-in  →  the ONLY way a `users` row is ever created.
+     *     profile/update  →  the only way a `password_hash` is ever set,
+     *                        and it requires an existing session.
+     *
+     * So there is no "sign up with email + password" flow, and therefore no
+     * second, password-owned account that a Google sign-in could collide with.
+     *
+     * R1. `google_id` is the identity. It is the only thing Google proves the
+     *     caller owns, so it is the sole key for "the same account".
+     *
+     * R2. Email is a lookup shortcut, never proof. It lets us find the row
+     *     again after an address change, and lets us link a row that carries
+     *     no google_id yet. It is never sufficient on its own to take over a
+     *     row.
+     *     `email_verified` stays TRUE by policy (there is no mail provider
+     *     yet), so it cannot be used as proof either.
+     *
+     * R3. Google ↔ password are two credentials on ONE row — the intended
+     *     path, not a merge. Sign in with Google, set a password in
+     *     `profile/update`, and that row now accepts both. Nothing to merge.
+     *
+     * R4. Linking never overwrites a set `google_id`. The UPDATE below fills a
+     *     NULL via COALESCE only. A set `google_id` that does not match the
+     *     current caller is a refusal, never a takeover.
+     *
+     * What that means in practice:
+     *
+     *   case                                  outcome
+     *   ------------------------------------  --------------------------------
+     *   google_id matches a row               sign in as that row
+     *   google_id new, email on a row with a  → link: fill the NULL google_id
+     *     NULL google_id                         (row created before this
+     *                                             rule), sign in
+     *   google_id new, email on a row that    → `google_identity_conflict`
+     *     carries a different google_id          (email reassigned, or a
+     *                                             hand-edited row)
+     *   google_id new, email unused           → create the row
+     *
+     * `users.email` and `users.google_id` are both UNIQUE, so the schema backs
+     * R1 and R4 up independently of this code.
+     * ---------------------------------------------------------------------
      */
     async signIn({ account, profile }) {
       /* ---- Credentials: already vetted in authorize() ---- */
@@ -354,17 +405,62 @@ const authOptions: NextAuthOptions = {
       const conn = await pool.getConnection();
 
       try {
-        /* 3. Existing user? */
-        const [rows] = await conn.query<UserRow[]>(
-          `SELECT id, role, status, cooldown_till FROM users
-            WHERE email = ? OR google_id = ?
+        /* 3. Resolve identity — see the account rules at the top of this
+              handler. Two keys, checked in this order:
+                a) google_id — the only proof of possession Google gives us,
+                               and the one that decides which row is ours.
+                b) email     — the same row after an address change, or a row
+                               that has no google_id stored yet.
+              A row found by email only ever gets its google_id `NULL` filled
+              in. Linking never overwrites a google_id that is already set. */
+        const [googleRows] = await conn.query<UserRow[]>(
+          `SELECT id, email, role, status, cooldown_till, google_id
+             FROM users
+            WHERE google_id = ?
             LIMIT 1`,
-          [email, googleId],
+          [googleId],
         );
-        const userExists = Array.isArray(rows) && rows.length > 0;
+        let googleLink = googleRows[0] ?? null;
+
+        if (!googleLink) {
+          const [emailRows] = await conn.query<UserRow[]>(
+            `SELECT id, email, role, status, cooldown_till, google_id
+               FROM users
+              WHERE email = ?
+              LIMIT 1`,
+            [email],
+          );
+          googleLink = emailRows[0] ?? null;
+        }
+
+        /* 3b. Row found by email already carries a DIFFERENT google_id.
+                Your model creates accounts through Google only, so the row
+                under this email was made by some Google account — and it is
+                not the one signing in now. Refuse: attaching would mean the
+                current Google holder inheriting the other person's account.
+                Not expected in normal operation; it means an email was
+                reassigned, or a row was hand-edited. */
+        if (googleLink && googleLink.google_id && googleLink.google_id !== googleId) {
+          console.warn(
+            `[AUTH - SIGNIN] ✕ identity_conflict | ${email} | row already linked to another google_id | row ${googleLink.id}`,
+          );
+          try {
+            await auditLog.log(pool, {
+              userId: googleLink.id,
+              action: "LOGIN",
+              entityType: "USER",
+              entityId: googleLink.id,
+              description: `Google sign-in refused: ${email} is already linked to a different Google account.`,
+              metadata: { email, googleIdAttempted: googleId },
+            });
+          } catch {
+            /* audit must never break sign-in */
+          }
+          return loginRedirect("google_identity_conflict");
+        }
 
         /* 3a. Signup lock */
-        if (!userExists) {
+        if (!googleLink) {
           const newUserBlocked = await setting.isActive(
             pool,
             TOGGLE_NEW_USER_BLOCKED,
@@ -393,63 +489,104 @@ const authOptions: NextAuthOptions = {
         }
 
         /* 5. Banned / inactive */
-        if (userExists) {
-          if (rows[0].status === "banned") {
+        if (googleLink) {
+          if (googleLink.status === "banned") {
             console.warn(`[AUTH - SIGNIN] ✕ account_banned | ${email}`);
             return loginRedirect("account_banned");
           }
-          if (rows[0].status === "inactive") {
+          if (googleLink.status === "inactive") {
             console.warn(`[AUTH - SIGNIN] ✕ account_inactive | ${email}`);
             return loginRedirect("account_inactive");
           }
 
-          const cooling = cooldownError(rows[0].cooldown_till);
+          const cooling = cooldownError(googleLink.cooldown_till);
           if (cooling) {
             console.warn(`[AUTH - SIGNIN] ✕ cooldown active | ${email}`);
             return loginRedirect(cooling);
           }
 
+          /* A row found by email gets the Google identity attached — it
+             was created by a Google sign-in, so this is linking the same
+             person, not a merge. Only a NULL is filled. A google_id that is
+             already set is never overwritten, so this statement can never
+             move an identity from one row to another. */
           await conn.query(
             `UPDATE users
-                SET google_id = ?,
+                SET google_id = COALESCE(google_id, ?),
                     google_profile_picture = ?,
                     full_name = ?,
                     email_verified = TRUE,
                     updated_at = ?
-              WHERE email = ?`,
-            [googleId, googlePicture, fullName, now, email],
+              WHERE id = ?`,
+            [googleId, googlePicture, fullName, now, googleLink.id],
           );
 
           console.log(`[AUTH - SIGNIN] >_ existing user | ${email}`);
           return true;
         }
 
-        /* 7. New user */
+        /* 7. New user — a Google sign-in is the only way a `users` row is ever
+              created, so this branch is the registration path. Reaching it
+              means step 3 found no row for this google_id and no row for this
+              email. `users.email` is UNIQUE, so two concurrent first-time
+              sign-ins cannot both insert; the loser is handled below. */
         const newId = generateULID({
           prefix: "user",
           separator: "_",
           maxLength: 40,
         });
 
-        await conn.query(
-          `INSERT INTO users (
-            id, first_name, last_name, full_name,
-            email, phone, google_id, google_profile_picture,
-            email_verified, role, status,
-            profile_completed, created_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE, 'customer', 'active', FALSE, ?)`,
-          [
-            newId,
-            firstName,
-            lastName,
-            fullName,
-            email,
-            null,
-            googleId,
-            googlePicture,
-            now,
-          ],
-        );
+        try {
+          await conn.query(
+            `INSERT INTO users (
+              id, first_name, last_name, full_name,
+              email, phone, google_id, google_profile_picture,
+              email_verified, role, status,
+              profile_completed, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE, 'customer', 'active', FALSE, ?)`,
+            [
+              newId,
+              firstName,
+              lastName,
+              fullName,
+              email,
+              null,
+              googleId,
+              googlePicture,
+              now,
+            ],
+          );
+        } catch (insertError: unknown) {
+          /* Only the UNIQUE(email) collision is expected here; anything else
+             must keep bubbling to the handler's catch. */
+          if (
+            !(insertError instanceof Error) ||
+            !/duplicate entry/i.test(insertError.message)
+          ) {
+            throw insertError;
+          }
+
+          /* Step 3 already ruled out a row under this email, so a collision
+             here means a concurrent first sign-in took it between the SELECT
+             and this INSERT. Both hold the same Google identity, so the right
+             answer is "ask again", not "refuse". */
+          console.warn(
+            `[AUTH - SIGNIN] ✕ concurrent_signup | ${email} | google_id ${googleId}`,
+          );
+          try {
+            await auditLog.log(pool, {
+              userId: newId,
+              action: "LOGIN",
+              entityType: "USER",
+              entityId: newId,
+              description: `Google sign-in raced another sign-in for ${email}; the account now exists, retry to use it.`,
+              metadata: { email, googleId },
+            });
+          } catch {
+            /* audit must never break sign-in */
+          }
+          return loginRedirect("signin_race_retry");
+        }
 
         try {
           await auditLog.log(pool, {

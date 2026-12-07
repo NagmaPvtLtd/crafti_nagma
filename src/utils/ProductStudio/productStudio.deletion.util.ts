@@ -1,7 +1,7 @@
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 
 import { ACTIVE_ORDER_SQL } from "../Order/orderStatus.util";
-import { ImageKitService } from "../../services/Imagekit.service";
+import { disableOrphanedSyncedVariants } from "./productStudio.stock.util";
 import type {
   DeletionImpact,
   DeletionImpactTotals,
@@ -113,24 +113,10 @@ export async function loadVariantImageFiles(
   return rows.map((row) => ({ id: row.id, fileId: row.file_id ?? "" }));
 }
 
-/**
- * Remove the originals uploaded to these variants from ImageKit.
- *
- * Runs before the transaction so a failed delete leaves every row untouched.
- * A 404 counts as success (the object was already gone).
- */
-export async function deleteVariantImageFiles(
-  conn: PoolConnection,
-  variantIds: string[],
-): Promise<{ ok: boolean; files: number }> {
-  const files = await loadVariantImageFiles(conn, variantIds);
-  for (const file of files) {
-    if (!file.fileId) continue;
-    const removed = await ImageKitService.deleteFileStrict(file.fileId);
-    if (!removed) return { ok: false, files: 0 };
-  }
-  return { ok: true, files: files.length };
-}
+/* ImageKit removal lives in productStudio.deletionContract.util.ts, which also
+   reports which files were already gone so a later rollback can record them.
+   Keeping a second, silent implementation here is how the ordering contract
+   drifts. */
 
 /** Product-level originals, if any legacy row exists. */
 export async function loadProductImageFiles(
@@ -768,6 +754,12 @@ export async function applyVariantRetirement(
         WHERE product_id = ? AND id IN (?)`,
       [managerId, now, productId, disableIds],
     );
+
+    /* A variant that synced its stock from these alone no longer has a live
+       source, so it is switched off too. Ones with another active source are
+       left alone, and the links are kept so re-enabling the source leaves the
+       dependants free to be switched back on with their sync list intact. */
+    await disableOrphanedSyncedVariants(conn, disableIds, managerId, now);
   }
 
   const hidden: string[] = [];
