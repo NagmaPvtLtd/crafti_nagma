@@ -81,8 +81,8 @@ export async function loadServerModule(absFile) {
   const bundle = path.join(outDir, "check.bundle.js");
   const imported = await import(pathToFileURL(bundle).href);
   /* webpack's commonjs2 output lands on `default.exports` from ESM. */
-  const module = imported.default?.exports ?? imported.default ?? imported;
-  return { module, outDir };
+  const builtModule = imported.default?.exports ?? imported.default ?? imported;
+  return { module: builtModule, outDir };
 }
 
 function tempRoot() {
