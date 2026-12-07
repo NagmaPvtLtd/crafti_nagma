@@ -29,6 +29,7 @@ import {
  *   /api/admin-super   super_admin  settings, roles
  *
  * PAGE GROUPS:
+ *   /admin/settings  super_admin only (settings / access control)
  *   /admin/*       staff (manager and above)
  *   /manager/*     staff (manager and above)
  *   /dashboard/*   any authenticated user
@@ -81,6 +82,8 @@ const API_ADMIN = "/api/admin";
 const API_ADMIN_SUPER = "/api/admin-super";
 
 const PAGES_ADMIN = "/admin";
+/** Pages under /admin that a plain admin must not reach — super_admin only. */
+const PAGES_ADMIN_SUPER: readonly string[] = ["/admin/settings"];
 const PAGES_DASHBOARD = "/dashboard";
 const PAGES_CART = "/cart";
 const PAGES_MANAGER = "/manager";
@@ -279,6 +282,15 @@ function pageGuard(
   path: string,
   user: MyJWT | null,
 ): NextResponse | null {
+  if (matchesPrefix(path, PAGES_ADMIN_SUPER)) {
+    if (!user) return respondUnauthorized(req, path);
+    if (!hasRole(user, "super_admin")) {
+      console.warn(`Super-admin page denied → ${user.email} → ${path}`);
+      return respondForbidden(req, path);
+    }
+    return null;
+  }
+
   if (matchesPrefix(path, [PAGES_ADMIN])) {
     if (!user) return respondUnauthorized(req, path);
     if (!hasRole(user, "manager")) {

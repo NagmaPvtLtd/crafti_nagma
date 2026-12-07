@@ -1,7 +1,20 @@
+import { getRedis } from "../../lib/Redis/redis.config";
+import { RedisKeyService } from "../../services/RedisKey.service";
+import { auditLog } from "../../services/AuditLog.service";
+import { getPool } from "../../lib/Database/main.db";
+
 const MAXMIND_ACCOUNT_ID = process.env.MAXMIND_ACCOUNT_ID;
 const MAXMIND_LICENSE_KEY = process.env.MAXMIND_LICENSE_KEY;
 
 const MAXMIND_BASE = "https://geolite.info/geoip/v2.1";
+
+/**
+ * Upper bound on one MaxMind round trip. This gate sits in front of every
+ * Google sign-in, so a slow upstream must not be able to hold the request
+ * open — past this the lookup is treated as an outage and the gate fails
+ * open rather than denying the whole country.
+ */
+const MAXMIND_TIMEOUT_MS = 2_000;
 
 /* -------------------------------------------------------------------------- */
 /*  Types                                                                     */
@@ -37,14 +50,23 @@ interface IpIntel {
  * The City endpoint is used instead of Country because City includes the
  * ASN fields we need for the hosting heuristic; Country does not.
  *
- * @returns A parsed `IpIntel` object, or `null` if the request failed.
+ * An unknown IP (404) is a normal answer — MaxMind simply has no record,
+ * and the caller denies it. Anything else — missing credentials, a 5xx, a
+ * timeout, a parse failure — means we could not ask the question at all.
+ * The two cases must not collapse into one: the first is a verdict, the
+ * second is an outage, and the caller fails open on an outage.
+ *
+ * @returns A parsed `IpIntel`, `null` when MaxMind has no record for the IP,
+ *          or "unavailable" when the lookup could not be completed.
  */
-async function lookupMaxMind(ip: string): Promise<IpIntel | null> {
+async function lookupMaxMind(
+  ip: string,
+): Promise<IpIntel | null | "unavailable"> {
   if (!MAXMIND_ACCOUNT_ID || !MAXMIND_LICENSE_KEY) {
     console.error(
       "[GEO - CONFIG] ✕ Missing MaxMind credentials (MAXMIND_ACCOUNT_ID, MAXMIND_LICENSE_KEY)",
     );
-    return null;
+    return "unavailable";
   }
 
   const auth = Buffer.from(
@@ -57,6 +79,7 @@ async function lookupMaxMind(ip: string): Promise<IpIntel | null> {
         Authorization: `Basic ${auth}`,
         Accept: "application/json",
       },
+      signal: AbortSignal.timeout(MAXMIND_TIMEOUT_MS),
     });
 
     /* 404 means the IP is not in the database — not an error, just
@@ -68,10 +91,10 @@ async function lookupMaxMind(ip: string): Promise<IpIntel | null> {
 
     if (!res.ok) {
       const body = await res.text();
-      console.warn(
+      console.error(
         `[GEO - LOOKUP] ✕ MaxMind lookup failed — HTTP ${res.status} : ${body}`,
       );
-      return null;
+      return "unavailable";
     }
 
     const data = (await res.json()) as MaxMindCityResponse;
@@ -85,7 +108,7 @@ async function lookupMaxMind(ip: string): Promise<IpIntel | null> {
     };
   } catch (err) {
     console.error("[GEO - LOOKUP] ✕ MaxMind request threw :", err);
-    return null;
+    return "unavailable";
   }
 }
 
@@ -228,6 +251,71 @@ const HOSTING_KEYWORDS = [
 ];
 
 /* -------------------------------------------------------------------------- */
+/*  IP intel cache                                                            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Reads the cached MaxMind verdict for an IP.
+ *
+ * A cache miss and a cache failure both say the same thing — "ask MaxMind" —
+ * so a Redis outage only costs a lookup, it never changes a decision.
+ *
+ * @returns The cached `IpIntel` (or `null` for a cached "no record"), or
+ *          `undefined` when nothing usable is cached.
+ */
+async function readCachedIntel(ip: string): Promise<IpIntel | null | undefined> {
+  try {
+    const redis = getRedis();
+    const { redis_key } = RedisKeyService.geoIntel(ip);
+    const cached = await redis.get<IpIntel | { noRecord: true }>(redis_key);
+    if (!cached) return undefined;
+    if ("noRecord" in cached) return null;
+    return cached;
+  } catch (err) {
+    console.warn("[GEO - CACHE] ✕ Redis read failed, polling MaxMind :", err);
+    return undefined;
+  }
+}
+
+/**
+ * Stores a verdict for one hour so a burst of sign-ins from the same address
+ * costs a single MaxMind call. A "no record" answer is cached as well —
+ * otherwise every unknown IP would re-hit MaxMind.
+ *
+ * Outages are never cached: the next request should try again rather than
+ * inherit a fail-open for an hour.
+ */
+async function writeCachedIntel(ip: string, intel: IpIntel | null): Promise<void> {
+  try {
+    const redis = getRedis();
+    const { redis_key, redis_ttl } = RedisKeyService.geoIntel(ip);
+    await redis.set(redis_key, intel ?? { noRecord: true }, { ex: redis_ttl });
+  } catch (err) {
+    console.warn("[GEO - CACHE] ✕ Redis write failed :", err);
+  }
+}
+
+/**
+ * Records that the geo gate could not reach MaxMind and therefore allowed a
+ * sign-in it could not vouch for. Best-effort: a failing audit write must
+ * never turn a fail-open into a deny.
+ */
+async function auditGeoFailOpen(ip: string, reason: string): Promise<void> {
+  try {
+    const pool = await getPool();
+    await auditLog.log(pool, {
+      action: "LOGIN",
+      entityType: "SYSTEM",
+      entityId: ip,
+      description: `Geo gate failed open for ${ip} — ${reason}`,
+      metadata: { gate: "geo", outcome: "fail_open", reason },
+    });
+  } catch (err) {
+    console.error("[GEO - AUDIT] ✕ Could not record fail-open :", err);
+  }
+}
+
+/* -------------------------------------------------------------------------- */
 /*  Main export                                                               */
 /* -------------------------------------------------------------------------- */
 
@@ -235,9 +323,25 @@ const HOSTING_KEYWORDS = [
  * Returns `true` when the request passes every geo and anonymiser gate,
  * `false` otherwise.
  *
- * Invoked from the NextAuth `signIn` callback. A `false` return should
- * be translated into a redirect to the login page with an appropriate
- * error code.
+ * Invoked from the NextAuth `signIn` callback, and ONLY on the sign-up
+ * branch (the user does not exist yet). A `false` return should be
+ * translated into a redirect to the login page with an appropriate error
+ * code.
+ *
+ * Why sign-up only: the gate decides where an account may be created, not
+ * where it may be used from. A returning user already cleared it once, and
+ * a login must keep working when MaxMind is slow, unreachable, or when the
+ * person has simply travelled — otherwise an existing account gets locked
+ * out by a third party.
+ *
+ * Failure policy: this gate fails OPEN. If MaxMind cannot be reached the
+ * request is allowed without a country check and a SYSTEM audit entry is
+ * written (`auditGeoFailOpen`), because denying on an upstream outage
+ * would block every new sign-up in the country. A reachable MaxMind that
+ * has no record for the IP still denies.
+ *
+ * Lookups are cached per IP for one hour (`RedisKeyService.geoIntel`);
+ * an outage is never cached.
  *
  * @param headers  The request headers, obtained via `next/headers`.
  * @returns        `true` if the request is allowed, `false` otherwise.
@@ -261,11 +365,29 @@ export default async function isRequestFromIndia(
   /* Kick off the Tor list refresh without awaiting it. */
   void loadTorExitList();
 
-  /* ---- MaxMind lookup ---------------------------------------------- */
-  const intel = await lookupMaxMind(ip);
+  /* ---- MaxMind lookup (cache → upstream) --------------------------- */
+  let intel = await readCachedIntel(ip);
+
+  if (intel === undefined) {
+    const lookedUp = await lookupMaxMind(ip);
+
+    /* Could not ask the question — not the same as "outside India". Denying
+       here would turn a third-party outage into a nationwide sign-in block,
+       so allow the request and leave a trail. */
+    if (lookedUp === "unavailable") {
+      console.warn(
+        `[GEO - FAIL OPEN] ⚠ MaxMind unavailable — allowing ${ip} without a country check`,
+      );
+      await auditGeoFailOpen(ip, "maxmind_unavailable");
+      return true;
+    }
+
+    intel = lookedUp;
+    await writeCachedIntel(ip, lookedUp);
+  }
 
   if (!intel) {
-    console.warn(`[GEO - DENY] ✕ Lookup failed for ${ip}`);
+    console.warn(`[GEO - DENY] ✕ No MaxMind record for ${ip}`);
     return false;
   }
 

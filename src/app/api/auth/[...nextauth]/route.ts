@@ -292,11 +292,12 @@ const authOptions: NextAuthOptions = {
     /**
      * Gate order (Google only — Credentials already validated in authorize):
      *
-     *   1. Geo             — outside India           → `region_error`
-     *   2. Global lock     — nobody_can_login        → `service_offline`
-     *   3. Zod parse       — malformed Google data   → silent `false`
-     *   4. Signup lock     — new_user_not_allowed    → `signups_closed`
+     *   1. Global lock     — nobody_can_login        → `service_offline`
+     *   2. Zod parse       — malformed Google data   → silent `false`
+     *   3. Signup lock     — new_user_not_allowed    → `signups_closed`
      *                          (only fires when the user does not exist)
+     *   4. Geo             — outside India           → `region_error`
+     *                          (SIGN-UPS ONLY — a returning user is not re-checked)
      *   5. Ban / inactive  — status checks           → `account_banned` / `account_inactive`
      *   6. Cooldown        — active password lock    → cooldown wait message
      *   7. Upsert          — refresh existing / create new
@@ -313,13 +314,7 @@ const authOptions: NextAuthOptions = {
       const pool = await getPool();
       const reqHeaders = await headers();
 
-      /* 1. Geo */
-      if (!(await isRequestFromIndia(reqHeaders))) {
-        console.warn("[AUTH - SIGNIN] ✕ region_error");
-        return loginRedirect("region_error");
-      }
-
-      /* 2. Global lock */
+      /* 1. Global lock */
       const globalLock = await setting.isActive(pool, TOGGLE_NOBODY_CAN_LOGIN);
       if (globalLock === null) {
         console.warn(
@@ -335,7 +330,7 @@ const authOptions: NextAuthOptions = {
         return loginRedirect("service_offline");
       }
 
-      /* 3. Parse */
+      /* 2. Parse */
       const parsed = googleProfileSchema.safeParse(profile);
       if (!parsed.success) {
         console.warn(
@@ -359,7 +354,7 @@ const authOptions: NextAuthOptions = {
       const conn = await pool.getConnection();
 
       try {
-        /* 4. Existing user? */
+        /* 3. Existing user? */
         const [rows] = await conn.query<UserRow[]>(
           `SELECT id, role, status, cooldown_till FROM users
             WHERE email = ? OR google_id = ?
@@ -368,7 +363,7 @@ const authOptions: NextAuthOptions = {
         );
         const userExists = Array.isArray(rows) && rows.length > 0;
 
-        /* 4a. Signup lock */
+        /* 3a. Signup lock */
         if (!userExists) {
           const newUserBlocked = await setting.isActive(
             pool,
@@ -387,9 +382,17 @@ const authOptions: NextAuthOptions = {
             console.warn(`[AUTH - SIGNIN] ✕ signups_closed | ${email}`);
             return loginRedirect("signups_closed");
           }
+
+          /* 4. Geo — sign-ups only. A returning user already passed this
+             gate when the account was created, so a login must not depend on
+             MaxMind being reachable or on where the user has since travelled. */
+          if (!(await isRequestFromIndia(reqHeaders))) {
+            console.warn(`[AUTH - SIGNIN] ✕ region_error | ${email}`);
+            return loginRedirect("region_error");
+          }
         }
 
-        /* 4b. Banned / inactive */
+        /* 5. Banned / inactive */
         if (userExists) {
           if (rows[0].status === "banned") {
             console.warn(`[AUTH - SIGNIN] ✕ account_banned | ${email}`);
@@ -421,7 +424,7 @@ const authOptions: NextAuthOptions = {
           return true;
         }
 
-        /* 5. New user */
+        /* 7. New user */
         const newId = generateULID({
           prefix: "user",
           separator: "_",
@@ -580,8 +583,8 @@ const authOptions: NextAuthOptions = {
  *
  * @description Workflow:
  *   1. NextAuth parses the action from the catch-all path
- *   2. Google sign-in runs the `signIn` gate chain (geo, global lock, profile parse,
- *      signup lock, banned/inactive) and upserts the `users` row
+ *   2. Google sign-in runs the `signIn` gate chain (global lock, profile parse,
+ *      signup lock, geo ON SIGN-UP ONLY, banned/inactive) and upserts the `users` row
  *   3. Credentials sign-in runs `authorize` (schema, status, password compare)
  *   4. The `jwt` callback refreshes the token from `users`
  *   5. The `session` callback copies the claims onto `session.user`

@@ -41,6 +41,8 @@
   },
   "allowScripts": {
     "sharp@0.34.5": true,
-    "unrs-resolver@1.12.2": true
+    "unrs-resolver@1.12.2": true,
+    "@swc/core@1.16.22": true,
+    "@parcel/watcher@2.6.0": true
   }
 }

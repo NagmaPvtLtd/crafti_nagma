@@ -1,11 +1,11 @@
 # N14 · Cart mutation responses are sent without `Cache-Control: no-store`
 
-| Meter | Value |
-|---|---|
-| Impact | 2 — a signed-in cart payload may be cached by an intermediary |
-| Likelihood | 2 — shared/proxy caches, browser back-forward cache |
-| **Risk Score** | **4 — P3 LOW** |
-| Source | full-project sweep (not in `edge-case-report-crafti-nagma.md`) |
+| Meter          | Value                                                          |
+| -------------- | -------------------------------------------------------------- |
+| Impact         | 2 — a signed-in cart payload may be cached by an intermediary  |
+| Likelihood     | 2 — shared/proxy caches, browser back-forward cache            |
+| **Risk Score** | **4 — P3 LOW**                                                 |
+| Source         | full-project sweep (not in `edge-case-report-crafti-nagma.md`) |
 
 ## Problem
 

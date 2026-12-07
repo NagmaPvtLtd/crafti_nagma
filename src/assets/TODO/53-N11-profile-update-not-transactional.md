@@ -1,11 +1,11 @@
 # N11 · Profile update is not transactional: a password change can persist after the request fails
 
-| Meter | Value |
-|---|---|
-| Impact | 3 — user is told it failed while the password changed |
-| Likelihood | 2 — needs a mid-request failure |
-| **Risk Score** | **6 — P3 LOW** |
-| Source | full-project sweep (not in `edge-case-report-crafti-nagma.md`) |
+| Meter          | Value                                                          |
+| -------------- | -------------------------------------------------------------- |
+| Impact         | 3 — user is told it failed while the password changed          |
+| Likelihood     | 2 — needs a mid-request failure                                |
+| **Risk Score** | **6 — P3 LOW**                                                 |
+| Source         | full-project sweep (not in `edge-case-report-crafti-nagma.md`) |
 
 ## Problem
 

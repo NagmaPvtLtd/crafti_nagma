@@ -1,11 +1,11 @@
 # L2 · Profile requires `address_line_2` + `landmark` while the DB allows NULL
 
-| Meter | Value |
-|---|---|
-| Impact | 2 |
-| Likelihood | 4 |
-| **Risk Score** | **8 — P3 LOW** |
-| Source | `Brainstorming/edge-case-report-crafti-nagma.md` |
+| Meter          | Value                                            |
+| -------------- | ------------------------------------------------ |
+| Impact         | 2                                                |
+| Likelihood     | 4                                                |
+| **Risk Score** | **8 — P3 LOW**                                   |
+| Source         | `Brainstorming/edge-case-report-crafti-nagma.md` |
 
 ## Problem
 
@@ -20,4 +20,5 @@ Profile validation requires `address_line_2` and `landmark`, but the DB allows N
 
 ## Fix
 
-Either make `address_line_2` / `landmark` optional in the validator (matching the DB) or `NOT NULL` in the schema; make `country` explicitly fixed to `IN` and display it read-only with the same rule in every flow.
+1. Make `address_line_2` / `landmark` mandatory just like the DB so write a migration file: use timestamp: "20261207102146396" ;
+2. and this website is only for India so we are not going to do anything regarding or letting user edit the Country.

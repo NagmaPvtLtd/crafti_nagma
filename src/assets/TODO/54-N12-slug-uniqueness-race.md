@@ -1,11 +1,11 @@
 # N12 · Slug uniqueness is checked then inserted — concurrent creates collide with a 500
 
-| Meter | Value |
-|---|---|
-| Impact | 3 — duplicate-name product/category creation fails confusingly |
-| Likelihood | 2 — two managers or two tabs |
-| **Risk Score** | **6 — P3 LOW** |
-| Source | full-project sweep (not in `edge-case-report-crafti-nagma.md`) |
+| Meter          | Value                                                          |
+| -------------- | -------------------------------------------------------------- |
+| Impact         | 3 — duplicate-name product/category creation fails confusingly |
+| Likelihood     | 2 — two managers or two tabs                                   |
+| **Risk Score** | **6 — P3 LOW**                                                 |
+| Source         | full-project sweep (not in `edge-case-report-crafti-nagma.md`) |
 
 ## Problem
 

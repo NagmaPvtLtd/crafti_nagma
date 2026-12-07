@@ -1,10 +1,45 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auditLog } from "../../../../services/AuditLog.service";
 import { setting } from "../../../../services/Setting.service";
-import { requireAdmin } from "../../../../utils/Auth/Auth.requireRole.util";
+import { requireSuperAdmin } from "../../../../utils/Auth/Auth.requireRole.util";
 import { getPool } from "../../../../lib/Database/main.db";
 import { createSettingSchema } from "../../../../utils/zod/setting.validator.zod";
 import type { SettingRow } from "../../../../types/Setting/setting.types";
+
+/** Namespace of the toggles that gate customer login — a flip here can deny the whole store. */
+const LOGIN_GATE_PREFIX = "backend:";
+
+/** True when a toggle name lands in the login-gate namespace. */
+function isLoginGate(fieldName: string): boolean {
+  return fieldName.toLowerCase().startsWith(LOGIN_GATE_PREFIX);
+}
+
+/**
+ * Second key for the login-gate toggles: every create / update / delete that
+ * flips a `backend:*` toggle leaves one extra SYSTEM audit entry on top of the
+ * row-level entry, so "at least one setting was flipped" is always its own
+ * line in the audit trail.
+ *
+ * @returns {Promise<void>} Resolves once the entry is written (failures are
+ *          swallowed by `auditLog.log`, matching the route's other entries)
+ */
+async function logLoginGateFlip(
+  p: Awaited<ReturnType<typeof getPool>>,
+  userId: string | null,
+  action: "CREATE" | "UPDATE" | "DELETE",
+  fieldName: string,
+  details: Record<string, unknown>,
+): Promise<void> {
+  if (!isLoginGate(fieldName)) return;
+  await auditLog.log(p, {
+    userId,
+    action,
+    entityType: "SYSTEM",
+    entityId: fieldName,
+    description: `Login gate "${fieldName}" flipped (${action})`,
+    metadata: { loginGate: true, ...details },
+  });
+}
 
 /**
  * GET /api/admin/settings
@@ -16,24 +51,24 @@ import type { SettingRow } from "../../../../types/Setting/setting.types";
  * @async
  * @function GET
  * @description Reads `setting_toggle` straight from MySQL (no Redis read) behind the admin
- *              guard and normalizes `active` and `save_in_redis` to booleans.
+ *              super-admin guard and normalizes `active` and `save_in_redis` to booleans.
  *
  * @returns {Promise<NextResponse>} JSON response with:
  *   - settings: array of `{ field_name, active, save_in_redis }`
  *
  * @throws {401} Unauthorized - No session
- * @throws {403} Forbidden - Account not active, no role, or role below admin
+ * @throws {403} Forbidden - Account not active, no role, or role below super_admin
  * @throws {500} Database failure while reading `setting_toggle`
  *
  * @description Workflow:
- *   1. Initialize the admin guard (session, active status, role rank)
+ *   1. Initialize the super-admin guard (session, active status, role rank)
  *   2. Initialize the database pool
  *   3. Select `field_name`, `active`, `save_in_redis` ordered by `field_name` ascending
  *   4. Normalize both flags to booleans
  *   5. Return 200 response with the settings list
  */
 export async function GET() {
-  const guard = await requireAdmin({ label: "GET /api/admin/settings" });
+  const guard = await requireSuperAdmin({ label: "GET /api/admin/settings" });
   if (!guard.ok) return guard.response;
 
   try {
@@ -84,12 +119,12 @@ export async function GET() {
  *
  * @throws {400} Invalid JSON, or the body fails `createSettingSchema`
  * @throws {401} Unauthorized - No session
- * @throws {403} Forbidden - Account not active, no role, or role below admin
+ * @throws {403} Forbidden - Account not active, no role, or role below super_admin
  * @throws {409} A toggle with that `field_name` already exists
  * @throws {500} Database failure while reading or inserting `setting_toggle`
  *
  * @description Workflow:
- *   1. Initialize the admin guard (session, active status, role rank)
+ *   1. Initialize the super-admin guard (session, active status, role rank)
  *   2. Parse the JSON body, returning 400 when it is not valid JSON
  *   3. Validate with `createSettingSchema`, returning field errors on failure
  *   4. Initialize the database pool
@@ -99,7 +134,7 @@ export async function GET() {
  *   8. Return 201 response with the created setting
  */
 export async function POST(req: NextRequest) {
-  const guard = await requireAdmin({ label: "POST /api/admin/settings" });
+  const guard = await requireSuperAdmin({ label: "POST /api/admin/settings" });
   if (!guard.ok) return guard.response;
 
   try {
@@ -142,6 +177,10 @@ export async function POST(req: NextRequest) {
       entityId: field_name,
       description: `Created setting toggle "${field_name}"`,
       metadata: created,
+    });
+
+    await logLoginGateFlip(p, guard.session.user.id ?? null, "CREATE", field_name, {
+      after: { active: Boolean(created.active), save_in_redis: Boolean(created.save_in_redis) },
     });
 
     return NextResponse.json({ setting: created }, { status: 201 });

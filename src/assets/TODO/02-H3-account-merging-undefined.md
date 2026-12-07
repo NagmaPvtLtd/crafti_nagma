@@ -1,11 +1,11 @@
 # H3 · Account-merging rules for Google ↔ password are undefined
 
-| Meter | Value |
-|---|---|
-| Impact | 5 — account takeover |
-| Likelihood | 2 |
+| Meter          | Value                                                      |
+| -------------- | ---------------------------------------------------------- |
+| Impact         | 5 — account takeover                                       |
+| Likelihood     | 2                                                          |
 | **Risk Score** | **10 — P2** (kept in P1 because the bug class is takeover) |
-| Source | `Brainstorming/edge-case-report-crafti-nagma.md` |
+| Source         | `Brainstorming/edge-case-report-crafti-nagma.md`           |
 
 ## Problem
 
@@ -20,4 +20,7 @@
 
 ## Fix
 
-Define the link rule (prefer the existing row by email, require `email_verified` on the Google side), write it into `README_AUTH_SESSIONS.md`, and add a manual QA case.
+1. below is the rule you need to follow and update the code accordingly.
+2. When someone logs in the google. their data are stored
+3. When they they set password then their data is stored too password_hash
+4. I do not have mailbox right now so i cannot send otp through the email and verify their email so that is wy i have the email_verified TRUE for now so do not mind the DEFAULT=TRUE

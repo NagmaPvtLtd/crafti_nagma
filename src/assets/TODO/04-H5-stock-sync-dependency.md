@@ -1,11 +1,11 @@
 # H5 · Stock-sync makes a variant's sellability depend on other rows
 
-| Meter | Value |
-|---|---|
-| Impact | 4 — item silently vanishes / reappears |
-| Likelihood | 4 |
-| **Risk Score** | **16 — P1 HIGH** |
-| Source | `Brainstorming/edge-case-report-crafti-nagma.md` |
+| Meter          | Value                                            |
+| -------------- | ------------------------------------------------ |
+| Impact         | 4 — item silently vanishes / reappears           |
+| Likelihood     | 4                                                |
+| **Risk Score** | **16 — P1 HIGH**                                 |
+| Source         | `Brainstorming/edge-case-report-crafti-nagma.md` |
 
 ## Problem
 
@@ -20,4 +20,6 @@ The reverse also applies: freeing a source resurrects an item that was invisible
 
 ## Fix
 
-When a sync source is deleted/zeroed, run `syncedVariantsAffectedBy` and write an audit line + trigger a cache invalidation.
+1. When sync source is now zero then it'll invalidate and again calculate the sync stocked variant to figure out the latest stock.
+2. and this is the intended one, and if the variant A is deleted then the Variant B who was stock syncing to Variant A ... Variant B's stock sync link will be broken off and now the Variant B will start showing their own stock then
+3. And figure out if this has any need otherwise delete ( syncedVariantsAffectedBy )

@@ -1,11 +1,11 @@
 # M4 · `phone_verified` flips to `true` without any verification
 
-| Meter | Value |
-|---|---|
-| Impact | 3 |
-| Likelihood | 4 |
-| **Risk Score** | **12 — P2 MEDIUM** |
-| Source | `Brainstorming/edge-case-report-crafti-nagma.md` |
+| Meter          | Value                                            |
+| -------------- | ------------------------------------------------ |
+| Impact         | 3                                                |
+| Likelihood     | 4                                                |
+| **Risk Score** | **12 — P2 MEDIUM**                               |
+| Source         | `Brainstorming/edge-case-report-crafti-nagma.md` |
 
 ## Problem
 
@@ -20,4 +20,4 @@ Nothing was ever verified — the badge is a false claim.
 
 ## Fix
 
-Either build OTP verification (and only set the flag after it), or remove the `verified` badge and stop writing the flag on plain edits.
+1. No way to verify OTP write now so we keep mobile_verified = TRUE so just write TODO and just leave it

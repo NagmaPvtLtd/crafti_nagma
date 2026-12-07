@@ -1,11 +1,11 @@
 # N7 · robots.txt does not block the Hindi copies of private pages
 
-| Meter | Value |
-|---|---|
-| Impact | 2 — private pages crawlable/indexable |
-| Likelihood | 4 — every `/hi/...` page is linked in the UI |
-| **Risk Score** | **8 — P3 LOW** |
-| Source | full-project sweep (not in `edge-case-report-crafti-nagma.md`) |
+| Meter          | Value                                                          |
+| -------------- | -------------------------------------------------------------- |
+| Impact         | 2 — private pages crawlable/indexable                          |
+| Likelihood     | 4 — every `/hi/...` page is linked in the UI                   |
+| **Risk Score** | **8 — P3 LOW**                                                 |
+| Source         | full-project sweep (not in `edge-case-report-crafti-nagma.md`) |
 
 ## Problem
 
