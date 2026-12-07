@@ -182,6 +182,11 @@ export type AdminReview = {
   reviewerImage: string | null;
   /** TRUE = waiting for an admin and hidden from the storefront. */
   isHidden: boolean;
+  /**
+   * TRUE when the reviewer had a non-cancelled order containing this version
+   * when they posted. A label for the moderator, never a gate.
+   */
+  verifiedPurchase: boolean;
   photo: ReviewPhoto | null;
   createdAt: string;
 };

@@ -314,6 +314,7 @@ CREATE TABLE IF NOT EXISTS product_reviews (
     title VARCHAR(200) DEFAULT NULL,
     comment TEXT DEFAULT NULL,
     is_hidden BOOLEAN NOT NULL DEFAULT TRUE,
+    verified_purchase BOOLEAN NOT NULL DEFAULT FALSE,
     created_at DATETIME NOT NULL,
     updated_at DATETIME DEFAULT NULL,
     KEY idx_product_reviews_product (product_id),

@@ -69,10 +69,13 @@ Rules enforced in the APIs:
   shared helper does the suffixing, the API does not.
 - Deleting an option cascades its own values. A category, option or value is
   refused with a 409 and a readable reason only while something still uses it.
-  An unused main category is deleted **together with its unused sub categories**;
-  a main category is never stuck just because sub categories exist. Dead links
-  left behind by an earlier product edit (`status = 'inactive'`) are cleaned up
-  first when no variant points at them, so they cannot block a delete.
+  A category that still has sub categories is **never deleted**: `parent_id` is
+  `ON DELETE SET NULL`, so the children would be promoted to the top level and
+  every category-path URL would change. The API refuses with a 409 and the UI
+  disables the delete, asking the manager to move the sub categories to another
+  category or delete them first. Dead links left behind by an earlier product
+  edit (`status = 'inactive'`) are cleaned up first when no variant points at
+  them, so they cannot block a delete.
 - Per-product options reference the global pools by id — the option/value labels
   are copied into `product_options`/`product_option_values` at creation time, but
   the ids still point at the global pool.
@@ -105,6 +108,13 @@ Rules enforced in the APIs:
   the server HTML).
 - Money inside the quiz uses `formatCurrency(value, { maximumFractionDigits: 2 })`
   because it deals in paise-accurate amounts.
+- **The quiz is the only source of a price — nothing is guessed for it.**
+  `suggestPrice()` returns `QUIZ_SUGGESTED_PRICE = 0` (it used to return a flat
+  ₹100 that read like a calculation). The generate-variants form starts empty
+  and refuses to create without a rate, the API answers 400 for a missing/0
+  `startingPrice`, and the schema no longer defaults it to 100. A real price
+  only comes from step 1's labour answers run through steps 2–3, or from the
+  manager typing the rate they already know.
 
 ## Variant fields beyond price and stock
 
@@ -239,13 +249,23 @@ colourways, so its count is whatever RED + BLUE can still ship.
 - On **Add a product** the `code` and `slug` are generated server-side from the
   name (unique via the shared slug helper + a random code suffix); the manager
   never types them there. **Edit product** shows both at the top of "The basics":
-  the code can be retyped (uppercased, must stay unique) and the slug sits under
-  it behind a fixed `/` prefix. The slug's **Sync with the name** pill runs the
-  current name through the same `slugify` helper
-  (`src/utils/Slug/slug.util.ts`) and the manager saves afterwards. The API
-  refuses a code or slug another product already stores, answering 400 with the
-  field error. Changing the slug is safe for links: storefront URLs are built
-  from the code, and the public product page resolves by code, slug or id.
+  the **code is read-only** (greyed, `aria-readonly`) and the slug sits under it
+  behind a fixed `/` prefix. The slug's **Sync with the name** pill runs the
+  current name through the same `slugify` helper (`src/utils/Slug/slug.util.ts`)
+  and the manager saves afterwards. The API refuses a slug another product
+  already stores, answering 400 with the field error; it answers 400 for a
+  `code` that differs from the stored one (an unchanged echo is accepted), so the
+  field can never pretend a rename went through. Changing the slug is safe for
+  links: storefront URLs are built from the code, and the public product page
+  resolves by code, slug or id.
+- **The prefix is born once and never moves.** `buildProductCode` draws four
+  random distinct letters from the name *at creation* and stores them inside the
+  code; `productCodePrefix(code)` (not the name) is what every variant SKU and
+  later regeneration reads, so renaming a product keeps its SKUs — and the codes
+  customers already quoted on WhatsApp — intact. See
+  `src/utils/Formator/productIdentity.util.ts`:
+  `product → PREFIX-P{YY}00-{last 4 of id}`, `variant → PREFIX-P{YY}{NN}-{last 4
+  of id}-{VALUES}`. A hand-typed short code falls back to `PRD`.
 - `is_featured` puts the product in the featured picks at the top of the
   **collections page** (`/collections`) — the home page shows no products at all;
   `main_showcase` makes it the thumbnail shown for its category.
@@ -371,6 +391,22 @@ colourways, so its count is whatever RED + BLUE can still ship.
 
 ## Version
 
+- **1.100.122** — A Redis outage is a degraded mode, not an off switch. One Lua
+  script keeps every counter TTL in milliseconds (`PX`/`PEXPIRE`/`PTTL`, via
+  `RateLimiter.windowTtlMs()`), and a rule with no Redis counts in a capped
+  per-process bucket; `/api/auth/callback/credentials`,
+  `/api/auth/profile/update` and `/api/public/reviews/submit` are `closed` on
+  purpose. Pinned by `npm run test:ratelimit`.
+- **1.100.121** — Pricing is never guessed. `suggestPrice()` returns ₹0 instead
+  of a flat ₹100, the schema stops defaulting a new variant to 100, the
+  generate form starts empty and refuses a price-less submit, and the API
+  answers 400 rather than creating a variant at a placeholder rate. The quiz
+  (labour answers → hourly rate → piece cost → margin) is the only real source.
+- **1.100.120** — A product's code prefix is drawn once, at creation, and stored
+  inside the code; every variant SKU reads it back from there, so renaming the
+  product or regenerating its variants can no longer move a SKU a customer is
+  already quoting. The code itself is read-only: the API answers 400 for a
+  different one and **Edit product** shows it greyed out.
 - **1.100.119** — The pricing quiz can no longer hand back a loss-making
   price: the margin keeps its sign and is clamped to `-100` … `1000`
   (`QUIZ_MARGIN_PERCENT`), `quizPriceBreakdown` reports the cost, the price,

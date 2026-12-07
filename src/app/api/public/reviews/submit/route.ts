@@ -47,6 +47,10 @@ interface ExistingReviewRow extends RowDataPacket {
   id: string;
 }
 
+interface PurchaseRow extends RowDataPacket {
+  order_id: string;
+}
+
 /**
  * Reads the shopper's submission from a multipart or JSON request body.
  *
@@ -140,6 +144,9 @@ async function readSubmission(req: NextRequest): Promise<
  *              ImageKit before the database write, so a failed upload can never leave a hidden
  *              review nobody can see; the review and its `imagekit_files` row are inserted in one
  *              transaction, and any failure rolls that back and deletes the upload again.
+ *              The same insert records `verified_purchase`: TRUE when this shopper has a
+ *              non-cancelled order containing the version, FALSE otherwise. It labels the row in
+ *              the admin queue and never refuses a review.
  *
  * @param {NextRequest} req - The incoming HTTP request with multipart form data or a JSON body
  *
@@ -182,18 +189,21 @@ async function readSubmission(req: NextRequest): Promise<
  *   7. Return `404` when the version does not exist
  *   8. Return `409 VARIANT_UNAVAILABLE` when the version or its product is not `active`
  *   9. Return `409 ALREADY_REVIEWED` when this shopper already reviewed the version
- *   10. Read the reviewer's display name from `users` (full name, else first/last, else the
+ *   10. Look for a non-cancelled order of this shopper that contains the version — the
+ *       `verified_purchase` flag, a label for the admin queue and never a gate
+ *   11. Read the reviewer's display name from `users` (full name, else first/last, else the
  *       email prefix, else "Customer")
- *   11. Generate the review id (`rev` prefix) and the current timestamp
- *   12. Upload the optional photo to ImageKit under the review's own folder and remember its
+ *   12. Generate the review id (`rev` prefix) and the current timestamp
+ *   13. Upload the optional photo to ImageKit under the review's own folder and remember its
  *       file id, url and name
- *   13. Begin a transaction and insert the `product_reviews` row with `is_hidden = TRUE`
- *   14. Insert the `imagekit_files` row (`file_purpose = 'customer_review_photo'`,
+ *   14. Begin a transaction and insert the `product_reviews` row with `is_hidden = TRUE` and
+ *       the purchase flag
+ *   15. Insert the `imagekit_files` row (`file_purpose = 'customer_review_photo'`,
  *       `entity_type = 'product_review'`) when a photo was uploaded
- *   15. Commit the transaction
- *   16. Write the `CREATE`/`PRODUCT_REVIEW` audit row, swallowing any audit failure
- *   17. Return `201` with the fixed message and the stored review id, rating and photo flag
- *   18. On error, roll back, delete the uploaded file when there is one, map a duplicate key to
+ *   16. Commit the transaction
+ *   17. Write the `CREATE`/`PRODUCT_REVIEW` audit row, swallowing any audit failure
+ *   18. Return `201` with the fixed message and the stored review id, rating and photo flag
+ *   19. On error, roll back, delete the uploaded file when there is one, map a duplicate key to
  *       `409 ALREADY_REVIEWED` and an upload error to its own status, and release the connection
  *       in `finally`
  */
@@ -284,7 +294,21 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    /* ---- 3. who is reviewing (the name is copied for the storefront) ---- */
+    /* ---- 3. has this shopper actually bought the version? ---- */
+    /* A signal for the moderation queue, never a gate: a cancelled order or no
+       order at all still lets the review through, it just says so. */
+    const [purchaseRows] = await pool.query<PurchaseRow[]>(
+      `SELECT oi.order_id
+       FROM order_items oi
+       JOIN orders o ON o.id = oi.order_id
+       WHERE oi.variant_id = ? AND o.user_id = ?
+         AND o.order_status <> 'cancelled'
+       LIMIT 1`,
+      [variant.id, userId],
+    );
+    const verifiedPurchase = purchaseRows.length > 0;
+
+    /* ---- 4. who is reviewing (the name is copied for the storefront) ---- */
     /* `users` has no `name` column — it stores full_name and first/last. */
     const [userRows] = await pool.query<UserRow[]>(
       `SELECT id,
@@ -303,7 +327,7 @@ export async function POST(req: NextRequest) {
     const reviewId = generateULID({ prefix: "rev", maxLength: 40 });
     const now = getCurrentDateTime();
 
-    /* ---- 4. the optional photo, stored as an original ---- */
+    /* ---- 5. the optional photo, stored as an original ---- */
     if (photo) {
       const folder = ImageKitService.envFolder("reviews", variant.id, reviewId);
 
@@ -319,15 +343,16 @@ export async function POST(req: NextRequest) {
       uploadedFileName = String(uploaded.name ?? photo.name ?? "review-photo");
     }
 
-    /* ---- 5. the review and its photo row are one write ---- */
+    /* ---- 6. the review and its photo row are one write ---- */
     conn = await pool.getConnection();
     await conn.beginTransaction();
 
     await conn.query<ResultSetHeader>(
       `INSERT INTO product_reviews
        (id, product_id, variant_id, user_id, reviewer_name,
-        rating, title, comment, is_hidden, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE, ?, NULL)`,
+        rating, title, comment, is_hidden, verified_purchase,
+        created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE, ?, ?, NULL)`,
       [
         reviewId,
         variant.product_id,
@@ -337,6 +362,7 @@ export async function POST(req: NextRequest) {
         rating,
         title,
         comment,
+        verifiedPurchase ? 1 : 0,
         now,
       ],
     );
@@ -363,19 +389,20 @@ export async function POST(req: NextRequest) {
 
     await conn.commit();
 
-    /* ---- 6. audit (never fatal) ---- */
+    /* ---- 7. audit (never fatal) ---- */
     try {
       await auditLog.log(pool, {
         userId,
         action: "CREATE",
         entityType: "PRODUCT_REVIEW",
         entityId: reviewId,
-        description: `Review submitted. [variantId=${variant.id}, rating=${rating}, photo=${uploadedFileId ? "yes" : "no"}, hidden=yes]`,
+        description: `Review submitted. [variantId=${variant.id}, rating=${rating}, photo=${uploadedFileId ? "yes" : "no"}, hidden=yes, verified=${verifiedPurchase ? "yes" : "no"}]`,
         metadata: {
           variantId: variant.id,
           productId: variant.product_id,
           rating,
           hasPhoto: Boolean(uploadedFileId),
+          verifiedPurchase,
         },
       });
     } catch {

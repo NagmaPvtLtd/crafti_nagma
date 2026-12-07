@@ -10,6 +10,23 @@ import type { SettingRow } from "../../../../../types/Setting/setting.types";
 /** Namespace of the toggles that gate customer login — a flip here can deny the whole store. */
 const LOGIN_GATE_PREFIX = "backend:";
 
+/**
+ * Decodes a URL path segment without letting a malformed escape reach the
+ * outer catch. `decodeURIComponent` throws `URIError` on a lone `%` or a
+ * truncated sequence, which would surface as a misleading 500.
+ *
+ * @param {string} raw - The still-encoded path segment
+ * @returns {string | null} The decoded value, or `null` when the segment is not
+ *          valid percent-encoding
+ */
+function decodeFieldName(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+}
+
 /** True when a toggle name lands in the login-gate namespace. */
 function isLoginGate(fieldName: string): boolean {
   return fieldName.toLowerCase().startsWith(LOGIN_GATE_PREFIX);
@@ -71,7 +88,8 @@ async function logLoginGateFlip(
  * @returns {Promise<NextResponse>} JSON response with:
  *   - setting: the updated `{ field_name, active, save_in_redis }`
  *
- * @throws {400} Invalid JSON, or the body fails `updateSettingSchema`
+ * @throws {400} The `fieldName` segment is not valid percent-encoding, the JSON is
+ *              invalid, or the body fails `updateSettingSchema`
  * @throws {401} Unauthorized - No session
  * @throws {403} Forbidden - Account not active, no role, or role below super_admin
  * @throws {404} The setting named in the URL does not exist
@@ -80,7 +98,8 @@ async function logLoginGateFlip(
  *
  * @description Workflow:
  *   1. Initialize the super-admin guard (session, active status, role rank)
- *   2. Await `context.params` and decode the `fieldName` segment
+ *   2. Await `context.params` and decode the `fieldName` segment, returning 400 when
+ *      it is not valid percent-encoding
  *   3. Parse the JSON body, returning 400 when it is not valid JSON
  *   4. Validate with `updateSettingSchema`, returning field errors on failure
  *   5. Initialize the database pool
@@ -101,7 +120,13 @@ export async function PUT(
 
   try {
     const { fieldName } = await ctx.params;
-    const original = decodeURIComponent(fieldName);
+    const original = decodeFieldName(fieldName);
+    if (original === null) {
+      return NextResponse.json(
+        { error: "That setting name is not valid" },
+        { status: 400 },
+      );
+    }
 
     const body = await req.json().catch(() => null);
     if (!body) {
@@ -207,7 +232,8 @@ export async function PUT(
  *
  * @async
  * @function DELETE
- * @description Decodes the `fieldName` segment, confirms the row exists, deletes it through
+ * @description Decodes the `fieldName` segment (rejecting malformed percent-encoding with
+ *              400), confirms the row exists, deletes it through
  *              `setting.remove` (which also drops it from the Redis settings map) and records
  *              the removed value in the audit log. No cascade is performed.
  *
@@ -221,12 +247,14 @@ export async function PUT(
  *
  * @throws {401} Unauthorized - No session
  * @throws {403} Forbidden - Account not active, no role, or role below super_admin
+ * @throws {400} The `fieldName` segment is not valid percent-encoding
  * @throws {404} The setting named in the URL does not exist
  * @throws {500} Database failure while reading or deleting `setting_toggle`
  *
  * @description Workflow:
  *   1. Initialize the super-admin guard (session, active status, role rank)
- *   2. Await `context.params` and decode the `fieldName` segment
+ *   2. Await `context.params` and decode the `fieldName` segment, returning 400 when
+ *      it is not valid percent-encoding
  *   3. Initialize the database pool
  *   4. Load the row and return 404 when it is missing
  *   5. Delete through `setting.remove` and return 404 when nothing was deleted
@@ -244,7 +272,13 @@ export async function DELETE(
 
   try {
     const { fieldName } = await ctx.params;
-    const name = decodeURIComponent(fieldName);
+    const name = decodeFieldName(fieldName);
+    if (name === null) {
+      return NextResponse.json(
+        { error: "That setting name is not valid" },
+        { status: 400 },
+      );
+    }
     const p = await getPool();
 
     const [rows] = await p.query<SettingRow[]>(

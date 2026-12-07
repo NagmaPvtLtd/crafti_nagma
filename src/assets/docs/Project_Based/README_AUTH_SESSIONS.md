@@ -88,8 +88,8 @@ Files: `src/app/api/auth/[...nextauth]/route.ts`,
 - A correct password clears the attempt state and any stale `cooldown_till`.
 - All `/api/auth/*` routes are rate-limited except the exact paths listed in
   `RATE_LIMIT_EXCLUDED_PATHS` (`/api/auth/session` and `/api/auth/csrf`). The auth
-  rules keep `maxRequests` at 250; credentials and profile-update rules fail closed
-  when Redis is unavailable.
+  rules keep `maxRequests` at 250. See [Rate limiting](#rate-limiting) for what
+  happens while Redis is down.
 - The message uses the largest remaining unit, rounded up:
   `Please try to login again after 3 hours.` → minutes → seconds.
 - Cooldown errors travel as `login_cooldown|<sentence>`; attempt warnings travel as
@@ -117,9 +117,38 @@ Files: `src/utils/Auth/Auth.loginCooldown.util.ts` (pure, browser-safe),
   pattern — what carries the score to "Strong"). Satisfied lines are struck
   through and greyed out rather than removed.
 
+## Rate limiting
+
+`src/proxy.ts` owns the rules (an ordered list of prefixes, first match wins);
+`src/lib/Redis/rateLimiter.redis.ts` owns the counter.
+
+- The counter is one atomic Lua call: `INCR`-style on `prefix:limit:<ip>:<window
+  index>`, `SET … PX` with the window, and a `prefix:blocked:<ip>` key for the
+  block. Every TTL is **milliseconds** (`PX` / `PEXPIRE` / `PTTL`).
+  `RateLimiter.windowTtlMs()` is the single place that decides it, because
+  dividing a 60 000 ms window by 1000 expires the counter after 60 ms and
+  silently disables the limit.
+- **A Redis outage is a degraded mode, not an off switch.** Every rule declares
+  a `fallback`:
+  - `degraded` (default) — the request is counted in a per-process bucket with
+    the same window, limit and block time, so 429s keep coming from a single
+    instance. Buckets are pruned and capped (`LOCAL_BUCKET_MAX_ENTRIES`).
+  - `closed` — answer 429 for the whole outage. Used by
+    `/api/auth/callback/credentials`, `/api/auth/profile/update` and
+    `/api/public/reviews/submit`: no unmetered password oracle, no spam cannon.
+  - `open` — let it through; for a rule whose false block would cost more than
+    the abuse it prevents.
+  `failOpen` only picks `closed` when no `fallback` is set, so a rule can never
+  quietly lose its limit because someone forgot one.
+- `npm run test:ratelimit` pins the TTL math (milliseconds, never /1000) and the
+  degraded bucket (limit still bites, another IP gets a fresh window, `closed`
+  and `open` behave as declared). It bundles the module with Next's SWC loader
+  (`scripts/lib/loadServerModule.mjs`) because `next/server` only resolves
+  inside the bundler.
+
 ## Runtime checks
 
 Sign-in, the 3/5 warning, fifth-attempt lockout, Google cooldown blocking,
 cooldown timing, two-device sign-out, password-change revocation and the 401
 revocation path are manually tested against a database. Static checks: `tsc`,
-`eslint`, `next typegen`.
+`eslint`, `next typegen`, `npm run test:ratelimit`.

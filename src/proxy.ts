@@ -4,7 +4,10 @@ import { getToken } from "next-auth/jwt";
 import createMiddleware from "next-intl/middleware";
 
 import { MyJWT } from "./types/User/JWT.types";
-import { rateLimitMiddleware } from "./lib/Redis/rateLimiter.redis";
+import {
+  rateLimitMiddleware,
+  type RateLimitFallback,
+} from "./lib/Redis/rateLimiter.redis";
 import { UserRole } from "./types/User/UserRow.types";
 import {
   LOCALE_SCOPED_PREFIXES,
@@ -94,12 +97,21 @@ const RATE_LIMIT_EXCLUDED_PATHS: ReadonlySet<string> = new Set([
   `${API_AUTH}/csrf`,
 ]);
 
+/**
+ * One rate-limit rule. `fallback` is what the rule does while Redis is down:
+ * `degraded` (the default) keeps throttling from an in-process bucket, `open`
+ * lets the request through, `closed` answers 429.
+ *
+ * Sign-in, profile updates and review submits are `closed`: an outage must not
+ * hand out an unmetered password oracle or a spam cannon. Reading routes
+ * degrade, so a Redis hiccup slows the storefront down instead of breaking it.
+ */
 interface RateLimitRule {
   prefix: string;
   maxRequests: number;
   windowMs: number;
   blockTimeMs: number;
-  failOpen?: boolean;
+  fallback?: RateLimitFallback;
 }
 
 const RATE_LIMIT_RULES: readonly RateLimitRule[] = [
@@ -108,28 +120,27 @@ const RATE_LIMIT_RULES: readonly RateLimitRule[] = [
     maxRequests: 250,
     windowMs: 60_000,
     blockTimeMs: 5 * 60_000,
-    failOpen: false,
+    fallback: "closed",
   },
   {
     prefix: `${API_AUTH}/profile/update`,
     maxRequests: 250,
     windowMs: 60_000,
     blockTimeMs: 5 * 60_000,
-    failOpen: false,
+    fallback: "closed",
   },
   {
     prefix: API_AUTH,
     maxRequests: 250,
     windowMs: 60_000,
     blockTimeMs: 5 * 60_000,
-    failOpen: true,
   },
   {
     prefix: `${API_PUBLIC}/reviews/submit`,
     maxRequests: 10,
     windowMs: 60_000,
     blockTimeMs: 5 * 60_000,
-    failOpen: true,
+    fallback: "closed",
   },
   {
     prefix: API_PUBLIC,

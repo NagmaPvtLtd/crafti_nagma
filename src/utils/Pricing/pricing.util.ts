@@ -3,13 +3,18 @@
 /* -------------------------------------------------------------------------- */
 
 /**
- * @brief Price the pricing quiz currently suggests when nothing is known.
+ * @brief The price a brand-new variant starts at.
  *
  * @description
- * Fallback used by generated variants and the API default when the quiz has no
- * answers yet. `suggestPrice` below still returns this flat ₹100.
+ * ₹0 on purpose. The only real price is the one the pricing quiz works out
+ * from the manager's answers (material + productive hour × making time +
+ * packaging, then margin — see `quizPriceBreakdown`), and the API cannot know
+ * those. A flat ₹100 here used to look like a calculated suggestion, so a
+ * manager could ship a catalogue at a placeholder rate. Zero is obviously
+ * not a price, and the generate form refuses to create variants at ₹0 until
+ * the quiz (or the manager) fills one in.
  */
-export const QUIZ_SUGGESTED_PRICE = 100;
+export const QUIZ_SUGGESTED_PRICE = 0;
 
 /**
  * @brief Share of paid hours that is actually productive.
@@ -33,21 +38,17 @@ export interface PricingInput {
 }
 
 /**
- * @brief Suggest a selling price for a product variant.
+ * @brief The price a new variant starts at when the request carries none.
  *
  * @description
- * Algorithm (TODO — not implemented yet):
- *   1. Ask the quiz for material cost, crafting hours, packaging and margin.
- *   2. cost      = material + hours × hourly rate + packaging
- *   3. price     = cost × (1 + margin) + complexity uplift
- *                  (optionValueCount and categoryCount both add a small %)
- *   4. Round up to the next ₹9 ending so prices read like ₹1,299.
- *
- * Until the quiz collects those numbers, this returns the flat placeholder so
- * the UI, the API default and the generated variants all agree on one value.
+ * Intentionally not a calculation: the cost model lives in the quiz
+ * (`quizCost`, `quizPriceBreakdown`) because it needs answers the server does
+ * not collect — monthly salary, hours per day, working days, material, making
+ * time, packaging and margin. Guessing them from the option/category counts
+ * would produce a number nobody verified, which is exactly the mistake this
+ * fallback avoids. Returns `QUIZ_SUGGESTED_PRICE`.
  */
 export function suggestPrice(input: PricingInput = {}): number {
-  // TODO(pricing): replace this stub with the cost model described above.
   void input;
   return QUIZ_SUGGESTED_PRICE;
 }

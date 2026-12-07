@@ -22,6 +22,7 @@ import SearchCountdownButton from "../../utils/SearchCountdownButton";
 import ErrorState from "../../utils/ErrorState";
 import PageWrapper from "../../utils/PageWrapper";
 import ContactModal from "../../utils/ContactModal";
+import ConfirmDialog from "../../utils/ConfirmDialog";
 import UserAvatar from "../../utils/UserAvatar";
 import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
 import { formatDateTime } from "../../../../utils/Formator/formatDateTime.util";
@@ -122,6 +123,11 @@ export default function UserManagerClient() {
   const [status, setStatus] = useState<UserStatus | "">("");
   const [page, setPage] = useState(1);
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [statusPrompt, setStatusPrompt] = useState<{
+    user: AdminUser;
+    next: UserStatus;
+  } | null>(null);
+  const [statusSaving, setStatusSaving] = useState(false);
   const [contact, setContact] = useState<{
     phone: string;
     name: string;
@@ -195,6 +201,40 @@ export default function UserManagerClient() {
     } finally {
       setSavingId(null);
     }
+  }
+
+  /**
+   * Writes `users.status`. The API drops the account's `user_sessions` rows for
+   * `inactive` and `banned`, so the change signs the user out on every device.
+   */
+  async function changeStatus(user: AdminUser, nextStatus: UserStatus) {
+    if (nextStatus === user.status) return;
+
+    setStatusSaving(true);
+    try {
+      const res = await axios.patch<{ message?: string }>(
+        `${BASE}/${user.id}`,
+        { status: nextStatus },
+      );
+      toast.success(res.data?.message ?? t("statusUpdated"));
+      setStatusPrompt(null);
+      setReloadToken((token) => token + 1);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, t("statusFailed")));
+    } finally {
+      setStatusSaving(false);
+    }
+  }
+
+  /* Reactivating is safe in one click; suspending or banning signs the account
+     out everywhere, so it asks first. */
+  function requestStatus(user: AdminUser, nextStatus: UserStatus) {
+    if (nextStatus === user.status) return;
+    if (nextStatus === "active") {
+      void changeStatus(user, nextStatus);
+      return;
+    }
+    setStatusPrompt({ user, next: nextStatus });
   }
 
   return (
@@ -454,6 +494,23 @@ export default function UserManagerClient() {
 
                       <div className="flex items-center gap-2 sm:justify-self-end">
                         <select
+                          value={user.status}
+                          onChange={(event) =>
+                            requestStatus(
+                              user,
+                              event.target.value as UserStatus,
+                            )
+                          }
+                          disabled={!editable || busy || statusSaving}
+                          aria-label={t("statusAria", { name: user.name })}
+                          className={`cursor-pointer rounded-xl border px-2.5 py-1.5 text-xs font-semibold capitalize transition-colors focus:outline-none focus:ring-1 focus:ring-rose-300 disabled:cursor-not-allowed disabled:opacity-50 ${STATUS_STYLES[user.status]}`}
+                        >
+                          <option value="active">{t("status.active")}</option>
+                          <option value="inactive">{t("status.inactive")}</option>
+                          <option value="banned">{t("status.banned")}</option>
+                        </select>
+
+                        <select
                           value={user.role}
                           onChange={(event) =>
                             void changeRole(
@@ -520,6 +577,30 @@ export default function UserManagerClient() {
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={statusPrompt !== null}
+        title={
+          statusPrompt
+            ? t("statusConfirmTitle", {
+                name: statusPrompt.user.name,
+                status: t(`status.${statusPrompt.next}`),
+              })
+            : ""
+        }
+        description={t("statusConfirmBody")}
+        confirmLabel={t("statusConfirm")}
+        cancelLabel={t("cancel")}
+        loading={statusSaving}
+        onConfirm={() => {
+          if (statusPrompt) {
+            void changeStatus(statusPrompt.user, statusPrompt.next);
+          }
+        }}
+        onClose={() => {
+          if (!statusSaving) setStatusPrompt(null);
+        }}
+      />
 
       <ContactModal
         phone={contact?.phone ?? null}

@@ -17,6 +17,7 @@ import {
   planVariantRecreate,
 } from "../../../../../../utils/ProductStudio/productStudio.deletion.util";
 import { deleteImageKitFilesFirst } from "../../../../../../utils/ProductStudio/productStudio.deletionContract.util";
+import { invalidInput } from "../../../../../../utils/Api/apiResponse.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row types — must extend RowDataPacket for mysql2's generic query()        */
@@ -87,8 +88,9 @@ interface ExistingValueRow extends RowDataPacket {
  *  PUT + productStudio.deletion.util.ts); finished order lines keep their
  *  snapshot and only lose `order_items.variant_id`.
  *
- *  Pricing still defaults to `suggestPrice()`, the flat ₹100 placeholder — see
- *  src/utils/Pricing/pricing.util.ts.
+ *  Pricing has no server-side formula: `suggestPrice()` returns ₹0 (see
+ *  src/utils/Pricing/pricing.util.ts) and a request without a price is refused
+ *  with 400, so variants are never created at a placeholder rate.
  * -------------------------------------------------------------------------- */
 
 /* -------------------------------------------------------------------------- */
@@ -106,8 +108,9 @@ interface ExistingValueRow extends RowDataPacket {
  *              exactly one value per option). Combinations that already exist are skipped, never
  *              rebuilt, so managers can add only the missing pairs. Each new variant gets an
  *              `var` ULID id, a name of "<product> — <values>", a SKU from `buildVariantSku`
- *              with a numeric suffix retry loop, the product's copy, and is inserted as
- *              `inactive`. Capped at 200 new combinations per call.
+ *              (prefixed with the letters of the stored product code, never with letters
+ *              of the product name) with a numeric suffix retry loop, the product's copy,
+ *              and is inserted as `inactive`. Capped at 200 new combinations per call.
  *
  * @param {NextRequest} req - The incoming HTTP request with a JSON body
  * @param {Object} context - Next.js route context
@@ -117,7 +120,8 @@ interface ExistingValueRow extends RowDataPacket {
  * @body {string} [mode] - `all` (default, full cartesian product) or `selected`
  * @body {string[][]} [combinations] - Required for `selected`: up to 200 entries, each with 1-20
  *                                     option-value ids, one per option
- * @body {number} [startingPrice] - Price for the new variants, 0-10000000 (default: `suggestPrice()`)
+ * @body {number} startingPrice - Price for the new variants, 1-10000000; a missing or 0 price
+ *                                is refused with 400 (no rate is guessed)
  * @body {number|null} [compareAtPrice] - Compare-at price, 0-10000000
  * @body {number} [stock] - Initial stock, integer 0-100000 (default: 0)
  * @body {boolean} [confirmRecreate] - Required when outdated variants exist: acknowledges that
@@ -509,6 +513,19 @@ export async function POST(
       });
     }
 
+    /* Nothing is guessed: a variant born at ₹0 would sit on the storefront for
+       free. The schema defaults `startingPrice` to `suggestPrice()`, which is
+       itself 0 — the real rate only comes from the pricing quiz — so a request
+       without one is refused here, before anything is deleted. */
+    const price = data.startingPrice || suggestPrice();
+    if (!price) {
+      return invalidInput({
+        startingPrice: [
+          "Enter a price — variants cannot be created at ₹0, and no rate is guessed for you",
+        ],
+      });
+    }
+
     const [existingCountRows] = await conn.query<CountRow[]>(
       `SELECT COUNT(*) AS total FROM product_variants WHERE product_id = ?`,
       [id],
@@ -532,7 +549,6 @@ export async function POST(
       [id],
     );
 
-    const price = data.startingPrice || suggestPrice();
     const now = getCurrentDateTime();
 
     await conn.beginTransaction();
@@ -561,9 +577,11 @@ export async function POST(
       const label = combo.map((part) => part.value).join(" / ");
       const name = `${product.name} — ${label}`.slice(0, 255);
 
-      /* PREFIX-P{YY}{NN}-{last 4 of variant id}-{VALUES} */
+      /* PREFIX-P{YY}{NN}-{last 4 of variant id}-{VALUES}. The prefix comes from
+         the stored product code, so a regenerated variant keeps the family
+         its quoted SKUs already belong to. */
       const skuBase = buildVariantSku({
-        productName: product.name,
+        productCode: product.code,
         variantId,
         sequence: variantSequence,
         values: combo.map((part) => part.value),

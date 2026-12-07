@@ -721,8 +721,9 @@ export async function GET(
 
 /* -------------------------------------------------------------------------- */
 /*  PUT /api/manager/product-studio/[id]                                      */
-/*  Edit the base product. `code` and `slug` may be changed but must stay     */
-/*  unique. Categories are replaced only when `categoryIds` is sent.          */
+/*  Edit the base product. The `code` is read-only (it is the prefix of every */
+/*  variant SKU and what customers quote), the `slug` may change but must    */
+/*  stay unique. Categories are replaced only when `categoryIds` is sent.    */
 /* -------------------------------------------------------------------------- */
 
 /**
@@ -731,9 +732,13 @@ export async function GET(
  * @async
  * @function PUT
  * @description Validates with `productBaseUpdateSchema` and resolves the URL reference to the
- *              product. `code` and `slug` may be changed but must be free — storefront links are
- *              built from the code and the public page resolves by code, slug or id, so renaming
- *              the slug keeps them working. Sending `categoryIds` replaces the whole set (at
+ *              product. The `code` is read-only: it carries the prefix every variant SKU is
+ *              built from and is what customers quote on WhatsApp, so a rename there would
+ *              orphan SKUs already in a chat. Sending it (other than the stored value) is
+ *              refused with 400 instead of silently ignored, so the admin UI cannot pretend a
+ *              change went through. The `slug` stays editable — storefront links are built
+ *              from the code and the public page resolves by code, slug or id, so renaming the
+ *              slug keeps them working. Sending `categoryIds` replaces the whole set (at
  *              least one, all must exist), `features` and `careInstructions` replace their lists
  *              entirely. Switching `active` → `inactive` is refused with 409 when any variant
  *              appears in `order_items`; otherwise every ImageKit file owned by the product's
@@ -746,8 +751,8 @@ export async function GET(
  *                                                  product id or product code, min 2 chars)
  *
  * @body {string} name - Product name (2-255 chars)
- * @body {string} [code] - Product code (2-50 chars, uppercase letters, digits, dash, underscore);
- *                         omitted leaves the stored code untouched
+ * @body {string} [code] - Read-only. Accepted only when it equals the stored code (the UI
+ *                         echoes it back); any other value is refused with 400
  * @body {string} [slug] - URL slug (2-255 chars, lowercase words separated by dashes); omitted
  *                         leaves the stored slug untouched
  * @body {string} [briefDescription] - Short description (max 500 chars, default: "")
@@ -774,8 +779,8 @@ export async function GET(
  *   - message: "Product updated"
  *   - product: `id`, `code`, `slug`, `name`, `status`, `isFeatured`, `mainShowcase`
  *
- * @throws {400} Validation failed - Schema errors, empty or unknown category ids, a code or slug
- *               taken by another product
+ * @throws {400} Validation failed - Schema errors, empty or unknown category ids, a changed code,
+ *               a slug taken by another product
  * @throws {401} Unauthorized - No session, role too low, or session without a user id
  * @throws {403} Forbidden - Account not active or no role assigned
  * @throws {404} "Product not found"
@@ -791,7 +796,8 @@ export async function GET(
  *   4. Initialize the database pool and take a connection
  *   5. Load the product by id or code, returning 404 when missing
  *   6. When `categoryIds` is sent: de-duplicate, reject an empty list, verify all exist
- *   7. When `code` or `slug` is sent: reject one already used by another product
+ *   7. Reject a `code` different from the stored one; reject a `slug` already used by another
+ *      product
  *   8. Detect an active → inactive transition
  *   9. When disabling: count `order_items` for its variants and return 409 when non-zero
  *   10. When `options` is sent: plan the retired variants, return 409 with the impact when the
@@ -800,8 +806,8 @@ export async function GET(
  *   12. Begin a transaction
  *   13. When disabling: delete link rows, count and delete the media rows, and set every
  *       variant of the product to `inactive`
- *   14. Update `products` (code and slug via `COALESCE`, copy, delivery, processing time, flags,
- *       status, `updated_by`, `updated_at`)
+ *   14. Update `products` (slug via `COALESCE`, copy, delivery, processing time, flags, status,
+ *       `updated_by`, `updated_at`; `code` is never written)
  *   15. Replace `product_categories` when `categoryIds` was sent
  *   16. Replace `product_features` (new `feat` ULIDs, index as sort order) when sent
  *   17. Replace `product_care_instructions` (new `care` ULIDs) when sent
@@ -884,16 +890,16 @@ export async function PUT(
       }
     }
 
-    if (data.code) {
-      const [taken] = await conn.query<IdRow[]>(
-        `SELECT id FROM products WHERE code = ? AND id <> ? LIMIT 1`,
-        [data.code, id],
-      );
-      if (taken.length > 0) {
-        return invalidInput({
-          code: ["Another product already uses this code"],
-        });
-      }
+    /* The code is the product's permanent public reference: it holds the prefix
+       every variant SKU is built from and it is what a customer quotes on
+       WhatsApp. A stale form echoing the same code is fine; a real change is
+       refused here rather than written. */
+    if (data.code && data.code !== existingRows[0].code) {
+      return invalidInput({
+        code: [
+          "The product code cannot be changed — variant SKUs and every quoted reference are built from it",
+        ],
+      });
     }
 
     /* The slug is part of the product's public identity — check it against the
@@ -1180,8 +1186,7 @@ export async function PUT(
 
     await conn.query(
       `UPDATE products
-          SET code = COALESCE(?, code),
-              slug = COALESCE(?, slug),
+          SET slug = COALESCE(?, slug),
               name = ?,
               brief_description = ?,
               description = ?,
@@ -1200,7 +1205,6 @@ export async function PUT(
               updated_at = ?
         WHERE id = ?`,
       [
-        data.code ?? null,
         data.slug ?? null,
         data.name,
         data.briefDescription || null,
@@ -1476,7 +1480,7 @@ export async function PUT(
         action: "UPDATE",
         entityType: "PRODUCT",
         entityId: id,
-        description: `Base product updated. [id=${id}, code=${data.code ?? existingRows[0].code}, name=${data.name}, status=${data.status}, categories=${categoryIds ? categoryIds.length : "unchanged"}, features=${data.features ? data.features.length : "unchanged"}, care=${data.careInstructions ? data.careInstructions.length : "unchanged"}${disabling ? `, disabledVariants=${variantIds.length}, removedImages=${removedImages}` : ""}]`,
+        description: `Base product updated. [id=${id}, code=${existingRows[0].code}, name=${data.name}, status=${data.status}, categories=${categoryIds ? categoryIds.length : "unchanged"}, features=${data.features ? data.features.length : "unchanged"}, care=${data.careInstructions ? data.careInstructions.length : "unchanged"}${disabling ? `, disabledVariants=${variantIds.length}, removedImages=${removedImages}` : ""}]`,
       });
     } catch {
       /* audit must never break the response */
@@ -1487,7 +1491,7 @@ export async function PUT(
       message: "Product updated",
       product: {
         id,
-        code: data.code ?? existingRows[0].code,
+        code: existingRows[0].code,
         slug: data.slug ?? existingRows[0].slug,
         name: data.name,
         status: data.status,

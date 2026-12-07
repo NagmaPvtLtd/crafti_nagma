@@ -38,6 +38,7 @@ interface ReviewRow extends RowDataPacket {
   reviewer_name: string;
   user_id: string | null;
   is_hidden: number | boolean;
+  verified_purchase: number | boolean;
   created_at: string;
 }
 
@@ -54,7 +55,8 @@ interface ReviewRow extends RowDataPacket {
  *              cover image, then reads its rating summary and its reviews newest first. Unlike
  *              the storefront route, hidden reviews are included here, because this is the
  *              moderation queue: `pendingCount` is `reviewCount - visibleCount`. Each review
- *              carries its single photo and the reviewer's Google profile picture. Read-only:
+ *              carries its single photo, the reviewer's Google profile picture and the
+ *              `verifiedPurchase` flag recorded when it was submitted. Read-only:
  *              no writes, no transaction.
  *
  * @param {NextRequest} _req - Unused
@@ -69,7 +71,7 @@ interface ReviewRow extends RowDataPacket {
  *     `averageRating` over every review (`null` when there are none)
  *   - summary: `average`, `count` and the 5-to-1 `breakdown`, hidden reviews included
  *   - reviews: newest first, each with `id`, `rating`, `title`, `comment`, `reviewerName`,
- *     `reviewerId`, `reviewerImage`, `isHidden`, `photo` and `createdAt`
+ *     `reviewerId`, `reviewerImage`, `isHidden`, `verifiedPurchase`, `photo` and `createdAt`
  *
  * @throws {400} Validation error - the `variantId` segment is shorter than 2 or longer than 100 chars
  * @throws {401} Unauthorized - no session
@@ -89,7 +91,8 @@ interface ReviewRow extends RowDataPacket {
  *   6. Read every review of the version, newest first
  *   7. In parallel, read the rating summary over all reviews, the reviews' photos and the
  *      reviewers' profile pictures
- *   8. Map the rows to reviews, normalising `rating`, `isHidden` and `createdAt`
+ *   8. Map the rows to reviews, normalising `rating`, `isHidden`, `verifiedPurchase` and
+ *      `createdAt`
  *   9. Count the visible reviews and derive `pendingCount` from the total
  *   10. Return `200` with the version header, summary and reviews, marked `Cache-Control: no-store`
  */
@@ -147,7 +150,7 @@ export async function GET(
 
     const [reviewRows] = await pool.query<ReviewRow[]>(
       `SELECT id, rating, title, comment, reviewer_name, user_id,
-        is_hidden, created_at
+        is_hidden, verified_purchase, created_at
         FROM product_reviews
         WHERE variant_id = ?
         ORDER BY created_at DESC, id DESC`,
@@ -175,6 +178,7 @@ export async function GET(
       reviewerId: row.user_id,
       reviewerImage: row.user_id ? (avatars.get(row.user_id) ?? null) : null,
       isHidden: Boolean(row.is_hidden),
+      verifiedPurchase: Boolean(row.verified_purchase),
       photo: photos.get(row.id) ?? null,
       createdAt: new Date(row.created_at).toISOString(),
     }));
