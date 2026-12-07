@@ -240,9 +240,13 @@ export default function UserManagerClient() {
   return (
     <PageWrapper variant="content" position="fixed">
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        {/* Below `sm` the refresh control takes its own full-width line under the
+            description, so the title keeps the full width instead of fighting it. */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
           <div className="min-w-0">
-            <SectionEyebrow href="/admin/dashboard">{t("eyebrow")}</SectionEyebrow>
+            <SectionEyebrow href="/admin/dashboard">
+              {t("eyebrow")}
+            </SectionEyebrow>
             <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
               {t("title")}
             </h1>
@@ -252,16 +256,20 @@ export default function UserManagerClient() {
             </p>
           </div>
 
+          {/* A labelled pill, not a lonely 3.5px icon: on a phone the icon-only
+              version floated in the middle of its own line and read as stray
+              glyph. The label is always there and the button sits at the end
+              of whichever axis the header uses. */}
           <button
             type="button"
             onClick={() => setReloadToken((token) => token + 1)}
             disabled={loading}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-rose-200/70 bg-white/70 px-3 py-1.5 text-xs font-semibold text-rose-600 backdrop-blur-sm transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-rose-200/70 bg-white/70 px-3 py-2 text-xs font-semibold text-rose-600 backdrop-blur-sm transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:justify-start sm:rounded-full sm:py-1.5"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
             />
-            <span className="hidden sm:inline">{t("refresh")}</span>
+            <span>{t("refresh")}</span>
           </button>
         </div>
 
@@ -270,7 +278,9 @@ export default function UserManagerClient() {
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2 rounded-full border border-rose-200/70 bg-rose-50/60 px-3 py-1 text-xs font-semibold text-rose-600">
               <UserCog className="h-3.5 w-3.5" />
-              {data ? t("accountsCount", { count: data.pagination.total }) : "—"}
+              {data
+                ? t("accountsCount", { count: data.pagination.total })
+                : "—"}
             </div>
             <div className="flex items-center gap-2 rounded-full border border-violet-200/70 bg-violet-50/60 px-3 py-1 text-xs font-semibold text-violet-700">
               <ShieldCheck className="h-3.5 w-3.5" />
@@ -284,13 +294,13 @@ export default function UserManagerClient() {
             </span>
           </div>
 
-          <div className="mt-3 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          <div className="mt-3 grid grid-cols-2 gap-2.5 sm:flex sm:flex-row sm:items-center">
             <form
               onSubmit={(event) => {
                 event.preventDefault();
                 runSearch();
               }}
-              className="relative flex-1"
+              className="relative col-span-2 sm:flex-1"
             >
               <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
               <input
@@ -323,7 +333,7 @@ export default function UserManagerClient() {
                 setPage(1);
               }}
               aria-label={t("filterRole")}
-              className="cursor-pointer rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-xs text-stone-700 transition-colors focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300"
+              className="w-full cursor-pointer rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-xs text-stone-700 transition-colors focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300 sm:w-auto"
             >
               <option value="">{t("allRoles")}</option>
               {USER_ROLES.map((value) => (
@@ -340,7 +350,7 @@ export default function UserManagerClient() {
                 setPage(1);
               }}
               aria-label={t("filterStatus")}
-              className="cursor-pointer rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-xs text-stone-700 transition-colors focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300"
+              className="w-full cursor-pointer rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-xs text-stone-700 transition-colors focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300 sm:w-auto"
             >
               <option value="">{t("allStatuses")}</option>
               <option value="active">{t("status.active")}</option>
@@ -399,7 +409,7 @@ export default function UserManagerClient() {
                   return (
                     <li
                       key={user.id}
-                      className="grid gap-3 px-4 py-4 sm:grid-cols-[1.5fr_1fr_auto] sm:items-center sm:gap-4 sm:px-5"
+                      className="grid grid-cols-1 gap-1.5 px-3 py-3.5 sm:grid-cols-[1.5fr_1fr_auto] sm:items-center sm:gap-4 sm:px-5 sm:py-4"
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         <UserAvatar
@@ -438,14 +448,14 @@ export default function UserManagerClient() {
                       </div>
 
                       <div>
-                        <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                        <div className="flex flex-wrap items-center gap-1 text-[9px] sm:gap-1.5 sm:text-[10px]">
                           <span
-                            className={`rounded-full border px-2 py-0.5 font-semibold ${ROLE_STYLES[user.role]}`}
+                            className={`whitespace-nowrap rounded-full border px-1.5 py-0.5 font-semibold sm:px-2 ${ROLE_STYLES[user.role]}`}
                           >
                             {t(ROLE_LABELS[user.role])}
                           </span>
                           <span
-                            className={`rounded-full border px-2 py-0.5 font-semibold capitalize ${STATUS_STYLES[user.status]}`}
+                            className={`whitespace-nowrap rounded-full border px-1.5 py-0.5 font-semibold capitalize sm:px-2 ${STATUS_STYLES[user.status]}`}
                           >
                             {t(`status.${user.status}`)}
                           </span>
@@ -492,7 +502,9 @@ export default function UserManagerClient() {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 sm:justify-self-end">
+                      {/* Phones get two even columns: status + role side by side,
+                          then the destructive action with room for its label. */}
+                      <div className="mt-1 grid grid-cols-2 items-center gap-2 sm:mt-0 sm:flex sm:justify-self-end">
                         <select
                           value={user.status}
                           onChange={(event) =>
@@ -503,10 +515,12 @@ export default function UserManagerClient() {
                           }
                           disabled={!editable || busy || statusSaving}
                           aria-label={t("statusAria", { name: user.name })}
-                          className={`cursor-pointer rounded-xl border px-2.5 py-1.5 text-xs font-semibold capitalize transition-colors focus:outline-none focus:ring-1 focus:ring-rose-300 disabled:cursor-not-allowed disabled:opacity-50 ${STATUS_STYLES[user.status]}`}
+                          className={`w-full cursor-pointer rounded-xl border px-2.5 py-1.5 text-xs font-semibold capitalize transition-colors focus:outline-none focus:ring-1 focus:ring-rose-300 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto ${STATUS_STYLES[user.status]}`}
                         >
                           <option value="active">{t("status.active")}</option>
-                          <option value="inactive">{t("status.inactive")}</option>
+                          <option value="inactive">
+                            {t("status.inactive")}
+                          </option>
                           <option value="banned">{t("status.banned")}</option>
                         </select>
 
@@ -520,7 +534,7 @@ export default function UserManagerClient() {
                           }
                           disabled={!editable || busy}
                           aria-label={t("roleAria", { name: user.name })}
-                          className="cursor-pointer rounded-xl border border-stone-200 bg-white px-2.5 py-1.5 text-xs text-stone-700 transition-colors focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300 disabled:cursor-not-allowed disabled:bg-stone-50 disabled:text-stone-400"
+                          className="w-full cursor-pointer rounded-xl border border-stone-200 bg-white px-2.5 py-1.5 text-xs text-stone-700 transition-colors focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300 disabled:cursor-not-allowed disabled:bg-stone-50 disabled:text-stone-400 sm:w-auto"
                         >
                           {USER_ROLES.filter(
                             (value) => isSuperAdmin || value !== "super_admin",
@@ -538,7 +552,7 @@ export default function UserManagerClient() {
                             !editable || busy || user.role === "customer"
                           }
                           title={t("removeAccessTitle")}
-                          className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-rose-200/70 bg-rose-50/60 px-2.5 py-1.5 text-[11px] font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-40"
+                          className="inline-flex w-full cursor-pointer items-center justify-center gap-1 rounded-full border border-rose-200/70 bg-rose-50/60 px-2.5 py-1.5 text-[11px] font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
                         >
                           <UserX className="h-3 w-3" />
                           {t("removeAccess")}
@@ -551,7 +565,7 @@ export default function UserManagerClient() {
             )}
 
             {data.pagination.totalPages > 1 && (
-              <div className="flex items-center justify-end gap-2">
+              <div className="hidden items-center justify-end gap-2 sm:flex">
                 <button
                   type="button"
                   onClick={() => setPage((value) => Math.max(1, value - 1))}
