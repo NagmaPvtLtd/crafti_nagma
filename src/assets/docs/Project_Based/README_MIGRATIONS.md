@@ -66,13 +66,17 @@ ADD INDEX`, `DROP TABLE IF EXISTS`, plain `INSERT/UPDATE`.
    triggers, events, `ADD/DROP COLUMN IF NOT EXISTS`, `ALGORITHM=`/`LOCK=`
    clauses, generated columns, `AFTER` pointing at a new column, and foreign keys
    in `ALTER`.
-4. **Tighten before you backfill.** A runner stops at the first failing file, and
-   files are applied in filename order, so the statements inside one file run in
-   sequence and order matters. Put the `ALTER … NOT NULL` first: it aborts loudly
-   when real rows still hold NULL, which is the only honest option, because MySQL
-   rewrites those to `''` and the default the column would have got is gone. A
-   placeholder like `'-'` must be written after the tightening, never before it.
-   Do not rely on a later file to repair what an earlier one is about to enforce.
+4. **Resolve empty rows first, tighten last.** A runner stops at the first
+   failing file, and the statements inside one file run in sequence, so order
+   matters. Put the backfill `UPDATE` before the `ALTER … NOT NULL`, so the
+   tighten is never the statement that discovers a NULL. It aborts on one —
+   MySQL answers `1138`, TiDB answers `1265 WARN_DATA_TRUNCATED` — and a file
+   that failed is retried at boot by every request, so that abort is an outage,
+   not a warning. Decide what "empty" means for the column (`''`, or a
+   placeholder like `'-'`) and write it yourself; then enforce `NOT NULL`, and
+   give the column a `DEFAULT` when a writer inserts without it. What you must
+   never allow is the ALTER silently rewriting NULL to `''` on its own: backfill
+   explicitly, so MySQL and TiDB land on the same rows.
 5. **Update `src/lib/Database/Dump/LATEST_SCHEMA.sql` in the same change**, so the
    current schema is always readable in one place.
 6. **Comments:** `-- ` at the start of the line, no `;` inside a comment.
