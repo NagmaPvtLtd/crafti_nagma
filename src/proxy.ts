@@ -11,9 +11,63 @@ import {
 import { UserRole } from "./types/User/UserRow.types";
 import {
   LOCALE_SCOPED_PREFIXES,
+  AppLocale,
+  isAppLocale,
   routing,
   stripLocalePath,
 } from "./i18n/routing";
+
+/* Locale resolution mirrors next-intl's middleware: path segment →
+ * `NEXT_LOCALE` cookie → `Accept-Language` → default locale. The redirect
+ * helpers below use this so an auth bounce keeps the visitor on the page
+ * they were reading (e.g. `/hi/cart` → `/hi/login`), not the unprefixed
+ * default. */
+function localePrefixed(
+  req: NextRequest,
+  targetPath: string,
+): string {
+  const prefixMatch = targetPath.match(/^\/(en|hi)\//);
+  if (prefixMatch) return targetPath;
+
+  const cookieConfig =
+    routing.localeCookie && typeof routing.localeCookie === "object"
+      ? routing.localeCookie
+      : undefined;
+  const cookieName = cookieConfig?.name ?? "NEXT_LOCALE";
+  const cookie = req.cookies.get(cookieName);
+  if (
+    cookie?.value &&
+    isAppLocale(cookie.value as AppLocale)
+  ) {
+    return `/${cookie.value}${targetPath}`;
+  }
+
+  const accept = req.headers.get("accept-language");
+  if (accept) {
+    const headerLocales = accept
+      .split(",")
+      .map((entry) => {
+        const [tag, ...rest] = entry.split(";");
+        const q = rest.find((part) => part.startsWith("q="))?.slice(2);
+        const priority = q != null ? parseFloat(q) : 1;
+        return { tag: tag.trim().toLowerCase(), priority };
+      });
+    const sorted = headerLocales.sort(
+      (a, b) => b.priority - a.priority || a.tag.localeCompare(b.tag),
+    );
+    for (const entry of sorted) {
+      if (isAppLocale(entry.tag as AppLocale)) {
+        return `/${entry.tag}${targetPath}`;
+      }
+    }
+    const match = sorted.find((entry) =>
+      isAppLocale(entry.tag as AppLocale),
+    );
+    if (match) return `/${match.tag}${targetPath}`;
+  }
+
+  return targetPath;
+}
 
 /* =============================================================================
  * PROXY / MIDDLEWARE — REFERENCE
@@ -218,7 +272,7 @@ function respondUnauthorized(req: NextRequest, path: string): NextResponse {
     );
   }
   const url = req.nextUrl.clone();
-  url.pathname = "/login";
+  url.pathname = localePrefixed(req, "/login");
   url.searchParams.set(
     "callbackUrl",
     req.nextUrl.pathname + req.nextUrl.search,
@@ -231,7 +285,7 @@ function respondForbidden(req: NextRequest, path: string): NextResponse {
     return NextResponse.json({ error: "Access denied" }, { status: 403 });
   }
   const url = req.nextUrl.clone();
-  url.pathname = "/";
+  url.pathname = localePrefixed(req, "/");
   return NextResponse.redirect(url);
 }
 

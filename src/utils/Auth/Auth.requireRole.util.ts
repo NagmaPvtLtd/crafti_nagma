@@ -46,7 +46,8 @@
  *   5. session.user.role is missing                → 403
  *   6. Role rank < min required rank               → 403
  *   7. Token's user_sessions row is missing         → 401
- *   8. Success                                     → { ok: true, session }
+ *   8. Row is past its idle or absolute window      → 401 (row deleted)
+ *   9. Success                                     → { ok: true, session }
  *
  * LOGS
  * ────
@@ -71,10 +72,18 @@ import { getServerSession } from "next-auth";
 import type { Session } from "next-auth";
 import { NextResponse } from "next/server";
 
+import type { RowDataPacket } from "mysql2";
+
 import type { UserRole } from "../../types/User/UserRow.types";
-import type { UserSession } from "../../types/User/UserSession.types";
 import { authOptions } from "../../app/api/auth/[...nextauth]/route";
 import { getPool } from "../../lib/Database/main.db";
+import { getCurrentDateTime } from "../ValueFetcher/getDateTime.util";
+import {
+  SESSION_ABSOLUTE_SECONDS,
+  SESSION_IDLE_SECONDS,
+  SESSION_TOUCH_SECONDS,
+  sessionCutoff,
+} from "./Auth.sessionPolicy.util";
 
 /* ------------------------------------------------------------------ */
 /*  Logging                                                            */
@@ -123,6 +132,17 @@ const ROLE_RANK: Record<UserRole, number> = {
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
 /* ------------------------------------------------------------------ */
+
+/**
+ * The session row reduced to what the guard asks of it: three answers from
+ * MySQL, so the comparison happens where the timestamps live.
+ */
+interface SessionAgeRow extends RowDataPacket {
+  session_id: string;
+  absolute_expired: number | string;
+  idle_expired: number | string;
+  touch_due: number | string;
+}
 
 type GuardOk = { ok: true; session: Session };
 type GuardFail = { ok: false; response: NextResponse };
@@ -275,9 +295,12 @@ export async function requireRole(
 
   /* ---- 6. session revocation check ------------------------------ */
   /* Each device has its own user_sessions row. Signing out or a password
-     change on another device can delete this row without affecting the rest. */
+     change on another device can delete this row without affecting the rest.
+     A token with no user id cannot own a row either, so it is refused exactly
+     like a revoked one - never looked up with an empty string. */
+  const ownerId = id ?? "";
   const sessionId = session.user.session_id ?? null;
-  if (!sessionId) {
+  if (!sessionId || !ownerId) {
     console.warn(`[AUTH - DENY] ✕ ${label} — token has no session id | ${who}`);
     return {
       ok: false,
@@ -290,14 +313,30 @@ export async function requireRole(
 
   try {
     const p = await getPool();
-    const [rows] = await p.query<UserSession[]>(
-      `SELECT session_id FROM user_sessions
+
+    /* SQL decides both windows, so no date is parsed in JS and the server's
+       timezone cannot move a boundary. A row is out when it sat idle too
+       long or has simply lived too long, however busy it was. */
+    const [rows] = await p.query<SessionAgeRow[]>(
+      `SELECT session_id,
+              created_at < ? AS absolute_expired,
+              last_seen_at < ? AS idle_expired,
+              last_seen_at < ? AS touch_due
+         FROM user_sessions
         WHERE session_id = ? AND user_id = ?
         LIMIT 1`,
-      [sessionId, id],
+      [
+        sessionCutoff(SESSION_ABSOLUTE_SECONDS),
+        sessionCutoff(SESSION_IDLE_SECONDS),
+        sessionCutoff(SESSION_TOUCH_SECONDS),
+        sessionId,
+        ownerId,
+      ],
     );
 
-    if (!rows[0]) {
+    const row = rows[0];
+
+    if (!row) {
       console.warn(`[AUTH - DENY] ✕ ${label} — session revoked | ${who}`);
       return {
         ok: false,
@@ -306,6 +345,50 @@ export async function requireRole(
           { status: 401 },
         ),
       };
+    }
+
+    if (Number(row.absolute_expired) === 1 || Number(row.idle_expired) === 1) {
+      const why = Number(row.absolute_expired) === 1 ? "absolute" : "idle";
+      console.warn(`[AUTH - DENY] ✕ ${label} — session expired (${why}) | ${who}`);
+
+      /* The token is stale, so its row has no further use. Deleting here also
+         keeps the table from keeping dead devices around until someone's next
+         sign-in happens to prune them. */
+      await p
+        .execute(`DELETE FROM user_sessions WHERE session_id = ?`, [sessionId])
+        .catch((err) => {
+          /* The refusal stands even if the tidy-up fails. */
+          console.error(`[AUTH - EXPIRE] ✕ ${label} — row not deleted :`, err);
+        });
+
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { error: "Your session has expired. Please sign in again." },
+          { status: 401 },
+        ),
+      };
+    }
+
+    /* Activity keeps the session alive, but one write an hour is enough to say
+       so - the `AND last_seen_at < ?` makes two parallel requests harmless.
+       A failed touch must never fail an otherwise valid request. */
+    if (Number(row.touch_due) === 1) {
+      await p
+        .execute(
+          `UPDATE user_sessions
+              SET last_seen_at = ?
+            WHERE session_id = ? AND user_id = ? AND last_seen_at < ?`,
+          [
+            getCurrentDateTime(),
+            sessionId,
+            ownerId,
+            sessionCutoff(SESSION_TOUCH_SECONDS),
+          ],
+        )
+        .catch((err) => {
+          console.error(`[AUTH - TOUCH] ✕ ${label} — touch failed :`, err);
+        });
     }
   } catch (err) {
     console.error(`[AUTH - FAILED] ✕ ${label} — session lookup failed :`, err);

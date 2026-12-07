@@ -84,8 +84,11 @@ Two rules fall out of this:
 
 1. **Guards never see the locale prefix.** Write guards against the clean path
    (`/cart`, `/admin/settings`), never `/hi/cart`.
-2. **Redirects may use clean paths.** The middleware re-prefixes them from the
-   cookie, so `url.pathname = "/login"` lands a Hindi user on `/hi/login`.
+2. **Auth redirects keep the visitor's locale.** `proxy.ts` now redirects to
+   `localePrefixed(req, path)` — derived from the request's path segment, then
+   the `NEXT_LOCALE` cookie, then `Accept-Language` — so a visitor on `/hi/cart`
+   is bounced to `/hi/login`, not the unprefixed English page. Do not rely on the
+   middleware to re-prefix an auth bounce after the fact.
 
 ### Where the locale-scoped routes live
 
@@ -101,6 +104,16 @@ segment above; that list is what tells the proxy "this URL needs next-intl".
 It currently holds `/collections`, `/categories`, `/search`, `/about`,
 `/care-guide`, `/how-it-is-made`, `/policy`, `/cart`, `/dashboard`,
 `/login`, `/manager`, `/admin`.
+
+### robots.txt covers every locale
+
+`src/app/robots.ts` keeps one list of **private areas** (`/admin`, `/manager`,
+`/dashboard`, `/cart`, `/login`, `/offline`, `/api`) and expands it over
+`routing.locales` — English prefix-free, then `/hi/…`, and `/<code>/…` for any
+language added later. Never type the paths out by hand: a hard-coded English list
+leaves `/hi/dashboard` and friends crawlable, and the sitemap does advertise
+Hindi alternates for the public pages. A new private area therefore goes into
+`PRIVATE_AREAS` in `robots.ts`; a new language needs nothing at all.
 
 ---
 

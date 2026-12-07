@@ -40,7 +40,9 @@ CREATE TABLE user_sessions (
     session_id CHAR(40) NOT NULL PRIMARY KEY,
     user_id CHAR(40) NOT NULL,
     created_at DATETIME NOT NULL,
+    last_seen_at DATETIME NOT NULL,
     KEY idx_user_sessions_user_created (user_id, created_at),
+    KEY idx_user_sessions_user_last_seen (user_id, last_seen_at),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 -- ===========================================================

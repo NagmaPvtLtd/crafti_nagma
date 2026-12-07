@@ -397,6 +397,17 @@ colourways, so its count is whatever RED + BLUE can still ship.
 
 ## Version
 
+- **1.100.126** — Sessions slide, then stop. `user_sessions` carries
+  `last_seen_at`, so a device in use keeps its row while an idle one is pruned;
+  the guard enforces the same idle (180 days) and absolute (365 days) windows
+  the sign-in prune removes, and answers expired tokens with their own sentence
+  instead of "no longer active". Both windows live in
+  `Auth.sessionPolicy.util.ts` and are compared in SQL, so the table and the
+  guard cannot drift apart.
+- **1.100.125** — The admin user manager works on a phone. Rows become one card
+  per account (tidier chips, a two-column action grid), the filter bar is a
+  two-column grid, the pager is desktop-only, and refresh is a labelled button
+  at every width instead of a lone icon hiding its own label below `sm`.
 - **1.100.124** — Moving a saved piece to the cart stops being one-shot.
   `moved_to_cart_at` is rewritten on every move (it means *last moved*), the wishlist
   payload carries the quantity already in the cart, and the card swaps the move button

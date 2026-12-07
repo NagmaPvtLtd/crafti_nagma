@@ -15,10 +15,7 @@ import {
   UserStatus,
 } from "../../../../types/User/UserRow.types";
 import { MyJWT } from "../../../../types/User/JWT.types";
-import {
-  formatSqlDateTime,
-  getCurrentDateTime,
-} from "../../../../utils/ValueFetcher/getDateTime.util";
+import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.util";
 import { generateULID } from "../../../../utils/generateULID.util";
 import { auditLog } from "../../../../services/AuditLog.service";
 import { setting } from "../../../../services/Setting.service";
@@ -31,6 +28,11 @@ import {
   readPasswordAttemptState,
   recordFailedPasswordAttempt,
 } from "../../../../utils/Auth/Auth.loginGuard.util";
+import {
+  SESSION_ABSOLUTE_SECONDS,
+  SESSION_IDLE_SECONDS,
+  sessionCutoff,
+} from "../../../../utils/Auth/Auth.sessionPolicy.util";
 import {
   cooldownError,
   loginCooldownMessage,
@@ -46,7 +48,6 @@ import {
 
 const GOOGLE_CLIENT_ID: string = process.env.GOOGLE_CLIENT_ID!;
 const GOOGLE_CLIENT_SECRET: string = process.env.GOOGLE_CLIENT_SECRET!;
-const SESSION_MAX_AGE_SECONDS = 60 * 24 * 30 * 6;
 
 /* -------------------------------------------------------------------------- */
 /*  Feature toggle keys                                                       */
@@ -177,7 +178,11 @@ declare module "next-auth" {
  * NextAuth configuration for Google OAuth and email/password sign-in
  *
  * @const {NextAuthOptions} authOptions
- * @description JWT sessions use `SESSION_MAX_AGE_SECONDS`. The Credentials provider
+ * @description JWT sessions use `SESSION_IDLE_SECONDS` as `maxAge`; next-auth
+ *              re-issues the cookie on every `GET /api/auth/session`, so a cookie
+ *              in use keeps moving forward and only an idle device runs out. The
+ *              `user_sessions` row carries the same idle window plus the hard
+ *              `SESSION_ABSOLUTE_SECONDS` cap - see `Auth.sessionPolicy.util`. The Credentials provider
  *              validates the body with `credentialsSchema` and rejects banned, inactive or
  *              password-less accounts with typed errors; the Google provider runs geo, global
  *              lock, profile, signup lock and account-status gates in `signIn`, then upserts the
@@ -186,7 +191,7 @@ declare module "next-auth" {
  *              those claims onto the session user.
  */
 const authOptions: NextAuthOptions = {
-  session: { strategy: "jwt", maxAge: SESSION_MAX_AGE_SECONDS },
+  session: { strategy: "jwt", maxAge: SESSION_IDLE_SECONDS },
 
   providers: [
     Google({
@@ -712,19 +717,26 @@ const authOptions: NextAuthOptions = {
               maxLength: 40,
             });
             const now = getCurrentDateTime();
-            const staleBefore = formatSqlDateTime(
-              new Date(Date.now() - SESSION_MAX_AGE_SECONDS * 1000),
-            );
 
+            /* Prune on activity, not on age alone. A device someone used this
+               morning must not be signed out because it was signed in seven
+               months ago - that was the bug, and it fired inside somebody
+               else's sign-in. Both windows are checked here so the table
+               never grows a row the guard is about to refuse anyway. */
             await conn.execute(
               `DELETE FROM user_sessions
-                WHERE user_id = ? AND created_at < ?`,
-              [dbUser.id, staleBefore],
+                WHERE user_id = ?
+                  AND (last_seen_at < ? OR created_at < ?)`,
+              [
+                dbUser.id,
+                sessionCutoff(SESSION_IDLE_SECONDS),
+                sessionCutoff(SESSION_ABSOLUTE_SECONDS),
+              ],
             );
             await conn.execute(
-              `INSERT INTO user_sessions (user_id, session_id, created_at)
-               VALUES (?, ?, ?)`,
-              [dbUser.id, sessionId, now],
+              `INSERT INTO user_sessions (user_id, session_id, created_at, last_seen_at)
+               VALUES (?, ?, ?, ?)`,
+              [dbUser.id, sessionId, now, now],
             );
             t.session_id = sessionId;
           }
