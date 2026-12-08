@@ -1,6 +1,8 @@
 import type { Pool, RowDataPacket } from "mysql2/promise";
 
 import { getPool } from "../lib/Database/main.db";
+import { generateULID } from "../utils/generateULID.util";
+import { getCurrentDateTime } from "../utils/ValueFetcher/getDateTime.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row shapes                                                                */
@@ -39,11 +41,13 @@ interface GlobalValueRow extends RowDataPacket {
  *            manager who fixes a figure expects the next page load to show it.
  */
 export class GlobalValues {
-  /** Reads one active row by its `title`. */
+  /** Reads one active row by its `title` and creates it if missing. */
   private static async findRow(
     column: "title" | "description",
     key: string,
     pool?: Pool,
+    createIfMissing?: boolean,
+    createdBy?: string,
   ): Promise<GlobalValueRow | null> {
     const clean = key.trim();
     if (!clean) return null;
@@ -57,7 +61,33 @@ export class GlobalValues {
           LIMIT 1`,
         [clean],
       );
-      return rows[0] ?? null;
+
+      if (rows[0]) return rows[0];
+
+      if (createIfMissing && createdBy) {
+        const id = generateULID("gvl");
+        const now = getCurrentDateTime();
+
+        await db.query(
+          `INSERT INTO global_values
+             (id, title, description, value, is_active,
+              created_by, updated_by, created_at, updated_at)
+           VALUES (?, ?, '', '', 0, ?, NULL, ?, NULL)`,
+          [id, clean, createdBy, now],
+        );
+
+        return {
+          id,
+          title: clean,
+          description: "",
+          value: "",
+          is_active: 0,
+          created_at: now,
+          updated_at: null,
+        } as GlobalValueRow;
+      }
+
+      return null;
     } catch (err) {
       console.error(`[GLOBAL VALUES - ${column.toUpperCase()}]`, err);
       return null;
@@ -80,6 +110,10 @@ export class GlobalValues {
   /**
    * The raw string whose row carries this `description`, or `null`.
    *
+   * This call does **not** create a row: unlike `getOfflineOrdersCount`, the
+   * description-based reads are manager lookups, not the public auto-create
+   * path. A missing row stays missing.
+   *
    * @param {string} description - The manager-facing label, e.g.
    *        "Enter the sales of product sold offline"
    */
@@ -87,7 +121,13 @@ export class GlobalValues {
     description: string,
     pool?: Pool,
   ): Promise<string | null> {
-    const row = await GlobalValues.findRow("description", description, pool);
+    const row = await GlobalValues.findRow(
+      "description",
+      description,
+      pool,
+      /* description lookups do not auto-create */
+      false,
+    );
     return row?.value ?? null;
   }
 
@@ -117,11 +157,29 @@ export class GlobalValues {
   /**
    * Sales of product sold offline — the `OFFLINE_ORDERS_COUNT` value.
    *
+   * When the row does not exist yet, this call creates it inside the service
+   * with `is_active = FALSE` (value `''`), so the store can keep using the key
+   * without a separate seed step from the API route. The created row is
+   * inactive, so it does not affect the count until a manager sets its `value`
+   * and turns it on.
+   *
+   * This is the only place that auto-creates by title on fetch; the
+   * description-based reads and the other title reads do not create.
+   *
+   * @param {Pool} [pool] - Optional pool, used by the landing-page route so the
+   *                         create shares the same connection as the orders count
    * @returns {Promise<number | null>} the configured count, or `null` when the
    *          row is missing, inactive or not a number
    */
   static async getOfflineOrdersCount(pool?: Pool): Promise<number | null> {
-    return GlobalValues.getNumberByTitle("OFFLINE_ORDERS_COUNT", pool);
+    const row = await GlobalValues.findRow(
+      "title",
+      "OFFLINE_ORDERS_COUNT",
+      pool,
+      /* create by fetch, not only when a user id is passed */
+      true,
+    );
+    return GlobalValues.toNumber(row?.value ?? null);
   }
 
   /** Parses a stored string as a whole number; `null` when it is not one. */

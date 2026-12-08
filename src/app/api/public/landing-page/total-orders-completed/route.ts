@@ -68,8 +68,11 @@ export async function GET() {
     const parsed = Number(rows[0]?.completed ?? 0);
     let count = Number.isFinite(parsed) ? Math.max(0, Math.trunc(parsed)) : 0;
 
-    /* Sales outside the website; `null` means the value is unset or switched
-       off, which contributes nothing rather than breaking the figure. */
+    /* Sales outside the website. When `OFFLINE_ORDERS_COUNT` has not been
+       created yet, `getOfflineOrdersCount` creates it automatically with
+       `is_active = FALSE` (value `''` → 0) so a manager can turn it on later.
+       That create lives in the service, not here. Either way `null` contributes
+       0. */
     const offline = (await GlobalValues.getOfflineOrdersCount(pool)) ?? 0;
     count += Math.max(0, Math.trunc(offline));
 
