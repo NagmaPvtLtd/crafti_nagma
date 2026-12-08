@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 
 import { SITE_URL, localeAlternates } from "../utils/Seo/seo.util";
-import { loadSitemapPaths } from "../utils/Seo/sitemap.util";
+import { loadSitemapPathsCached } from "../utils/Seo/sitemap.util";
 
 /* -------------------------------------------------------------------------- */
 /*  /sitemap.xml — public storefront only.                                    */
@@ -18,6 +18,12 @@ import { loadSitemapPaths } from "../utils/Seo/sitemap.util";
  * connect, which no `try/catch` can absorb and which killed the build worker.
  * Rendering on request keeps the build database-free and also lets the list
  * follow the catalogue between deploys.
+ *
+ * The catalogue read itself is cached for a day in `loadSitemapPathsCached`,
+ * so rendering per request no longer means querying per request. A
+ * `force-dynamic` route is pinned to `revalidate = 0` (Next forces it), so an
+ * `export const revalidate` here would do nothing: the matching
+ * `Cache-Control` for crawlers is set in `next.config.ts` instead.
  */
 export const dynamic = "force-dynamic";
 
@@ -63,7 +69,7 @@ const STATIC_ROUTES: {
  * @returns {Promise<MetadataRoute.Sitemap>} Sitemap entries
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const catalogue = await loadSitemapPaths();
+  const catalogue = await loadSitemapPathsCached();
 
   const staticEntries: MetadataRoute.Sitemap = STATIC_ROUTES.map((route) => ({
     url: `${SITE_URL}${route.path}`,

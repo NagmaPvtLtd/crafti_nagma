@@ -8,6 +8,8 @@ export interface MyJWT {
   role?: UserRole;
   status?: UserStatus;
   profile_completed?: boolean;
+  /** users.role_version when this token's claims were last refreshed. */
+  role_version?: number;
   /** This device's session row in user_sessions. */
   session_id?: string | null;
   [key: string]: unknown;

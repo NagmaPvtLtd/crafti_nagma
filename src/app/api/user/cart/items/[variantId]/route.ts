@@ -1,8 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 
 import { getPool } from "../../../../../../lib/Database/main.db";
 import type { CartResponse } from "../../../../../../types/Cart.types";
-import { invalidInput } from "../../../../../../utils/Api/apiResponse.util";
+import { invalidInput, noStore } from "../../../../../../utils/Api/apiResponse.util";
 import { requireAuth } from "../../../../../../utils/Auth/Auth.requireRole.util";
 import {
   cartTotals,
@@ -47,7 +47,7 @@ type VariantRouteContext = {
  *
  * @body {number} quantity - New line quantity (integer 0–100; `0` removes the line)
  *
- * @returns {Promise<NextResponse>} JSON response with:
+ * @returns {Promise<NextResponse>} `no-store` JSON response with:
  *   - ok: always `true`
  *   - items: the whole cart after the change
  *   - summary: `itemCount`, `quantity`, `subtotal` — available lines only
@@ -102,12 +102,12 @@ export async function PATCH(req: NextRequest, ctx: VariantRouteContext) {
   const userId = guard.session.user.id;
   if (!userId) {
     console.warn("[CART - ITEMS - PATCH] ✕ session has no user id");
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return noStore({ error: "Unauthorized" }, { status: 401 });
   }
 
   const { variantId } = await ctx.params;
   if (!variantId || variantId.length > 40) {
-    return NextResponse.json(
+    return noStore(
       { error: "That variant reference is not valid" },
       { status: 400 },
     );
@@ -127,7 +127,7 @@ export async function PATCH(req: NextRequest, ctx: VariantRouteContext) {
   try {
     const cartId = await resolveUserCart(conn, userId, false);
     if (!cartId) {
-      return NextResponse.json(emptyCartPayload());
+      return noStore(emptyCartPayload());
     }
 
     /* 0 removes the line — no stock or availability check needed to delete. */
@@ -140,7 +140,7 @@ export async function PATCH(req: NextRequest, ctx: VariantRouteContext) {
       await touchCart(conn, cartId, now);
 
       const items = await loadCart(conn, cartId);
-      return NextResponse.json({
+      return noStore({
         ok: true,
         items,
         summary: cartTotals(items),
@@ -162,7 +162,7 @@ export async function PATCH(req: NextRequest, ctx: VariantRouteContext) {
       const variant = variantRows[0];
       if (!variant) {
         await conn.rollback();
-        return NextResponse.json(
+        return noStore(
           { error: "This variant is no longer available" },
           { status: 409 },
         );
@@ -171,7 +171,7 @@ export async function PATCH(req: NextRequest, ctx: VariantRouteContext) {
       /* Hidden stock reads as sold out, so the line cannot be raised either. */
       if (variant.status !== "active" || Boolean(variant.hide_stock)) {
         await conn.rollback();
-        return NextResponse.json(
+        return noStore(
           { error: "This variant is not available right now" },
           { status: 409 },
         );
@@ -180,13 +180,13 @@ export async function PATCH(req: NextRequest, ctx: VariantRouteContext) {
       const stock = Number(variant.stock ?? 0);
       if (stock <= 0) {
         await conn.rollback();
-        return NextResponse.json({ error: "Out of stock" }, { status: 400 });
+        return noStore({ error: "Out of stock" }, { status: 400 });
       }
 
       const minOrder = Number(variant.min_order_qty ?? 1);
       if (quantity < minOrder) {
         await conn.rollback();
-        return NextResponse.json(
+        return noStore(
           { error: `Minimum order for this piece is ${minOrder}` },
           { status: 400 },
         );
@@ -198,7 +198,7 @@ export async function PATCH(req: NextRequest, ctx: VariantRouteContext) {
           : Math.min(Number(variant.max_order_qty), MAX_CART_QUANTITY);
       if (maxOrder !== null && quantity > maxOrder) {
         await conn.rollback();
-        return NextResponse.json(
+        return noStore(
           { error: `You can order up to ${maxOrder} of this piece at a time` },
           { status: 400 },
         );
@@ -215,7 +215,7 @@ export async function PATCH(req: NextRequest, ctx: VariantRouteContext) {
       const line = lineRows[0];
       if (!line) {
         await conn.rollback();
-        return NextResponse.json(
+        return noStore(
           { error: "This item is not in your cart" },
           { status: 404 },
         );
@@ -238,17 +238,14 @@ export async function PATCH(req: NextRequest, ctx: VariantRouteContext) {
     }
 
     const items = await loadCart(conn, cartId);
-    return NextResponse.json({
+    return noStore({
       ok: true,
       items,
       summary: cartTotals(items),
     } satisfies CartResponse);
   } catch (err) {
     console.error("[CART - ITEMS - PATCH]", err);
-    return NextResponse.json(
-      { error: "Could not update this item" },
-      { status: 500 },
-    );
+    return noStore({ error: "Could not update this item" }, { status: 500 });
   } finally {
     conn.release();
   }
@@ -272,7 +269,7 @@ export async function PATCH(req: NextRequest, ctx: VariantRouteContext) {
  * @param {Promise<{ variantId: string }>} context.params - Route parameters
  *                        (`(await context.params).variantId`)
  *
- * @returns {Promise<NextResponse>} JSON response with:
+ * @returns {Promise<NextResponse>} `no-store` JSON response with:
  *   - ok: always `true`
  *   - items: the whole cart after the removal
  *   - summary: `itemCount`, `quantity`, `subtotal` — available lines only
@@ -305,12 +302,12 @@ export async function DELETE(_req: NextRequest, ctx: VariantRouteContext) {
   const userId = guard.session.user.id;
   if (!userId) {
     console.warn("[CART - ITEMS - DELETE] ✕ session has no user id");
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return noStore({ error: "Unauthorized" }, { status: 401 });
   }
 
   const { variantId } = await ctx.params;
   if (!variantId || variantId.length > 40) {
-    return NextResponse.json(
+    return noStore(
       { error: "That variant reference is not valid" },
       { status: 400 },
     );
@@ -322,7 +319,7 @@ export async function DELETE(_req: NextRequest, ctx: VariantRouteContext) {
   try {
     const cartId = await resolveUserCart(conn, userId, false);
     if (!cartId) {
-      return NextResponse.json(emptyCartPayload());
+      return noStore(emptyCartPayload());
     }
 
     const now = getCurrentDateTime();
@@ -333,17 +330,14 @@ export async function DELETE(_req: NextRequest, ctx: VariantRouteContext) {
     await touchCart(conn, cartId, now);
 
     const items = await loadCart(conn, cartId);
-    return NextResponse.json({
+    return noStore({
       ok: true,
       items,
       summary: cartTotals(items),
     } satisfies CartResponse);
   } catch (err) {
     console.error("[CART - ITEMS - DELETE]", err);
-    return NextResponse.json(
-      { error: "Could not remove this item" },
-      { status: 500 },
-    );
+    return noStore({ error: "Could not remove this item" }, { status: 500 });
   } finally {
     conn.release();
   }

@@ -41,10 +41,12 @@ const ACTIVE_STATUS: UserStatus = "active";
  *              admin may touch an existing admin or super admin, and only a super admin may
  *              promote someone to super admin. The last remaining super admin cannot be
  *              demoted, and the last active super admin cannot be suspended or banned. A
- *              status change away from `active` also deletes the target's `user_sessions`
- *              rows, so a ban takes effect immediately instead of waiting for the token to
- *              expire. Writes `updated_at` with `getCurrentDateTime` and records a
- *              `ROLE_CHANGED` and/or `STATUS_CHANGED` entry in `audit_logs`.
+ *              role change deletes the target's `user_sessions` rows and a status change
+ *              away from `active` does the same, so a demotion or a ban takes effect
+ *              immediately instead of waiting for the token to expire. Both also bump
+ *              `users.role_version`, so the stale claims cannot be rebuilt from the token.
+ *              Writes `updated_at` with `getCurrentDateTime` and records a `ROLE_CHANGED`
+ *              and/or `STATUS_CHANGED` entry in `audit_logs`.
  *
  * @param {NextRequest} req - The incoming HTTP request with a JSON body
  * @param {Object} context - Next.js route context
@@ -80,9 +82,10 @@ const ACTIVE_STATUS: UserStatus = "active";
  *   9. Refuse a non super admin promoting anyone to super admin with 403
  *   10. Count super admins and refuse demoting the last one with 409
  *   11. Count active super admins and refuse suspending or banning the last one with 409
- *   12. Update `users.role` and write a `ROLE_CHANGED` audit entry when the role changed
- *   13. Update `users.status`, delete the target's `user_sessions` rows when the new status
- *       is not `active`, and write a `STATUS_CHANGED` audit entry
+ *   12. Update `users.role` and `role_version`, delete the target's `user_sessions` rows,
+ *       and write a `ROLE_CHANGED` audit entry when the role changed
+ *   13. Update `users.status` and `role_version`, delete the target's `user_sessions` rows
+ *       when the new status is not `active`, and write a `STATUS_CHANGED` audit entry
  *   14. Return 200 response with the updated user
  */
 export async function PATCH(
@@ -216,10 +219,17 @@ export async function PATCH(
     const now = getCurrentDateTime();
 
     if (roleChanged) {
+      /* The version bump rides in the same statement as the role write, so no
+         window exists where the new role is stored under the old version. */
       await p.execute(
-        `UPDATE users SET role = ?, updated_at = ? WHERE id = ?`,
+        `UPDATE users SET role = ?, role_version = role_version + 1, updated_at = ? WHERE id = ?`,
         [nextRole, now, userId],
       );
+
+      /* A role change invalidates every token minted with the old role.
+         requireRole re-checks this table on each guarded request, so dropping
+         the rows forces a fresh sign-in instead of a six-month grace period. */
+      await p.execute(`DELETE FROM user_sessions WHERE user_id = ?`, [userId]);
 
       await auditLog.log(p, {
         userId: actorId,
@@ -231,13 +241,14 @@ export async function PATCH(
           from: target.role,
           to: nextRole,
           email: target.email,
+          sessionsRevoked: true,
         },
       });
     }
 
     if (statusChanged) {
       await p.execute(
-        `UPDATE users SET status = ?, updated_at = ? WHERE id = ?`,
+        `UPDATE users SET status = ?, role_version = role_version + 1, updated_at = ? WHERE id = ?`,
         [nextStatus, now, userId],
       );
 
@@ -260,6 +271,7 @@ export async function PATCH(
           from: target.status,
           to: nextStatus,
           email: target.email,
+          sessionsRevoked: nextStatus !== ACTIVE_STATUS,
         },
       });
     }

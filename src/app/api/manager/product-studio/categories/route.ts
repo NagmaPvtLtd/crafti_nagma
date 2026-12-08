@@ -17,6 +17,7 @@ import {
 } from "../../../../../utils/zod/product/manager.category.zod";
 import {
   buildUniqueSlug,
+  insertWithUniqueSlug,
   isSlugTaken,
   slugify,
 } from "../../../../../utils/Slug/slug.util";
@@ -201,14 +202,14 @@ export async function GET() {
  *   5. When `parentId` is set, load the parent and reject a missing parent
  *   6. Reject a parent that itself has a `parent_id` (two levels only)
  *   7. When a slug is supplied, check `isSlugTaken` and reject a duplicate
- *   8. Otherwise build a unique slug with `buildUniqueSlug` and the `category` fallback
- *   9. Generate the `cat` ULID and current timestamp
- *   10. Insert into `categories` (creator recorded, `updated_by` null)
- *   11. Re-read the created row through `CATEGORY_SELECT`
- *   12. Write a CREATE / CATEGORY audit entry, swallowing audit errors
- *   13. Return 201 response with the created category
- *   14. Map `ER_DUP_ENTRY` to a slug field error, else 500
- *   15. Release the connection in `finally`
+ *   8. Generate the `cat` ULID and current timestamp
+ *   9. Insert into `categories` (creator recorded, `updated_by` null) through
+ *      `insertWithUniqueSlug`, which derives the slug and retries a lost race
+ *   10. Re-read the created row through `CATEGORY_SELECT`
+ *   11. Write a CREATE / CATEGORY audit entry, swallowing audit errors
+ *   12. Return 201 response with the created category
+ *   13. Map `ER_DUP_ENTRY` to a slug field error, else 500
+ *   14. Release the connection in `finally`
  */
 export async function POST(req: NextRequest) {
   const guard = await requireManager({
@@ -252,30 +253,32 @@ export async function POST(req: NextRequest) {
     }
 
     /* ---- slug: honour the given one, otherwise derive a unique one ---- */
-    let finalSlug: string;
-    if (slug) {
-      if (await isSlugTaken(conn, "categories", slug)) {
-        return invalidInput({ slug: ["Slug already in use"] });
-      }
-      finalSlug = slug;
-    } else {
-      finalSlug = await buildUniqueSlug(
-        conn,
-        "categories",
-        slugify(name, { fallback: slugFallback }),
-      );
+    if (slug && (await isSlugTaken(conn, "categories", slug))) {
+      return invalidInput({ slug: ["Slug already in use"] });
     }
 
     /* ---- insert ---- */
     const id = generateULID("cat");
     const now = getCurrentDateTime();
 
-    await conn.query(
-      `INSERT INTO categories
-         (id, name, slug, parent_id, created_by, updated_by, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, NULL, ?, NULL)`,
-      [id, name, finalSlug, parentId, managerId, now],
+    /* A concurrent create can claim the derived slug between the check and the
+       insert, so the unique index is allowed to have the last word. */
+    const inserted = await insertWithUniqueSlug(
+      conn,
+      {
+        source: "categories",
+        base: slugify(name, { fallback: slugFallback }),
+        slug,
+      },
+      (finalSlug) =>
+        conn.query(
+          `INSERT INTO categories
+             (id, name, slug, parent_id, created_by, updated_by, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, NULL, ?, NULL)`,
+          [id, name, finalSlug, parentId, managerId, now],
+        ),
     );
+    const finalSlug = inserted.slug;
 
     const [createdRows] = await conn.query<CategoryRow[]>(
       `${CATEGORY_SELECT} WHERE c.id = ? LIMIT 1`,

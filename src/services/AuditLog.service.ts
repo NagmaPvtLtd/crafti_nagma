@@ -181,6 +181,41 @@ export class AuditLogService {
       return null;
     }
   }
+
+  /**
+   * @brief Removes one row this process wrote moments ago because a later
+   *        step replaces it with the real outcome.
+   *
+   * @description
+   * Only the intentional-deletion record ("Deleting <file> ...") uses this: it
+   * exists so a crash mid-delete leaves a trace, and it is discarded as soon
+   * as the ImageKit answer is known so the log shows one row per file - the
+   * final "Deleted ..." or "Failed to delete ..." - instead of an intent that
+   * reads as fact. Never use it to rewrite history: an event that has already
+   * been reported gets a new row, not a deleted one.
+   *
+   * @param db - Pool, connection or transaction wrapper
+   * @param id - Audit id returned by `log()` for the transient row
+   * @returns {Promise<boolean>} TRUE when the row was removed
+   */
+  async discard(db: DbExecutor, id: string | null): Promise<boolean> {
+    if (!id) return false;
+
+    try {
+      const [result] = await db.execute<ResultSetHeader>(
+        "DELETE FROM audit_logs WHERE id = ?",
+        [id],
+      );
+      return result.affectedRows > 0;
+    } catch (err) {
+      console.error(
+        "[AuditLogService.discard] failed to remove the transient audit row:",
+        err,
+        { id },
+      );
+      return false;
+    }
+  }
 }
 
 export const auditLog = new AuditLogService();

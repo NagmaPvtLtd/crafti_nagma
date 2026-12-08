@@ -49,6 +49,8 @@ const ACTION_KEYS: Record<string, string> = {
   CART_CONVERTED: "actions.cartConverted",
   FILE_UPLOADED: "actions.fileUploaded",
   FILE_DELETED: "actions.fileDeleted",
+  FILE_DELETION_STARTED: "actions.fileDeletionStarted",
+  FILE_DELETION_FAILED: "actions.fileDeletionFailed",
 };
 
 const ACTION_STYLES: Record<string, string> = {
@@ -68,6 +70,8 @@ const ACTION_STYLES: Record<string, string> = {
   CART_CONVERTED: "border-emerald-200/70 bg-emerald-50 text-emerald-700",
   FILE_UPLOADED: "border-sky-200/70 bg-sky-50 text-sky-700",
   FILE_DELETED: "border-rose-200/70 bg-rose-50 text-rose-700",
+  FILE_DELETION_STARTED: "border-amber-200/70 bg-amber-50 text-amber-700",
+  FILE_DELETION_FAILED: "border-rose-300/70 bg-rose-100 text-rose-800",
 };
 
 /* ------------------------------------------------------------------ */

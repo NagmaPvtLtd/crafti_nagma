@@ -24,6 +24,7 @@ CREATE TABLE users (
     gstin VARCHAR(20) DEFAULT NULL,
     role ENUM('super_admin', 'admin', 'manager', 'customer') DEFAULT 'customer',
     status ENUM('active', 'inactive', 'banned') DEFAULT 'active',
+    role_version INT UNSIGNED NOT NULL DEFAULT 0,
     profile_completed BOOLEAN DEFAULT FALSE,
     cooldown_till DATETIME DEFAULT NULL,
     failed_password_attempts INT NOT NULL DEFAULT 0,
@@ -544,7 +545,9 @@ CREATE TABLE audit_logs (
         'PAYMENT_REFUNDED',
         'CART_CONVERTED',
         'FILE_UPLOADED',
-        'FILE_DELETED'
+        'FILE_DELETED',
+        'FILE_DELETION_STARTED',
+        'FILE_DELETION_FAILED'
     ) NOT NULL,
     entity_type ENUM(
         'USER',

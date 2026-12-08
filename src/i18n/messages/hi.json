@@ -996,7 +996,9 @@
         "paymentRefunded": "पेमेंट रिफ़ंड",
         "cartConverted": "कार्ट से ऑर्डर",
         "fileUploaded": "फ़ाइल अपलोड",
-        "fileDeleted": "फ़ाइल हटाई"
+        "fileDeleted": "फ़ाइल हटाई",
+        "fileDeletionStarted": "फ़ाइल हटाना शुरू",
+        "fileDeletionFailed": "फ़ाइल हटानी फ़ेल"
       }
     },
     "placeholders": {

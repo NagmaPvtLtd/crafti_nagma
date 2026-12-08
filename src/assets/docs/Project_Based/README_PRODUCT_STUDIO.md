@@ -397,6 +397,15 @@ colourways, so its count is whatever RED + BLUE can still ship.
 
 ## Version
 
+- **1.100.127** — Six findings from the security sweep close at once. Demoted
+  staff lose their powers on the next request (`users.role_version`, bumped on
+  every role and status change, is compared with the token's copy), the site
+  sends a CSP plus HSTS, nosniff, referrer and frame-ancestor rules, profile and
+  password changes commit together, a slug race retries through
+  `insertWithUniqueSlug` instead of surfacing as a 500, and every cart and
+  wishlist mutation answers `no-store`. `/sitemap.xml` reads the catalogue once
+  a day and lets the edge hold the XML, and a deleted ImageKit file leaves
+  exactly one audit row: started, then the outcome.
 - **1.100.126** — Sessions slide, then stop. `user_sessions` carries
   `last_seen_at`, so a device in use keeps its row while an idle one is pruned;
   the guard enforces the same idle (180 days) and absolute (365 days) windows
