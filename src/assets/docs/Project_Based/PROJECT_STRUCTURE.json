@@ -72,6 +72,21 @@
               "icon": "🖼️"
             },
             {
+              "name": "logo_v1-icon-192.png",
+              "type": "file",
+              "icon": "🖼️"
+            },
+            {
+              "name": "logo_v1-icon-32.png",
+              "type": "file",
+              "icon": "🖼️"
+            },
+            {
+              "name": "logo_v1-icon-512.png",
+              "type": "file",
+              "icon": "🖼️"
+            },
+            {
               "name": "logo_v1.png",
               "type": "file",
               "icon": "🖼️"
@@ -79,24 +94,36 @@
           ]
         },
         {
-          "name": "Flow.md",
-          "type": "file",
-          "icon": "📝"
+          "name": "icons",
+          "type": "folder",
+          "icon": "📁",
+          "children": [
+            {
+              "name": "apple-touch-icon.png",
+              "type": "file",
+              "icon": "🖼️"
+            },
+            {
+              "name": "icon-192.png",
+              "type": "file",
+              "icon": "🖼️"
+            },
+            {
+              "name": "icon-512.png",
+              "type": "file",
+              "icon": "🖼️"
+            },
+            {
+              "name": "icon-maskable-512.png",
+              "type": "file",
+              "icon": "🖼️"
+            }
+          ]
         },
         {
-          "name": "admin_product_management_flow.docx",
+          "name": "sw.js",
           "type": "file",
-          "icon": "📄"
-        },
-        {
-          "name": "dynamic-product.md",
-          "type": "file",
-          "icon": "📝"
-        },
-        {
-          "name": "rbac.excalidraw",
-          "type": "file",
-          "icon": "📄"
+          "icon": "📜"
         }
       ]
     },
@@ -106,7 +133,29 @@
       "icon": "📁",
       "children": [
         {
+          "name": "lib",
+          "type": "folder",
+          "icon": "📁",
+          "children": [
+            {
+              "name": "loadServerModule.mjs",
+              "type": "file",
+              "icon": "📄"
+            }
+          ]
+        },
+        {
+          "name": "audit-gap-check.mjs",
+          "type": "file",
+          "icon": "📄"
+        },
+        {
           "name": "i18n-check.mjs",
+          "type": "file",
+          "icon": "📄"
+        },
+        {
+          "name": "rate-limit-check.mjs",
           "type": "file",
           "icon": "📄"
         }
@@ -177,6 +226,11 @@
                       "icon": "📁",
                       "children": [
                         {
+                          "name": "AdminComingSoonPage.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
                           "name": "AuditLogClient.tsx",
                           "type": "file",
                           "icon": "⚛️"
@@ -241,6 +295,11 @@
                           "icon": "⚛️"
                         },
                         {
+                          "name": "DeletionImpactDialog.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
                           "name": "EditProductClient.tsx",
                           "type": "file",
                           "icon": "⚛️"
@@ -292,6 +351,11 @@
                         },
                         {
                           "name": "ProductMediaManager.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
+                          "name": "StockSyncModal.tsx",
                           "type": "file",
                           "icon": "⚛️"
                         },
@@ -365,12 +429,27 @@
                       "icon": "⚛️"
                     },
                     {
+                      "name": "LandingProducts.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
                       "name": "LandingReviews.tsx",
                       "type": "file",
                       "icon": "⚛️"
                     },
                     {
                       "name": "LoginClient.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "LoginRecoverClient.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "SearchPriceModal.tsx",
                       "type": "file",
                       "icon": "⚛️"
                     },
@@ -431,6 +510,11 @@
                           "icon": "⚛️"
                         },
                         {
+                          "name": "PasswordStrength.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
                           "name": "TextInput.tsx",
                           "type": "file",
                           "icon": "⚛️"
@@ -470,6 +554,11 @@
                       ]
                     },
                     {
+                      "name": "ComingSoonCard.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
                       "name": "ConfirmDialog.tsx",
                       "type": "file",
                       "icon": "⚛️"
@@ -481,6 +570,11 @@
                     },
                     {
                       "name": "ErrorState.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "HappyCustomersValue.tsx",
                       "type": "file",
                       "icon": "⚛️"
                     },
@@ -505,7 +599,17 @@
                       "icon": "⚛️"
                     },
                     {
+                      "name": "SearchCountdownButton.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
                       "name": "SectionDiv.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "SlotNumber.tsx",
                       "type": "file",
                       "icon": "⚛️"
                     },
@@ -538,6 +642,11 @@
                       "name": "ogImage.tsx",
                       "type": "file",
                       "icon": "⚛️"
+                    },
+                    {
+                      "name": "useHappyCustomers.ts",
+                      "type": "file",
+                      "icon": "📘"
                     }
                   ]
                 },
@@ -553,6 +662,11 @@
                 },
                 {
                   "name": "GoBack.tsx",
+                  "type": "file",
+                  "icon": "⚛️"
+                },
+                {
+                  "name": "InstallBanner.tsx",
                   "type": "file",
                   "icon": "⚛️"
                 },
@@ -573,6 +687,11 @@
                   "type": "folder",
                   "icon": "📁",
                   "children": [
+                    {
+                      "name": "opengraph-image.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
                     {
                       "name": "page.tsx",
                       "type": "file",
@@ -599,6 +718,54 @@
                     },
                     {
                       "name": "dashboard",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "page.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "discounts",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "page.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "enquiries",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "page.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "orders",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "page.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "payments",
                       "type": "folder",
                       "icon": "📁",
                       "children": [
@@ -646,6 +813,18 @@
                       ]
                     },
                     {
+                      "name": "transactions",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "page.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        }
+                      ]
+                    },
+                    {
                       "name": "user-manager",
                       "type": "folder",
                       "icon": "📁",
@@ -670,6 +849,11 @@
                   "icon": "📁",
                   "children": [
                     {
+                      "name": "opengraph-image.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
                       "name": "page.tsx",
                       "type": "file",
                       "icon": "⚛️"
@@ -693,6 +877,11 @@
                   "type": "folder",
                   "icon": "📁",
                   "children": [
+                    {
+                      "name": "opengraph-image.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
                     {
                       "name": "page.tsx",
                       "type": "file",
@@ -721,11 +910,21 @@
                               "icon": "📁",
                               "children": [
                                 {
+                                  "name": "opengraph-image.tsx",
+                                  "type": "file",
+                                  "icon": "⚛️"
+                                },
+                                {
                                   "name": "page.tsx",
                                   "type": "file",
                                   "icon": "⚛️"
                                 }
                               ]
+                            },
+                            {
+                              "name": "opengraph-image.tsx",
+                              "type": "file",
+                              "icon": "⚛️"
                             },
                             {
                               "name": "page.tsx",
@@ -735,11 +934,38 @@
                           ]
                         },
                         {
+                          "name": "opengraph-image.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        },
+                        {
                           "name": "page.tsx",
                           "type": "file",
                           "icon": "⚛️"
                         }
                       ]
+                    },
+                    {
+                      "name": "opengraph-image.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "page.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    }
+                  ]
+                },
+                {
+                  "name": "contact",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "opengraph-image.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
                     },
                     {
                       "name": "page.tsx",
@@ -814,6 +1040,11 @@
                   "icon": "📁",
                   "children": [
                     {
+                      "name": "opengraph-image.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
                       "name": "page.tsx",
                       "type": "file",
                       "icon": "⚛️"
@@ -825,6 +1056,18 @@
                   "type": "folder",
                   "icon": "📁",
                   "children": [
+                    {
+                      "name": "recover",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
+                        {
+                          "name": "page.tsx",
+                          "type": "file",
+                          "icon": "⚛️"
+                        }
+                      ]
+                    },
                     {
                       "name": "opengraph-image.tsx",
                       "type": "file",
@@ -984,6 +1227,28 @@
                   ]
                 },
                 {
+                  "name": "offline",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "OfflineGate.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "RetryButton.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
+                      "name": "page.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    }
+                  ]
+                },
+                {
                   "name": "policy",
                   "type": "folder",
                   "icon": "📁",
@@ -1047,6 +1312,11 @@
                   "icon": "📁",
                   "children": [
                     {
+                      "name": "opengraph-image.tsx",
+                      "type": "file",
+                      "icon": "⚛️"
+                    },
+                    {
                       "name": "page.tsx",
                       "type": "file",
                       "icon": "⚛️"
@@ -1055,6 +1325,11 @@
                 },
                 {
                   "name": "layout.tsx",
+                  "type": "file",
+                  "icon": "⚛️"
+                },
+                {
+                  "name": "opengraph-image.tsx",
                   "type": "file",
                   "icon": "⚛️"
                 },
@@ -1249,6 +1524,30 @@
                           "icon": "📁",
                           "children": [
                             {
+                              "name": "delete-preview",
+                              "type": "folder",
+                              "icon": "📁",
+                              "children": [
+                                {
+                                  "name": "route.ts",
+                                  "type": "file",
+                                  "icon": "📘"
+                                }
+                              ]
+                            },
+                            {
+                              "name": "option-impact",
+                              "type": "folder",
+                              "icon": "📁",
+                              "children": [
+                                {
+                                  "name": "route.ts",
+                                  "type": "file",
+                                  "icon": "📘"
+                                }
+                              ]
+                            },
+                            {
                               "name": "variants",
                               "type": "folder",
                               "icon": "📁",
@@ -1260,6 +1559,18 @@
                                   "children": [
                                     {
                                       "name": "available-images",
+                                      "type": "folder",
+                                      "icon": "📁",
+                                      "children": [
+                                        {
+                                          "name": "route.ts",
+                                          "type": "file",
+                                          "icon": "📘"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "name": "delete-preview",
                                       "type": "folder",
                                       "icon": "📁",
                                       "children": [
@@ -1462,12 +1773,12 @@
                       ]
                     },
                     {
-                      "name": "reviews",
+                      "name": "landing-page",
                       "type": "folder",
                       "icon": "📁",
                       "children": [
                         {
-                          "name": "random",
+                          "name": "reviews-hero-random",
                           "type": "folder",
                           "icon": "📁",
                           "children": [
@@ -1478,6 +1789,37 @@
                             }
                           ]
                         },
+                        {
+                          "name": "slider-hero-products",
+                          "type": "folder",
+                          "icon": "📁",
+                          "children": [
+                            {
+                              "name": "route.ts",
+                              "type": "file",
+                              "icon": "📘"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "total-orders-completed",
+                          "type": "folder",
+                          "icon": "📁",
+                          "children": [
+                            {
+                              "name": "route.ts",
+                              "type": "file",
+                              "icon": "📘"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "name": "reviews",
+                      "type": "folder",
+                      "icon": "📁",
+                      "children": [
                         {
                           "name": "submit",
                           "type": "folder",
@@ -1608,6 +1950,11 @@
               "icon": "⚛️"
             },
             {
+              "name": "manifest.ts",
+              "type": "file",
+              "icon": "📘"
+            },
+            {
               "name": "not-found.tsx",
               "type": "file",
               "icon": "⚛️"
@@ -1616,6 +1963,16 @@
               "name": "opengraph-image.tsx",
               "type": "file",
               "icon": "⚛️"
+            },
+            {
+              "name": "robots.ts",
+              "type": "file",
+              "icon": "📘"
+            },
+            {
+              "name": "sitemap.ts",
+              "type": "file",
+              "icon": "📘"
             }
           ]
         },
@@ -1635,16 +1992,21 @@
                   "icon": "📁",
                   "children": [
                     {
-                      "name": "README_PROJECT_SPECIFIC_INSTRUCTIONS.md",
+                      "name": "smart-invoice-storage-saving-idea.md",
                       "type": "file",
                       "icon": "📝"
                     },
                     {
-                      "name": "smart-invoice-storage-saving-idea.md",
+                      "name": "suggestions-forum-plan.md",
                       "type": "file",
                       "icon": "📝"
                     }
                   ]
+                },
+                {
+                  "name": "100-FINAL.md",
+                  "type": "file",
+                  "icon": "📝"
                 },
                 {
                   "name": "README.md",
@@ -1664,9 +2026,9 @@
                   "icon": "📁",
                   "children": [
                     {
-                      "name": "PROJECT_STRUCTURE.md",
+                      "name": "PROJECT_STRUCTURE.json",
                       "type": "file",
-                      "icon": "📝"
+                      "icon": "⚙️"
                     },
                     {
                       "name": "README_ABOUT_PAGES.md",
@@ -1695,6 +2057,16 @@
                     },
                     {
                       "name": "README_INTERNATIONALIZATION.md",
+                      "type": "file",
+                      "icon": "📝"
+                    },
+                    {
+                      "name": "README_LANDING_PAGE.md",
+                      "type": "file",
+                      "icon": "📝"
+                    },
+                    {
+                      "name": "README_MANUAL_QA_PRODUCT_DELETION.md",
                       "type": "file",
                       "icon": "📝"
                     },
@@ -1751,6 +2123,11 @@
                   "icon": "📝"
                 },
                 {
+                  "name": "README_KEEP_IN_MIND_TIDB_DB.md",
+                  "type": "file",
+                  "icon": "📝"
+                },
+                {
                   "name": "README_PROPER_IMPORT_INSTRUCTION.md",
                   "type": "file",
                   "icon": "📝"
@@ -1772,6 +2149,33 @@
               "type": "folder",
               "icon": "📁",
               "children": [
+                {
+                  "name": "icons",
+                  "type": "folder",
+                  "icon": "📁",
+                  "children": [
+                    {
+                      "name": "apple-touch-icon.png",
+                      "type": "file",
+                      "icon": "🖼️"
+                    },
+                    {
+                      "name": "icon-192.png",
+                      "type": "file",
+                      "icon": "🖼️"
+                    },
+                    {
+                      "name": "icon-512.png",
+                      "type": "file",
+                      "icon": "🖼️"
+                    },
+                    {
+                      "name": "icon-maskable-512.png",
+                      "type": "file",
+                      "icon": "🖼️"
+                    }
+                  ]
+                },
                 {
                   "name": "avatar_png_v1.png",
                   "type": "file",
@@ -1972,6 +2376,46 @@
                       "name": "20261203140643261_drop_product_reviews_is_approved.sql",
                       "type": "file",
                       "icon": "📄"
+                    },
+                    {
+                      "name": "20261206072441711_order_items_history_and_category_snapshots.sql",
+                      "type": "file",
+                      "icon": "📄"
+                    },
+                    {
+                      "name": "20261206100049032_drop_option_stock_tracking.sql",
+                      "type": "file",
+                      "icon": "📄"
+                    },
+                    {
+                      "name": "20261206132245971_variant_stock_sync.sql",
+                      "type": "file",
+                      "icon": "📄"
+                    },
+                    {
+                      "name": "20261207102146396_profile_address_required.sql",
+                      "type": "file",
+                      "icon": "📄"
+                    },
+                    {
+                      "name": "20261207112927391_review_verified_purchase.sql",
+                      "type": "file",
+                      "icon": "📄"
+                    },
+                    {
+                      "name": "20261207183000123_session_last_seen.sql",
+                      "type": "file",
+                      "icon": "📄"
+                    },
+                    {
+                      "name": "20261208114742142_role_version.sql",
+                      "type": "file",
+                      "icon": "📄"
+                    },
+                    {
+                      "name": "20261208114759402_audit_file_deletion_outcomes.sql",
+                      "type": "file",
+                      "icon": "📄"
                     }
                   ]
                 },
@@ -2166,6 +2610,11 @@
               "icon": "📘"
             },
             {
+              "name": "Order.types.ts",
+              "type": "file",
+              "icon": "📘"
+            },
+            {
               "name": "Wishlist.types.ts",
               "type": "file",
               "icon": "📘"
@@ -2222,6 +2671,11 @@
                   "icon": "📘"
                 },
                 {
+                  "name": "Auth.clientIp.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
                   "name": "Auth.isFromIndia.util.ts",
                   "type": "file",
                   "icon": "📘"
@@ -2237,7 +2691,22 @@
                   "icon": "📘"
                 },
                 {
+                  "name": "Auth.passwordPolicy.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "Auth.phone.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
                   "name": "Auth.requireRole.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "Auth.sessionPolicy.util.ts",
                   "type": "file",
                   "icon": "📘"
                 },
@@ -2347,6 +2816,23 @@
               ]
             },
             {
+              "name": "Order",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "orderSnapshot.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "orderStatus.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                }
+              ]
+            },
+            {
               "name": "Pricing",
               "type": "folder",
               "icon": "📁",
@@ -2363,6 +2849,16 @@
               "type": "folder",
               "icon": "📁",
               "children": [
+                {
+                  "name": "landingProducts.constants.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "landingProducts.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
                 {
                   "name": "productHref.util.ts",
                   "type": "file",
@@ -2381,12 +2877,32 @@
                   "icon": "📘"
                 },
                 {
+                  "name": "productStudio.deletion.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "productStudio.deletionContract.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
                   "name": "productStudio.lookup.util.ts",
                   "type": "file",
                   "icon": "📘"
                 },
                 {
                   "name": "productStudio.media.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "productStudio.stock.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "productStudio.variant.util.ts",
                   "type": "file",
                   "icon": "📘"
                 }
@@ -2409,6 +2925,28 @@
                 },
                 {
                   "name": "reviewLimit.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                }
+              ]
+            },
+            {
+              "name": "Seo",
+              "type": "folder",
+              "icon": "📁",
+              "children": [
+                {
+                  "name": "collectionSeo.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "seo.util.ts",
+                  "type": "file",
+                  "icon": "📘"
+                },
+                {
+                  "name": "sitemap.util.ts",
                   "type": "file",
                   "icon": "📘"
                 }
@@ -2532,6 +3070,11 @@
                       "icon": "📘"
                     },
                     {
+                      "name": "manager.productDeletion.zod.ts",
+                      "type": "file",
+                      "icon": "📘"
+                    },
+                    {
                       "name": "manager.productDetail.zod.ts",
                       "type": "file",
                       "icon": "📘"
@@ -2613,6 +3156,11 @@
               "name": "main.util.ts",
               "type": "file",
               "icon": "📘"
+            },
+            {
+              "name": "pwa.util.ts",
+              "type": "file",
+              "icon": "📘"
             }
           ]
         },
@@ -2685,7 +3233,7 @@
     }
   ],
   "metadata": {
-    "generated": "2026-12-04T15:52:37.965Z",
+    "generated": "2026-12-08T14:40:29.726Z",
     "generator": "FileTree Pro Extension",
     "version": "0.2.0",
     "showIcons": true,
