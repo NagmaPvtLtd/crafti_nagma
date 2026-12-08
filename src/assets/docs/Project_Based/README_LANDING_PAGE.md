@@ -177,28 +177,34 @@ While loading it shows a skeleton; a failed request shows the localized
 
 ## 6. Live happy-customer figure
 
-`baseHappyCustomers = 120` lives in `src/utils/main.util.ts`. The displayed
-number is:
+There is no hard-coded base number any more. The displayed figure is exactly
+what the API returns:
 
 ```text
-baseHappyCustomers + completed orders
+delivered orders + global_values.OFFLINE_ORDERS_COUNT
 ```
 
-`useHappyCustomers` shares one in-flight request across all mounted consumers
-(landing hero, landing stats, About stats, and Strict Mode duplicates). A
-missing/failed response leaves the figure at 120. Only a positive count marks
-the value `ready`, which is what starts the count-up — the first paint
-stays still at the base figure when there is nothing to add.
+The offline part is read server-side through
+`GlobalValues.getOfflineOrdersCount()`; a missing, inactive or non-numeric value
+contributes 0. Changing `OFFLINE_ORDERS_COUNT` on `/manager/global-values`
+changes the figure on the next request.
 
-`AnimatedCount` renders the figure as one `tabular-nums` run and counts it up
-from the number already on screen to the new one — one whole step per frame,
-2000 ms by default, on an **ease-in-out cubic** curve (`easeInOutCubic`): it
-creeps out of the old value, is fastest through the middle, and crawls again over
-the last stretch so the final digit reads as a full stop instead of a jump. The
-first paint shows the base figure with no animation, so nothing counts from
-zero; assistive technology reads the final value once, never the intermediate
-frames, and `prefers-reduced-motion` jumps straight to it. A single-digit change
-spends the first ~0.5 s on the old number by design — that is the slow start. The same number is
+`useHappyCustomers` shares one in-flight request across all mounted consumers
+(landing hero, landing stats, About stats, and Strict Mode duplicates). Until it
+settles, `ready` is `false` and there is no spinner: `AnimatedCount` walks its
+own placeholder, 0 → 1 → 2, one digit every `pendingStepMs` (1100 ms), and stops
+at `pendingCap` (9) so it can never overtake the real figure. A failed response
+still settles with `0`, so a shopper is never left waiting on a number that will
+not finish.
+
+When the count arrives, the run continues from the digit on screen to the target
+— one whole step per frame, 2000 ms by default, on an **ease-in-out cubic** curve
+(`easeInOutCubic`): the same slow crawl out of the old number, fastest through
+the middle, then a long crawl into the final digit so it reads as a full stop
+instead of a jump. Because the placeholder's last digit is where the real run
+starts, the two read as one continuous motion. Assistive technology reads the
+final value once, never the intermediate frames, and `prefers-reduced-motion`
+jumps straight to it (the placeholder does not tick either). The same number is
 used in the hero rating line, the four-stat strip, and the About page
 (`HappyCustomersValue`). The number is computed on the client, so
 `about.stats.customers.value` stays out of `en.json` / `hi.json`.

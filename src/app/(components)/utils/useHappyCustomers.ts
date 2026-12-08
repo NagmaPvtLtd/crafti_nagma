@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import axios from "axios";
 
 import type { CompletedOrdersCountResponse } from "../../../types/Order.types";
-import { baseHappyCustomers } from "../../../utils/main.util";
 
 /*
  * One in-flight count request, shared by every mounted consumer. In
@@ -27,10 +26,10 @@ function loadCompletedOrders(): Promise<number | null> {
     .then((res) => {
       if (!res.data.ok) return null;
       const count = Number(res.data.count);
-      return Number.isFinite(count) && count > 0 ? count : null;
+      return Number.isFinite(count) && count >= 0 ? count : null;
     })
     .catch(() => {
-      /* Keep the base figure. */
+      /* Nothing to show yet; the caller decides what a missing count means. */
       return null;
     });
 
@@ -44,24 +43,26 @@ function loadCompletedOrders(): Promise<number | null> {
 /**
  * The happy-customer figure shown around the storefront.
  *
- * Starts at `baseHappyCustomers` so the number is never blank, then adds the
- * completed orders count once it arrives. If the request fails the base stays,
- * because a failed count is not an error a shopper should ever see.
+ * The number comes from `/api/public/landing-page/total-orders-completed`,
+ * which is delivered orders plus the manager's `OFFLINE_ORDERS_COUNT` value.
+ * There is no hard-coded base any more, so until the request lands the figure
+ * is `0` and `ready` is `false` — that is what makes the counter tick its own
+ * placeholder (0 → 1 → 2). The count-up only starts once `ready` is true, so the
+ * placeholder's last digit flows straight into the real number.
  *
- * The base alone is shown until the count arrives, so the figure is never
- * blank and never drops: a count of 0 or a failed request both leave it at
- * `baseHappyCustomers`. See /api/public/landing-page/total-orders-completed
+ * A failed request still settles (`ready` becomes true) with `0`: a shopper must
+ * never be left looking at a spinner that will not finish.
  */
 export function useHappyCustomers() {
-  const [completedOrders, setCompletedOrders] = useState<number | null>(null);
+  const [count, setCount] = useState(0);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
 
-    void loadCompletedOrders().then((count) => {
-      if (cancelled || count === null) return;
-      setCompletedOrders(count);
+    void loadCompletedOrders().then((value) => {
+      if (cancelled) return;
+      setCount(value ?? 0);
       setReady(true);
     });
 
@@ -70,8 +71,5 @@ export function useHappyCustomers() {
     };
   }, []);
 
-  return {
-    value: baseHappyCustomers + (completedOrders ?? 0),
-    ready,
-  };
+  return { value: count, ready };
 }

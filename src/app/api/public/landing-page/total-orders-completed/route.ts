@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { RowDataPacket } from "mysql2/promise";
 
 import { getPool } from "../../../../../lib/Database/main.db";
+import GlobalValues from "../../../../../services/GlobalValues.service";
 import type { CompletedOrdersCountResponse } from "../../../../../types/Order.types";
 
 interface CompletedCountRow extends RowDataPacket {
@@ -14,35 +15,48 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
- * Public number of completed orders, used by the landing page to grow its
- * happy-customer figure (base 120 + this count).
+ * Public number of completed orders, used by the landing page and the About
+ * stats as the store's happy-customer figure.
  *
  * @async
  * @function GET
- * @description Public route with no auth check. Counts orders whose
- *              `order_status` is `delivered` — the only state that means a
- *              purchase actually finished. The response is never cached so a
- *              just-delivered order shows up on the next landing-page load.
+ * @description Public route with no auth check. The figure is two numbers
+ *              added together:
  *
- * The returned count is the *extra* figure on top of `baseHappyCustomers`
- * (120 in `utils/main.util.ts`), so a store with no deliveries yet still shows
- * a sensible number instead of zero. Keep the `{ ok, count }` shape stable —
- * both the landing hero and the About stats add the base to it.
+ *              1. Orders whose `order_status` is `delivered` — the only state
+ *                 that means a purchase actually finished, counted from the
+ *                 `orders` table.
+ *              2. Sales that happened outside the website, read from
+ *                 `global_values` by `GlobalValues.getOfflineOrdersCount()`
+ *                 (`OFFLINE_ORDERS_COUNT`). A missing, inactive or non-numeric
+ *                 value contributes 0 instead of failing the request, so the
+ *                 route keeps answering when the row has not been created yet.
  *
- * A shopper with several delivered orders currently counts once per order;
- * `COUNT(DISTINCT user_id)` would count them once. Left as-is so the public
- * figure tracks delivered orders, which is what "happy customers" celebrates.
+ *              Nothing is hard coded here: changing the offline figure in the
+ *              manager changes this response on its next call. The response is
+ *              never cached, so a just-delivered order shows up on the next
+ *              landing-page load.
+ *
+ *              Keep the `{ ok, count }` shape stable — the landing hero, the
+ *              stat strip and the About page all read `count` and animate up to
+ *              it (`useHappyCustomers` / `AnimatedCount`).
+ *
+ *              A shopper with several delivered orders currently counts once per
+ *              order; `COUNT(DISTINCT user_id)` would count them once. Left
+ *              as-is so the public figure tracks delivered orders, which is what
+ *              "happy customers" celebrates.
  *
  * @returns {Promise<NextResponse>} JSON response with `ok: true` and `count`
  *
  * @throws {500} "Could not load the completed orders count" - database failure
  *
  * @description Workflow:
- *   1. Initialize server and database connection
+ *   1. Initialize the database pool
  *   2. Count the `orders` rows whose `order_status` is `delivered`
  *   3. Coerce the `COUNT(*)` string with `Number()` and clamp it to a non-negative integer
- *   4. Return 200 response with `ok` and `count`, `Cache-Control: no-store`
- *   5. Answer 500 "Could not load the completed orders count" when the query throws
+ *   4. Add `GlobalValues.getOfflineOrdersCount()`, treating `null` as 0
+ *   5. Return 200 with `ok` and `count`, `Cache-Control: no-store`
+ *   6. Answer 500 "Could not load the completed orders count" when the query throws
  */
 export async function GET() {
   try {
@@ -54,7 +68,11 @@ export async function GET() {
     const parsed = Number(rows[0]?.completed ?? 0);
     let count = Number.isFinite(parsed) ? Math.max(0, Math.trunc(parsed)) : 0;
 
-    count += 82;
+    /* Sales outside the website; `null` means the value is unset or switched
+       off, which contributes nothing rather than breaking the figure. */
+    const offline = (await GlobalValues.getOfflineOrdersCount(pool)) ?? 0;
+    count += Math.max(0, Math.trunc(offline));
+
     const payload: CompletedOrdersCountResponse = {
       ok: true,
       count,

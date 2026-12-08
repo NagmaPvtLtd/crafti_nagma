@@ -568,7 +568,8 @@ CREATE TABLE audit_logs (
         'PAYMENT',
         'TAG',
         'SYSTEM',
-        'PRODUCT_REVIEW'
+        'PRODUCT_REVIEW',
+        'GLOBAL_VALUE'
     ) NOT NULL,
     entity_id CHAR(40) DEFAULT NULL,
     description TEXT NOT NULL,
@@ -597,6 +598,24 @@ CREATE TABLE global_tags (
     created_at DATETIME NOT NULL,
     updated_at DATETIME DEFAULT NULL,
     UNIQUE KEY uq_global_tags_name (name),
+    FOREIGN KEY (created_by) REFERENCES users(id),
+    FOREIGN KEY (updated_by) REFERENCES users(id)
+);
+-- ===========================================================
+-- Global Values (single source of editable store numbers)
+-- ===========================================================
+CREATE TABLE global_values (
+    id CHAR(40) NOT NULL PRIMARY KEY,
+    title VARCHAR(100) NOT NULL,
+    description VARCHAR(255) NOT NULL,
+    value VARCHAR(255) NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_by CHAR(40) NOT NULL,
+    updated_by CHAR(40) DEFAULT NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME DEFAULT NULL,
+    UNIQUE KEY uq_global_values_title (title),
+    KEY idx_global_values_active (is_active),
     FOREIGN KEY (created_by) REFERENCES users(id),
     FOREIGN KEY (updated_by) REFERENCES users(id)
 );
