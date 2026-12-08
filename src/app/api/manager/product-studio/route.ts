@@ -11,7 +11,7 @@ import { getPool } from "../../../../lib/Database/main.db";
 import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.util";
 import { auditLog } from "../../../../services/AuditLog.service";
 import { baseProductCreateSchema } from "../../../../utils/zod/product/manager.product.zod";
-import { buildUniqueSlug, slugify } from "../../../../utils/Slug/slug.util";
+import { insertWithUniqueSlug } from "../../../../utils/Slug/slug.util";
 import { buildProductCode } from "../../../../utils/Formator/productIdentity.util";
 import {
   loadTagsByIds,
@@ -125,9 +125,10 @@ export async function GET() {
  *   6. Verify every category id still exists, else roll back with a field error
  *   7. Verify every option id still exists, else roll back with a field error
  *   8. Load every selected value and confirm each belongs to its option
- *   9. Generate the `prod` ULID, current timestamp and a unique slug
+ *   9. Generate the `prod` ULID and current timestamp
  *   10. Build the product code with `buildProductCode` and reject a taken code with 409
- *   11. Insert the base row into `products` (counters start at 0)
+ *   11. Insert the base row into `products` (counters start at 0) through
+ *       `insertWithUniqueSlug`, which derives the slug and retries a lost race
  *   12. Insert the `product_categories` rows
  *   13. Per option: insert a `product_options` row (`po` ULID, name and description copied
  *       from the global option) and its `product_option_values` rows (`pov` ULIDs)
@@ -236,11 +237,6 @@ export async function POST(req: NextRequest) {
     /* ---- identity ---- */
     const productId = generateULID("prod");
     const now = getCurrentDateTime();
-    const slug = await buildUniqueSlug(
-      conn,
-      "products",
-      slugify(data.name, { fallback: "product" }),
-    );
 
     /* PREFIX-P{YY}00-{last 4 of the id} — see productIdentity.util.ts. */
     const code = buildProductCode(data.name, productId);
@@ -257,37 +253,45 @@ export async function POST(req: NextRequest) {
     }
 
     /* ---- product ---- */
-    await conn.query(
-      `INSERT INTO products
-         (id, code, name, slug,
-          brief_description, description,
-          meta_title, meta_description,
-          delivery_charges, processing_time,
-          length, width, height, dimension_unit,
-          is_featured, main_showcase, orders_count, status,
-          created_by, updated_by, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, 0, ?, ?, NULL, ?, NULL)`,
-      [
-        productId,
-        code,
-        data.name,
-        slug,
-        data.briefDescription || null,
-        data.description || null,
-        data.metaTitle || null,
-        data.metaDescription || null,
-        data.deliveryCharges,
-        data.length,
-        data.width,
-        data.height,
-        data.dimensionUnit,
-        data.isFeatured ? 1 : 0,
-        data.mainShowcase ? 1 : 0,
-        data.status,
-        managerId,
-        now,
-      ],
+    /* A concurrent create can take the derived slug first, so the retry lives
+       next to the insert and stays inside this transaction. */
+    const inserted = await insertWithUniqueSlug(
+      conn,
+      { source: "products", base: data.name, fallback: "product" },
+      (slug) =>
+        conn.query(
+          `INSERT INTO products
+             (id, code, name, slug,
+              brief_description, description,
+              meta_title, meta_description,
+              delivery_charges, processing_time,
+              length, width, height, dimension_unit,
+              is_featured, main_showcase, orders_count, status,
+              created_by, updated_by, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, 0, ?, ?, NULL, ?, NULL)`,
+          [
+            productId,
+            code,
+            data.name,
+            slug,
+            data.briefDescription || null,
+            data.description || null,
+            data.metaTitle || null,
+            data.metaDescription || null,
+            data.deliveryCharges,
+            data.length,
+            data.width,
+            data.height,
+            data.dimensionUnit,
+            data.isFeatured ? 1 : 0,
+            data.mainShowcase ? 1 : 0,
+            data.status,
+            managerId,
+            now,
+          ],
+        ),
     );
+    const slug = inserted.slug;
 
     /* ---- categories ---- */
     await conn.query(

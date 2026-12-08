@@ -434,7 +434,14 @@ export async function POST(req: NextRequest) {
     /* Never leave an orphaned upload behind, wherever the failure happened. */
     if (uploadedFileId) {
       try {
-        await ImageKitService.deleteFile(uploadedFileId);
+        await ImageKitService.deleteFile(uploadedFileId, {
+          userId,
+          entityType: "IMAGEKIT_FILE",
+          metadata: {
+            scope: "review-submit-rollback",
+            fileId: uploadedFileId,
+          },
+        });
       } catch {
         console.error("[PUBLIC REVIEWS - SUBMIT] orphan photo", uploadedFileId);
       }

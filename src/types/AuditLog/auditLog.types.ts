@@ -16,7 +16,11 @@ export type AuditAction =
   | "PAYMENT_REFUNDED"
   | "CART_CONVERTED"
   | "FILE_UPLOADED"
-  | "FILE_DELETED";
+  | "FILE_DELETED"
+  /** Written before the ImageKit call and replaced by its outcome. */
+  | "FILE_DELETION_STARTED"
+  /** ImageKit refused; the file is still stored and still billed. */
+  | "FILE_DELETION_FAILED";
 
 export type AuditEntityType =
   | "USER"

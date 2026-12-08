@@ -1,8 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 
 import { getPool } from "../../../../../lib/Database/main.db";
 import type { CartResponse } from "../../../../../types/Cart.types";
-import { invalidInput } from "../../../../../utils/Api/apiResponse.util";
+import { invalidInput, noStore } from "../../../../../utils/Api/apiResponse.util";
 import { requireAuth } from "../../../../../utils/Auth/Auth.requireRole.util";
 import {
   addVariantToCart,
@@ -40,7 +40,7 @@ import { cartAddSchema } from "../../../../../utils/zod/cart/cart.zod";
  * @body {string} variantId - `product_variants.id` to add (trimmed, 2–40 characters)
  * @body {number} [quantity] - Units to add (integer 1–100, default: 1)
  *
- * @returns {Promise<NextResponse>} JSON response with:
+ * @returns {Promise<NextResponse>} `no-store` JSON response with:
  *   - ok: always `true`
  *   - items: the whole cart after the write (`variantId`, `sku`, `productName`,
  *            `productCode`, `name`, `imageUrl`, `price`, `compareAtPrice`,
@@ -92,7 +92,7 @@ export async function POST(req: NextRequest) {
   const userId = guard.session.user.id;
   if (!userId) {
     console.warn("[CART - ITEMS - POST] ✕ session has no user id");
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return noStore({ error: "Unauthorized" }, { status: 401 });
   }
 
   const body = await req.json().catch(() => null);
@@ -121,7 +121,7 @@ export async function POST(req: NextRequest) {
     const variant = variantRows[0];
     if (!variant) {
       await conn.rollback();
-      return NextResponse.json(
+      return noStore(
         { error: "This variant is no longer available" },
         { status: 409 },
       );
@@ -131,7 +131,7 @@ export async function POST(req: NextRequest) {
        the manager kept the stock number. */
     if (variant.status !== "active" || Boolean(variant.hide_stock)) {
       await conn.rollback();
-      return NextResponse.json(
+      return noStore(
         { error: "This variant is not available right now" },
         { status: 409 },
       );
@@ -146,13 +146,13 @@ export async function POST(req: NextRequest) {
     });
     if (stock <= 0) {
       await conn.rollback();
-      return NextResponse.json({ error: "Out of stock" }, { status: 400 });
+      return noStore({ error: "Out of stock" }, { status: 400 });
     }
 
     const added = await addVariantToCart(conn, userId, variant, quantity);
     if (!added.ok) {
       await conn.rollback();
-      return NextResponse.json(
+      return noStore(
         { error: added.error },
         { status: added.status },
       );
@@ -167,9 +167,7 @@ export async function POST(req: NextRequest) {
       summary: cartTotals(items),
     };
 
-    return NextResponse.json(payload, {
-      headers: { "Cache-Control": "no-store" },
-    });
+    return noStore(payload);
   } catch (err) {
     try {
       await conn.rollback();
@@ -177,7 +175,7 @@ export async function POST(req: NextRequest) {
       /* The transaction may already be closed — the original error matters. */
     }
     console.error("[CART - ITEMS - POST]", err);
-    return NextResponse.json(
+    return noStore(
       { error: "Could not add this item to your cart" },
       { status: 500 },
     );

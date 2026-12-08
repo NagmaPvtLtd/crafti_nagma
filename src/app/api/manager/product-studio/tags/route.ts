@@ -15,10 +15,8 @@ import type {
   TagListItem,
   TagListResponse,
 } from "../../../../../utils/zod/product/manager.tag.zod";
-import {
-  buildTagSlug,
-  normalizeTagName,
-} from "../../../../../utils/Tags/tag.util";
+import { normalizeTagName } from "../../../../../utils/Tags/tag.util";
+import { insertWithUniqueSlug } from "../../../../../utils/Slug/slug.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row types                                                                 */
@@ -144,10 +142,11 @@ export async function GET(req: NextRequest) {
  * @description Validates the name with `tagCreateSchema` (trimmed, whitespace
  *              collapsed, 1–100 characters) and reuses any `global_tags` row with
  *              the same name (case-insensitive through the DB collation) instead of
- *              creating a duplicate. A new tag gets a `tag` ULID, a unique slug from
- *              `buildTagSlug` (`SLUG_SOURCES.global_tags`) and a CREATE / `TAG` audit
- *              entry. A concurrent insert that wins the race is caught through
- *              `ER_DUP_ENTRY` and answered with the existing row.
+ *              creating a duplicate. A new tag gets a `tag` ULID and a CREATE / `TAG`
+ *              audit entry; its slug comes from `insertWithUniqueSlug`, which retries
+ *              when two different names slugify to the same string. A concurrent
+ *              insert that wins the name race is caught through `ER_DUP_ENTRY` and
+ *              answered with the existing row.
  *
  * @param {NextRequest} req - The incoming HTTP request with a JSON body
  *
@@ -218,14 +217,21 @@ export async function POST(req: NextRequest) {
 
     const id = generateULID("tag");
     const now = getCurrentDateTime();
-    const slug = await buildTagSlug(conn, name);
 
-    await conn.query(
-      `INSERT INTO global_tags
-         (id, name, slug, created_by, updated_by, created_at, updated_at)
-       VALUES (?, ?, ?, ?, NULL, ?, NULL)`,
-      [id, name, slug, managerId, now],
+    /* Two different names can slugify to the same string, so the slug is
+       derived and re-derived on a unique-key loss instead of failing. */
+    const inserted = await insertWithUniqueSlug(
+      conn,
+      { source: "global_tags", base: name, fallback: "tag" },
+      (slug) =>
+        conn.query(
+          `INSERT INTO global_tags
+             (id, name, slug, created_by, updated_by, created_at, updated_at)
+           VALUES (?, ?, ?, ?, NULL, ?, NULL)`,
+          [id, name, slug, managerId, now],
+        ),
     );
+    const slug = inserted.slug;
 
     try {
       await auditLog.log(pool, {

@@ -193,5 +193,5 @@ Re-read this file; if nothing new was appended, delete it.
 
 ## Accepted residual risk
 
-- An attacker with an unlimited proxy pool can keep cooling every IP the real user tries. They still cannot guess the password, and Google sign-in remains open. Accepted.
+- An attacker with an unlimited proxy pool can keep cooling every IP the real user tries. They still cannot guess the password, and Google sign-in remains open. Accepted because they got only 1 try! so jokes on them.
 - A user with **no** Google account behind a shared NAT can be slowed by a stranger hitting that same NAT. Bounded by the 24h window, and a correct password still wins. Accepted.

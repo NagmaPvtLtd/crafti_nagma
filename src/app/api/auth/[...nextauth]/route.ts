@@ -686,7 +686,30 @@ const authOptions: NextAuthOptions = {
       if (user?.email) emailToCheck = user.email;
       if (trigger === "update" && t.email) emailToCheck = t.email;
 
-      if (!emailToCheck) return t;
+      if (!emailToCheck) {
+        /* No sign-in context: rebuild the claims only when the DB says this
+           token is out of date, so a role a demotion took away cannot live on
+           for six months. One primary-key read keeps this cheap on the hot
+           path; a token minted before the migration carries no version and so
+           refreshes once. */
+        const targetId = t.id;
+        if (!targetId) return t;
+
+        const versionPool = await getPool();
+        const [versionRows] = await versionPool.query<UserRow[]>(
+          `SELECT role_version FROM users WHERE id = ? LIMIT 1`,
+          [targetId],
+        );
+
+        const dbVersion = Number(versionRows[0]?.role_version ?? 0);
+        if (versionRows.length > 0 && t.role_version === dbVersion) return t;
+
+        /* Version moved — fall through and rebuild the claims. A row that is
+           gone leaves the token as it is: its session rows went with it, so
+           the guard refuses it on its own. */
+        emailToCheck = t.email ?? null;
+        if (!emailToCheck) return t;
+      }
 
       const pool = await getPool();
       const conn = await pool.getConnection();
@@ -695,7 +718,7 @@ const authOptions: NextAuthOptions = {
         const [rows] = await conn.query<UserRow[]>(
           `SELECT id, first_name, last_name, full_name, email,
                   google_profile_picture,
-                  role, status, profile_completed
+                  role, status, profile_completed, role_version
              FROM users
             WHERE email = ?`,
           [emailToCheck],
@@ -710,6 +733,7 @@ const authOptions: NextAuthOptions = {
           t.role = dbUser.role ?? "customer";
           t.status = dbUser.status ?? "active";
           t.profile_completed = Boolean(dbUser.profile_completed);
+          t.role_version = Number(dbUser.role_version ?? 0);
 
           if (account) {
             const sessionId = generateULID({

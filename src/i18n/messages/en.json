@@ -996,7 +996,9 @@
         "paymentRefunded": "Payment refunded",
         "cartConverted": "Cart converted",
         "fileUploaded": "File uploaded",
-        "fileDeleted": "File deleted"
+        "fileDeleted": "File deleted",
+        "fileDeletionStarted": "File deletion started",
+        "fileDeletionFailed": "File deletion failed"
       }
     },
     "placeholders": {

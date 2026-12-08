@@ -549,11 +549,11 @@ export async function PUT(req: NextRequest) {
  *   5. Count the owning variant's photos and return 409 when this row is its only one
  *   6. For a link row (`source_image_id` set) delete only that row, audit it and return 200
  *   7. Count the link rows that reference the original
- *   8. Delete the ImageKit file with `deleteFileStrict`, returning 502 on failure
+ *   8. Delete the ImageKit file with `deleteFileStrict` — which records the
+ *      intent and then the outcome — returning 502 on failure
  *   9. Begin a transaction, delete the link rows then the original row, and commit
- *   10. Write a FILE_DELETED / IMAGEKIT_FILE audit entry, swallowing audit errors
- *   11. Return 200 response with the deleted id and link counts
- *   12. Release the connection in `finally`
+ *   10. Return 200 response with the deleted id and link counts
+ *   11. Release the connection in `finally`
  */
 export async function DELETE(req: NextRequest) {
   const guard = await requireManager({
@@ -640,7 +640,20 @@ export async function DELETE(req: NextRequest) {
        A 404 counts as success (already gone), which still lets every link be
        cleaned up. Then links, then the original row. */
     if (media.file_id) {
-      const removed = await ImageKitService.deleteFileStrict(media.file_id);
+      /* The service keeps the log itself: "Deleting …" before the call,
+         then one "Deleted …" / "Failed to delete …" row in its place. */
+      const removed = await ImageKitService.deleteFileStrict(media.file_id, {
+        userId: managerId,
+        entityType: "IMAGEKIT_FILE",
+        entityId: media.image_id,
+        metadata: {
+          scope: "product-variant-image",
+          mediaId,
+          fileId: media.file_id,
+          variantId: media.entity_id,
+          linkedVariants: linkedVariantCount,
+        },
+      });
       if (!removed) {
         return NextResponse.json(
           {
@@ -666,18 +679,8 @@ export async function DELETE(req: NextRequest) {
       throw err;
     }
 
-    try {
-      await auditLog.log(pool, {
-        userId: managerId,
-        action: "FILE_DELETED",
-        entityType: "IMAGEKIT_FILE",
-        entityId: media.image_id,
-        description: `Product image deleted. [mediaId=${mediaId}, fileId=${media.file_id}, linkedVariants=${linkedVariantCount}]`,
-      });
-    } catch {
-      /* audit must never break the response */
-    }
-
+    /* No FILE_DELETED row here: `deleteFileStrict` already wrote the
+       deletion's own outcome, with this media's ids, before it returned. */
     return NextResponse.json({
       ok: true,
       message:

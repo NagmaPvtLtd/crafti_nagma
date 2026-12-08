@@ -69,7 +69,9 @@ import {
  * @throws {401} Unauthorized - No session, role below customer, or session without a user id
  * @throws {403} Forbidden - Account not active or no role assigned
  * @throws {404} `user_not_found` - The session id no longer exists in `users`
- * @throws {500} `server_error` - Database failure while reading or updating `users`
+ * @throws {500} `server_error` - Database failure while reading `users` or while the
+ *               profile / session transaction runs; the transaction is rolled back first,
+ *               so nothing is written when this is returned
  *
  * @description Workflow:
  *   1. Initialize the customer guard (session, active status, role rank)
@@ -86,13 +88,16 @@ import {
  *   8. Derive `full_name` from first and last name
  *   9. Derive `phone_verified`: true for a valid Indian mobile, false when cleared, else keep
  *   10. Timestamp the update with `getCurrentDateTime`
- *   11. Update the profile columns on `users` (empty values stored as `NULL`)
- *   12. On a password change, delete every other row from `user_sessions` while keeping
+ *   11. Begin the transaction; bcrypt and the attempt counters have already run, so no
+ *       row lock is held while hashing
+ *   12. Update the profile columns on `users` (empty values stored as `NULL`)
+ *   13. On a password change, delete every other row from `user_sessions` while keeping
  *       the current device's row; a legacy token without a session id clears them all
- *   13. Write an UPDATE / USER audit entry listing the changed `phone` / `password` fields,
- *       swallowing any audit error
- *   14. Return 200 response with `{ ok: true }`
- *   15. Release the connection in `finally`
+ *   14. Commit, so the profile columns and the session revoke land together or not at all
+ *   15. Write an UPDATE / USER audit entry listing the changed `phone` / `password` fields,
+ *       outside the transaction and swallowing any audit error
+ *   16. Return 200 response with `{ ok: true }`
+ *   17. Roll back the transaction and release the connection on error
  */
 export async function POST(req: NextRequest) {
   /* ---- auth ---- */
@@ -278,6 +283,14 @@ export async function POST(req: NextRequest) {
 
     const now = getCurrentDateTime();
 
+    /* ---- write: profile and session revoke in one transaction ---- */
+    /* Both writes must land together. A committed password with a failed
+       session revoke leaves the other devices signed in while the shopper is
+       told the request failed. bcrypt (and the attempt counters, which open
+       their own transaction) have already run, so no row lock is held while
+       hashing. */
+    await conn.beginTransaction();
+
     /* ---- update ---- */
     await conn.query(
       `UPDATE users
@@ -334,7 +347,11 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    await conn.commit();
+
     /* ---- audit ---- */
+    /* After the commit and outside the transaction: an audit row must never
+       roll back a profile the shopper was told was saved. */
     try {
       const changes: string[] = [];
       if (phoneChanged) changes.push("phone");
@@ -355,6 +372,13 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ ok: true });
   } catch (err) {
+    /* Roll back before reporting: the 500 below is only truthful when the
+       profile columns and the session revoke did not move. */
+    try {
+      await conn.rollback();
+    } catch {
+      /* The transaction may already be closed - the original error matters. */
+    }
     console.error("[PROFILE - UPDATE]", err);
     return NextResponse.json({ error: "server_error" }, { status: 500 });
   } finally {

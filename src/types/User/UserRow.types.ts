@@ -26,6 +26,8 @@ export interface UserRow extends RowDataPacket {
   gstin: string | null;
   role: UserRole;
   status: UserStatus;
+  /** Bumped on every role/status change so a stale JWT can be spotted. */
+  role_version: number;
   profile_completed: 0 | 1;
   cooldown_till: string | Date | null;
   failed_password_attempts: number;
