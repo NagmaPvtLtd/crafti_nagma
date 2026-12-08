@@ -24,20 +24,24 @@ import { googleProfileSchema } from "../../../../utils/zod/auth.valildator.zod";
 import { getPool } from "../../../../lib/Database/main.db";
 import { credentialsSchema } from "../../../../utils/zod/auth.credentialsLogin.schemas.zod";
 import {
+  clearIpFailures,
   clearPasswordAttempts,
+  readIpFailureState,
   readPasswordAttemptState,
   recordFailedPasswordAttempt,
+  recordIpFailure,
 } from "../../../../utils/Auth/Auth.loginGuard.util";
+import { clientIpBucket } from "../../../../utils/Auth/Auth.clientIp.util";
 import {
   SESSION_ABSOLUTE_SECONDS,
   SESSION_IDLE_SECONDS,
   sessionCutoff,
 } from "../../../../utils/Auth/Auth.sessionPolicy.util";
 import {
-  cooldownError,
-  loginCooldownMessage,
+  activeCooldown,
   LOGIN_COOLDOWN_PREFIX,
   LOGIN_WRONG_PASSWORD_PREFIX,
+  RECOVERY_REQUIRED,
   WRONG_PASSWORD_WARNING_AFTER,
   wrongPasswordError,
 } from "../../../../utils/Auth/Auth.loginCooldown.util";
@@ -219,6 +223,8 @@ const authOptions: NextAuthOptions = {
        *  - banned / inactive / no password → throw typed error so NextAuth
        *    surfaces it as `?error=<code>` on /login
        *  - wrong password near the limit → throw an attempt warning
+       *  - wrong password from a locked IP/account → throw `RECOVERY_REQUIRED`,
+       *    which the login form turns into the recovery page
        *  - any other failure → return null (becomes generic CredentialsSignin)
        */
       async authorize(credentials) {
@@ -260,9 +266,15 @@ const authOptions: NextAuthOptions = {
               throw new Error("password_not_set");
             }
 
-            /* ---- cooldown from too many wrong passwords ---- */
-            const cooling = cooldownError(dbUser.cooldown_till);
-            if (cooling) throw new Error(cooling);
+            /* ---- cooldown gates further guesses, never the correct one ---- */
+            /* The IP holds the lock, the account only holds a high backstop
+               (ticket N5). Nothing here returns early before `bcrypt.compare`:
+               skipping the compare on a cooled-down address would let a
+               stranger's five guesses lock out a real customer behind the same
+               NAT, which is the bug this design removes. */
+            const ip = clientIpBucket(await headers());
+            const ipState = await readIpFailureState(ip);
+            const accountCooling = activeCooldown(dbUser.cooldown_till);
 
             /* ---- password check ---- */
             /* bcrypt blocks the event loop for ~250 ms. Read the failure counter
@@ -275,26 +287,43 @@ const authOptions: NextAuthOptions = {
             const valid = await bcrypt.compare(password, dbUser.password_hash);
 
             if (!valid) {
-              const result = await recordFailedPasswordAttempt(
+              /* Wrong guess: count it against the account backstop and against
+                 this IP, then decide whether either one is now locked. */
+              const accountResult = await recordFailedPasswordAttempt(
                 conn,
                 dbUser.id,
                 attemptPlan,
               );
-              if (!result) return null;
+              if (!accountResult) return null;
 
-              if (result.cooldownTill) {
-                throw new Error(
-                  `${LOGIN_COOLDOWN_PREFIX}${loginCooldownMessage(result.cooldownTill)}`,
+              const ipResult = await recordIpFailure(ip);
+
+              const coolingTill =
+                ipResult.cooldownTill ??
+                ipState.cooldownTill ??
+                accountResult.cooldownTill ??
+                accountCooling;
+
+              if (coolingTill) {
+                console.warn(
+                  `[AUTH - CREDENTIALS] ✕ recovery required | pwd_lock | ip=${ip ?? "none"}`,
                 );
+                throw new Error(RECOVERY_REQUIRED);
               }
-              if (result.attempts >= WRONG_PASSWORD_WARNING_AFTER) {
-                throw new Error(wrongPasswordError(result.attempts));
+
+              /* The warning counts what this address has used, because that is
+                 the counter the next guess will trip. */
+              const used = ip ? ipResult.failures : accountResult.attempts;
+              if (used >= WRONG_PASSWORD_WARNING_AFTER) {
+                throw new Error(wrongPasswordError(used));
               }
               return null;
             }
 
-            /* A good password ends the streak and clears a stale cooldown. */
+            /* A good password ends the streak and lifts both locks — a correct
+               password always wins, even from a cooled address. */
             await clearPasswordAttempts(conn, dbUser.id);
+            await clearIpFailures(ip);
 
             return {
               id: dbUser.id,
@@ -314,6 +343,7 @@ const authOptions: NextAuthOptions = {
             (["account_banned", "account_inactive", "password_not_set"].includes(
               err.message,
             ) ||
+              err.message === RECOVERY_REQUIRED ||
               err.message.startsWith(LOGIN_COOLDOWN_PREFIX) ||
               err.message.startsWith(LOGIN_WRONG_PASSWORD_PREFIX))
           ) {
@@ -360,7 +390,9 @@ const authOptions: NextAuthOptions = {
      *     3c. Geo          — outside India           → `region_error`
      *                         (SIGN-UPS ONLY — a returning user is not re-checked)
      *   4. Ban / inactive  — status checks           → `account_banned` / `account_inactive`
-     *   5. Cooldown        — active password lock    → cooldown wait message
+     *   5. Cooldown        — NOT enforced for Google: a password lock must never
+     *                         gate an OAuth sign-in, and the successful sign-in
+     *                         clears it
      *   6. Upsert          — refresh existing / create new
      *
      * ---------------------------------------------------------------------
@@ -564,11 +596,21 @@ const authOptions: NextAuthOptions = {
             return loginRedirect("account_inactive");
           }
 
-          const cooling = cooldownError(googleLink.cooldown_till);
+          const cooling = activeCooldown(googleLink.cooldown_till);
+
+          /* Deliberate: Google proves who is signing in, so a password cooldown
+             must never gate it. Blocking here would hand a stranger a way to
+             lock the owner out of every sign-in method at once — the exact
+             denial-of-service this design exists to prevent. Clear the stale
+             password state instead, so the account does not walk in carrying a
+             lock it no longer needs. */
           if (cooling) {
-            console.warn(`[AUTH - SIGNIN] ✕ cooldown active | ${email}`);
-            return loginRedirect(cooling);
+            console.log(
+              `[AUTH - SIGNIN] ➤ google bypasses password cooldown | ${email}`,
+            );
           }
+          await clearPasswordAttempts(conn, googleLink.id);
+          await clearIpFailures(clientIpBucket(reqHeaders));
 
           /* A row found by email gets the Google identity attached — it
              was created by a Google sign-in, so this is linking the same

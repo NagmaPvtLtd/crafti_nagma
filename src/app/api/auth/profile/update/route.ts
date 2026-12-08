@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { headers } from "next/headers";
 import bcrypt from "bcryptjs";
 import { requireRole } from "../../../../../utils/Auth/Auth.requireRole.util";
 import { profileUpdateSchema } from "../../../../../utils/zod/auth.profile.zod";
@@ -9,14 +10,40 @@ import { checkNewPassword } from "../../../../../utils/Auth/Auth.passwordPolicy.
 import { getCurrentDateTime } from "../../../../../utils/ValueFetcher/getDateTime.util";
 import { auditLog } from "../../../../../services/AuditLog.service";
 import {
+  clearIpFailures,
   clearPasswordAttempts,
+  readIpFailureState,
   readPasswordAttemptState,
   recordFailedPasswordAttempt,
+  recordIpFailure,
 } from "../../../../../utils/Auth/Auth.loginGuard.util";
 import {
   activeCooldown,
   loginCooldownMessage,
 } from "../../../../../utils/Auth/Auth.loginCooldown.util";
+import { clientIpBucket } from "../../../../../utils/Auth/Auth.clientIp.util";
+
+/**
+ * Builds the 429 that reports an active password cooldown, with `Retry-After`.
+ *
+ * @function cooldownResponse
+ * @param {Date} till - Moment the cooldown ends
+ *
+ * @returns {NextResponse} 429 response carrying the wait sentence
+ */
+function cooldownResponse(till: Date): NextResponse {
+  return NextResponse.json(
+    { error: loginCooldownMessage(till) },
+    {
+      status: 429,
+      headers: {
+        "Retry-After": String(
+          Math.max(1, Math.ceil((till.getTime() - Date.now()) / 1000)),
+        ),
+      },
+    },
+  );
+}
 
 /* -------------------------------------------------------------------------- */
 /*  POST /api/auth/profile/update                                             */
@@ -65,7 +92,8 @@ import {
  *
  * @throws {400} `invalid_input` (schema details), `current_password_required`,
  *               `invalid_current_password`
- * @throws {429} Password verification cooldown with `Retry-After`
+ * @throws {429} Password verification cooldown (per IP, or the account backstop) with
+ *               `Retry-After`
  * @throws {401} Unauthorized - No session, role below customer, or session without a user id
  * @throws {403} Forbidden - Account not active or no role assigned
  * @throws {404} `user_not_found` - The session id no longer exists in `users`
@@ -82,9 +110,10 @@ import {
  *      password policy compares against, returning 404 if absent
  *   6. Reject a new password that is (or contains) the account's own email or name — the
  *      browser form runs the same check, the route is the authority
- *   7. When a new password is set: require the current password if a hash exists, enforce
- *      the shared cooldown, verify with `bcrypt.compare`, record failures, then hash the
- *      new one with `bcrypt.hash(..., 12)`
+ *   7. When a new password is set: require the current password if a hash exists, verify
+ *      with `bcrypt.compare`, record a failure against the account backstop and this IP's
+ *      counter, and only then enforce the cooldown; a correct password always wins. The
+ *      new hash is `bcrypt.hash(..., 12)`
  *   8. Derive `full_name` from first and last name
  *   9. Derive `phone_verified`: true for a valid Indian mobile, false when cleared, else keep
  *   10. Timestamp the update with `getCurrentDateTime`
@@ -184,28 +213,18 @@ export async function POST(req: NextRequest) {
           );
         }
 
-        const cooldownTill = activeCooldown(dbUser.cooldown_till);
-        if (cooldownTill) {
-          return NextResponse.json(
-            { error: loginCooldownMessage(cooldownTill) },
-            {
-              status: 429,
-              headers: {
-                "Retry-After": String(
-                  Math.max(
-                    1,
-                    Math.ceil((cooldownTill.getTime() - Date.now()) / 1000),
-                  ),
-                ),
-              },
-            },
-          );
-        }
+        /* Same shape as the login route: read the counters on autocommit
+           queries, then verify outside the transaction, because bcrypt holds the
+           event loop for ~250 ms and the row lock would be held with no progress
+           (ticket M11).
 
-        /* Same shape as the login route: read the failure counter on an
-           autocommit query, then verify outside the transaction, because bcrypt
-           holds the event loop for ~250 ms and the row lock would be held with
-           no progress (ticket M11). */
+           The cooldown is never checked before the compare (ticket N5): a
+           correct current password must still work, otherwise a stranger's
+           failed logins would also freeze the owner's password change. */
+        const ip = clientIpBucket(await headers());
+        const ipState = await readIpFailureState(ip);
+        const accountCooling = activeCooldown(dbUser.cooldown_till);
+
         const attemptPlan = await readPasswordAttemptState(pool, dbUser.id);
 
         const ok = await bcrypt.compare(
@@ -213,29 +232,21 @@ export async function POST(req: NextRequest) {
           dbUser.password_hash,
         );
         if (!ok) {
-          const result = await recordFailedPasswordAttempt(
+          const accountResult = await recordFailedPasswordAttempt(
             conn,
             dbUser.id,
             attemptPlan ?? undefined,
           );
-          if (result?.cooldownTill) {
-            return NextResponse.json(
-              { error: loginCooldownMessage(result.cooldownTill) },
-              {
-                status: 429,
-                headers: {
-                  "Retry-After": String(
-                    Math.max(
-                      1,
-                      Math.ceil(
-                        (result.cooldownTill.getTime() - Date.now()) / 1000,
-                      ),
-                    ),
-                  ),
-                },
-              },
-            );
-          }
+          const ipResult = await recordIpFailure(ip);
+
+          const coolingTill =
+            ipResult.cooldownTill ??
+            ipState.cooldownTill ??
+            accountResult?.cooldownTill ??
+            accountCooling;
+
+          if (coolingTill) return cooldownResponse(coolingTill);
+
           return NextResponse.json(
             { error: "invalid_current_password" },
             { status: 400 },
@@ -243,6 +254,7 @@ export async function POST(req: NextRequest) {
         }
 
         await clearPasswordAttempts(conn, dbUser.id);
+        await clearIpFailures(ip);
       }
       passwordHash = await bcrypt.hash(data.newPassword!, 12);
     }
