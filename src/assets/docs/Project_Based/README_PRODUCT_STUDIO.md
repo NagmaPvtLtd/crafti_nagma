@@ -39,7 +39,7 @@ product draws from, and the base-product form that turns them into a product.
 - Page routes: `src/app/[locale]/manager/product-studio/{page.tsx,categories/page.tsx,options/page.tsx,products/page.tsx,products/new/page.tsx,products/[product_id]/page.tsx,products/[product_id]/edit/page.tsx,products/[product_id]/variants/[variant_id]/page.tsx}`
   — thin pages that render a client component. They sit inside `[locale]`, so
   the studio renders in English _and_ Hindi (`/hi/manager/product-studio`); see
-  `README_INTERNALISATION.md` before adding copy.
+  `README_INTERNATIONALIZATION.md` before adding copy.
 - Page clients: `src/app/(components)/Pages/Manager/{ProductManagerClient,GlobalCategoriesClient,GlobalOptionsClient,AddProductClient,EditProductClient,ProductDetailClient,VariantDetailClient}.tsx`
 - Destructive-action review: `src/app/(components)/Pages/Manager/DeletionImpactDialog.tsx`
 - Schemas + response types: `src/utils/zod/product/manager.{category,option,product,productDetail,productDeletion}.zod.ts`
@@ -115,8 +115,8 @@ Rules enforced in the APIs:
 - Money inside the quiz uses `formatCurrency(value, { maximumFractionDigits: 2 })`
   because it deals in paise-accurate amounts.
 - **The quiz is the only source of a price — nothing is guessed for it.**
-  `suggestPrice()` returns `QUIZ_SUGGESTED_PRICE = 0` (it used to return a flat
-  ₹100 that read like a calculation). The generate-variants form starts empty
+  `suggestPrice()` returns `QUIZ_SUGGESTED_PRICE = 0`, never a flat placeholder that
+  would read like a calculation. The generate-variants form starts empty
   and refuses to create without a rate, the API answers 400 for a missing/0
   `startingPrice`, and the schema no longer defaults it to 100. A real price
   only comes from step 1's labour answers run through steps 2–3, or from the
@@ -157,17 +157,15 @@ syncs from (see below).
   value of their option — so reordering throws the page onto the upgraded pack.
 - The **Edit product** page only picks the options and their values; the
   **variant page** edits the stock number.
-- **Nothing decrements stock yet** — there is no checkout route. A future
-  checkout must decrement `product_variants.stock` inside the same `FOR UPDATE`
-  transaction that reserves the variant, then recalculate every variant that
-  syncs from it. `syncedVariantsAffectedBy()` in
-  `src/utils/ProductStudio/productStudio.stock.util.ts` lists those dependants;
-  the checklist lives in `src/assets/docs/Brainstorming/variant-stock-sync.md`.
-- Earlier releases kept counts on option values (`tracks_stock`, `stock`,
-  `hide_stock`). They are removed by
-  `20261206100049032_drop_option_stock_tracking.sql`; the columns and their stored
-  data are gone, and no editor ever wrote them after the studio moved stock to
-  the version.
+- **Nothing decrements stock yet** — there is no checkout route. Checkout must
+  decrement `product_variants.stock` inside the same `FOR UPDATE` transaction that
+  reserves the variant, then recalculate every variant that syncs from it;
+  `syncedVariantsAffectedBy()` in
+  `src/utils/ProductStudio/productStudio.stock.util.ts` lists those dependants.
+- Counts exist on the version only. Option values carry no stock columns:
+  `20261206100049032_drop_option_stock_tracking.sql` drops `tracks_stock`, `stock`
+  and `hide_stock` from the option-value tables, so no query, schema or editor
+  references them.
 
 ### Synced stock
 
@@ -211,7 +209,7 @@ colourways, so its count is whatever RED + BLUE can still ship.
   those ids from additional-tag suggestions.
 - Saving a variant drops any submitted tag id already inherited from its base
   product. Updating base-product tags removes matching variant-only mappings, and
-  `20261128120000000_remove_duplicate_variant_tags.sql` cleans existing duplicates.
+  `20261128111741402_remove_duplicate_variant_tags.sql` cleans existing duplicates.
 - Limits: 15 tags per base product, 15 additional tags per variant, 100
   characters per tag. Enforced in zod (`tagIds` on the base-product create /
   update schemas and on the variant update schema) and again by the routes.

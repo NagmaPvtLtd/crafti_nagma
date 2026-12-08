@@ -43,6 +43,19 @@ interface OptionValueIdRow extends RowDataPacket {
  * @throws {403} Forbidden
  * @throws {404} "Product not found"
  * @throws {500} "Could not preview the option change"
+ *
+ * @description Workflow:
+ *   1. Initialize server and database connection
+ *   2. Require a manager session (`requireManager`) and answer its refusal as-is
+ *   3. Reject a product reference shorter than 2 characters
+ *   4. Parse `{ options }` with `productOptionImpactSchema` and answer 400 `Validation failed`
+ *   5. Resolve the product id from the internal id or the readable code, else 404
+ *   6. Read the stored `product_options` and `product_option_values` rows
+ *   7. Diff the request against them: an option id or value id that is missing is a removal
+ *   8. Call `planOptionRemoval` with the removed ids to load the affected variants, their
+ *      photos, cart and wishlist rows and the siblings that lose borrowed photos
+ *   9. Return 200 response with `ok` and `impact` (`blocked` while a variant sits in a live order)
+ *   10. Release the connection; a thrown plan is logged and answered 500
  */
 export async function POST(
   req: NextRequest,

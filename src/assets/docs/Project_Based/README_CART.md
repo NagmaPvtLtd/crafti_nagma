@@ -8,7 +8,7 @@ them across devices.
 Scope here: the cart only. Checkout, orders, payments, personalization and
 wishlist sync are **not** implemented.
 
-## Tables (already existed — no migration)
+## Tables (no migration of their own)
 
 ```sql
 carts      (id, user_id, session_id, status, created_at, updated_at)
@@ -22,8 +22,7 @@ cart_items (id, cart_id, variant_id, quantity, personalization_data, …)
 - **`carts.session_id` is reserved and unused.** It exists for a possible guest
   cart before login, which this feature deliberately does not build. Do not read
   or write it from cart code.
-- `cart_items.personalization_data` is unused this turn; checkout/personalization
-  will own it later.
+- `cart_items.personalization_data` is unused; checkout/personalization owns it.
 - `uq_cart_variant (cart_id, variant_id)` means one line per variant; adding the
   same variant again increments the line's `quantity`. Different variants of the
   same base product are independent lines, so one product page can fill several
@@ -156,7 +155,7 @@ the `Flower2` placeholder for `null`, like the rest of the storefront.
 | `src/utils/Cart/stockAvailability.util.ts`         | `availableUnits`, `isBuyable`, `stockLevel` (pure, shared with the storefront) |
 | `src/utils/zod/cart/cart.zod.ts`                   | `cartAddSchema`, `cartUpdateSchema`                                            |
 | `src/app/api/user/cart/**`                         | Route handlers                                                                 |
-| `src/app/cart/page.tsx`                            | Thin route, `metadata.title = "Cart · Crafti Nagma"`                           |
+| `src/app/[locale]/cart/page.tsx`                   | Thin route, `metadata.title = "Cart · Crafti Nagma"`                           |
 | `src/app/(components)/Pages/CartClient.tsx`        | Cart UI                                                                        |
 | `src/app/(components)/Navbar/CartBadge.tsx`        | Navbar count bubble                                                            |
 | `src/app/(components)/Pages/CollectionProduct.tsx` | Add flow + login redirect + `addCart` consumer                                 |
@@ -173,7 +172,8 @@ window.dispatchEvent(new CustomEvent("cart:updated"));
 `CartBadge` fetches `GET /api/user/cart` on mount and on `cart:updated`. A 401
 (guest) just hides the bubble — the `/cart` link itself stays.
 
-## Not in this turn
+## Out of scope
 
-Guest carts (`session_id`), checkout/orders, payments, per-item
-personalization, wishlist ↔ cart sync.
+Guest carts (`session_id`), checkout/orders, payments, per-item personalization.
+Wishlist → cart is a one-way move in `POST /api/user/wishlist/[variantId]/move-to-cart`;
+there is no cart → wishlist sync.

@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { Heart, Home, Sparkles, WifiOff } from "lucide-react";
 import PageWrapper from "../../(components)/utils/PageWrapper";
-import { Link } from "../../../i18n/routing";
+import { Link, routing } from "../../../i18n/routing";
 import OfflineGate from "./OfflineGate";
 import RetryButton from "./RetryButton";
 
@@ -18,6 +18,11 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function OfflinePage() {
   const t = await getTranslations("offline");
+  const locale = await getLocale();
+
+  /* The prefix-free default locale lives at "/"; every other locale is
+     prefixed, so this is the same path the router would build. */
+  const homeHref = locale === routing.defaultLocale ? "/" : `/${locale}`;
 
   return (
     <PageWrapper variant="content" position="fixed">
@@ -70,7 +75,11 @@ export default async function OfflinePage() {
             </p>
 
             <div className="relative mt-4 flex flex-col gap-2">
-              <RetryButton label={t("retry")} />
+              <RetryButton
+                label={t("retry")}
+                busyLabel={t("connecting")}
+                href={homeHref}
+              />
 
               <Link
                 href="/"

@@ -18,7 +18,7 @@ import CraftiNagma from "../../../assets/images/avatar_v1.png";
 import PageWrapper from "../utils/PageWrapper";
 import { SectionDivider, SectionEyebrow } from "../utils/SectionDiv";
 import { Link } from "../../../i18n/routing";
-import SlotNumber from "../utils/SlotNumber";
+import AnimatedCount from "../utils/AnimatedCount";
 import { useHappyCustomers } from "../utils/useHappyCustomers";
 import LandingProducts from "./LandingProducts";
 import LandingReviews from "./LandingReviews";
@@ -33,7 +33,7 @@ const LANDING_CONTENT = {
     tagline: "hero.tagline",
     description: "hero.description",
     rating: 5,
-    /* Split around the live number, which rolls in its own slot reels. */
+    /* Split around the live number, which counts up in place. */
     ratingCopyBefore: "hero.ratingCopy1",
     ratingCopyAfter: "hero.ratingCopy2",
   },
@@ -256,7 +256,7 @@ export default function Landing() {
                 </span>
                 <span className="inline-flex flex-wrap items-center gap-1">
                   {t(hero.ratingCopyBefore)}
-                  <SlotNumber
+                  <AnimatedCount
                     value={happyCustomers}
                     animate={ordersCounted}
                     suffix="+"
@@ -357,7 +357,7 @@ export default function Landing() {
             <div className="grid grid-cols-2 gap-x-3 gap-y-5 rounded-2xl border border-white/60 bg-white/85 px-5 py-6 backdrop-blur-sm sm:grid-cols-4 sm:gap-x-4 sm:gap-y-6 sm:rounded-3xl sm:px-6 sm:py-8">
               <Stat
                 value={
-                  <SlotNumber
+                  <AnimatedCount
                     value={happyCustomers}
                     animate={ordersCounted}
                     suffix="+"

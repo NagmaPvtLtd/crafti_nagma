@@ -2193,6 +2193,7 @@
     "title": "You’re offline",
     "subtitle": "No internet on this device right now.",
     "checking": "Checking your connection…",
+    "connecting": "Connecting…",
     "hint": "Check your connection and try again. Your cart and wishlist are safe.",
     "retry": "Try again",
     "home": "Go home"

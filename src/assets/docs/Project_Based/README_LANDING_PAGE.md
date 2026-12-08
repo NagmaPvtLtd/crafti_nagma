@@ -22,7 +22,7 @@ figure stays live without blocking the first paint.
 | Shared strip slot count     | `src/utils/Product/landingProducts.constants.ts`                  |
 | Live customer hook          | `src/app/(components)/utils/useHappyCustomers.ts`                 |
 | About-page wrapper          | `src/app/(components)/utils/HappyCustomersValue.tsx`              |
-| Slot-machine number         | `src/app/(components)/utils/SlotNumber.tsx`                       |
+| Smooth counter              | `src/app/(components)/utils/AnimatedCount.tsx`                    |
 | Landing DTOs                | `src/types/Collection.types.ts`, `src/types/Order.types.ts`       |
 | API — products              | `src/app/api/public/landing-page/slider-hero-products/route.ts`   |
 | API — reviews               | `src/app/api/public/landing-page/reviews-hero-random/route.ts`    |
@@ -112,7 +112,8 @@ The payload is deliberately flat and smaller than the collections payload:
 ```
 
 No price, code, stock, description HTML, category tree, search metadata, or
-review list is sent. `priceFrom` was removed when the card dropped its price.
+review list is sent: the card renders no price, so the payload carries no
+`priceFrom`.
 
 The display variant follows the same rule as the collections page: featured
 variant first, then the variant with the fewest non-default option values
@@ -186,14 +187,21 @@ baseHappyCustomers + completed orders
 `useHappyCustomers` shares one in-flight request across all mounted consumers
 (landing hero, landing stats, About stats, and Strict Mode duplicates). A
 missing/failed response leaves the figure at 120. Only a positive count marks
-the value `ready`, which is what starts the slot animation — the first paint
-does not spin when there is nothing to roll.
+the value `ready`, which is what starts the count-up — the first paint
+stays still at the base figure when there is nothing to add.
 
-`SlotNumber` splits the number into digit reels, exposes the real value once
-to screen readers, and respects `prefers-reduced-motion`. The same number is
+`AnimatedCount` renders the figure as one `tabular-nums` run and counts it up
+from the number already on screen to the new one — one whole step per frame,
+2000 ms by default, on an **ease-in-out cubic** curve (`easeInOutCubic`): it
+creeps out of the old value, is fastest through the middle, and crawls again over
+the last stretch so the final digit reads as a full stop instead of a jump. The
+first paint shows the base figure with no animation, so nothing counts from
+zero; assistive technology reads the final value once, never the intermediate
+frames, and `prefers-reduced-motion` jumps straight to it. A single-digit change
+spends the first ~0.5 s on the old number by design — that is the slow start. The same number is
 used in the hero rating line, the four-stat strip, and the About page
-(`HappyCustomersValue`). The old hardcoded `about.stats.customers.value` in
-`en.json` / `hi.json` must not come back.
+(`HappyCustomersValue`). The number is computed on the client, so
+`about.stats.customers.value` stays out of `en.json` / `hi.json`.
 
 `completed` currently means `orders.order_status = 'delivered'`. When the
 orders module grows, revisit whether a shopper with several orders should
