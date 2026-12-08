@@ -277,7 +277,16 @@ export async function DELETE(_req: NextRequest, context: ReviewRouteContext) {
     /* ---- 1. ImageKit first: DB rows can be freed after, escapees cannot ---- */
     for (const photo of photoRows) {
       if (!photo.file_id) continue;
-      const deleted = await ImageKitService.deleteFileStrict(photo.file_id);
+      const deleted = await ImageKitService.deleteFileStrict(photo.file_id, {
+        userId: adminId,
+        entityType: "IMAGEKIT_FILE",
+        entityId: photo.id,
+        metadata: {
+          scope: "review-photo",
+          reviewId: id,
+          fileId: photo.file_id,
+        },
+      });
       if (!deleted) {
         return apiError(
           502,

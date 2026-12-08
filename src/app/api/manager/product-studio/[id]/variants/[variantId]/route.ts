@@ -1064,7 +1064,17 @@ export async function PUT(
          behind. A 404 counts as success (the file was already gone). */
       for (const file of ownedFiles) {
         if (!file.file_id) continue;
-        const removed = await ImageKitService.deleteFileStrict(file.file_id);
+        const removed = await ImageKitService.deleteFileStrict(file.file_id, {
+          userId: managerId,
+          entityType: "IMAGEKIT_FILE",
+          entityId: file.id,
+          metadata: {
+            scope: "variant-disable",
+            productId,
+            variantId,
+            fileId: file.file_id,
+          },
+        });
         if (!removed) {
           return NextResponse.json(
             {

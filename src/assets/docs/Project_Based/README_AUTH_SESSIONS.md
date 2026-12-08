@@ -120,19 +120,42 @@ Files: `src/app/api/auth/[...nextauth]/route.ts`,
 
 ## Password cooldown
 
-- 5 consecutive wrong password verifications trigger a 24-hour cooldown
-  (`MAX_FAILED_PASSWORD_ATTEMPTS`, `LOGIN_COOLDOWN_MS`).
+Two counters, two owners (ticket N5): the **IP** holds the low lock, the
+**account** holds only a high backstop. A stranger must never be able to lock a
+customer out of password login.
+
+- 5 wrong passwords from one IP bucket cool **that IP** for 24 hours
+  (`MAX_FAILED_PASSWORD_ATTEMPTS`, `LOGIN_COOLDOWN_MS`). The account is untouched.
+  The bucket is stored in Redis (`login_fail:<env>:<ip>`, `RedisKeyService.loginFailure`)
+  with `INCR` + a single `EXPIRE` on the first hit, so the window ends on its own
+  and a parallel burst cannot slip past the threshold. A Redis outage fails open —
+  losing Redis must not become a site-wide login outage.
+- IPv6 is aggregated to its `/64` prefix and IPv4-mapped IPv6 is reduced to the
+  IPv4 it carries (`Auth.clientIp.util`), otherwise one `/64` would hand an
+  attacker billions of free buckets.
+- 20 account-wide failures (`MAX_ACCOUNT_FAILED_ATTEMPTS`) trip the backstop and
+  write `cooldown_till`. Attempts are kept in MySQL (`failed_password_attempts`,
+  `last_failed_password_at`) in a sliding 24-hour window, so Redis flushes cannot
+  erase the backstop.
 - Login attempts 3 and 4 show an amber warning with the attempts used and remaining.
-  Attempt 5 starts the cooldown.
-- Attempts are stored in MySQL (`failed_password_attempts` and
-  `last_failed_password_at`) in a sliding 24-hour window. Redis restarts, eviction,
-  flushes, and outages do not reset account lockout state.
-- When the threshold trips, `cooldown_till` is written. The attempt that trips it
-  already sees the wait message.
-- An active cooldown blocks password and Google sign-in for that account.
+  Attempt 5 cools the IP.
+- **A correct password always wins.** The cooldown is never checked before
+  `bcrypt.compare`; it only stops further guesses. A real customer signs in from a
+  cooled address, from a new one, and through Google.
+- Google sign-in never consults the cooldown (deliberate: it proves identity), and a
+  successful Google sign-in clears the password attempt state.
 - Current-password verification during a profile password change uses the same
-  attempt state and cooldown, returning `429` with `Retry-After` while locked.
-- A correct password clears the attempt state and any stale `cooldown_till`.
+  counters, so a stranger's failed logins cannot freeze the owner's password change;
+  a locked IP or account gets `429` with `Retry-After`.
+- A wrong password from a locked IP or account makes `authorize` throw
+  `login_recovery_required`. `LoginClient` routes that to `/[locale]/login/recover`,
+  which re-submits the same credentials flow: the correct password signs in and lands
+  on `/dashboard/profile?changePassword=1` with the change-password prompt open; a
+  wrong one cools the IP and shows one generic sentence, revealing no thresholds.
+- The header is trusted only because Vercel overwrites `x-forwarded-for`; the order
+  (`x-vercel-forwarded-for` → `x-forwarded-for` → `cf-connecting-ip` → `x-real-ip`) is
+  documented beside `getClientIp`. Putting a CDN in front without revisiting it turns
+  the per-IP lock into one site-wide lock.
 - All `/api/auth/*` routes are rate-limited except the exact paths listed in
   `RATE_LIMIT_EXCLUDED_PATHS` (`/api/auth/session` and `/api/auth/csrf`). The auth
   rules keep `maxRequests` at 250. See [Rate limiting](#rate-limiting) for what

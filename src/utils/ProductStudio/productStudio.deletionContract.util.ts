@@ -57,7 +57,19 @@ export async function deleteImageKitFilesFirst(
   const failedFileIds: string[] = [];
 
   for (const file of pending) {
-    const removed = await ImageKitService.deleteFileStrict(file.fileId);
+    /* The service logs the intent before the call and replaces it with the
+       outcome, so every file here ends with one "Deleted …" or "Failed to
+       delete …" row that names this product and scope. */
+    const removed = await ImageKitService.deleteFileStrict(file.fileId, {
+      userId: context.managerId,
+      entityType: "IMAGEKIT_FILE",
+      entityId: file.id,
+      metadata: {
+        scope: context.scope,
+        productId: context.productId,
+        fileId: file.fileId,
+      },
+    });
     if (!removed) {
       /* Stop at the first real failure. Continuing would delete more objects
          for a request that is about to be refused, widening the orphan set

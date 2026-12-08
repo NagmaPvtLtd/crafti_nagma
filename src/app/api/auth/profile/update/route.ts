@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { headers } from "next/headers";
 import bcrypt from "bcryptjs";
 import { requireRole } from "../../../../../utils/Auth/Auth.requireRole.util";
 import { profileUpdateSchema } from "../../../../../utils/zod/auth.profile.zod";
@@ -9,14 +10,40 @@ import { checkNewPassword } from "../../../../../utils/Auth/Auth.passwordPolicy.
 import { getCurrentDateTime } from "../../../../../utils/ValueFetcher/getDateTime.util";
 import { auditLog } from "../../../../../services/AuditLog.service";
 import {
+  clearIpFailures,
   clearPasswordAttempts,
+  readIpFailureState,
   readPasswordAttemptState,
   recordFailedPasswordAttempt,
+  recordIpFailure,
 } from "../../../../../utils/Auth/Auth.loginGuard.util";
 import {
   activeCooldown,
   loginCooldownMessage,
 } from "../../../../../utils/Auth/Auth.loginCooldown.util";
+import { clientIpBucket } from "../../../../../utils/Auth/Auth.clientIp.util";
+
+/**
+ * Builds the 429 that reports an active password cooldown, with `Retry-After`.
+ *
+ * @function cooldownResponse
+ * @param {Date} till - Moment the cooldown ends
+ *
+ * @returns {NextResponse} 429 response carrying the wait sentence
+ */
+function cooldownResponse(till: Date): NextResponse {
+  return NextResponse.json(
+    { error: loginCooldownMessage(till) },
+    {
+      status: 429,
+      headers: {
+        "Retry-After": String(
+          Math.max(1, Math.ceil((till.getTime() - Date.now()) / 1000)),
+        ),
+      },
+    },
+  );
+}
 
 /* -------------------------------------------------------------------------- */
 /*  POST /api/auth/profile/update                                             */
@@ -65,11 +92,14 @@ import {
  *
  * @throws {400} `invalid_input` (schema details), `current_password_required`,
  *               `invalid_current_password`
- * @throws {429} Password verification cooldown with `Retry-After`
+ * @throws {429} Password verification cooldown (per IP, or the account backstop) with
+ *               `Retry-After`
  * @throws {401} Unauthorized - No session, role below customer, or session without a user id
  * @throws {403} Forbidden - Account not active or no role assigned
  * @throws {404} `user_not_found` - The session id no longer exists in `users`
- * @throws {500} `server_error` - Database failure while reading or updating `users`
+ * @throws {500} `server_error` - Database failure while reading `users` or while the
+ *               profile / session transaction runs; the transaction is rolled back first,
+ *               so nothing is written when this is returned
  *
  * @description Workflow:
  *   1. Initialize the customer guard (session, active status, role rank)
@@ -80,19 +110,23 @@ import {
  *      password policy compares against, returning 404 if absent
  *   6. Reject a new password that is (or contains) the account's own email or name — the
  *      browser form runs the same check, the route is the authority
- *   7. When a new password is set: require the current password if a hash exists, enforce
- *      the shared cooldown, verify with `bcrypt.compare`, record failures, then hash the
- *      new one with `bcrypt.hash(..., 12)`
+ *   7. When a new password is set: require the current password if a hash exists, verify
+ *      with `bcrypt.compare`, record a failure against the account backstop and this IP's
+ *      counter, and only then enforce the cooldown; a correct password always wins. The
+ *      new hash is `bcrypt.hash(..., 12)`
  *   8. Derive `full_name` from first and last name
  *   9. Derive `phone_verified`: true for a valid Indian mobile, false when cleared, else keep
  *   10. Timestamp the update with `getCurrentDateTime`
- *   11. Update the profile columns on `users` (empty values stored as `NULL`)
- *   12. On a password change, delete every other row from `user_sessions` while keeping
+ *   11. Begin the transaction; bcrypt and the attempt counters have already run, so no
+ *       row lock is held while hashing
+ *   12. Update the profile columns on `users` (empty values stored as `NULL`)
+ *   13. On a password change, delete every other row from `user_sessions` while keeping
  *       the current device's row; a legacy token without a session id clears them all
- *   13. Write an UPDATE / USER audit entry listing the changed `phone` / `password` fields,
- *       swallowing any audit error
- *   14. Return 200 response with `{ ok: true }`
- *   15. Release the connection in `finally`
+ *   14. Commit, so the profile columns and the session revoke land together or not at all
+ *   15. Write an UPDATE / USER audit entry listing the changed `phone` / `password` fields,
+ *       outside the transaction and swallowing any audit error
+ *   16. Return 200 response with `{ ok: true }`
+ *   17. Roll back the transaction and release the connection on error
  */
 export async function POST(req: NextRequest) {
   /* ---- auth ---- */
@@ -179,28 +213,18 @@ export async function POST(req: NextRequest) {
           );
         }
 
-        const cooldownTill = activeCooldown(dbUser.cooldown_till);
-        if (cooldownTill) {
-          return NextResponse.json(
-            { error: loginCooldownMessage(cooldownTill) },
-            {
-              status: 429,
-              headers: {
-                "Retry-After": String(
-                  Math.max(
-                    1,
-                    Math.ceil((cooldownTill.getTime() - Date.now()) / 1000),
-                  ),
-                ),
-              },
-            },
-          );
-        }
+        /* Same shape as the login route: read the counters on autocommit
+           queries, then verify outside the transaction, because bcrypt holds the
+           event loop for ~250 ms and the row lock would be held with no progress
+           (ticket M11).
 
-        /* Same shape as the login route: read the failure counter on an
-           autocommit query, then verify outside the transaction, because bcrypt
-           holds the event loop for ~250 ms and the row lock would be held with
-           no progress (ticket M11). */
+           The cooldown is never checked before the compare (ticket N5): a
+           correct current password must still work, otherwise a stranger's
+           failed logins would also freeze the owner's password change. */
+        const ip = clientIpBucket(await headers());
+        const ipState = await readIpFailureState(ip);
+        const accountCooling = activeCooldown(dbUser.cooldown_till);
+
         const attemptPlan = await readPasswordAttemptState(pool, dbUser.id);
 
         const ok = await bcrypt.compare(
@@ -208,29 +232,21 @@ export async function POST(req: NextRequest) {
           dbUser.password_hash,
         );
         if (!ok) {
-          const result = await recordFailedPasswordAttempt(
+          const accountResult = await recordFailedPasswordAttempt(
             conn,
             dbUser.id,
             attemptPlan ?? undefined,
           );
-          if (result?.cooldownTill) {
-            return NextResponse.json(
-              { error: loginCooldownMessage(result.cooldownTill) },
-              {
-                status: 429,
-                headers: {
-                  "Retry-After": String(
-                    Math.max(
-                      1,
-                      Math.ceil(
-                        (result.cooldownTill.getTime() - Date.now()) / 1000,
-                      ),
-                    ),
-                  ),
-                },
-              },
-            );
-          }
+          const ipResult = await recordIpFailure(ip);
+
+          const coolingTill =
+            ipResult.cooldownTill ??
+            ipState.cooldownTill ??
+            accountResult?.cooldownTill ??
+            accountCooling;
+
+          if (coolingTill) return cooldownResponse(coolingTill);
+
           return NextResponse.json(
             { error: "invalid_current_password" },
             { status: 400 },
@@ -238,6 +254,7 @@ export async function POST(req: NextRequest) {
         }
 
         await clearPasswordAttempts(conn, dbUser.id);
+        await clearIpFailures(ip);
       }
       passwordHash = await bcrypt.hash(data.newPassword!, 12);
     }
@@ -277,6 +294,14 @@ export async function POST(req: NextRequest) {
     ].every((value) => value.trim().length > 0);
 
     const now = getCurrentDateTime();
+
+    /* ---- write: profile and session revoke in one transaction ---- */
+    /* Both writes must land together. A committed password with a failed
+       session revoke leaves the other devices signed in while the shopper is
+       told the request failed. bcrypt (and the attempt counters, which open
+       their own transaction) have already run, so no row lock is held while
+       hashing. */
+    await conn.beginTransaction();
 
     /* ---- update ---- */
     await conn.query(
@@ -334,7 +359,11 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    await conn.commit();
+
     /* ---- audit ---- */
+    /* After the commit and outside the transaction: an audit row must never
+       roll back a profile the shopper was told was saved. */
     try {
       const changes: string[] = [];
       if (phoneChanged) changes.push("phone");
@@ -355,6 +384,13 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ ok: true });
   } catch (err) {
+    /* Roll back before reporting: the 500 below is only truthful when the
+       profile columns and the session revoke did not move. */
+    try {
+      await conn.rollback();
+    } catch {
+      /* The transaction may already be closed - the original error matters. */
+    }
     console.error("[PROFILE - UPDATE]", err);
     return NextResponse.json({ error: "server_error" }, { status: 500 });
   } finally {

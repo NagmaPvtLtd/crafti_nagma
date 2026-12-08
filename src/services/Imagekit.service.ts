@@ -3,7 +3,11 @@ import { toFile } from "@imagekit/nodejs";
 
 import { getProduction } from "../utils/ValueFetcher/getProduction.util";
 import { getDBName } from "../utils/ValueFetcher/getDBName.util";
+import { generateULID } from "../utils/generateULID.util";
 import { imagekitClient } from "../lib/ImageKit/imagekit.config";
+import { getPool } from "../lib/Database/main.db";
+import { auditLog } from "./AuditLog.service";
+import type { AuditEntityType } from "../types/AuditLog/auditLog.types";
 import {
   UploadServerOptions,
   uploadServerOptionsSchema,
@@ -77,6 +81,80 @@ function isAlreadyDeleted(err: unknown): boolean {
     status === 404 ||
     /404|not found|does not exist/i.test(candidate.message ?? "")
   );
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Deletion audit                                                            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * @brief Who asked for a file deletion, and which record it belongs to.
+ *
+ * @description
+ * Every ImageKit file delete writes two audit rows: the intent
+ * ("Deleting <file> file") before the network call, and its outcome
+ * ("Deleted <file> file" or "Failed to delete <file> file"). The intent is
+ * what survives a crash mid-delete; it is removed the moment the answer is
+ * known, so the log keeps exactly one row per file. Nothing is retried — a
+ * failure row is the admin's cue to check ImageKit and act.
+ */
+export interface ImageKitDeletionContext {
+  /** The person behind the deletion; NULL when no person is behind it. */
+  userId?: string | null;
+  /** Entity the file belongs to. Defaults to `IMAGEKIT_FILE`. */
+  entityType?: AuditEntityType;
+  /** Entity id when it is not the ImageKit file id (e.g. an `imagekit_files.id`). */
+  entityId?: string | null;
+  /** Extra facts worth keeping next to the row (media id, variant id, scope…). */
+  metadata?: Record<string, unknown> | null;
+}
+
+/** What ImageKit answered. `already_deleted` is a success: nothing to remove. */
+type ImageKitDeletionOutcome =
+  | { status: "deleted" }
+  | { status: "already_deleted" }
+  | { status: "failed"; reason: string };
+
+/** `audit_logs.entity_id` is CHAR(40); an ImageKit id can be longer. */
+const AUDIT_ENTITY_ID_MAX_LENGTH = 40;
+
+/**
+ * Fits an id into `audit_logs.entity_id`, or drops it when it cannot be
+ * stored in full — a truncated id would point at nothing. The complete id is
+ * always kept in the description and in `metadata.fileId`.
+ */
+function auditEntityId(value: string | null | undefined): string | null {
+  const id = String(value ?? "").trim();
+  return id.length > 0 && id.length <= AUDIT_ENTITY_ID_MAX_LENGTH ? id : null;
+}
+
+/**
+ * A short, non-sensitive reason for a refused delete: the status line an
+ * admin can search for without the response body being pasted into the log.
+ */
+function describeDeletionFailure(error: unknown): string {
+  if (typeof error === "object" && error !== null) {
+    const candidate = error as {
+      status?: number;
+      statusCode?: number;
+      response?: { status?: number };
+      name?: string;
+    };
+
+    const status =
+      candidate.status ??
+      candidate.statusCode ??
+      candidate.response?.status;
+
+    if (typeof status === "number" && status > 0) {
+      return `ImageKit answered HTTP ${status}`;
+    }
+    if (typeof candidate.name === "string" && candidate.name) {
+      return candidate.name;
+    }
+  }
+
+  return "ImageKit did not answer";
 }
 
 export class ImageKitService {
@@ -302,19 +380,152 @@ export class ImageKitService {
   // ---------------------------------------------------------------------------
 
   /**
+   * @brief Records the intent to delete a file and returns the id of the row.
+   *
+   * @description
+   * Written BEFORE ImageKit is called, so a process that dies mid-delete
+   * still leaves the admin a "Deleting <file> file" row instead of nothing.
+   * A `FILE_DELETION_STARTED` with no outcome beside it is precisely the
+   * stuck deletion an admin has to check.
+   *
+   * @returns The audit id of the intent row, or NULL when it did not land
+   */
+  private static async beginDeletion(
+    fileId: string,
+    context: ImageKitDeletionContext,
+  ): Promise<string | null> {
+    const id = generateULID("aud");
+
+    try {
+      const pool = await getPool();
+      const written = await auditLog.log(pool, {
+        id,
+        userId: context.userId ?? null,
+        action: "FILE_DELETION_STARTED",
+        entityType: context.entityType ?? "IMAGEKIT_FILE",
+        entityId: auditEntityId(context.entityId ?? fileId),
+        description: `Deleting ${fileId} file`,
+        metadata: { ...context.metadata, fileId, phase: "deleting" },
+      });
+      return written ? id : null;
+    } catch (err: unknown) {
+      console.error(
+        "[IMAGEKIT - AUDIT] ✕ Could not record the deletion intent :",
+        err,
+      );
+      return null;
+    }
+  }
+
+  /**
+   * @brief Replaces the intent row with the outcome of the ImageKit call.
+   *
+   * @description
+   * The outcome is written and the intent is discarded after it, so the log
+   * reads "Deleted <file> file" or "Failed to delete <file> file" — never
+   * both, and never an intent presented as fact. The file is
+   * never retried here: a failure row names the reason and says the object is
+   * still stored, which is the admin's cue to check ImageKit and act.
+   *
+   * Never throws: the ImageKit answer is what the caller asked for, and a
+   * logging problem must not turn a successful delete into a failed one.
+   */
+  private static async finishDeletion(
+    intentId: string | null,
+    fileId: string,
+    context: ImageKitDeletionContext,
+    outcome: ImageKitDeletionOutcome,
+  ): Promise<void> {
+    const gone = outcome.status !== "failed";
+
+    try {
+      const pool = await getPool();
+
+      /* Outcome first: if this write fails the intent row is still there to
+         say the deletion was started and never confirmed, which is true and
+         findable. Discarding first would erase the only trace. */
+      const description =
+        outcome.status === "deleted"
+          ? `Deleted ${fileId} file`
+          : outcome.status === "already_deleted"
+            ? `Deleted ${fileId} file (it had already been removed from ImageKit)`
+            : `Failed to delete ${fileId} file — ${outcome.reason}. It is still stored and still billed; nothing was retried.`;
+
+      await auditLog.log(pool, {
+        userId: context.userId ?? null,
+        action: gone ? "FILE_DELETED" : "FILE_DELETION_FAILED",
+        entityType: context.entityType ?? "IMAGEKIT_FILE",
+        entityId: auditEntityId(context.entityId ?? fileId),
+        description,
+        metadata: {
+          ...context.metadata,
+          fileId,
+          phase: gone ? "deleted" : "failed",
+          ...(outcome.status === "failed" ? { reason: outcome.reason } : {}),
+        },
+      });
+
+      await auditLog.discard(pool, intentId);
+    } catch (err: unknown) {
+      console.error(
+        "[IMAGEKIT - AUDIT] ✕ Could not record the deletion outcome :",
+        err,
+      );
+    }
+  }
+
+  /**
+   * @brief The delete both public entry points share: audited, never retried.
+   *
+   * @throws The original ImageKit error when the file is still there
+   */
+  private static async auditedDelete(
+    fileId: string,
+    context: ImageKitDeletionContext,
+  ): Promise<ImageKitDeletionOutcome> {
+    const intentId = await ImageKitService.beginDeletion(fileId, context);
+
+    try {
+      const imagekit = imagekitClient();
+      await imagekit.files.delete(fileId);
+
+      const outcome: ImageKitDeletionOutcome = { status: "deleted" };
+      await ImageKitService.finishDeletion(intentId, fileId, context, outcome);
+      return outcome;
+    } catch (err: unknown) {
+      const outcome: ImageKitDeletionOutcome = isAlreadyDeleted(err)
+        ? { status: "already_deleted" }
+        : { status: "failed", reason: describeDeletionFailure(err) };
+
+      await ImageKitService.finishDeletion(intentId, fileId, context, outcome);
+
+      if (outcome.status === "failed") throw err;
+      return outcome;
+    }
+  }
+
+  /**
    * Delete a single ImageKit file by its fileId.
    *
    * @description
    * Log-and-swallow: deletion failures shouldn't break the caller's flow
-   * (e.g. cleaning up an orphaned upload). Errors are logged for auditing.
+   * (e.g. cleaning up an orphaned upload). The failure is not lost, though —
+   * see `beginDeletion` / `finishDeletion`, which leave a "Failed to delete"
+   * row the admin can act on.
+   *
+   * @param fileId - ImageKit file id
+   * @param context - Who is deleting and what the file belongs to; it ends
+   *        up in the audit rows
    */
-  static async deleteFile(fileId: string): Promise<void> {
+  static async deleteFile(
+    fileId: string,
+    context: ImageKitDeletionContext = {},
+  ): Promise<void> {
     if (!fileId) return;
 
     try {
       console.log(`[IMAGEKIT - DELETE] >_ File ${fileId}`);
-      const imagekit = imagekitClient();
-      await imagekit.files.delete(fileId);
+      await ImageKitService.auditedDelete(fileId, context);
     } catch (err: unknown) {
       console.error(
         `[IMAGEKIT - DELETE] ✕ Failed to delete file ${fileId} :`,
@@ -331,22 +542,28 @@ export class ImageKitService {
    * not leave an orphan ImageKit object (variant / product media deletion)
    * use the boolean to abort before changing the database. A 404 means the
    * file is already gone and counts as success.
+   *
+   * @param fileId - ImageKit file id
+   * @param context - Who is deleting and what the file belongs to; it ends
+   *        up in the audit rows
+   * @returns TRUE when the file is gone, FALSE when ImageKit refused
    */
-  static async deleteFileStrict(fileId: string): Promise<boolean> {
+  static async deleteFileStrict(
+    fileId: string,
+    context: ImageKitDeletionContext = {},
+  ): Promise<boolean> {
     if (!fileId) return true;
 
     try {
       console.log(`[IMAGEKIT - DELETE STRICT] >_ File ${fileId}`);
-      const imagekit = imagekitClient();
-      await imagekit.files.delete(fileId);
-      return true;
-    } catch (err: unknown) {
-      if (isAlreadyDeleted(err)) {
+      const outcome = await ImageKitService.auditedDelete(fileId, context);
+      if (outcome.status === "already_deleted") {
         console.log(
           `[IMAGEKIT - DELETE STRICT] ➤ File ${fileId} was already deleted`,
         );
-        return true;
       }
+      return true;
+    } catch (err: unknown) {
       console.error(
         `[IMAGEKIT - DELETE STRICT] ✕ Failed to delete file ${fileId} :`,
         err,

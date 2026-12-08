@@ -2,6 +2,7 @@ import { getRedis } from "../../lib/Redis/redis.config";
 import { RedisKeyService } from "../../services/RedisKey.service";
 import { auditLog } from "../../services/AuditLog.service";
 import { getPool } from "../../lib/Database/main.db";
+import { getClientIp, isLoopback, isPrivateIp } from "./Auth.clientIp.util";
 
 const MAXMIND_ACCOUNT_ID = process.env.MAXMIND_ACCOUNT_ID;
 const MAXMIND_LICENSE_KEY = process.env.MAXMIND_LICENSE_KEY;
@@ -171,52 +172,6 @@ async function loadTorExitList(): Promise<void> {
 /* -------------------------------------------------------------------------- */
 
 const IS_DEV = process.env.NODE_ENV === "development";
-
-function isPrivateIp(ip: string): boolean {
-  return /^(10\.|172\.(1[6-9]|2[0-9]|3[0-1])\.|192\.168\.|127\.|::1|fc00:|fe80:)/.test(
-    ip,
-  );
-}
-
-function isLoopback(ip: string): boolean {
-  return ip === "::1" || ip === "127.0.0.1" || ip.startsWith("127.");
-}
-
-/**
- * Extracts the client's public IP from the request headers.
- *
- * Preference order:
- *   1. x-forwarded-for   first public IP in the comma-separated chain
- *   2. x-real-ip         nginx default
- *   3. cf-connecting-ip  Cloudflare
- *   4. x-vercel-ip       Vercel
- *
- * Behind a reverse proxy, x-forwarded-for is a list of hops. The first
- * public entry is the client; entries before it are private-range hops
- * from the same network. In development all entries may be private —
- * the first non-empty entry is returned so the dev-bypass logic can act
- * on it.
- */
-function getClientIp(headers: Headers): string | null {
-  const forwarded = headers.get("x-forwarded-for");
-  if (forwarded) {
-    const ips = forwarded.split(",").map((ip) => ip.trim());
-
-    for (const ip of ips) {
-      if (ip && !isPrivateIp(ip)) return ip;
-    }
-
-    const first = ips.find((ip) => ip.length > 0);
-    if (first) return first;
-  }
-
-  return (
-    headers.get("x-real-ip") ||
-    headers.get("cf-connecting-ip") ||
-    headers.get("x-vercel-ip") ||
-    null
-  );
-}
 
 /* -------------------------------------------------------------------------- */
 /*  Hosting ASN keyword table                                                 */
