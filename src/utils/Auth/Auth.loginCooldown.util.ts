@@ -3,8 +3,20 @@
  * `Auth.loginGuard.util.ts`; this file is safe to import from the browser.
  */
 
-/** Consecutive wrong passwords before a cooldown starts. */
+/**
+ * Wrong passwords from ONE IP before that IP cools down.
+ *
+ * This is the threshold a stranger can reach, so it must never be the account
+ * counter: five guesses from a coffee shop would otherwise lock the owner out
+ * of their own account for a day.
+ */
 export const MAX_FAILED_PASSWORD_ATTEMPTS = 5;
+
+/**
+ * Account-wide backstop — only a distributed attacker who already rotates IPs
+ * gets here, so its threshold is deliberately far above the per-IP one.
+ */
+export const MAX_ACCOUNT_FAILED_ATTEMPTS = 20;
 
 /** Wrong-password attempt where the frontend warning starts. */
 export const WRONG_PASSWORD_WARNING_AFTER = 3;
@@ -39,12 +51,14 @@ export type NextPasswordAttempt = {
 
 /**
  * Pure decision shared by both password paths: how many failures this one makes
- * and whether the account must cool down afterwards.
+ * and whether the ACCOUNT backstop must trip.
  *
  * @function planPasswordAttempt
  * @description Login and profile update decide identically, and deciding it
  *              without a connection is what lets both routes hash and compare
- *              outside a transaction (ticket M11).
+ *              outside a transaction (ticket M11). The per-IP counter lives in
+ *              Redis (`Auth.loginGuard.util`) because a row in `users` cannot
+ *              hold one bucket per address.
  *
  * @param {number} previousAttempts - Failures already recorded
  * @param {number | null} secondsSinceLastFailure - Age of the latest failure
@@ -62,7 +76,7 @@ export function planPasswordAttempt(
     secondsSinceLastFailure,
   );
   const cooldownTill =
-    attempts >= MAX_FAILED_PASSWORD_ATTEMPTS
+    attempts >= MAX_ACCOUNT_FAILED_ATTEMPTS
       ? new Date(now + LOGIN_COOLDOWN_MS)
       : null;
 
@@ -71,6 +85,28 @@ export function planPasswordAttempt(
 
 /** Marks a thrown credentials error whose suffix is already user-facing text. */
 export const LOGIN_COOLDOWN_PREFIX = "login_cooldown|";
+
+/**
+ * Thrown when a wrong password arrives from an already locked-out IP or
+ * account. `authorize` cannot return a redirect, so the login form matches this
+ * exact string and sends the visitor to `/login/recover` instead of showing an
+ * error toast.
+ */
+export const RECOVERY_REQUIRED = "login_recovery_required";
+
+/**
+ * Whether a credentials error means "go to the recovery page".
+ *
+ * @function isRecoveryRequired
+ * @param {string | null | undefined} error - Error string from NextAuth
+ *
+ * @returns {boolean} True when the recovery page should open
+ */
+export function isRecoveryRequired(
+  error: string | null | undefined,
+): boolean {
+  return error === RECOVERY_REQUIRED;
+}
 
 /** Marks a thrown credentials error for a wrong-password attempt warning. */
 export const LOGIN_WRONG_PASSWORD_PREFIX = "login_wrong_password|";
@@ -84,7 +120,7 @@ export const LOGIN_WRONG_PASSWORD_PREFIX = "login_wrong_password|";
  * @returns {string} User-facing attempt warning
  */
 export function wrongPasswordWarning(attempts: number): string {
-  const remaining = MAX_FAILED_PASSWORD_ATTEMPTS - attempts;
+  const remaining = Math.max(0, MAX_FAILED_PASSWORD_ATTEMPTS - attempts);
   const attemptLabel = remaining === 1 ? "attempt" : "attempts";
   return `Incorrect password — ${attempts} of ${MAX_FAILED_PASSWORD_ATTEMPTS} attempts used. ${remaining} ${attemptLabel} left.`;
 }

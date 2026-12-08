@@ -11,6 +11,7 @@ import {
   resolveAuthError,
 } from "../../../utils/Auth/AuthErrors";
 import {
+  isRecoveryRequired,
   parseCooldownError,
   parseWrongPasswordError,
 } from "../../../utils/Auth/Auth.loginCooldown.util";
@@ -81,6 +82,16 @@ export default function LoginForm() {
       }
 
       if (result.error) {
+        /* A wrong guess from a locked IP or account is not an error to retry:
+           the recovery page asks for the password once more and, on success,
+           sends the customer to change it. */
+        if (isRecoveryRequired(result.error)) {
+          const recoverHref =
+            locale === "en" ? "/login/recover" : `/${locale}/login/recover`;
+          router.push(`${recoverHref}?email=${encodeURIComponent(email.trim())}`);
+          return;
+        }
+
         setFormError(resolveLoginError(result.error));
         return;
       }

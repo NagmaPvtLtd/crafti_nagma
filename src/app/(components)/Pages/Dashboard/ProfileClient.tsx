@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import axios from "axios";
-import { Loader2, Pencil, Save, ShieldCheck, X } from "lucide-react";
+import { Loader2, Pencil, Save, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import type { ZodError } from "zod";
 
 import getApiErrorMessage from "../../../../utils/Auth/Auth.axiosErrorHelper.util";
@@ -74,10 +74,18 @@ export default function ProfileClient() {
   const t = useTranslations("dashboard.profile");
   const router = useRouter();
 
+  /* The recovery page lands here with `?changePassword=1` after a stranger's
+     guesses cooled the address (ticket N5). Opening straight into the edit form
+     is the whole point of the prompt: the change-password flow already lives in
+     this form, so nothing is duplicated. */
+  const sp = useSearchParams();
+  const recoveryPrompt = sp.get("changePassword") === "1";
+
   const [profile, setProfile] = useState<ProfileResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(recoveryPrompt);
+  const [securityNotice, setSecurityNotice] = useState(recoveryPrompt);
 
   useEffect(() => {
     let cancelled = false;
@@ -171,6 +179,25 @@ export default function ProfileClient() {
           </div>
 
           <SectionDivider className="my-6" size={11} />
+
+          {securityNotice && (
+            <div
+              role="status"
+              className="mb-6 flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800"
+            >
+              <ShieldAlert size={16} className="mt-0.5 shrink-0" />
+              <div className="min-w-0 space-y-1">
+                <p>{t("securityNotice")}</p>
+                <button
+                  type="button"
+                  onClick={() => setSecurityNotice(false)}
+                  className="cursor-pointer text-xs font-medium text-amber-900/70 underline underline-offset-2 transition-colors hover:text-amber-900"
+                >
+                  {t("securityNoticeDismiss")}
+                </button>
+              </div>
+            </div>
+          )}
 
           {editing ? (
             <EditForm

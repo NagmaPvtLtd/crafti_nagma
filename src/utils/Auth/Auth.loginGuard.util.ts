@@ -1,7 +1,11 @@
 import type { Pool, PoolConnection, RowDataPacket } from "mysql2/promise";
 
+import { getRedis } from "../../lib/Redis/redis.config";
+import { RedisKeyService } from "../../services/RedisKey.service";
 import { formatSqlDateTime } from "../ValueFetcher/getDateTime.util";
 import {
+  LOGIN_COOLDOWN_MS,
+  MAX_FAILED_PASSWORD_ATTEMPTS,
   planPasswordAttempt,
   type NextPasswordAttempt,
 } from "./Auth.loginCooldown.util";
@@ -146,4 +150,135 @@ export async function clearPasswordAttempts(
       WHERE id = ?`,
     [userId],
   );
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Per-IP failure counter                                                    */
+/* -------------------------------------------------------------------------- */
+
+/** What one IP bucket has used, and when its cooldown ends if it is locked. */
+export interface IpFailureResult {
+  failures: number;
+  cooldownTill: Date | null;
+}
+
+/** The answer for a request with no usable IP — nothing to count, nothing locked. */
+const NO_IP_FAILURE: IpFailureResult = { failures: 0, cooldownTill: null };
+
+/**
+ * Turns a Redis TTL into a cooldown end.
+ *
+ * @function cooldownFromTtl
+ * @description A missing or non-positive TTL (key evicted, or a counter written
+ *              without one) still has to produce a bounded wait, so it falls back
+ *              to the full cooldown window rather than reporting "not cooling".
+ *
+ * @param {number} ttlSeconds - Result of `TTL` on the counter key
+ * @param {number} [now] - Current timestamp in ms (default: `Date.now()`)
+ *
+ * @returns {Date} When the cooldown ends
+ */
+function cooldownFromTtl(ttlSeconds: number, now = Date.now()): Date {
+  const ms = ttlSeconds > 0 ? ttlSeconds * 1000 : LOGIN_COOLDOWN_MS;
+  return new Date(now + ms);
+}
+
+/**
+ * Reads one IP bucket's failure counter without changing it.
+ *
+ * @async
+ * @function readIpFailureState
+ * @description Used to know whether this request is already locked before the
+ *              password is compared. A Redis outage returns "not cooling": the
+ *              IP dimension fails open, because losing Redis must never turn into
+ *              a site-wide login outage.
+ *
+ * @param {string | null} ip - Bucket key from `clientIpBucket`
+ *
+ * @returns {Promise<IpFailureResult>} Failures used and the cooldown end, if any
+ */
+export async function readIpFailureState(
+  ip: string | null,
+): Promise<IpFailureResult> {
+  if (!ip) return NO_IP_FAILURE;
+
+  try {
+    const redis = getRedis();
+    const { redis_key } = RedisKeyService.loginFailure(ip);
+
+    const failures = Number(await redis.get<number>(redis_key)) || 0;
+    if (failures < MAX_FAILED_PASSWORD_ATTEMPTS) {
+      return { failures, cooldownTill: null };
+    }
+
+    const ttl = Number(await redis.ttl(redis_key));
+    return { failures, cooldownTill: cooldownFromTtl(ttl) };
+  } catch (err) {
+    console.warn("[LOGIN - IP] ✕ Counter read failed, failing open :", err);
+    return NO_IP_FAILURE;
+  }
+}
+
+/**
+ * Counts one wrong password against the requesting IP.
+ *
+ * @async
+ * @function recordIpFailure
+ * @description `INCR` is atomic, so a parallel burst of guesses can never lose an
+ *              increment and slip past the threshold. `EXPIRE` is set only on the
+ *              first increment: refreshing it on every guess would let an attacker
+ *              hold the IP in cooldown indefinitely, and the window is meant to
+ *              end on its own.
+ *
+ * @param {string | null} ip - Bucket key from `clientIpBucket`
+ *
+ * @returns {Promise<IpFailureResult>} Failures used and the cooldown end, if any
+ */
+export async function recordIpFailure(
+  ip: string | null,
+): Promise<IpFailureResult> {
+  if (!ip) return NO_IP_FAILURE;
+
+  try {
+    const redis = getRedis();
+    const { redis_key, redis_ttl } = RedisKeyService.loginFailure(ip);
+
+    const failures = Number(await redis.incr(redis_key));
+    if (failures === 1) await redis.expire(redis_key, redis_ttl);
+
+    if (failures < MAX_FAILED_PASSWORD_ATTEMPTS) {
+      return { failures, cooldownTill: null };
+    }
+
+    const ttl = Number(await redis.ttl(redis_key));
+    return { failures, cooldownTill: cooldownFromTtl(ttl) };
+  } catch (err) {
+    console.warn("[LOGIN - IP] ✕ Counter write failed, failing open :", err);
+    return NO_IP_FAILURE;
+  }
+}
+
+/**
+ * Clears one IP bucket after a correct password.
+ *
+ * @async
+ * @function clearIpFailures
+ * @description The correct password lifts the lock, so the counter that produced
+ *              it goes too — otherwise a legitimate sign-in would leave the address
+ *              one guess away from a fresh cooldown.
+ *
+ * @param {string | null} ip - Bucket key from `clientIpBucket`
+ *
+ * @returns {Promise<void>} Resolves once the key is gone (or the attempt failed)
+ */
+export async function clearIpFailures(ip: string | null): Promise<void> {
+  if (!ip) return;
+
+  try {
+    const redis = getRedis();
+    const { redis_key } = RedisKeyService.loginFailure(ip);
+    await redis.del(redis_key);
+  } catch (err) {
+    console.warn("[LOGIN - IP] ✕ Counter clear failed :", err);
+  }
 }
