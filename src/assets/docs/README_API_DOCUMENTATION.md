@@ -244,7 +244,7 @@ tag text), `@param`, `@returns`. No workflow section.
 
 ## 11. Reusable prompt
 
-> Read `src\assets\Documentation\README_API_DOCUMENTATION.md` and apply it to
+> Read `src\assets\docs\README_API_DOCUMENTATION.md` and apply it to
 > `src/app/api/<path>/route.ts`. Document every exported handler and any helper
 > defined in the file, following the tag order and workflow rules exactly. Derive all
 > fields, validation limits, tables, jobs and status codes from the actual code (read

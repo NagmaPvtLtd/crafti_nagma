@@ -21,6 +21,14 @@ export const runtime = "nodejs";
  * @returns {Promise<NextResponse>} `{ ok: true, products: LandingProduct[] }`
  *
  * @throws {500} "Could not load the landing products" - database failure
+ *
+ * @description Workflow:
+ *   1. Initialize server and database connection
+ *   2. Call `getLandingProducts()` - active sellable products with featured picks first,
+ *      then a random draw of the rest, capped at `LANDING_STRIP_SLOTS`
+ *   3. Wrap the cards as `{ ok: true, products }`
+ *   4. Return 200 response with `Cache-Control: no-store`
+ *   5. Answer 500 "Could not load the landing products" when the read throws
  */
 export async function GET() {
   try {

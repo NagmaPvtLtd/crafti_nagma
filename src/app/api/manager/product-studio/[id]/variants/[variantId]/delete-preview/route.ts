@@ -30,6 +30,17 @@ import { planVariantDelete } from "../../../../../../../../utils/ProductStudio/p
  * @throws {403} Forbidden
  * @throws {404} "Product not found" or "Variant not found"
  * @throws {500} "Could not load the deletion preview"
+ *
+ * @description Workflow:
+ *   1. Initialize server and database connection
+ *   2. Require a manager session (`requireManager`) and answer its refusal as-is
+ *   3. Reject a product or variant reference shorter than 2 characters
+ *   4. Resolve the product id, then the variant id scoped to that product, answering 404
+ *      for each miss
+ *   5. Call `planVariantDelete` for the active-order block, the photos that would be
+ *      deleted, the cart and wishlist rows and the siblings left photo-less
+ *   6. Return 200 response with `ok` and `impact`
+ *   7. Release the connection; a thrown plan is logged and answered 500
  */
 export async function GET(
   _req: NextRequest,

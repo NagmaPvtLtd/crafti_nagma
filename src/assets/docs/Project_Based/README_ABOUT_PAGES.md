@@ -9,9 +9,9 @@ Related files:
 | Layer               | File                                                                   |
 | ------------------- | ---------------------------------------------------------------------- |
 | Shared shell + card | `src/app/(components)/About/AboutLayout.tsx`                           |
-| Our story           | `src/app/about/page.tsx`                                               |
-| How it is made      | `src/app/how-it-is-made/page.tsx`                                      |
-| Care guide          | `src/app/care-guide/page.tsx`                                          |
+| Our story           | `src/app/[locale]/about/page.tsx`                                      |
+| How it is made      | `src/app/[locale]/how-it-is-made/page.tsx`                             |
+| Care guide          | `src/app/[locale]/care-guide/page.tsx`                                 |
 | Footer links        | `src/app/(components)/Footer.tsx` (`FOOTER_CONTENT.columns` → "About") |
 
 ---
@@ -81,7 +81,7 @@ tree.
 
 ## 4. Adding a fourth page
 
-1. Add the route folder under `src/app/<slug>/page.tsx` with its `metadata`.
+1. Add the route folder under `src/app/[locale]/<slug>/page.tsx` with its `metadata`.
 2. Add `{ label, href: "/<slug>" }` to `ABOUT_NAV` in `AboutLayout.tsx` — the
    nav height is fixed by the bar's `py-3.5` plus a `text-sm leading-5` label
    with **no vertical padding on the links**, which is what keeps it the same

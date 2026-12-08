@@ -1,8 +1,9 @@
 # Wishlist - how it works
 
-> As-built guide. `README_WISHLIST_PLAN.md` is the plan and the record of every deviation.
-> Everything here is read from the code; the runtime paths have **not** been exercised
-> against a live database (verification was `tsc`, `eslint`, `next typegen`).
+> The runtime walkthrough: what the wishlist does, request by request.
+> `README_WISHLIST_PLAN.md` explains why the design is shaped this way. Runtime paths
+> are exercised manually by the owner against a real database; the static gate is
+> `npx tsc --noEmit`, `npx eslint` and `npm run i18n:check`.
 
 One sentence: a signed-in shopper saves **product variants**, sees them as cards on
 `/dashboard/wishlist`, and the only place they can save one is the **product page**.
@@ -275,11 +276,12 @@ existing-row check runs **before** the count, so a re-save on a full list report
 - **New counts**: add them to `wishlist.util.ts` next to the existing two, and keep the
   rows-vs-shoppers distinction in the name.
 
-## 11. What is not verified
+## 11. Verification
 
-| Untested at runtime | Why it should work |
-|---|---|
-| every HTTP path above | types, lint and build-time checks only; no database was running |
-| the optimistic heart under a real 429 from `src/proxy.ts` | the store rolls back and toasts the server message like any other failure |
-| `BroadcastChannel` across browsers | it is guarded by `typeof BroadcastChannel === 'undefined'` and is best effort by design |
-| the trend chart with real buckets | `fetchTrend` is the same helper the dashboard already uses, unchanged apart from its new home |
+Static gate: `npx tsc --noEmit`, `npx eslint` on the touched files and
+`npm run i18n:check`.
+
+Runtime, exercised by the owner against a running database: every HTTP path above,
+the optimistic heart under a real 429 from `src/proxy.ts`, `BroadcastChannel` across
+two browsers, and the trend chart with real buckets. Report those as manually tested or
+not tested - the type-checker proves none of them.

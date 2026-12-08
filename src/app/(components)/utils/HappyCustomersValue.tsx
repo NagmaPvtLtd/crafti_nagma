@@ -1,10 +1,10 @@
 "use client";
 
-import SlotNumber from "./SlotNumber";
+import AnimatedCount from "./AnimatedCount";
 import { useHappyCustomers } from "./useHappyCustomers";
 
 /**
- * The live happy-customer number in slot reels.
+ * The live happy-customer number, counting up to its final value.
  *
  * Shared by the landing page and the About stats, so both read the same
  * `baseHappyCustomers` + completed orders instead of a copy in each locale file.
@@ -19,7 +19,7 @@ export default function HappyCustomersValue({
   const { value, ready } = useHappyCustomers();
 
   return (
-    <SlotNumber
+    <AnimatedCount
       value={value}
       animate={ready}
       suffix={suffix}

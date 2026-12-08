@@ -1,8 +1,7 @@
 # Manual QA — Product & Variant Deletion, Option Retirement, Category History
 
-**Change under test:** product/variant hard delete, option-change deletion (add is inert), full recreate from Regenerate, and immutable order-category snapshots.
-**Migration:** `src/lib/Database/Migrations/20261206072441711_order_items_history_and_category_snapshots.sql`.
-**Status:** the migration has **not** been applied in this workspace. Apply it to the staging database before starting.
+**What this covers:** product/variant hard delete, option-change deletion (add is inert), full recreate from Regenerate, and immutable order-category snapshots.
+**Migration:** `src/lib/Database/Migrations/20261206072441711_order_items_history_and_category_snapshots.sql`. It runs automatically at boot, so any database running this build has it applied; Section 3.1 verifies the resulting columns before the destructive cases start.
 
 > Run this checklist only on staging. Product and variant delete permanently removes database rows and ImageKit originals. There is no undo.
 

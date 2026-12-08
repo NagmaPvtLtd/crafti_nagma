@@ -81,8 +81,13 @@ before trusting a quiet log.
 
 ## Notes
 
-- `carts.session_id` remains reserved and unused. The only session write here is the
-  `user_sessions` delete that backs a suspend or ban; role changes still do not revoke
-  sessions (tracked separately in `TODO/44-N2-stale-jwt-role.md`).
+- `carts.session_id` remains reserved and unused. Both writes here revoke sessions: a
+  role change and a status change each delete that account's `user_sessions` rows.
+- **A stale token cannot keep the old authority.** Both writes also bump
+  `users.role_version` (`role_version = role_version + 1`, never a timestamp compare).
+  The NextAuth `jwt` callback re-reads that column and keeps the token's role/status
+  claims only while the two match, so a demoted manager is a customer on the next
+  request instead of at the end of the six-month token window. Details live in
+  `README_AUTH_SESSIONS.md` → _Token freshness_.
 - Runtime behaviour (sign-in, hitting the API, 403/409 paths) is manually tested by
   the owner, per `README_GENERIC_PROJECT_INSTRUCTIONS.md`.
