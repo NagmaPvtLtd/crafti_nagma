@@ -3,8 +3,8 @@
 This document explains how the public **collections** area works end to end: the
 routes, the public APIs feeding them, the variant-scoped review module, the
 components that render them, and the UI decisions behind each screen. It
-describes the code as it stands today; nothing here is planned work except the
-section marked **TODO**.
+describes the code as it stands today; the section marked **Known gaps** lists the
+limits the module accepts.
 
 Related files:
 
@@ -30,12 +30,12 @@ Related files:
 
 | Route                                             | File                                                              | Renders                                                  |
 | ------------------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------- |
-| `/collections`                                    | `src/app/collections/page.tsx`                                    | `Collections`                                            |
-| `/categories`                                     | `src/app/categories/page.tsx`                                     | `CategoryList` — every category with products, as a grid |
-| `/collections/[category]`                         | `src/app/collections/[category]/page.tsx`                         | `CollectionBrowse`                                       |
-| `/collections/[category]/[subcategory]`           | `src/app/collections/[category]/[subcategory]/page.tsx`           | `CollectionBrowse` (with `subcategory`)                  |
-| `/collections/[category]/[subcategory]/[product]` | `src/app/collections/[category]/[subcategory]/[product]/page.tsx` | `CollectionProduct`                                      |
-| `/search`                                         | `src/app/search/page.tsx`                                         | `SearchProducts`                                         |
+| `/collections`                                    | `src/app/[locale]/collections/page.tsx`                                    | `Collections`                                            |
+| `/categories`                                     | `src/app/[locale]/categories/page.tsx`                                     | `CategoryList` — every category with products, as a grid |
+| `/collections/[category]`                         | `src/app/[locale]/collections/[category]/page.tsx`                         | `CollectionBrowse`                                       |
+| `/collections/[category]/[subcategory]`           | `src/app/[locale]/collections/[category]/[subcategory]/page.tsx`           | `CollectionBrowse` (with `subcategory`)                  |
+| `/collections/[category]/[subcategory]/[product]` | `src/app/[locale]/collections/[category]/[subcategory]/[product]/page.tsx` | `CollectionProduct`                                      |
+| `/search`                                         | `src/app/[locale]/search/page.tsx`                                         | `SearchProducts`                                         |
 
 Route files stay thin: they `await params` (Next 16 async params), pass the
 segments through, and nothing else. All fetching, state and layout live in the
@@ -287,7 +287,10 @@ Amazon-style reading order, all of it top-to-bottom in one column:
    `is_hidden = 0` rows are public. Signed-in shoppers who have not reviewed the
    version get the form (5 stars by default, optional title/comment and one
    photo); the submitted row is stored hidden and answered with the fixed
-   24-hour moderation message. A shopper may review each version once.
+   24-hour moderation message. A shopper may review each version once. The row also
+   stores `verified_purchase`, stamped at submission time when the reviewer has a
+   non-cancelled order containing that version. `/admin/reviews` shows it as a chip
+   and it never blocks a review from being written (`20261207112927391_review_verified_purchase.sql`).
 10. **Footer strip** — "Back to {category}" and "All collections".
 
 Loading uses `CustomLoader fullScreen={false}`; a 404 shows "This product does
@@ -492,7 +495,7 @@ flight. The filter hides itself when the results span a single price.
   A value with no active variant at all stays struck through and disabled.
 - The buy box reads the API's computed `stock` for the open version — the
   variant's own count, or the colour's when the pack is only a choice. See
-  `README_PRODUCT_STUDIO.md` → _Option stock tracking_.
+     `README_PRODUCT_STUDIO.md` → _Stock lives on the version_.
 - The collection card's add-to-cart asks for `?buyable=1`, which makes the API
   land on a version that can be bought right now (plainest pack first) instead
   of one the cart would refuse.

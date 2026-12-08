@@ -6,9 +6,9 @@
 > contract: follow it and a new page is bilingual by default; ignore it and the
 > page silently loses Hindi.
 
-Related docs: `PROJECT_STRUCTURE.md` (folder layout),
+Related docs: `PROJECT_STRUCTURE.json` (folder layout),
 `README_PRODUCT_STUDIO.md` (manager flows), `README_USER_MANAGER.md`.
-This is the only i18n document — the former `README_I18N.md` was merged into it.
+This is the only i18n document in the repo.
 
 ---
 
@@ -20,9 +20,10 @@ This is the only i18n document — the former `README_I18N.md` was merged into i
 - Messages: `src/i18n/messages/en.json` + `hi.json`, identical key trees.
 - Server component → `await getTranslations("ns")`.
 - Client component → `useTranslations("ns")`.
-- Links/router → import from `@/i18n/routing`, never from `next/link` /
-  `next/navigation` (except `useSearchParams` from `next/navigation`, which
-  carries no locale).
+- Links/router → import `Link` / `usePathname` / `useRouter` from the **relative**
+  path to `src/i18n/routing`, never from `next/link` / `next/navigation` (except
+  `useSearchParams` from `next/navigation`, which carries no locale). This project
+  uses relative imports only - never `@/` (see `README_PROPER_IMPORT_INSTRUCTION.md`).
 - `npm run i18n:check` before every commit.
 
 ### Languages and URL shape
@@ -92,7 +93,7 @@ Two rules fall out of this:
 
 ### Where the locale-scoped routes live
 
-Moved under `src/app/[locale]/…`: the home page, `collections` (all three
+Every page lives under `src/app/[locale]/…`: the home page, `collections` (all three
 depths plus the product page), `categories`, `search`, `about`,
 `care-guide`, `how-it-is-made`, `policy/*`, `cart`, `dashboard/*`,
 `login`, `admin/*`, `manager/*`.
@@ -101,8 +102,8 @@ Not moved: `api`, `not-found`, the root `opengraph-image`.
 
 `LOCALE_SCOPED_PREFIXES` in `src/i18n/routing.ts` lists every top-level
 segment above; that list is what tells the proxy "this URL needs next-intl".
-It currently holds `/collections`, `/categories`, `/search`, `/about`,
-`/care-guide`, `/how-it-is-made`, `/policy`, `/cart`, `/dashboard`,
+It holds `/collections`, `/categories`, `/search`, `/about`, `/care-guide`,
+`/how-it-is-made`, `/contact`, `/policy`, `/offline`, `/cart`, `/dashboard`,
 `/login`, `/manager`, `/admin`.
 
 ### robots.txt covers every locale
@@ -140,7 +141,7 @@ while English keeps working — the classic silent break. Nested pages
 ```tsx
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import MyClient from "@/app/(components)/Pages/MyClient";
+import MyClient from "../../../app/(components)/Pages/MyClient";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("myPage");
@@ -166,7 +167,7 @@ page — it freezes one language for every locale.
 ```tsx
 "use client";
 import { useTranslations } from "next-intl";
-import { Link, useRouter } from "@/i18n/routing";   // NOT next/link
+import { Link, useRouter } from "../../../i18n/routing";   // NOT next/link
 
 export default function MyClient() {
   const t = useTranslations("myPage");
@@ -337,8 +338,9 @@ are cached per locale and a soft navigation can keep the old messages.
 Hindi.
 
 - In-app links inside staff components use `@/i18n/routing` `Link`/`useRouter`.
-- Auth redirects (`homePageFor`, `respondUnauthorized`) emit **clean** paths;
-  the middleware re-prefixes from the cookie.
+- Auth redirects emit **clean** paths (`/login?callbackUrl=…`); `proxy.ts` adds the
+  locale prefix itself with `localePrefixed()` - request path segment, then the
+  `NEXT_LOCALE` cookie, then `Accept-Language`.
 - Database values (statuses, enums, role names) arrive in English — translate
   the known set with a key map + fallback, never key on unseen values.
 - The login page owns the `login` namespace, including the post-signin

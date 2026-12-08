@@ -1576,6 +1576,24 @@ export async function PUT(
  * @throws {409} An order is still in flight; the current impact is returned
  * @throws {502} ImageKit could not delete an original; nothing was changed
  * @throws {500} "Could not delete the product"
+ *
+ * @description Workflow:
+ *   1. Initialize server and database connection
+ *   2. Require a manager session (`requireManager`) and keep `guard.session.user.id`
+ *   3. Read `id` from `context.params` and reject a reference shorter than 2 characters
+ *   4. Resolve the product by internal id or readable code, else 404 "Product not found"
+ *   5. Plan the deletion with `planProductDelete` - variants, photos, cart rows,
+ *      wishlist saves, reviews, order history
+ *   6. Answer 409 `PRODUCT_HAS_ACTIVE_ORDERS` with the impact while any order line is
+ *      not `delivered` or `cancelled`
+ *   7. Load every variant, product and review image row and de-duplicate them by row id
+ *   8. Delete the ImageKit originals first; answer 502 and change nothing when any file fails
+ *   9. Commit the row deletion through `commitCatalogueDeletion` / `applyProductDelete`
+ *   10. Delete the product's ImageKit folder (best effort) and prune unused global tags
+ *   11. Write one `DELETE` / `PRODUCT` audit row with the deleted counters, never failing
+ *       the response
+ *   12. Return 200 response with `ok`, `message` and the `deleted` counters
+ *   13. Roll back and answer 500 when the transaction throws, then release the connection
  */
 export async function DELETE(
   _req: NextRequest,

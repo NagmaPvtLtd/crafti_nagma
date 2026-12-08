@@ -1,4 +1,8 @@
-const OFFLINE_CACHE = "crafti-nagma-offline-v1";
+/* Bump the version whenever the offline shell changes: `activate` deletes every
+ * cache that is not this one, so a cached /offline page can never keep pointing
+ * at chunks a later build no longer serves (which leaves the page unhydrated and
+ * its buttons dead). */
+const OFFLINE_CACHE = "crafti-nagma-offline-v2";
 const OFFLINE_PAGES = ["/offline", "/hi/offline"];
 const DEFAULT_OFFLINE_PAGE = "/offline";
 const HINDI_PREFIX = "/hi";

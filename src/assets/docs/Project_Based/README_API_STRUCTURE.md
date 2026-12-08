@@ -111,10 +111,13 @@ Two consequences that catch people out:
 
 ## Shared file storage (`imagekit_files`)
 
-- There is **one** polymorphic file table: `imagekit_files`. Do **not** create a separate join table for product/media relations (no `product_media`, no `product_variant_media`, no `*_media` table). The historical `product_media` join table was removed — if a migration or a `CREATE TABLE …_media` ever appears, treat it as a bug and delete it.
+- There is **one** polymorphic file table: `imagekit_files`. Do **not** create a separate join table for product/media relations (no `product_media`, no `product_variant_media`, no `*_media` table). A `product_media`-style join table is always a bug: if a migration or a `CREATE TABLE …_media` appears, delete it.
 - Every file row already carries `file_purpose` (an ENUM: `product_variant_image`, `category_thumbnail`, `discount_picture`). Use the **existing** `file_purpose` enum to scope queries — do not invent new purposes without adding them to the ENUM first.
 - Variant images are stored directly on `imagekit_files` using three columns together: `file_purpose = 'product_variant_image'` + `entity_type = 'product_variant'` + `entity_id = product_variants.id`. A base product has **no** images — images belong to variants only. Do not attach images to the `products` row or to a product-level entity_type unless the requirement explicitly changes.
-- When you add ownership columns to `imagekit_files`, do it with an `ALTER TABLE` migration that adds `entity_type` and `entity_id` (and a CHECK constraint + index), not by creating a new table. The current migration is `src/lib/Database/Migrations/20261118175244390_imagekit_files_entity.sql`.
+- When you add ownership columns to `imagekit_files`, do it with an `ALTER TABLE` migration that adds `entity_type` and `entity_id` (and a CHECK constraint + index), not by creating a new table. `entity_type` and `entity_id` are declared in
+`src/lib/Database/Migrations/20261125103548610_initial_schema.sql` and mirrored in
+`src/lib/Database/Dump/LATEST_SCHEMA.sql`; a later change adds a new `ALTER` migration
+instead of editing either file.
 - Upload route (`POST /api/manager/product-studio/media`): insert **once** into `imagekit_files` with `file_purpose`, `entity_type`, `entity_id`, `sort_order`, `created_by`, `created_at`. Do not insert twice, and do not leave a second `INSERT` with missing `?` parameters — that fails at runtime.
 - The `sort_order` for a new variant image is `COALESCE(MAX(sort_order), -1) + 1` filtered by `file_purpose` + `entity_type` + `entity_id` (the variant id), computed **before** the INSERT so the generated id can be used if needed.
 - Media queries must select the columns they actually read. If the response maps `variantId`, `sortOrder`, `createdAt`, `fileId`, `id`, `url`, `altText` — the SQL must select each of those (or alias them), and the row interface must extend `RowDataPacket` with all of them. A query that selects only `f.id, f.url, f.alt_text` but then reads `row.variant_id`, `row.sort_order` or `row.created_at` returns `undefined` at runtime.

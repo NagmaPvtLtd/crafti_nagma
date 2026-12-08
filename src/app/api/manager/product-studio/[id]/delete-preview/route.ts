@@ -21,10 +21,22 @@ import { planProductDelete } from "../../../../../../utils/ProductStudio/product
  *
  * @returns {Promise<NextResponse>} `ok` and `impact`
  *
+ * @throws {400} Invalid product reference
  * @throws {401} Unauthorized
  * @throws {403} Forbidden
  * @throws {404} "Product not found"
  * @throws {500} "Could not load the deletion preview"
+ *
+ * @description Workflow:
+ *   1. Initialize server and database connection
+ *   2. Require a manager session (`requireManager`) and answer its refusal as-is
+ *   3. Read `id` from `context.params` and reject a reference shorter than 2 characters
+ *   4. Resolve the product id from the internal id or the readable product code
+ *   5. Plan the deletion with `planProductDelete` - variants, photos, cart rows,
+ *      wishlist saves, reviews, order history and the active-order block flag
+ *   6. Answer 404 when the product or its impact cannot be loaded
+ *   7. Return 200 response with `ok` and `impact`
+ *   8. Release the connection; a thrown plan is logged and answered 500
  */
 export async function GET(
   _req: NextRequest,

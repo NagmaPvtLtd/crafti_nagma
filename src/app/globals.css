@@ -108,37 +108,6 @@ body {
 }
 
 /* ==========================================================================
- * Slot counter — the landing page's customer number rolls like a slot machine
- * when the live order count arrives. Each wheel is a vertical strip of three
- * 0–9 cycles; the keyframes travel from its first digit to the matching digit
- * in the third cycle, so the reel always spins forward.
- * ========================================================================== */
-
-/* The reel glyphs are generated, so the DOM carries only the real number for
- * copy/paste and search engines; assistive tech reads the sr-only value. */
-.slot-cell::before {
-  content: attr(data-digit);
-}
-
-.slot-suffix::before {
-  content: attr(data-suffix);
-}
-
-@theme {
-  --animate-slot-roll: slot-roll 1.15s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
-
-  @keyframes slot-roll {
-    from {
-      transform: translateY(0);
-    }
-
-    to {
-      transform: translateY(calc(var(--slot-to) * 1em));
-    }
-  }
-}
-
-/* ==========================================================================
  * Custom Loader CSS
  * ========================================================================== */
 

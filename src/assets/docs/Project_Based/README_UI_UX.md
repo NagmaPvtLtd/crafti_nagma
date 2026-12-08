@@ -55,7 +55,7 @@ project — it only exists to help the next click.
   placed directly inside `PageWrapper`. Inside it: page heading block (`SectionEyebrow` → `h1` → description *only when it adds something*, see Rule #0), then `<SectionDivider className="my-6" size={11} />`, then the page content.
   - Never use `max-w-5xl`, `max-w-6xl`, `max-w-3xl` or any other width for a page container, and never split a page into multiple `max-w-*` containers — one container encloses the whole page.
   - Narrow widths (`max-w-md`, `max-w-xl`, `max-w-2xl`, …) are only allowed *inside* the page for content blocks: cards, forms, modals, descriptions, empty states.
-  - Reference implementations to copy: `src\app\admin\settings\page.tsx` and `src\app\(components)\Pages\Dashboard\ProfileClient.tsx`.
+  - Reference implementations to copy: `src\app\[locale]\admin\settings\page.tsx` and `src\app\(components)\Pages\Dashboard\ProfileClient.tsx`.
   - The eyebrow is replaced by a `Go back to …` link only when the page is a detail/sub page that needs one; otherwise it stays as the pink `SectionEyebrow`.
 - **All pages must use `PageWrapper`** as their outermost wrapper, with the single `max-w-7xl` container described above. This includes:
   - Admin pages: dashboard, audit-logs, settings (already use it)
@@ -85,7 +85,7 @@ Every search bar in the project uses **one** delay and **one** ending — never 
 
 ## Scrollbar
 
-Scrollbars are visible again (they used to be hidden). The styling lives once, globally, in `src/app/globals.css`:
+Scrollbars are always visible. The styling lives once, globally, in `src/app/globals.css`:
 
 - **Track:** white (`#ffffff`).
 - **Thumb:** pink (`#fb7185`, i.e. rose-400) with rounded ends and a white border so it reads as a floating pill; it deepens to rose-500 (`#f43f5e`) on hover.

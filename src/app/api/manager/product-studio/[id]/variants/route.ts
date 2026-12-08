@@ -141,6 +141,11 @@ interface ExistingValueRow extends RowDataPacket {
  * @throws {401} Unauthorized - No session, role too low, or session without a user id
  * @throws {403} Forbidden - Account not active or no role assigned
  * @throws {404} "Product not found"
+ * @throws {409} `VARIANT_RECREATE_CONFIRMATION_REQUIRED` - outdated variants exist and
+ *               `confirmRecreate` was not sent; the body carries the impact
+ * @throws {409} `VARIANT_RECREATE_BLOCKED` - a variant of this product sits in an order that is
+ *               not `delivered` or `cancelled`; the body carries the impact
+ * @throws {502} ImageKit could not delete the old variants' photos; nothing was changed
  * @throws {500} "Could not generate the variants" - Database failure, or a SKU that could not be
  *               made unique after 60 attempts
  *
@@ -158,21 +163,33 @@ interface ExistingValueRow extends RowDataPacket {
  *       not duplicated inside the request
  *   11. Otherwise build the cartesian product of every option's values
  *   12. Reject an empty combination list or more than 200 combinations
- *   13. Drop combinations whose sorted value-id signature already exists
- *   14. Return 200 early when every selected combination already exists
- *   15. Count the existing variants to continue the sequence
- *   16. Begin a transaction
- *   17. Per new combination: build the label, truncate the name to 255 chars, build the SKU via
+ *   13. Detect the recreate case: at least one stored variant no longer fills one active value
+ *       of every active option (the sticky header above the block explains both modes)
+ *   14. Recreate only: plan the removal with `planVariantRecreate`, answering 404 when the
+ *       product disappears
+ *   15. Recreate only: without `confirmRecreate: true` answer 409
+ *       `VARIANT_RECREATE_CONFIRMATION_REQUIRED` with the impact
+ *   16. Recreate only: answer 409 `VARIANT_RECREATE_BLOCKED` with the impact while any variant
+ *       sits in an order that is not `delivered` or `cancelled`
+ *   17. Recreate only: delete the old variants' ImageKit originals first; any failure answers
+ *       502 and changes nothing
+ *   18. Append-only: drop combinations whose sorted value-id signature already exists
+ *   19. Return 200 early when nothing is left to create
+ *   20. Count the existing variants to continue the sequence
+ *   21. Begin a transaction
+ *   22. Recreate only: delete the old variant rows through `applyVariantRetirement`
+ *   23. Per new combination: build the label, truncate the name to 255 chars, build the SKU via
  *       `buildVariantSku`, retry with a `-N` suffix up to 60 times for uniqueness
- *   18. Insert into `product_variants` as `inactive`, with the copy inherited from the base
+ *   24. Insert into `product_variants` as `inactive`, with the copy inherited from the base
  *       product, `processing_time` snapshotted from `products.processing_time`, `hide_stock = 0`
  *       and both order limits `NULL`
- *   19. Insert the `variant_option_values` rows for the combination
- *   20. Touch `products.updated_at` and commit
- *   21. Write a CREATE / VARIANT audit entry with the generated SKUs, swallowing audit errors
- *   22. Return 201 response with created and skipped counts
- *   23. Roll back on error and return 500
- *   24. Release the connection in `finally`
+ *   25. Insert the `variant_option_values` rows for the combination
+ *   26. Touch `products.updated_at` and commit
+ *   27. Write a CREATE / VARIANT audit entry with the generated SKUs and the deleted count,
+ *       swallowing audit errors
+ *   28. Return 201 response with created, skipped and deleted counts
+ *   29. Roll back on error and return 500
+ *   30. Release the connection in `finally`
  */
 export async function POST(
   req: NextRequest,

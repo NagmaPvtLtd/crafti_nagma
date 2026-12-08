@@ -1,7 +1,7 @@
 # Sessions and password cooldown
 
 Authentication uses one `user_sessions` row per signed-in device. Password login
-cooldown remains part of the same auth flow.
+cooldown is part of the same auth flow.
 
 ## Schema
 
@@ -39,12 +39,11 @@ a device: it works only until the row it names reaches its birthday, and then
 the guard refuses it even if it was used a minute earlier. Nothing else would
 retire a token that is used every day.
 
-**Why this replaced the old rule.** The row used to be pruned by `created_at`
-alone, and only inside a *sign-in* - so a device someone used that morning was
-deleted the moment any other device of the same account signed in after six
-months, and a device with an old row that never signed in again was never
-pruned at all. The rule was both too eager and too lax; activity now decides,
-and the guard enforces exactly what the prune removes.
+**Why activity decides, not the sign-in.** Pruning on `created_at` alone, and only
+inside a *sign-in*, would delete a device someone used that morning the moment any
+other device of the same account signed in after six months - and would never prune a
+device whose old row never signed in again. Activity decides, and the guard enforces
+exactly what the prune removes.
 
 The three numbers and `sessionCutoff()` live in
 `src/utils/Auth/Auth.sessionPolicy.util.ts`, imported by both the sign-in prune
@@ -117,6 +116,28 @@ Files: `src/app/api/auth/[...nextauth]/route.ts`,
 `src/utils/Auth/Auth.requireRole.util.ts`,
 `src/app/api/auth/profile/update/route.ts`, `src/types/User/JWT.types.ts`,
 `src/types/User/UserSession.types.ts`.
+
+## Token freshness (`users.role_version`)
+
+The token carries `role`, `status` and `profile_completed`, and those claims go stale
+the moment an admin changes the account. Every token therefore also carries
+`users.role_version`:
+
+- `PATCH /api/admin/users/[userId]` writes `role_version = role_version + 1` in the
+  same statement that changes `role` or `status`, and deletes that account's
+  `user_sessions` rows. A counter bump, never a timestamp comparison, so clock skew
+  and two changes in the same second cannot look identical.
+- The NextAuth `jwt` callback re-reads `role_version` for the token's user and keeps
+  the token's role/status claims only while the two match. A mismatch rebuilds them
+  from the live row, so a demoted manager holds `customer` powers on the next request.
+- The column is `INT UNSIGNED NOT NULL DEFAULT 0`, sitting directly after `status`
+  (`20261208114742142_role_version.sql`), mirrored in `LATEST_SCHEMA.sql` and typed on
+  `UserRow` / `JWT`.
+- A missing user row leaves the token untouched; a deleted account is refused earlier,
+  because `requireRole` finds no `user_sessions` row for it.
+
+Files: `src/app/api/auth/[...nextauth]/route.ts`,
+`src/app/api/admin/users/[userId]/route.ts`, `src/types/User/JWT.types.ts`.
 
 ## Password cooldown
 
