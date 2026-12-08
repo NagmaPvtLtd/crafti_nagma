@@ -16,6 +16,7 @@ import {
   UserCog,
   Heart,
   LayoutGrid,
+  SlidersHorizontal,
 } from "lucide-react";
 import { UserRole } from "../../../types/User/UserRow.types";
 
@@ -134,6 +135,12 @@ export const MANAGER_LINKS: NavLink[] = [
     label: "Wishlist Trend",
     labelKey: "wishlistTrend",
     icon: TrendingUp,
+  },
+  {
+    href: "/manager/global-values",
+    label: "Global Values",
+    labelKey: "globalValues",
+    icon: SlidersHorizontal,
   },
 ];
 

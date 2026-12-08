@@ -182,7 +182,7 @@ export default function Landing() {
     LANDING_CONTENT;
   const t = useTranslations("home");
 
-  /* Base + completed orders, in slot reels; see useHappyCustomers. */
+  /* Completed orders + offline sales, in slot reels; see useHappyCustomers. */
   const { value: happyCustomers, ready: ordersCounted } = useHappyCustomers();
 
   /* The desktop strip reports whether it has cards; until it does, false keeps
@@ -259,6 +259,7 @@ export default function Landing() {
                   <AnimatedCount
                     value={happyCustomers}
                     animate={ordersCounted}
+                    pending={!ordersCounted}
                     suffix="+"
                     className="font-semibold text-stone-700"
                   />
@@ -360,6 +361,7 @@ export default function Landing() {
                   <AnimatedCount
                     value={happyCustomers}
                     animate={ordersCounted}
+                    pending={!ordersCounted}
                     suffix="+"
                   />
                 }
