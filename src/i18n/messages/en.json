@@ -465,7 +465,19 @@
     "password": "Password",
     "submit": "Login",
     "newUser": "New User?",
-    "signupHint": "Signup with Google today!"
+    "signupHint": "Signup with Google today!",
+    "recover": {
+      "metaTitle": "Confirm it is you — Crafti Nagma",
+      "metaDescription": "Someone tried to sign in to your account several times. Confirm your password, then change it.",
+      "eyebrow": "Account security",
+      "title": "Confirm it is you",
+      "body": "Someone tried to sign in to your account several times. Enter your password to confirm it is you, then change it.",
+      "failed": "Sorry, we could not confirm it is you.",
+      "email": "Email",
+      "password": "Password",
+      "submit": "Confirm and continue",
+      "back": "← Back to login"
+    }
   },
   "about": {
     "metaTitle": "Our Story — Crafti Nagma",
@@ -2115,7 +2127,9 @@
       "googleNote": "You signed up with Google. Set a password to login with email.",
       "currentRequired": "Enter your current password",
       "currentWrong": "Current password is incorrect",
-      "saveFailed": "Could not save changes."
+      "saveFailed": "Could not save changes.",
+      "securityNotice": "Someone tried to sign in to your account several times. Your password still works, but change it now so they cannot get in if they guess it.",
+      "securityNoticeDismiss": "Dismiss"
     },
     "wishlist": {
       "eyebrow": "Saved for later",
