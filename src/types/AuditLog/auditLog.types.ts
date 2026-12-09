@@ -42,7 +42,8 @@ export type AuditEntityType =
   | "TAG"
   | "SYSTEM"
   | "PRODUCT_REVIEW"
-  | "GLOBAL_VALUE";
+  | "GLOBAL_VALUE"
+  | "SUGGESTION";
 
 export interface AuditLogRow extends RowDataPacket {
   id: string;

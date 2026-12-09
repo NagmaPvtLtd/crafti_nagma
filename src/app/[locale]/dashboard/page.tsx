@@ -1,7 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
-import { Heart, Package, TicketPercent, User as UserIcon } from "lucide-react";
+import {
+  Heart,
+  Lightbulb,
+  Package,
+  TicketPercent,
+  User as UserIcon,
+} from "lucide-react";
 
 import PageWrapper from "../../(components)/utils/PageWrapper";
 import {
@@ -40,6 +46,12 @@ const SECTIONS = [
     icon: TicketPercent,
     titleKey: "customOrderTitle",
     bodyKey: "customOrderBody",
+  },
+  {
+    href: "/suggestions",
+    icon: Lightbulb,
+    titleKey: "suggestionsTitle",
+    bodyKey: "suggestionsBody",
   },
 ] as const;
 
