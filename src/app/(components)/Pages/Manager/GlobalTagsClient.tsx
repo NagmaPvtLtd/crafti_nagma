@@ -164,7 +164,7 @@ export default function GlobalTagsClient() {
 
         <SectionDivider className="my-6" size={11} />
 
-        <div className="flex flex-col gap-3 rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm sm:flex-row sm:items-center sm:rounded-3xl sm:p-5">
+        <div className="flex flex-col gap-3 rounded-2xl border border-white/60 backdrop-blur-sm sm:flex-row sm:items-center sm:rounded-3xl">
           <form onSubmit={createTag} className="flex flex-1 gap-2">
             <div className="relative flex-1">
               <Tag className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />

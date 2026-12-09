@@ -58,6 +58,7 @@ export const LOCALE_SCOPED_PREFIXES = [
   "/offline",
   "/cart",
   "/dashboard",
+  "/suggestions",
   "/login",
   "/manager",
   "/admin",

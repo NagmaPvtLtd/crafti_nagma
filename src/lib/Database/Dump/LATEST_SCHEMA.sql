@@ -569,7 +569,8 @@ CREATE TABLE audit_logs (
         'TAG',
         'SYSTEM',
         'PRODUCT_REVIEW',
-        'GLOBAL_VALUE'
+        'GLOBAL_VALUE',
+        'SUGGESTION'
     ) NOT NULL,
     entity_id CHAR(40) DEFAULT NULL,
     description TEXT NOT NULL,
@@ -658,4 +659,28 @@ CREATE TABLE wishlist_items (
     KEY idx_wishlist_variant (variant_id),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE CASCADE
+);
+-- ===========================================================
+-- Suggestions (one-way customer feedback, customers only)
+--
+-- A signed-in customer writes one message and it lands in the admin inbox
+-- as `pending`. The customer is done at that point. `user_id` is required:
+-- a suggestion only exists because an account sent it, and deleting that
+-- account deletes its suggestions (`ON DELETE CASCADE`) instead of leaving
+-- unattributable rows behind. Name, email, phone and picture are read live
+-- from `users`, never copied here.
+-- ===========================================================
+CREATE TABLE suggestions (
+    id CHAR(40) NOT NULL PRIMARY KEY,
+    user_id CHAR(40) NOT NULL,
+    message VARCHAR(2000) NOT NULL,
+    status ENUM('pending', 'considered', 'approved', 'completed') NOT NULL DEFAULT 'pending',
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME DEFAULT NULL,
+    updated_by CHAR(40) DEFAULT NULL,
+    KEY idx_suggestions_status_created (status, created_at),
+    KEY idx_suggestions_created (created_at),
+    KEY idx_suggestions_user_created (user_id, created_at),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
 );
