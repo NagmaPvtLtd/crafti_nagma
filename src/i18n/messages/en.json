@@ -54,6 +54,7 @@
     "myOrders": "My Orders",
     "myProfile": "My Profile",
     "myWishlist": "My Wishlist",
+    "suggestions": "Suggestions",
     "categories": "Categories",
     "collections": "Collections",
     "customOrder": "Custom Order",
@@ -71,6 +72,7 @@
     "globalValues": "Global Values",
     "auditLogs": "Audit Logs",
     "manageDiscounts": "Manage Discounts",
+    "manageSuggestions": "Manage Suggestions",
     "reviewManager": "Review Manager",
     "adminReviews": {
       "eyebrow": "Admin",
@@ -168,6 +170,7 @@
     "terms": "Terms of service",
     "cancellation": "Cancellation & refund",
     "contact": "Contact us",
+    "suggestions": "Suggestions",
     "madeIn": "Made in India",
     "rights": "All rights reserved."
   },
@@ -715,6 +718,11 @@
     "primaryCta": "Browse the collection",
     "secondaryCta": "How it is made"
   },
+  "suggestions": {
+    "metaTitle": "Suggestions — Crafti Nagma",
+    "metaDescription": "Tell Crafti Nagma what you want to see made next — a design, a colour, a page that got in your way. One message, straight to the studio.",
+    "eyebrow": "Share an idea"
+  },
   "admin": {
     "dashboard": {
       "eyebrow": "SUPER ADMIN",
@@ -804,6 +812,52 @@
         "delivered": "Delivered",
         "cancelled": "Cancelled"
       }
+    },
+    "suggestions": {
+      "eyebrow": "Admin",
+      "title": "Manage Suggestions",
+      "desc": "Everything customers have sent, newest first. Change a status whenever you like — the four states do not have to move in order. Nobody is told about a change.",
+      "refresh": "Refresh",
+      "loadFailed": "Could not load the suggestions.",
+      "errorTitle": "Couldn't load the suggestions",
+      "filterAll": "All",
+      "status": {
+        "pending": "Pending",
+        "considered": "Considered",
+        "approved": "Approved",
+        "completed": "Completed"
+      },
+      "searchPlaceholder": "Search message, name, email or phone…",
+      "searchAria": "Search suggestions",
+      "searchTitle": "Search (Enter)",
+      "count": "{count, plural, one {# suggestion} other {# suggestions}}",
+      "pageOf": "Page {page} of {total}",
+      "previous": "Previous",
+      "next": "Next",
+      "noResults": "No suggestions",
+      "emptyTitle": "The inbox is empty",
+      "emptyBody": "Nothing has been sent yet. New suggestions appear here the moment a customer presses send.",
+      "emptyFilteredTitle": "Nothing here",
+      "emptyFilteredBody": "No suggestion matches this filter. Clear it to see the rest of the inbox.",
+      "changeStatus": "Change status",
+      "showMore": "Show more",
+      "showLess": "Show less",
+      "noPhone": "No phone",
+      "statusUpdated": "Status updated",
+      "statusFailed": "Could not change the status.",
+      "unchanged": "Someone else already set that status — reloaded",
+      "sentAt": "Sent {time}",
+      "editedAt": "updated {time}",
+      "deleteAria": "Delete this suggestion",
+      "clearFilters": "Clear filters",
+      "deleteTitle": "Delete suggestion",
+      "deleteBody": "This removes the message for good. The person who sent it will not be told.",
+      "deleteConfirm": "Delete",
+      "deleted": "Suggestion deleted",
+      "deleteFailed": "Could not delete this suggestion.",
+      "cancel": "Cancel",
+      "filterStatus": "Filter by status",
+      "clearSearch": "Clear search"
     },
     "wishlist": {
       "loadFailed": "Failed to load the wishlist trend",
@@ -2104,7 +2158,9 @@
       "profileTitle": "My profile",
       "profileBody": "Your details, addresses and password.",
       "customOrderTitle": "Custom order",
-      "customOrderBody": "Something made only for you."
+      "customOrderBody": "Something made only for you.",
+      "suggestionsTitle": "Suggestions",
+      "suggestionsBody": "An idea you would like us to make."
     },
     "customOrder": {
       "metaTitle": "Custom Order · Crafti Nagma",
@@ -2207,6 +2263,25 @@
       "emptyTitle": "Your wishlist is empty",
       "emptyUnavailableBody": "Everything you saved is sold out or has been retired. We restock often — check back soon.",
       "emptyBody": "Tap the heart on any product to keep it here — your favourites will be waiting for you."
+    },
+    "suggestions": {
+      "back": "Back to my account",
+      "backHome": "Back to home",
+      "title": "Suggestions",
+      "lead": "A design you wish existed, a colour we are missing, a page that got in your way — say it plainly and it reaches the studio.",
+      "guestLead": "Hello, how are you? Tell us what you want to say — every message is read.",
+      "label": "What do you want to say?",
+      "placeholder": "A dupatta in deep indigo, a size we do not make yet, a step that was hard to find…",
+      "counter": "{count} / {max}",
+      "submit": "Submit your Suggestion",
+      "guestSubmit": "Submit your Suggestion",
+      "sending": "Sending…",
+      "tooShort": "Tell us a little more (at least {min} characters).",
+      "tooLong": "Keep it under {max} characters.",
+      "submitFailed": "Could not send your suggestion. Please try again.",
+      "successTitle": "Thank you for your suggestion",
+      "successBody": "We read every message and will look into it carefully.",
+      "sendAnother": "Send another"
     },
     "orders": {
       "eyebrow": "Customer orders",

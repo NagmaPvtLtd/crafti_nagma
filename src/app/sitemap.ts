@@ -50,6 +50,7 @@ const STATIC_ROUTES: {
   { path: "/how-it-is-made", priority: 0.6, changeFrequency: "monthly" },
   { path: "/care-guide", priority: 0.6, changeFrequency: "monthly" },
   { path: "/contact", priority: 0.7, changeFrequency: "monthly" },
+  { path: "/suggestions", priority: 0.5, changeFrequency: "monthly" },
   { path: "/policy/privacy", priority: 0.3, changeFrequency: "monthly" },
   {
     path: "/policy/terms-of-service",

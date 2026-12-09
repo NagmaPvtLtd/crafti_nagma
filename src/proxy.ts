@@ -203,6 +203,16 @@ const RATE_LIMIT_RULES: readonly RateLimitRule[] = [
     blockTimeMs: 60_000,
   },
   {
+    // Sending a suggestion is a write that reaches a human inbox, so it is
+    // metered tighter than the rest of `/api/user` and stays closed while
+    // Redis is down. First match wins, so it sits above the generic rule.
+    prefix: `${API_USER}/suggestions`,
+    maxRequests: 10,
+    windowMs: 60_000,
+    blockTimeMs: 5 * 60_000,
+    fallback: "closed",
+  },
+  {
     prefix: API_USER,
     maxRequests: 250,
     windowMs: 60_000,

@@ -17,6 +17,7 @@ import {
   Heart,
   LayoutGrid,
   SlidersHorizontal,
+  Lightbulb,
 } from "lucide-react";
 import { UserRole } from "../../../types/User/UserRow.types";
 
@@ -67,6 +68,12 @@ export const CUSTOMER_LINKS: NavLink[] = [
     label: "My Wishlist",
     labelKey: "myWishlist",
     icon: Heart,
+  },
+  {
+    href: "/suggestions",
+    label: "Suggestions",
+    labelKey: "suggestions",
+    icon: Lightbulb,
   },
   {
     href: "/categories",
@@ -166,6 +173,12 @@ export const ADMIN_LINKS: NavLink[] = [
     label: "Manage Discounts",
     labelKey: "manageDiscounts",
     icon: TicketPercent,
+  },
+  {
+    href: "/admin/suggestions",
+    label: "Manage Suggestions",
+    labelKey: "manageSuggestions",
+    icon: Lightbulb,
   },
   {
     href: "/admin/reviews",

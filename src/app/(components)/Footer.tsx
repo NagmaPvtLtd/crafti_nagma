@@ -43,6 +43,7 @@ const FOOTER_CONTENT = {
       links: [
         { labelKey: "trackOrder", href: "/dashboard/orders" },
         { labelKey: "contact", href: "/contact" },
+        { labelKey: "suggestions", href: "/suggestions" },
         { labelKey: "cancellation", href: "/policy/cancellation-refund" },
         { labelKey: "emailSupport", href: `mailto:${supportMail}` },
       ],

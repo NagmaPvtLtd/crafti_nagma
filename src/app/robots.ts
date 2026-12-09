@@ -73,7 +73,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/contact"],
+        allow: ["/", "/contact", "/suggestions"],
         disallow: disallowedPaths(),
       },
     ],
