@@ -98,6 +98,20 @@ export function isValidGstin(value: string): boolean {
 
 const PINCODE_REGEX = /^[1-9][0-9]{5}$/;
 
+/**
+ * Six-digit Indian pincode, first digit 1-9.
+ *
+ * Shared by the profile form and the checkout order form so both refuse the
+ * same values; `README_TYPESAFETY` forbids a second copy of the rule.
+ */
+export const indianPincodeSchema = z
+  .string()
+  .trim()
+  .min(1, "Postal code is required")
+  .refine((v) => PINCODE_REGEX.test(v), {
+    message: "Enter a valid 6-digit pincode",
+  });
+
 function requiredText(label: string, max: number) {
   return z
     .string()
@@ -117,13 +131,7 @@ export const profileUpdateSchema = z
     landmark: requiredText("Landmark", 255),
     city: requiredText("City", 100),
     state: requiredText("State", 100),
-    postal_code: z
-      .string()
-      .trim()
-      .min(1, "Postal code is required")
-      .refine((v) => PINCODE_REGEX.test(v), {
-        message: "Enter a valid 6-digit pincode",
-      }),
+    postal_code: indianPincodeSchema,
 
     company_name: z.string().trim().max(255).optional().default(""),
     gstin: z

@@ -448,7 +448,7 @@ function EditForm({
             }
             autoComplete="tel-national"
             maxLength={10}
-            placeholder="9876543210"
+            placeholder="123456"
             className="pl-10"
             invalid={Boolean(errors.phone)}
           />
