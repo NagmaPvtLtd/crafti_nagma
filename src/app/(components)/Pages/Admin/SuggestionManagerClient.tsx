@@ -3,7 +3,8 @@
 import axios from "axios";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
-import { Inbox, RefreshCw, Search, Trash2, ChevronDown, ChevronUp, MoveRight, MoveDown, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Inbox, RefreshCw, Search, Trash2, ChevronDown, ChevronUp, MoveRight, Check, X } from "lucide-react";
 import toast from "react-hot-toast";
 
 import getApiErrorMessage from "../../../../utils/Auth/Auth.axiosErrorHelper.util";
@@ -329,7 +330,7 @@ export default function SuggestionManagerClient() {
         </div>
 
         {/* Filters card */}
-        <div className="mt-5 rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-5">
+        <div className="mt-5 rounded-2xl border border-white/60 backdrop-blur-sm sm:rounded-3xl">
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
             <form
               onSubmit={(event) => {
@@ -547,6 +548,7 @@ function SuggestionRow({
   const t = useTranslations("admin.suggestions");
   const submitter = suggestion.submitter;
   const longMessage = suggestion.message.length > 240;
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   return (
     <li className="px-3 py-4 sm:px-5">
@@ -589,41 +591,20 @@ function SuggestionRow({
         </div>
 
         <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-start">
-          {/* Mobile: the four states run top to bottom at the top right.
-              Desktop: this block stays hidden; the strip under the message
-              carries it horizontally instead. */}
-          <div
-            role="group"
+          {/* Mobile: one pill shows the current status. A tap opens the
+              bottom sheet below. Desktop uses the chip strip. */}
+          <button
+            type="button"
+            onClick={() => setSheetOpen(true)}
+            disabled={busy}
+            aria-haspopup="dialog"
+            aria-expanded={sheetOpen}
             aria-label={t("changeStatus")}
-            className="flex flex-col items-center gap-1 sm:hidden"
+            className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors focus:ring-1 focus:ring-rose-300 focus:outline-none disabled:cursor-not-allowed disabled:opacity-70 sm:hidden ${STATUS_STYLES[suggestion.status]}`}
           >
-            {STATUS_ORDER.map((value, index) => {
-              const active = suggestion.status === value;
-              return (
-                <span key={value} className="flex flex-col items-center gap-1">
-                  {index > 0 && (
-                    <MoveDown
-                      aria-hidden
-                      className="h-3 w-3 shrink-0 text-stone-300"
-                    />
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => onStatusChange(value)}
-                    disabled={busy || active}
-                    aria-pressed={active}
-                    className={`inline-flex shrink-0 cursor-pointer items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors focus:outline-none focus:ring-1 focus:ring-rose-300 disabled:cursor-not-allowed disabled:opacity-70 ${
-                      active
-                        ? STATUS_STYLES[value] + " shadow-sm"
-                        : STATUS_IDLE_CLASS
-                    }`}
-                  >
-                    {t(`status.${value}`)}
-                  </button>
-                </span>
-              );
-            })}
-          </div>
+            {t(`status.${suggestion.status}`)}
+            <ChevronDown aria-hidden className="h-3 w-3" />
+          </button>
 
           <button
             type="button"
@@ -682,7 +663,7 @@ function SuggestionRow({
 
       {/* All four states, left to right, arrow between each pair. Any chip can
           be tapped, in any order — there is no lock. Desktop only: on mobile
-          the same chips run top to bottom at the top right of the row. */}
+          the status pill opens the bottom sheet instead. */}
       <div
         role="group"
         aria-label={t("changeStatus")}
@@ -705,7 +686,7 @@ function SuggestionRow({
                 aria-pressed={active}
                 className={`inline-flex shrink-0 cursor-pointer items-center rounded-full border px-2.5 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors focus:outline-none focus:ring-1 focus:ring-rose-300 disabled:cursor-not-allowed disabled:opacity-70 sm:px-3 sm:py-1 ${
                   active
-                    ? STATUS_STYLES[value] + " shadow-sm"
+                    ? STATUS_STYLES[value]
                     : STATUS_IDLE_CLASS
                 }`}
               >
@@ -715,7 +696,87 @@ function SuggestionRow({
           );
         })}
       </div>
+      {/* Mobile status picker, like SearchPriceModal: full-screen light
+          backdrop, box in the middle. Portal so the list cannot clip it. */}
+      {sheetOpen && typeof document !== "undefined" && createPortal(
+        <StatusModal
+          current={suggestion.status}
+          busy={busy}
+          title={t("changeStatus")}
+          closeLabel={t("close")}
+          onClose={() => setSheetOpen(false)}
+          onSelect={(next) => { onStatusChange(next); setSheetOpen(false); }}
+          deleteLabel={t("deleteTitle")}
+          onDelete={() => { setSheetOpen(false); onDelete(); }}
+        />,
+        document.body,
+      )}
     </li>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Mobile status modal                                                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Full-screen light backdrop with a box in the middle — the same shell as
+ * `SearchPriceModal`. The four statuses are large tap targets; the current
+ * one is coloured and ticked, and tapping another one writes it and closes.
+ */
+function StatusModal({
+  current,
+  busy,
+  title,
+  closeLabel,
+  deleteLabel,
+  onClose,
+  onSelect,
+  onDelete,
+}: {
+  current: SuggestionStatus;
+  busy: boolean;
+  title: string;
+  closeLabel: string;
+  deleteLabel: string;
+  onClose: () => void;
+  onSelect: (next: SuggestionStatus) => void;
+  onDelete: () => void;
+}) {
+  const t = useTranslations("admin.suggestions");
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
+    return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", onKey); };
+  }, [onClose]);
+
+  return (
+    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-80 flex items-center justify-center bg-white/80 p-4 sm:hidden" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="w-full max-w-md rounded-3xl bg-white p-5 shadow-2xl shadow-stone-900/20 ring-1 ring-stone-200 sm:p-6">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold text-stone-900">{title}</h2>
+          <button type="button" onClick={onClose} aria-label={closeLabel} className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-stone-400 transition-colors hover:bg-stone-100 hover:text-stone-700"><X className="h-4 w-4" /></button>
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          {STATUS_ORDER.map((value) => {
+            const active = current === value;
+            return (
+              <button key={value} type="button" disabled={busy || active} aria-pressed={active} onClick={() => onSelect(value)} className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-2xl border px-3 py-3.5 text-sm font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed ${active ? STATUS_STYLES[value] : STATUS_IDLE_CLASS}`}>
+                {active && <Check aria-hidden className="h-4 w-4 shrink-0" />}
+                {t(`status.${value}`)}
+              </button>
+            );
+          })}
+          <button type="button" disabled={busy} onClick={onDelete} className="col-span-2 flex cursor-pointer items-center justify-center gap-2 rounded-2xl border border-rose-200/70 bg-rose-50/60 px-3 py-3.5 text-sm font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50">
+            <Trash2 aria-hidden className="h-4 w-4 shrink-0" />
+            {deleteLabel}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 

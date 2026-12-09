@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import type { RowDataPacket } from "mysql2/promise";
 
 import { getPool } from "../../../../lib/Database/main.db";
-import { requireAuth } from "../../../../utils/Auth/Auth.requireRole.util";
+import { requireOnlyRole } from "../../../../utils/Auth/Auth.requireRole.util";
 import {
   apiError,
   invalidInput,
@@ -50,11 +50,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * @throws {401} Unauthorized - no session, or a session without a user id
  * @throws {401} Your session is no longer active. Please sign in again. - revoked session
  * @throws {403} Account is not active - banned or suspended account
+ * @throws {403} Forbidden - a manager, admin or super_admin cannot send a suggestion (customer only); the body explains why
  * @throws {429} DAILY_LIMIT - ten suggestions were already sent in the last 24 hours
  * @throws {500} SUGGESTION_FAILED - a database query failed
  *
  * @description Workflow:
- *   1. Require any active signed-in user and read the trusted user id
+ *   1. Require a signed-in user with ONLY the `customer` role and read the trusted user id (staff cannot send a suggestion)
  *   2. Parse the body with `suggestionCreateSchema` and reject anything else
  *   3. Count the rows this account stored in the last 24 hours and answer 429 at the cap
  *   4. Insert one `pending` row with a prefixed ULID and the current UTC timestamp
@@ -65,7 +66,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  *       with the row after sending it. Do not add one without a product decision.
  */
 export async function POST(req: NextRequest) {
-  const guard = await requireAuth({ label: "POST /api/user/suggestions" });
+  const guard = await requireOnlyRole(["customer"], {
+    label: "POST /api/user/suggestions",
+    forbiddenMessage:
+      "Only customer accounts can send a suggestion. Manager, admin and super admin accounts cannot send suggestions.",
+  });
   if (!guard.ok) return guard.response;
 
   const userId = (guard.session.user.id ?? "").trim();

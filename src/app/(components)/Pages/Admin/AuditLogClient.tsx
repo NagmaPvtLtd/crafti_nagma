@@ -272,7 +272,7 @@ export default function AdminAuditLogsClient() {
         </div>
 
         {/* Filters card */}
-        <div className="mt-5 rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-5">
+        <div className="mt-5 rounded-2xl border border-white/60 backdrop-blur-sm sm:rounded-3xl">
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
             <form
               onSubmit={(event) => {

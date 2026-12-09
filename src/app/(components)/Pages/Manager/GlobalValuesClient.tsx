@@ -170,7 +170,7 @@ export default function GlobalValuesClient() {
 
         <SectionDivider className="my-6" size={11} />
 
-        <div className="flex flex-col gap-3 rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm sm:flex-row sm:items-center sm:rounded-3xl sm:p-5">
+        <div className="flex flex-col gap-3 rounded-2xl border border-white/60 backdrop-blur-sm sm:flex-row sm:items-center sm:rounded-3xl">
           <button
             type="button"
             onClick={openCreate}

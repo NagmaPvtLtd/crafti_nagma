@@ -274,7 +274,7 @@ export default function UserManagerClient() {
         </div>
 
         {/* Summary + filters */}
-        <div className="mt-5 rounded-2xl  py-4  sm:rounded-3xl sm:py-5">
+        <div className="mt-5 rounded-2xl sm:rounded-3xl">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2 rounded-full border border-rose-200/70 bg-rose-50/60 px-3 py-1 text-xs font-semibold text-rose-600">
               <UserCog className="h-3.5 w-3.5" />
