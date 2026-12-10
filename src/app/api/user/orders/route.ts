@@ -1,0 +1,390 @@
+import type { RowDataPacket } from "mysql2/promise";
+
+import { getPool } from "../../../../lib/Database/main.db";
+import { auditLog } from "../../../../services/AuditLog.service";
+import { setting } from "../../../../services/Setting.service";
+import type { PlaceOrderResponse } from "../../../../types/Order/Order.types";
+import { apiError, noStore } from "../../../../utils/Api/apiResponse.util";
+import { requireAuth } from "../../../../utils/Auth/Auth.requireRole.util";
+import { resolveUserCart, touchCart } from "../../../../utils/Cart/cart.util";
+import { availableUnits } from "../../../../utils/Cart/stockAvailability.util";
+import { toNumber } from "../../../../utils/Formator/toNumber.util";
+import { generateULID } from "../../../../utils/generateULID.util";
+import { snapshotOrderItemCategories } from "../../../../utils/Order/orderSnapshot.util";
+import { loadUserOrders } from "../../../../utils/Order/orders.util";
+import { effectiveStockSql } from "../../../../utils/ProductStudio/productStudio.stock.util";
+import {
+  missingCheckoutProfileFields,
+  type CheckoutProfileField,
+} from "../../../../utils/Profile/profileCheckout.util";
+import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.util";
+
+/* -------------------------------------------------------------------------- */
+/*  POST /api/user/orders — place the active cart as an order                 */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Places the signed-in user's cart as an order, after the profile gate passes.
+ *
+ * @async
+ * @function POST
+ * @description Turns the active cart into one `orders` row plus one `order_items`
+ *              snapshot per line. The profile gate runs first: while any checkout
+ *              field is empty the handler writes nothing and answers 409
+ *              `PROFILE_INCOMPLETE` with the list of missing fields, which the
+ *              cart UI uses to ask only for what is left. A cart with no buyable
+ *              line is refused, and so is a cart that still holds a line whose
+ *              variant was switched off or went out of stock. Prices, names and
+ *              SKUs are copied from `product_variants` inside the same
+ *              transaction, the product's categories are snapshotted onto each
+ *              line, and the cart is emptied once the order is committed.
+ *              Stock is not a ceiling (the maker reviews every order before
+ *              payment), so placement does not change `product_variants.stock`.
+ *
+ * @returns {Promise<NextResponse>} `no-store` JSON response with:
+ *   - ok: always `true`
+ *   - orderId: the new `orders.id`
+ *   - orderNumber: the human-readable order number
+ *   - total: the order total in rupees
+ *
+ * @throws {401} Unauthorized - No session, inactive account, or no session id
+ * @throws {403} `PLACE_ORDER_CLOSED` - The `backend:place_order` toggle is off; no order is placed
+ * @throws {404} `PROFILE_NOT_FOUND` - The session id no longer exists in `users`
+ * @throws {400} `CART_EMPTY` - The user has no cart, or no buyable line in it
+ * @throws {409} `PROFILE_INCOMPLETE` - A checkout profile field is still empty; `missing` lists them
+ * @throws {409} `CART_UNAVAILABLE` - A line's variant is inactive or out of stock
+ * @throws {500} Database failure while reading the profile, cart or order tables
+ *
+ * @description Workflow:
+ *   1. Authenticate the request with `requireAuth()` and read the trusted user id
+ *   2. Check the `backend:place_order` toggle; answer 403 `PLACE_ORDER_CLOSED` when it is off
+ *   3. Initialize the database pool and take a connection
+ *   4. Select the eight checkout fields plus `landmark` from `users`
+ *   5. Answer 409 `PROFILE_INCOMPLETE` with `missingCheckoutProfileFields()` when a field is empty
+ *   6. Resolve the active cart without creating one; answer 400 `CART_EMPTY` when it is absent
+ *   7. Begin the transaction
+ *   8. Lock and read the cart lines joined to `product_variants` and `products`
+ *   9. Answer 409 `CART_UNAVAILABLE` when a line's variant is inactive, hidden or out of stock
+ *   10. Sum the line totals into `subtotal`; `total` equals it because delivery and discount are 0
+ *   11. Insert the `orders` row (`pending` / `pending`, shipping columns from the profile)
+ *   12. Insert one `order_items` row per line with the price, name and SKU snapshot
+ *   13. Copy each product's categories with `snapshotOrderItemCategories()`
+ *   14. Delete the cart lines and bump `carts.updated_at` with `touchCart()`
+ *   15. Commit
+ *   16. Write an ORDER_CREATED / ORDER audit row, swallowing any audit error
+ *   17. Return 201 `no-store` response with the order id, number and total
+ *   18. Roll back and release the connection on error
+ */
+export async function POST() {
+  const guard = await requireAuth({ label: "POST /api/user/orders" });
+  if (!guard.ok) return guard.response;
+
+  const userId = guard.session.user.id;
+  if (!userId) {
+    return apiError(401, "UNAUTHORIZED", "Sign in to place an order");
+  }
+
+  const pool = await getPool();
+
+  /* Place-order gate: the `backend:place_order` toggle must be ON. The row
+     is auto-created with default `false` on first check, so orders stay
+     closed until a super admin turns the toggle on in settings. */
+  const placeOrder = await setting.isBackendPlaceOrder(pool);
+  console.log(
+    `[ORDERS - POST] ➤ toggle "${placeOrder.name}" = ${placeOrder.value}`,
+  );
+  if (!placeOrder.value) {
+    return apiError(
+      403,
+      "PLACE_ORDER_CLOSED",
+      "Placing orders is currently closed",
+    );
+  }
+
+  const conn = await pool.getConnection();
+
+  try {
+    const [profileRows] = await conn.query<CheckoutProfileRow[]>(
+      `SELECT first_name, last_name, phone, email,
+              address_line_1, address_line_2, landmark,
+              city, state, postal_code, country
+         FROM users
+        WHERE id = ?
+        LIMIT 1`,
+      [userId],
+    );
+
+    const profile = profileRows[0];
+    if (!profile) {
+      return apiError(
+        404,
+        "PROFILE_NOT_FOUND",
+        "Your account could not be found",
+      );
+    }
+
+    const missing: CheckoutProfileField[] =
+      missingCheckoutProfileFields(profile);
+    if (missing.length > 0) {
+      return noStore(
+        {
+          error:
+            "Add the missing details to your profile before placing the order",
+          code: "PROFILE_INCOMPLETE",
+          missing,
+        },
+        { status: 409 },
+      );
+    }
+
+    const cartId = await resolveUserCart(conn, userId, false);
+    if (!cartId) {
+      return apiError(400, "CART_EMPTY", "Your cart is empty");
+    }
+
+    await conn.beginTransaction();
+
+    const [lineRows] = await conn.query<OrderLineRow[]>(
+      `SELECT ci.variant_id,
+              ci.quantity,
+              v.product_id,
+              v.sku,
+              v.name AS variant_name,
+              v.price,
+              ${effectiveStockSql("v")} AS stock,
+              v.hide_stock,
+              v.status,
+              p.name AS product_name
+         FROM cart_items ci
+         JOIN product_variants v ON v.id = ci.variant_id
+         JOIN products p ON p.id = v.product_id
+        WHERE ci.cart_id = ?
+        ORDER BY ci.created_at ASC, ci.id ASC
+        FOR UPDATE`,
+      [cartId],
+    );
+
+    if (lineRows.length === 0) {
+      await conn.rollback();
+      return apiError(400, "CART_EMPTY", "Your cart is empty");
+    }
+
+    const unavailable = lineRows.filter((row) => {
+      const status: "active" | "inactive" =
+        row.status === "inactive" ? "inactive" : "active";
+      return (
+        availableUnits({
+          stock: Number(row.stock ?? 0),
+          hideStock: Boolean(row.hide_stock),
+          status,
+        }) <= 0
+      );
+    });
+
+    if (unavailable.length > 0) {
+      await conn.rollback();
+      return apiError(
+        409,
+        "CART_UNAVAILABLE",
+        `Remove the unavailable item${unavailable.length > 1 ? "s" : ""} from your cart first`,
+      );
+    }
+
+    const orderId = generateULID("ord");
+    const orderNumber = generateULID({ prefix: "ORD", monotonic: true });
+    const now = getCurrentDateTime();
+
+    let subtotal = 0;
+    const snapshots = lineRows.map((row) => {
+      const price = toNumber(row.price) ?? 0;
+      const quantity = Number(row.quantity ?? 0);
+      const lineTotal = Number((price * quantity).toFixed(2));
+      subtotal += lineTotal;
+
+      return { row, price, quantity, lineTotal };
+    });
+
+    const total = Number(subtotal.toFixed(2));
+
+    await conn.execute(
+      `INSERT INTO orders
+              (id, order_number, user_id,
+               shipping_first_name, shipping_last_name, shipping_phone, shipping_email,
+               shipping_address_line_1, shipping_address_line_2, shipping_landmark,
+               shipping_city, shipping_state, shipping_postal_code, shipping_country,
+               subtotal, delivery_charges, discount, total,
+               order_status, payment_status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, 'pending', 'pending', ?)`,
+      [
+        orderId,
+        orderNumber,
+        userId,
+        profile.first_name,
+        profile.last_name || null,
+        profile.phone,
+        profile.email,
+        profile.address_line_1,
+        profile.address_line_2 || null,
+        profile.landmark || null,
+        profile.city,
+        profile.state,
+        profile.postal_code,
+        profile.country || "India",
+        total,
+        total,
+        now,
+      ],
+    );
+
+    for (const { row, price, quantity, lineTotal } of snapshots) {
+      const orderItemId = generateULID("oit");
+
+      await conn.execute(
+        `INSERT INTO order_items
+                (id, order_id, product_id, variant_id,
+                 product_name, variant_name, sku, price, quantity, total, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          orderItemId,
+          orderId,
+          row.product_id,
+          row.variant_id,
+          row.product_name,
+          row.variant_name?.trim() || null,
+          row.sku,
+          price,
+          quantity,
+          lineTotal,
+          now,
+        ],
+      );
+
+      await snapshotOrderItemCategories(conn, orderItemId, row.product_id, now);
+    }
+
+    await conn.execute(`DELETE FROM cart_items WHERE cart_id = ?`, [cartId]);
+    await touchCart(conn, cartId, now);
+
+    await conn.commit();
+
+    try {
+      await auditLog.log(pool, {
+        userId,
+        action: "ORDER_CREATED",
+        entityType: "ORDER",
+        entityId: orderId,
+        description: `Order ${orderNumber} placed. [id=${orderId}, items=${snapshots.length}, total=${total}]`,
+        metadata: { orderNumber, lines: snapshots.length, total },
+      });
+    } catch {
+      /* audit must never break the response */
+    }
+
+    const payload: PlaceOrderResponse = {
+      ok: true,
+      orderId,
+      orderNumber,
+      total,
+    };
+
+    return noStore(payload, { status: 201 });
+  } catch (err) {
+    try {
+      await conn.rollback();
+    } catch {
+      /* the transaction may already be closed - the original error matters */
+    }
+    console.error("[ORDERS - POST]", err);
+    return apiError(500, "SERVER_ERROR", "Could not place your order");
+  } finally {
+    conn.release();
+  }
+}
+
+/** The profile columns the order copies into its shipping snapshot. */
+interface CheckoutProfileRow extends RowDataPacket {
+  first_name: string;
+  last_name: string | null;
+  phone: string | null;
+  email: string;
+  address_line_1: string | null;
+  address_line_2: string | null;
+  landmark: string | null;
+  city: string | null;
+  state: string | null;
+  postal_code: string | null;
+  country: string | null;
+}
+
+/** One locked cart line with what the order item snapshot needs. */
+interface OrderLineRow extends RowDataPacket {
+  variant_id: string;
+  product_id: string;
+  quantity: number | string;
+  sku: string;
+  variant_name: string | null;
+  product_name: string;
+  price: number | string;
+  stock: number | string;
+  hide_stock: number | boolean;
+  status: "active" | "inactive";
+}
+
+/* -------------------------------------------------------------------------- */
+/*  GET /api/user/orders — the shopper's own order list                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Lists the signed-in shopper's orders, newest first, with every line.
+ *
+ * @async
+ * @function GET
+ * @description Reads `orders` joined to `order_items`, `product_variants` and
+ *              `products` for the trusted session user only. The variant and
+ *              product joins are optional by design: a deleted or deactivated
+ *              piece must not hide a past order, so its name, SKU and price come
+ *              from the `order_items` snapshot instead. Each line carries a
+ *              `state` (`available`, `unavailable`, `deleted`) so the page can
+ *              explain why it can no longer be opened. Photos fall back from the
+ *              variant's first photo to the product's first photo, and the whole
+ *              response is `no-store` because it is per-shopper history.
+ *
+ * @returns {Promise<NextResponse>} `no-store` JSON response with:
+ *   - ok: always `true`
+ *   - orders: newest first; each has `id`, `orderNumber`, `placedAt`,
+ *             `orderStatus`, `paymentStatus`, `subtotal`, `total`, `itemCount`,
+ *             `quantity`, `shipping` and `items` (`productName`, `variantName`,
+ *             `sku`, `imageUrl`, `price`, `quantity`, `total`, `state`, `reason`)
+ *
+ * @throws {401} Unauthorized - No session, inactive account, or no session id
+ * @throws {500} `SERVER_ERROR` - Database failure while reading the order tables
+ *
+ * @description Workflow:
+ *   1. Authenticate the request with `requireAuth()` and read the trusted user id
+ *   2. Initialize the database pool with `getPool()` and take a connection
+ *   3. Load the orders and their lines with `loadUserOrders(conn, userId)`
+ *   4. Return 200 `no-store` response with `{ ok, orders }`
+ *   5. Release the connection in `finally`
+ */
+export async function GET() {
+  const guard = await requireAuth({ label: "GET /api/user/orders" });
+  if (!guard.ok) return guard.response;
+
+  const userId = guard.session.user.id;
+  if (!userId) {
+    return apiError(401, "UNAUTHORIZED", "Sign in to see your orders");
+  }
+
+  const pool = await getPool();
+  const conn = await pool.getConnection();
+
+  try {
+    const payload = await loadUserOrders(conn, userId);
+    return noStore(payload);
+  } catch (err) {
+    console.error("[ORDERS - GET]", err);
+    return apiError(500, "SERVER_ERROR", "Could not load your orders");
+  } finally {
+    conn.release();
+  }
+}

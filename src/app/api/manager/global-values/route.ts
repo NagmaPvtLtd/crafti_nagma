@@ -214,10 +214,9 @@ export async function POST(req: NextRequest) {
 
     await conn.query(
       `INSERT INTO global_values
-         (id, title, description, value, is_active,
-          created_by, updated_by, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, NULL, ?, NULL)`,
-      [id, title, description, value, isActive, managerId, now],
+         (id, title, description, value, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, NULL)`,
+      [id, title, description, value, isActive, now],
     );
 
     try {

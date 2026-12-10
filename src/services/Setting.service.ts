@@ -37,7 +37,11 @@ import { RedisKeyService } from "./RedisKey.service";
  *                                         cacheable.
  *    Redis map cold                     → full DB load, rebuild map from
  *                                         cacheable rows, return value.
- *    Field absent everywhere            → false (fail-safe).
+ *    Field absent in Redis and DB        → for backend keys, create the
+ *                                         row with its default, cache it
+ *                                         when cacheable, return the
+ *                                         default value.
+ *    Field absent everywhere (others)   → false (fail-safe).
  *
  *  Write path
  *  ----------
@@ -62,6 +66,60 @@ import { RedisKeyService } from "./RedisKey.service";
 type SettingMap = Record<string, SettingResult>;
 
 export type SettingActiveResult = boolean | null;
+
+/**
+ * One backend setting key and the value it gets when the row does not
+ * exist yet in the database.
+ */
+export interface BackendSettingKey {
+  /** The key name stored in `setting_toggle.field_name`. */
+  name: string;
+  /** Value used when the row is created for the first time. */
+  defaultValue: boolean;
+  /** Whether the row is cached in Redis. */
+  saveInRedis: boolean;
+}
+
+/**
+ * The value a backend setting check returns.
+ *
+ * `name` is the key name. `value` is the toggle state: `true` when the
+ * gate is on, `false` when it is off.
+ */
+export interface BackendSettingResult {
+  name: string;
+  value: boolean;
+}
+
+/**
+ * Keys of the backend login gates, stored in `setting_toggle`.
+ *
+ * Keep every gate key here, with its default value. Do not write the key
+ * string in a route. Call the named method instead, for example:
+ *
+ *     const gate = await setting.isBackendNobodyCanLogin(pool);
+ *     console.log(gate.name, gate.value);
+ */
+export const BACKEND_SETTING_KEYS = {
+  NOBODY_CAN_LOGIN: {
+    name: "backend:nobody_can_login",
+    defaultValue: false,
+    saveInRedis: true,
+  },
+  NEW_USER_NOT_ALLOWED_TO_LOGIN: {
+    name: "backend:new_user_not_allowed_to_login",
+    defaultValue: false,
+    saveInRedis: true,
+  },
+  PLACE_ORDER: {
+    name: "backend:place_order",
+    defaultValue: false,
+    saveInRedis: true,
+  },
+} as const satisfies Record<string, BackendSettingKey>;
+
+export type BackendSettingKeyName =
+  (typeof BACKEND_SETTING_KEYS)[keyof typeof BACKEND_SETTING_KEYS]["name"];
 
 export class SettingService {
   /* ------------------------------------------------------------------ */
@@ -133,6 +191,103 @@ export class SettingService {
     }
 
     return hit ? hit.active : null;
+  }
+
+  /**
+   * Reads one backend setting. The returned object carries the key name
+   * and its value, so callers never hardcode the key in a log line.
+   *
+   * Read order:
+   *
+   *   1. Redis map, when the key is present there.
+   *   2. Database row.
+   *   3. Row does not exist → create it with the default value from
+   *      `BACKEND_SETTING_KEYS`, cache it when `saveInRedis` is `true`,
+   *      and return the default.
+   *
+   * @param db   A query executor (pool or connection).
+   * @param key  One entry of `BACKEND_SETTING_KEYS`.
+   * @returns    `{ name, value }` — the key name and the toggle state.
+   */
+  async getBackendSetting(
+    db: DbExecutor,
+    key: BackendSettingKey,
+  ): Promise<BackendSettingResult> {
+    const value = await this.isActive(db, key.name);
+
+    if (value !== null) {
+      return { name: key.name, value };
+    }
+
+    const created = await this.createMissingBackendSetting(db, key);
+    return { name: key.name, value: created };
+  }
+
+  /**
+   * Checks the `backend:nobody_can_login` gate.
+   *
+   * @returns `{ name, value }` — `value` is `true` when the gate is on,
+   *          `false` when it is off.
+   */
+  async isBackendNobodyCanLogin(
+    db: DbExecutor,
+  ): Promise<BackendSettingResult> {
+    return this.getBackendSetting(db, BACKEND_SETTING_KEYS.NOBODY_CAN_LOGIN);
+  }
+
+  /**
+   * Checks the `backend:new_user_not_allowed_to_login` gate.
+   *
+   * @returns `{ name, value }` — `value` is `true` when the gate is on,
+   *          `false` when it is off.
+   */
+  async isBackendNewUserNotAllowedToLogin(
+    db: DbExecutor,
+  ): Promise<BackendSettingResult> {
+    return this.getBackendSetting(
+      db,
+      BACKEND_SETTING_KEYS.NEW_USER_NOT_ALLOWED_TO_LOGIN,
+    );
+  }
+
+  /**
+   * Checks the `backend:place_order` gate.
+   *
+   * @returns `{ name, value }` — `value` is `true` when placing an order
+   *          is allowed, `false` when it is not.
+   */
+  async isBackendPlaceOrder(
+    db: DbExecutor,
+  ): Promise<BackendSettingResult> {
+    return this.getBackendSetting(db, BACKEND_SETTING_KEYS.PLACE_ORDER);
+  }
+
+  /**
+   * Creates one missing backend setting row with its default value.
+   *
+   * `INSERT IGNORE` keeps it safe when two requests create the same row
+   * at the same time. The row is then read back, so the returned value
+   * always comes from the database.
+   *
+   * @param db   A query executor (pool or connection).
+   * @param key  One entry of `BACKEND_SETTING_KEYS`.
+   * @returns    The value now stored for the key.
+   */
+  private async createMissingBackendSetting(
+    db: DbExecutor,
+    key: BackendSettingKey,
+  ): Promise<boolean> {
+    await db.query(
+      `INSERT IGNORE INTO setting_toggle (field_name, active, save_in_redis)
+       VALUES (?, ?, ?)`,
+      [key.name, key.defaultValue, key.saveInRedis],
+    );
+
+    const row = await this.loadOne(db, key.name);
+    if (!row) return key.defaultValue;
+
+    if (row.save_in_redis) await this.mergeIntoCache(key.name, row);
+    return row.active;
   }
 
   /* ------------------------------------------------------------------ */

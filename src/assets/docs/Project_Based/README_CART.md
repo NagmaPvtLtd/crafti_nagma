@@ -33,7 +33,7 @@ cart_items (id, cart_id, variant_id, quantity, personalization_data, …)
 | Where                       | Guest                              | Signed in              |
 | --------------------------- | ---------------------------------- | ---------------------- |
 | `POST /api/user/cart/items` | 401 from `src/proxy.ts`            | Adds / increments      |
-| `GET /api/user/cart`        | 401                                | Cart + items + summary |
+| `GET /api/user/cart`        | 200, empty cart                    | Cart + items + summary |
 | `/cart` page                | 307 → `/login?callbackUrl=%2Fcart` | Renders the cart       |
 
 `CollectionProduct.tsx` reacts to the 401 by navigating to
@@ -69,11 +69,16 @@ The product page reads two query params on mount:
 
 All live under `/api/user/cart` — already guarded by `src/proxy.ts` (401 JSON for
 guests), and each handler calls `requireAuth()` so it has a trusted
-`session.user.id`. Responses are `Cache-Control: no-store`.
+`session.user.id`. The one exception is `GET /api/user/cart`: `src/proxy.ts` lets
+a guest `GET` through and the handler answers 200 with the empty payload
+(`{ ok: true, items: [], summary: { itemCount: 0, quantity: 0, subtotal: 0 } }`)
+instead of a 401, so storefront widgets that poll the cart never hit a bad
+request. Mutations (`POST` / `PATCH` / `DELETE`) stay 401 for guests. Responses
+are `Cache-Control: no-store`.
 
 | Endpoint                                  | Behaviour                                                                                                                             | Errors                                                                                                                                |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/user/cart`                      | Creates the active cart lazily; returns items + summary. A brand-new user gets an empty cart, never a 404.                            | 401, 500                                                                                                                              |
+| `GET /api/user/cart`                      | Creates the active cart lazily; returns items + summary. A brand-new user gets an empty cart, never a 404. A guest gets the same empty cart with 200, not a 401. | 403, 500 (guest: none — 200 empty)                                                                                                     |
 | `POST /api/user/cart/items`               | Body `{ variantId, quantity? }`. Adds a new line or increments the existing one.                                                      | 400 validation, 400 `"Out of stock"`, 400 min/max order messages, 409 missing/inactive/hidden variant, 401, 500                       |
 | `PATCH /api/user/cart/items/[variantId]`  | Body `{ quantity }` 0–100. `0` deletes the line. Setting 1–100 is **not** stock-capped, but must respect the variant's min/max order. | 400 validation, 404 line not in cart, 409 missing/inactive/hidden variant, 400 `"Out of stock"`, 400 min/max order messages, 401, 500 |
 | `DELETE /api/user/cart/items/[variantId]` | Removes one line. Idempotent.                                                                                                         | 400 bad id, 401, 500                                                                                                                  |
@@ -169,8 +174,9 @@ shared store:
 window.dispatchEvent(new CustomEvent("cart:updated"));
 ```
 
-`CartBadge` fetches `GET /api/user/cart` on mount and on `cart:updated`. A 401
-(guest) just hides the bubble — the `/cart` link itself stays.
+`CartBadge` fetches `GET /api/user/cart` on mount and on `cart:updated`. A guest
+gets a 200 empty cart (quantity 0), which just hides the bubble — the `/cart`
+link itself stays.
 
 ## Out of scope
 

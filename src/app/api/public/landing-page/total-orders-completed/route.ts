@@ -28,9 +28,10 @@ export const runtime = "nodejs";
  *                 `orders` table.
  *              2. Sales that happened outside the website, read from
  *                 `global_values` by `GlobalValues.getOfflineOrdersCount()`
- *                 (`OFFLINE_ORDERS_COUNT`). A missing, inactive or non-numeric
- *                 value contributes 0 instead of failing the request, so the
- *                 route keeps answering when the row has not been created yet.
+ *                 (`OFFLINE_ORDERS_COUNT`, a number key). A missing, inactive
+ *                 or non-numeric value contributes 0 instead of failing the
+ *                 request, so the route keeps answering when the row has not
+ *                 been created yet.
  *
  *              Nothing is hard coded here: changing the offline figure in the
  *              manager changes this response on its next call. The response is
@@ -54,7 +55,7 @@ export const runtime = "nodejs";
  *   1. Initialize the database pool
  *   2. Count the `orders` rows whose `order_status` is `delivered`
  *   3. Coerce the `COUNT(*)` string with `Number()` and clamp it to a non-negative integer
- *   4. Add `GlobalValues.getOfflineOrdersCount()`, treating `null` as 0
+ *   4. Add `GlobalValues.getOfflineOrdersCount()` (the default `0` when missing)
  *   5. Return 200 with `ok` and `count`, `Cache-Control: no-store`
  *   6. Answer 500 "Could not load the completed orders count" when the query throws
  */
@@ -68,12 +69,12 @@ export async function GET() {
     const parsed = Number(rows[0]?.completed ?? 0);
     let count = Number.isFinite(parsed) ? Math.max(0, Math.trunc(parsed)) : 0;
 
-    /* Sales outside the website. When `OFFLINE_ORDERS_COUNT` has not been
-       created yet, `getOfflineOrdersCount` creates it automatically with
-       `is_active = FALSE` (value `''` → 0) so a manager can turn it on later.
-       That create lives in the service, not here. Either way `null` contributes
-       0. */
-    const offline = (await GlobalValues.getOfflineOrdersCount(pool)) ?? 0;
+    /* Sales outside the website. `OFFLINE_ORDERS_COUNT` is a number key in
+       `GLOBAL_VALUE_DEFINITIONS`; the service converts the stored text to a
+       number and returns the default `0` when the row is missing, inactive or
+       not numeric. A missing row is created inactive with value `0` by the
+       service (no owner columns), so a manager can turn it on later. */
+    const offline = await GlobalValues.getOfflineOrdersCount({ pool });
     count += Math.max(0, Math.trunc(offline));
 
     const payload: CompletedOrdersCountResponse = {

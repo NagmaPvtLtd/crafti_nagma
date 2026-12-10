@@ -611,14 +611,10 @@ CREATE TABLE global_values (
     description VARCHAR(255) NOT NULL,
     value VARCHAR(255) NOT NULL,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
-    created_by CHAR(40) NOT NULL,
-    updated_by CHAR(40) DEFAULT NULL,
     created_at DATETIME NOT NULL,
     updated_at DATETIME DEFAULT NULL,
     UNIQUE KEY uq_global_values_title (title),
-    KEY idx_global_values_active (is_active),
-    FOREIGN KEY (created_by) REFERENCES users(id),
-    FOREIGN KEY (updated_by) REFERENCES users(id)
+    KEY idx_global_values_active (is_active)
 );
 -- ===========================================================
 -- Product Tag Mappings (base product tags, inherited by variants)
