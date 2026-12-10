@@ -20,6 +20,7 @@ import type {
 import { formatCurrency } from "../../../utils/Formator/formatCurrency.util";
 import { formatRating } from "../../../utils/Review/formatRating.util";
 import getApiErrorMessage from "../../../utils/Auth/Auth.axiosErrorHelper.util";
+import { showAddedToCartToast } from "../utils/AddedToCartToast";
 import { Link, useRouter } from "../../../i18n/routing";
 
 /* -------------------------------------------------------------------------- */
@@ -160,7 +161,12 @@ export default function CollectionCard({
           quantity: 1,
         });
         window.dispatchEvent(new CustomEvent("cart:updated"));
-        toast.success(t("addedToCart"));
+
+        showAddedToCartToast({
+          message: t("addedToCart"),
+          viewCartLabel: t("viewCart"),
+          onViewCart: () => router.push("/cart"),
+        });
       } catch (err) {
         const status = axios.isAxiosError(err) ? err.response?.status : null;
 

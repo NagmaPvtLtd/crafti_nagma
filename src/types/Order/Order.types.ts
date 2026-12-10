@@ -80,6 +80,12 @@ export type OrderView = {
   quantity: number;
   items: OrderItemView[];
   shipping: OrderShipping;
+  /* TODO(invoice): true only when this order has an issued invoice row.
+     No invoices table exists yet — see
+     src/assets/TODO/Brainstorming/smart-invoice-storage-saving-idea.md.
+     When it lands, fill this in src/utils/Order/orders.util.ts and the
+     orders page will enable its Download Invoice button from it. */
+  hasInvoice?: boolean;
 };
 
 /** `GET /api/user/orders` — every order of the signed-in shopper. */

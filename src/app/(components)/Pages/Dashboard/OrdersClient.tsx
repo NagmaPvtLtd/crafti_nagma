@@ -28,6 +28,7 @@ import type {
   OrdersResponse,
   OrderView,
 } from "../../../../types/Order/Order.types";
+import { ORDER_STATUSES } from "../../../../utils/Order/orderStatus.util";
 
 /* ------------------------------------------------------------------ */
 /*  Status styling                                                     */
@@ -44,6 +45,11 @@ const STATUS_TEXT_STYLES: Record<OrderStatus, string> = {
   delivered: "text-green-600",
   cancelled: "text-stone-500",
 };
+
+/** The picture for the order's current status, from the shared lifecycle list. */
+const STATUS_IMAGES = Object.fromEntries(
+  ORDER_STATUSES.map((info) => [info.status, info.image]),
+) as Record<OrderStatus, (typeof ORDER_STATUSES)[number]["image"]>;
 
 /* ------------------------------------------------------------------ */
 /*  One line                                                           */
@@ -122,9 +128,7 @@ function OrderItemRow({ item }: { item: OrderItemView }) {
           {body}
         </Link>
       ) : (
-        <div className="flex gap-3 px-4 py-3.5 sm:gap-4 sm:px-5">
-          {body}
-        </div>
+        <div className="flex gap-3 px-4 py-3.5 sm:gap-4 sm:px-5">{body}</div>
       )}
     </li>
   );
@@ -147,85 +151,141 @@ function OrderCard({ order }: { order: OrderView }) {
       .join(", "),
     shipping.country,
   ].filter((line) => line && line.trim() !== "");
+  const addressText = addressLines.join(", ");
 
   return (
     <article className="overflow-hidden rounded-2xl border border-rose-100 bg-white/90 backdrop-blur-sm sm:rounded-3xl">
-      <div className="p-4 sm:p-5">
-        {/* Order ID, ordered-at and the actions, one line on desktop. */}
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 space-y-0.5">
-            <p className="text-[11px] text-stone-500">
-              <span className="font-semibold text-stone-700">
-                {t("orderId")}:{" "}
-              </span>
-              <span className="font-mono break-all text-stone-600">
-                {order.orderNumber}
-              </span>
-            </p>
-            <p className="text-[11px] text-stone-500">
-              <span className="font-semibold text-stone-700">
-                {t("orderedAt")}:{" "}
-              </span>
-              {formatDateTime(order.placedAt, { format: "long" })}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Payments are not wired yet: a pending order shows the button
-                disabled, so it reads as "this is where you pay" without
-                promising an action that does nothing. */}
-            <button
-              type="button"
-              disabled={order.paymentStatus === "pending"}
-              className="inline-flex items-center gap-1.5 rounded-full bg-green-600 px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm shadow-green-600/25 transition-colors hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {t("payAmount", { amount: formatCurrency(order.total) })}
-            </button>
-            <button
-              type="button"
-              disabled
-              title={t("downloadSoon")}
-              aria-label={t("downloadSoon")}
-              className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-stone-400 opacity-70"
-            >
-              <Download className="h-3.5 w-3.5" aria-hidden />
-              {t("invoice")}
-            </button>
-          </div>
+      <div className="relative overflow-hidden">
+        {/* The picture fills the top-right as a watermark. Its left edge
+            dissolves into the card: a white gradient over it (right-to-left:
+            solid white, then transparent) fades the image out, so no hard
+            edge shows. object-cover fills the area without any stretch. */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute top-0 right-0 bottom-0 w-2/5 max-w-72"
+        >
+          <Image
+            src={STATUS_IMAGES[order.orderStatus]}
+            alt=""
+            fill
+            sizes="288px"
+            className="h-full w-full object-cover object-top-right opacity-50"
+          />
+          <div className="absolute inset-0 bg-linear-to-r from-white via-white/50 to-transparent" />
         </div>
 
-        {/* Ship to — the name reads large, then the rest of the address. */}
-        <h2 className="mt-4 text-lg leading-snug font-semibold tracking-tight text-stone-900 sm:text-xl">
-          {t("shipTo", { name: shipping.name })}
-        </h2>
+        {/* pr reserves the picture's width, so no text runs under it. */}
+        <div className="relative p-4 pr-[42%] sm:p-5 sm:pr-80">
+          {/* Order ID, ordered-at — one line on desktop. */}
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 space-y-0.5">
+              <p className="text-[11px] text-stone-500">
+                <span className="font-semibold text-stone-700">
+                  {t("orderId")}:{" "}
+                </span>
+                <span className="font-mono break-all text-stone-600">
+                  {order.orderNumber}
+                </span>
+              </p>
+              <p className="text-[11px] text-stone-500">
+                <span className="font-semibold text-stone-700">
+                  {t("orderedAt")}:{" "}
+                </span>
+                {formatDateTime(order.placedAt, { format: "long" })}
+              </p>
+            </div>
+          </div>
 
-        <p className="mt-1 flex items-start gap-1.5 text-sm leading-relaxed text-stone-600">
-          <MapPin
-            className="mt-0.5 h-3.5 w-3.5 shrink-0 text-stone-400"
-            aria-hidden
-          />
-          <span>{addressLines.join(", ")}</span>
-        </p>
+          {/* Ship to — the name reads large, then the rest of the address. */}
+          <h2 className="mt-4 text-lg leading-snug font-semibold tracking-tight text-stone-900 sm:text-xl">
+            {t("shipTo", { name: shipping.name })}
+          </h2>
 
-        {shipping.phone && (
-          <p className="mt-0.5 flex items-center gap-1.5 text-sm text-stone-700">
-            <Phone
-              className="h-3.5 w-3.5 shrink-0 text-stone-400"
+          <p className="mt-1 flex items-start gap-1.5 text-sm leading-relaxed text-stone-600">
+            <MapPin
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-stone-400"
               aria-hidden
             />
-            {shipping.phone}
+            <span className="min-w-0 flex-1">{addressText}</span>
           </p>
-        )}
 
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
-            {t("orderStatus")}:
-          </span>
-          <span
-            className={`text-xs font-semibold ${STATUS_TEXT_STYLES[order.orderStatus]}`}
-          >
-            {t(`status.${order.orderStatus}`)}
-          </span>
+          {shipping.phone && (
+            <p className="mt-0.5 flex items-center gap-1.5 text-sm text-stone-600">
+              <Phone
+                className="h-3.5 w-3.5 shrink-0 text-stone-400"
+                aria-hidden
+              />
+              {shipping.phone}
+            </p>
+          )}
+
+          {/* Status, payment and total, under the address. Unpaid shows
+            Pay Now, but only while the order is accepted; after payment it
+            shows Download Invoice, enabled only when an invoice exists. */}
+          <div className="mt-3 space-y-1">
+            <p className="flex flex-wrap items-center gap-2">
+              <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+                {t("orderStatus")}:{" "}
+              </span>
+              <span
+                className={`text-xs font-semibold ${STATUS_TEXT_STYLES[order.orderStatus]}`}
+              >
+                {t(`status.${order.orderStatus}`)}
+              </span>
+            </p>
+            <p className="flex flex-wrap items-center gap-2">
+              <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+                {t("orderPayment")}:{" "}
+              </span>
+              <span className="text-xs font-semibold text-stone-700">
+                {t(`payment.${order.paymentStatus}`)}
+              </span>
+            </p>
+            <p className="flex flex-wrap items-center gap-2">
+              <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+                {t("totalAmount")}:{" "}
+              </span>
+              <span className="text-xs font-semibold tabular-nums text-stone-700">
+                {formatCurrency(order.total)}
+              </span>
+            </p>
+
+            {/* Pay Now only after the order is accepted (order "approved"). */}
+            {order.paymentStatus !== "paid" ? (
+              order.orderStatus === "accepted" && (
+                /* TODO(payments): no payment gateway is wired yet. Wire the
+                 button to the gateway, then refresh the orders list so this
+                 flips to Download Invoice on its own. */
+                <button
+                  type="button"
+                  disabled
+                  title={t("paySoon")}
+                  aria-label={t("paySoon")}
+                  className="mt-1.5 inline-flex cursor-not-allowed items-center gap-1.5 rounded-full bg-green-600 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-sm shadow-green-600/25 opacity-60"
+                >
+                  {t("payNow")}
+                </button>
+              )
+            ) : (
+              /* TODO (invoice): enable this only when the order has an invoice.
+               There is no invoices table or download API yet (see
+               src/assets/TODO/Brainstorming/smart-invoice-storage-saving-idea.md),
+               so OrderView has no invoice flag today. When the schema lands,
+               add `hasInvoice: boolean` to OrderView (src/types/Order/Order.types.ts),
+               fill it in src/utils/Order/orders.util.ts from the invoices row,
+               and use it here: disabled={!order.hasInvoice}. */
+              <button
+                type="button"
+                disabled
+                title={t("downloadSoon")}
+                aria-label={t("downloadSoon")}
+                className="mt-1.5 inline-flex cursor-not-allowed items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-stone-400 opacity-70"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden />
+                {t("downloadInvoice")}
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

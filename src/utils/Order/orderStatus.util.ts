@@ -23,3 +23,49 @@ export type OrderLifecycleStatus = ActiveOrderStatus | FinishedOrderStatus;
 
 /** SQL fragment for "order still in flight". Keep in sync with the lists above. */
 export const ACTIVE_ORDER_SQL = `o.order_status NOT IN ('delivered', 'cancelled')`;
+
+import type { StaticImageData } from "next/image";
+
+import pendingImage from "../../assets/images/order_lifecycle/1pending.png";
+import acceptedImage from "../../assets/images/order_lifecycle/2accepted.png";
+import craftingImage from "../../assets/images/order_lifecycle/3crafting_in_progress.png";
+import delayImage from "../../assets/images/order_lifecycle/4slight_delay.png";
+import almostDoneImage from "../../assets/images/order_lifecycle/5almost_done.png";
+import shippedImage from "../../assets/images/order_lifecycle/6shipped.png";
+import deliveredImage from "../../assets/images/order_lifecycle/7delivered.png";
+import cancelledImage from "../../assets/images/order_lifecycle/8cancelled.png";
+
+/**
+ * One status, its place in the lifecycle and its picture.
+ *
+ * `step` follows the photo name (`1pending`, `2accepted`, …), so the array
+ * order and the file names always agree. `delivered` ends the run, and
+ * `cancelled` is the side exit — it gets the last number only because its
+ * photo is `8cancelled.png`.
+ */
+export type OrderStatusInfo = {
+  status: OrderLifecycleStatus;
+  step: number;
+  image: StaticImageData;
+};
+
+/** Every status with its lifecycle picture, in lifecycle order. */
+export const ORDER_STATUSES: readonly OrderStatusInfo[] = [
+  { status: "pending", step: 1, image: pendingImage },
+  { status: "accepted", step: 2, image: acceptedImage },
+  { status: "crafting_in_progress", step: 3, image: craftingImage },
+  { status: "slight_delay", step: 4, image: delayImage },
+  { status: "almost_done", step: 5, image: almostDoneImage },
+  { status: "shipped", step: 6, image: shippedImage },
+  { status: "delivered", step: 7, image: deliveredImage },
+  { status: "cancelled", step: 8, image: cancelledImage },
+];
+
+/** The picture for one status, looked up in `ORDER_STATUSES`. */
+export function orderStatusImage(
+  status: OrderLifecycleStatus,
+): StaticImageData {
+  const found = ORDER_STATUSES.find((info) => info.status === status);
+  // Every OrderLifecycleStatus is in the array, so this always finds a row.
+  return found?.image ?? cancelledImage;
+}

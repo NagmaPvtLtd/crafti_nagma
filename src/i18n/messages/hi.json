@@ -186,6 +186,7 @@
     "couldNotAdd": "यह चीज़ कार्ट में नहीं जुड़ सकी",
     "notAvailableRightNow": "यह चीज़ अभी उपलब्ध नहीं है",
     "bestSeller": "बेस्ट सेलर",
+    "viewCart": "कार्ट देखें",
     "viewProduct": "{name} देखें"
   },
   "browse": {
@@ -382,6 +383,8 @@
     "placeOrder": "ऑर्डर दें",
     "placingOrder": "आपका ऑर्डर जा रहा है…",
     "orderPlaced": "ऑर्डर {number} दर्ज हो गया। भुगतान के लिए हम आपसे संपर्क करेंगे।",
+    "orderThanks": "ऑर्डर देने के लिए धन्यवाद। पुष्टि के लिए हम 24 घंटों के अंदर आपसे संपर्क करेंगे।",
+    "seeMyOrders": "मेरे ऑर्डर देखें",
     "orderFailed": "आपका ऑर्डर नहीं दिया जा सका",
     "checkout": {
       "progress": "चरण {step} / {total}",
@@ -2343,6 +2346,19 @@
       "invoice": "इनवॉइस",
       "downloadSoon": "इनवॉइस डाउनलोड जल्द आएगा",
       "payAmount": "{amount} का भुगतान करें",
+      "payNow": "अभी भुगतान करें",
+      "paySoon": "भुगतान जल्द आएगा",
+      "addressExpand": "पूरा पता दिखाओ",
+      "addressCollapse": "पता छुपाओ",
+      "orderPayment": "भुगतान",
+      "totalAmount": "कुल राशि",
+      "downloadInvoice": "इनवॉइस डाउनलोड करें",
+      "payment": {
+        "pending": "भुगतान नहीं हुआ",
+        "paid": "भुगतान हुआ",
+        "failed": "विफल",
+        "refunded": "रिफंड"
+      },
       "qty": "मात्रा {count}",
       "itemUnavailable": "अब उपलब्ध नहीं",
       "itemDeleted": "कैटलॉग से हट गया",

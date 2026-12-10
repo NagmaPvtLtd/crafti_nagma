@@ -38,6 +38,7 @@ import { formatCurrency } from "../../../utils/Formator/formatCurrency.util";
 import { formatCompactCount } from "../../../utils/Formator/formatCompactCount.util";
 import { MAX_CART_QUANTITY } from "../../../utils/Cart/cartLimit.util";
 import { formatRating } from "../../../utils/Review/formatRating.util";
+import { showAddedToCartToast } from "../utils/AddedToCartToast";
 import { useWishlist } from "../utils/Hooks/useWishlist";
 import {
   addToWishlist,
@@ -973,28 +974,11 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
       });
       window.dispatchEvent(new CustomEvent("cart:updated"));
 
-      toast.custom(
-        /* `toastApi` — the translator `t` is taken in this component. */
-        (toastApi) => (
-          <div className="flex items-center gap-3 rounded-2xl border border-rose-100 bg-white px-4 py-3 shadow-lg shadow-rose-100/50">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
-            <span className="text-sm font-medium text-stone-800">
-              {t("addedToCart")}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                toast.dismiss(toastApi.id);
-                router.push("/cart");
-              }}
-              className="cursor-pointer rounded-full bg-rose-500 px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-rose-600"
-            >
-              {t("viewCart")}
-            </button>
-          </div>
-        ),
-        { duration: 5000 },
-      );
+      showAddedToCartToast({
+        message: t("addedToCart"),
+        viewCartLabel: t("viewCart"),
+        onViewCart: () => router.push("/cart"),
+      });
     } catch (err) {
       const status = axios.isAxiosError(err) ? err.response?.status : null;
 

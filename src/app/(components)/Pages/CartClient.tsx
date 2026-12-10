@@ -58,6 +58,8 @@ export default function CartClient() {
   const [busyVariantId, setBusyVariantId] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
   const [placing, setPlacing] = useState(false);
+  /** Order number just placed — shows the thank-you card instead of the empty cart. */
+  const [placedOrder, setPlacedOrder] = useState<string | null>(null);
   /* Set when the order API reports a missing profile: the modal asks only for
      the fields in `missing`, then the order is retried. */
   const [profileGate, setProfileGate] = useState<{
@@ -190,6 +192,7 @@ export default function CartClient() {
       const { data } = await axios.post<PlaceOrderResponse>("/api/user/orders");
 
       setCart({ ok: true, items: [], summary: emptySummary });
+      setPlacedOrder(data.orderNumber);
       window.dispatchEvent(new CustomEvent("cart:updated"));
       toast.success(t("orderPlaced", { number: data.orderNumber }));
     } catch (err) {
@@ -238,6 +241,22 @@ export default function CartClient() {
             message={error}
             onRetry={retry}
           />
+        ) : placedOrder ? (
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-emerald-200/70 bg-white/85 px-6 py-14 text-center backdrop-blur-sm sm:rounded-3xl">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full border border-emerald-200/70 bg-emerald-50 text-emerald-600">
+              <PackageCheck className="h-5 w-5" />
+            </div>
+            <p className="mt-3 max-w-md text-base font-medium text-stone-800 sm:text-lg">
+              {t("orderThanks")}
+            </p>
+            <Link
+              href="/dashboard/orders"
+              className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-rose-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600"
+            >
+              {t("seeMyOrders")}
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
         ) : items.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 bg-white/70 px-6 py-14 text-center backdrop-blur-sm sm:rounded-3xl">
             <div className="flex h-12 w-12 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-500">
