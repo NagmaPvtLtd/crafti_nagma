@@ -57,7 +57,14 @@ export default function LoginForm() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState<"credentials" | "google" | null>(null);
+  /* One loading state per button, so the spinner shows only on the button
+     the shopper clicked: the Google button up top, the email/password
+     submit in the middle, and the "new user" Google hint at the bottom.
+     The two Google buttons share `signIn("google", ...)` but must not share
+     a spinner — clicking one must not light up the other. */
+  const [busy, setBusy] = useState<
+    "credentials" | "google" | "googleNewUser" | null
+  >(null);
   const [formError, setFormError] = useState<LoginError | null>(null);
 
   const message = formError ?? queryError;
@@ -111,8 +118,8 @@ export default function LoginForm() {
     }
   }
 
-  function handleGoogle() {
-    setBusy("google");
+  function handleGoogle(source: "google" | "googleNewUser") {
+    setBusy(source);
     signIn("google", { callbackUrl });
   }
 
@@ -152,12 +159,12 @@ export default function LoginForm() {
 
           <button
             type="button"
-            onClick={handleGoogle}
+            onClick={() => handleGoogle("google")}
             disabled={isBusy}
             className="mt-5 flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-medium text-stone-800 transition hover:border-rose-200 hover:bg-rose-50/40 disabled:opacity-60"
           >
             {busy === "google" ? (
-              <Loader2 size={16} className="animate-spin" />
+              <Loader2 size={16} className="animate-spin text-rose-500" />
             ) : (
               <GoogleIcon />
             )}
@@ -210,12 +217,12 @@ export default function LoginForm() {
 
           <button
             type="button"
-            onClick={handleGoogle}
+            onClick={() => handleGoogle("googleNewUser")}
             disabled={isBusy}
             className="mt-5 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-center text-xs font-medium text-stone-600 transition-colors  hover:text-stone-800 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {busy === "google" && (
-              <Loader2 size={14} className="animate-spin" />
+            {busy === "googleNewUser" && (
+              <Loader2 size={14} className="animate-spin text-rose-500" />
             )}
             <span className="text-rose-600">{t("newUser")}</span>{" "}
             {t("signupHint")}

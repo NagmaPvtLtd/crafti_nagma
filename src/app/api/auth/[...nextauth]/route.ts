@@ -53,12 +53,6 @@ import {
 const GOOGLE_CLIENT_ID: string = process.env.GOOGLE_CLIENT_ID!;
 const GOOGLE_CLIENT_SECRET: string = process.env.GOOGLE_CLIENT_SECRET!;
 
-/* -------------------------------------------------------------------------- */
-/*  Feature toggle keys                                                       */
-/* -------------------------------------------------------------------------- */
-
-const TOGGLE_NOBODY_CAN_LOGIN: string = "backend:nobody_can_login";
-const TOGGLE_NEW_USER_BLOCKED: string = "backend:new_user_not_allowed_to_login";
 
 /* -------------------------------------------------------------------------- */
 /*  Helpers                                                                   */
@@ -456,17 +450,11 @@ const authOptions: NextAuthOptions = {
       const reqHeaders = await headers();
 
       /* 1. Global lock */
-      const globalLock = await setting.isActive(pool, TOGGLE_NOBODY_CAN_LOGIN);
-      if (globalLock === null) {
-        console.warn(
-          `[AUTH - SIGNIN] ✕ project configuration not set | ${TOGGLE_NOBODY_CAN_LOGIN}`,
-        );
-        return loginRedirect("project_configuration_not_set");
-      }
+      const globalLock = await setting.isBackendNobodyCanLogin(pool);
       console.log(
-        `[AUTH - SIGNIN] ➤ toggle "${TOGGLE_NOBODY_CAN_LOGIN}" = ${globalLock}`,
+        `[AUTH - SIGNIN] ➤ toggle "${globalLock.name}" = ${globalLock.value}`,
       );
-      if (globalLock) {
+      if (globalLock.value) {
         console.warn("[AUTH - SIGNIN] ✕ service_offline");
         return loginRedirect("service_offline");
       }
@@ -558,20 +546,12 @@ const authOptions: NextAuthOptions = {
 
         /* 3a. Signup lock */
         if (!googleLink) {
-          const newUserBlocked = await setting.isActive(
-            pool,
-            TOGGLE_NEW_USER_BLOCKED,
-          );
-          if (newUserBlocked === null) {
-            console.warn(
-              `[AUTH - SIGNIN] ✕ project configuration not set | ${TOGGLE_NEW_USER_BLOCKED}`,
-            );
-            return loginRedirect("project_configuration_not_set");
-          }
+          const newUserBlocked =
+            await setting.isBackendNewUserNotAllowedToLogin(pool);
           console.log(
-            `[AUTH - SIGNIN] ➤ toggle "${TOGGLE_NEW_USER_BLOCKED}" = ${newUserBlocked} | new user: ${email}`,
+            `[AUTH - SIGNIN] ➤ toggle "${newUserBlocked.name}" = ${newUserBlocked.value} | new user: ${email}`,
           );
-          if (newUserBlocked) {
+          if (newUserBlocked.value) {
             console.warn(`[AUTH - SIGNIN] ✕ signups_closed | ${email}`);
             return loginRedirect("signups_closed");
           }

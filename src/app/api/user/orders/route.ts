@@ -2,6 +2,7 @@ import type { RowDataPacket } from "mysql2/promise";
 
 import { getPool } from "../../../../lib/Database/main.db";
 import { auditLog } from "../../../../services/AuditLog.service";
+import { setting } from "../../../../services/Setting.service";
 import type { PlaceOrderResponse } from "../../../../types/Order/Order.types";
 import { apiError, noStore } from "../../../../utils/Api/apiResponse.util";
 import { requireAuth } from "../../../../utils/Auth/Auth.requireRole.util";
@@ -47,6 +48,7 @@ import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.u
  *   - total: the order total in rupees
  *
  * @throws {401} Unauthorized - No session, inactive account, or no session id
+ * @throws {403} `PLACE_ORDER_CLOSED` - The `backend:place_order` toggle is off; no order is placed
  * @throws {404} `PROFILE_NOT_FOUND` - The session id no longer exists in `users`
  * @throws {400} `CART_EMPTY` - The user has no cart, or no buyable line in it
  * @throws {409} `PROFILE_INCOMPLETE` - A checkout profile field is still empty; `missing` lists them
@@ -55,22 +57,23 @@ import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.u
  *
  * @description Workflow:
  *   1. Authenticate the request with `requireAuth()` and read the trusted user id
- *   2. Initialize the database pool and take a connection
- *   3. Select the eight checkout fields plus `landmark` from `users`
- *   4. Answer 409 `PROFILE_INCOMPLETE` with `missingCheckoutProfileFields()` when a field is empty
- *   5. Resolve the active cart without creating one; answer 400 `CART_EMPTY` when it is absent
- *   6. Begin the transaction
- *   7. Lock and read the cart lines joined to `product_variants` and `products`
- *   8. Answer 409 `CART_UNAVAILABLE` when a line's variant is inactive, hidden or out of stock
- *   9. Sum the line totals into `subtotal`; `total` equals it because delivery and discount are 0
- *   10. Insert the `orders` row (`pending` / `pending`, shipping columns from the profile)
- *   11. Insert one `order_items` row per line with the price, name and SKU snapshot
- *   12. Copy each product's categories with `snapshotOrderItemCategories()`
- *   13. Delete the cart lines and bump `carts.updated_at` with `touchCart()`
- *   14. Commit
- *   15. Write an ORDER_CREATED / ORDER audit row, swallowing any audit error
- *   16. Return 201 `no-store` response with the order id, number and total
- *   17. Roll back and release the connection on error
+ *   2. Check the `backend:place_order` toggle; answer 403 `PLACE_ORDER_CLOSED` when it is off
+ *   3. Initialize the database pool and take a connection
+ *   4. Select the eight checkout fields plus `landmark` from `users`
+ *   5. Answer 409 `PROFILE_INCOMPLETE` with `missingCheckoutProfileFields()` when a field is empty
+ *   6. Resolve the active cart without creating one; answer 400 `CART_EMPTY` when it is absent
+ *   7. Begin the transaction
+ *   8. Lock and read the cart lines joined to `product_variants` and `products`
+ *   9. Answer 409 `CART_UNAVAILABLE` when a line's variant is inactive, hidden or out of stock
+ *   10. Sum the line totals into `subtotal`; `total` equals it because delivery and discount are 0
+ *   11. Insert the `orders` row (`pending` / `pending`, shipping columns from the profile)
+ *   12. Insert one `order_items` row per line with the price, name and SKU snapshot
+ *   13. Copy each product's categories with `snapshotOrderItemCategories()`
+ *   14. Delete the cart lines and bump `carts.updated_at` with `touchCart()`
+ *   15. Commit
+ *   16. Write an ORDER_CREATED / ORDER audit row, swallowing any audit error
+ *   17. Return 201 `no-store` response with the order id, number and total
+ *   18. Roll back and release the connection on error
  */
 export async function POST() {
   const guard = await requireAuth({ label: "POST /api/user/orders" });
@@ -82,6 +85,22 @@ export async function POST() {
   }
 
   const pool = await getPool();
+
+  /* Place-order gate: the `backend:place_order` toggle must be ON. The row
+     is auto-created with default `false` on first check, so orders stay
+     closed until a super admin turns the toggle on in settings. */
+  const placeOrder = await setting.isBackendPlaceOrder(pool);
+  console.log(
+    `[ORDERS - POST] ➤ toggle "${placeOrder.name}" = ${placeOrder.value}`,
+  );
+  if (!placeOrder.value) {
+    return apiError(
+      403,
+      "PLACE_ORDER_CLOSED",
+      "Placing orders is currently closed",
+    );
+  }
+
   const conn = await pool.getConnection();
 
   try {

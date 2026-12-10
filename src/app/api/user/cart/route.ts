@@ -22,24 +22,27 @@ import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.u
  * @async
  * @function GET
  * @description Login-first cart read: there is no guest cart and no session-based
- *              cart. The user's `status = 'active'` `carts` row is resolved from the
- *              trusted session id, created lazily when missing, and every line is
- *              loaded with its variant, product and one thumbnail. Totals count
- *              only active, in-stock lines.
+ *              cart. A visitor who is not signed in gets the empty payload with
+ *              200 (not a 401), so storefront widgets that poll the cart never
+ *              hit a bad request. For a signed-in user, the `status = 'active'`
+ *              `carts` row is resolved from the trusted session id, created
+ *              lazily when missing, and every line is loaded with its variant,
+ *              product and one thumbnail. Totals count only active, in-stock lines.
  *
  * @returns {Promise<NextResponse>} `no-store` JSON response with:
  *   - ok: always `true`
  *   - items: every line with `variantId`, `sku`, `productName`, `productCode`,
  *            `name`, `imageUrl`, `price`, `compareAtPrice`, `quantity`,
- *            `lineTotal`, `stock`, `status`, `available`
+ *            `lineTotal`, `stock`, `status`, `available` (empty for guests)
  *   - summary: `itemCount`, `quantity`, `subtotal` — available lines only
  *
- * @throws {401} Unauthorized - No session, inactive account, or a session without a user id
- * @throws {500} Database failure while resolving or loading the cart
+ * @throws {403} Forbidden - Signed in but the account is not active / has no role
+ * @throws {500} Database failure while resolving or loading the cart, or auth failure
  *
  * @description Workflow:
  *   1. Authenticate the request with `requireAuth()` and read the trusted user id
- *      from `guard.session.user`
+ *      from `guard.session.user`; a 401 (not signed in) returns the empty
+ *      payload with 200 instead of the guard response
  *   2. Initialize the database pool with `getPool()` and take a connection
  *   3. Resolve the user's active cart with `resolveUserCart(conn, userId, true)`,
  *      inserting a `carts` row (`generateULID("crt")`, `status = 'active'`) when
@@ -54,12 +57,24 @@ import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.u
 
 export async function GET() {
   const guard = await requireAuth({ label: "GET /api/user/cart" });
-  if (!guard.ok) return guard.response;
+  if (!guard.ok) {
+    /* Not signed in: reads are harmless, so answer with an empty cart and 200
+       instead of a 401. Other refusals (403 inactive account, 500 auth
+       failure) still pass through unchanged. */
+    if (guard.response.status === 401) {
+      return NextResponse.json(emptyCartPayload(), {
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
+    return guard.response;
+  }
 
   const userId = guard.session.user.id;
   if (!userId) {
     console.warn("[CART - GET] ✕ session has no user id");
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json(emptyCartPayload(), {
+      headers: { "Cache-Control": "no-store" },
+    });
   }
 
   const pool = await getPool();
