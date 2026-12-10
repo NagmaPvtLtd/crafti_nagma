@@ -11,7 +11,8 @@ import { z } from "zod";
  *  ── SHAPES ────────────────────────────────────────────────────────────────
  *
  *    fieldNameSchema          reusable primitive for field names
- *    createSettingSchema      POST /api/admin/settings  (request body)
+ *    createSettingSchema      shape of a new toggle (no create route — every
+ *                             toggle comes from BACKEND_SETTING_KEYS)
  *    updateSettingSchema      PUT  /api/admin/settings/[fieldName]  (body)
  *    settingSchema            normalised Setting (server + client)
  *    settingResponseSchema    { setting: Setting }

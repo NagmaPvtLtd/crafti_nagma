@@ -284,7 +284,7 @@ export default function AdminAuditLogsClient() {
                 event.preventDefault();
                 runSearch();
               }}
-              className="relative flex-[2] sm:min-w-0"
+              className="relative flex-2 sm:min-w-0"
             >
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
               <input
@@ -445,9 +445,7 @@ function AuditGapNotice({ gap }: { gap: AuditGapPayload }) {
       <div className="flex items-start gap-2">
         <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <div className="min-w-0 flex-1">
-          <p className="font-semibold">
-            {t("gapTitle", { count: gap.total })}
-          </p>
+          <p className="font-semibold">{t("gapTitle", { count: gap.total })}</p>
           <p className="mt-0.5 text-rose-700/90">
             {gap.lastFailureAt
               ? t("gapBody", {
@@ -562,7 +560,7 @@ function LogRow({ log }: { log: AuditLogEntry }) {
 
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-stone-500">
             <span>
-              <span className="text-stone-400">{t("by")}{" "}</span>
+              <span className="text-stone-400">{t("by")} </span>
               {log.userName || log.userEmail || log.userId ? (
                 <>
                   <span className="font-medium text-stone-700">

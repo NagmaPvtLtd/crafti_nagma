@@ -75,6 +75,25 @@ export class GlobalValues {
     );
   }
 
+  /**
+   * Text for the strip at the top of the website — the
+   * `PROMO_ANNOUNCEMENT_BAR` value.
+   *
+   * Returns an empty string when the row is missing, inactive or holds no
+   * text, so the strip can stay hidden. The stored text is trimmed; the
+   * value is shown as plain text, never as HTML.
+   */
+  static async getPromoAnnouncementBar(
+    options: GetGlobalValueOptions = {},
+  ): Promise<string> {
+    const text = await GlobalValues.getValue(
+      GLOBAL_VALUE_DEFINITIONS.PROMO_ANNOUNCEMENT_BAR,
+      options,
+    );
+
+    return text.trim();
+  }
+
   /* ---------------------------------------------------------------------- */
   /*  Typed read — add a key in GLOBAL_VALUE_DEFINITIONS, then call getValue */
   /* ---------------------------------------------------------------------- */
@@ -103,6 +122,32 @@ export class GlobalValues {
     }
 
     return definition.defaultValue;
+  }
+
+  /**
+   * Creates every `GLOBAL_VALUE_DEFINITIONS` row that is missing.
+   *
+   * A key added to the registry has no row until something reads it, so it
+   * would stay invisible on `/manager/global-values` (which lists database
+   * rows) until the storefront reads the value. Calling this before the list
+   * makes a new key appear as soon as it ships. Rows that already exist are
+   * never overwritten, so a manager's value and on/off state survive.
+   *
+   * @param db - Pool or connection to use.
+   */
+  static async ensureDefinitions(db: DbExecutor): Promise<void> {
+    for (const definition of Object.values(GLOBAL_VALUE_DEFINITIONS)) {
+      const row = await GlobalValues.findRow(definition, { pool: db });
+      if (row) continue;
+
+      const [rows] = await db.query<GlobalValueRow[]>(
+        `SELECT id FROM global_values WHERE title = ? LIMIT 1`,
+        [definition.title],
+      );
+      if (rows[0]) continue;
+
+      await GlobalValues.createIfMissing(definition, db);
+    }
   }
 
   private static async findRow<T extends GlobalValueType>(

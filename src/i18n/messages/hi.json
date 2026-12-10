@@ -186,6 +186,7 @@
     "couldNotAdd": "यह चीज़ कार्ट में नहीं जुड़ सकी",
     "notAvailableRightNow": "यह चीज़ अभी उपलब्ध नहीं है",
     "bestSeller": "बेस्ट सेलर",
+    "viewCart": "कार्ट देखें",
     "viewProduct": "{name} देखें"
   },
   "browse": {
@@ -382,6 +383,8 @@
     "placeOrder": "ऑर्डर दें",
     "placingOrder": "आपका ऑर्डर जा रहा है…",
     "orderPlaced": "ऑर्डर {number} दर्ज हो गया। भुगतान के लिए हम आपसे संपर्क करेंगे।",
+    "orderThanks": "ऑर्डर देने के लिए धन्यवाद। पुष्टि के लिए हम 24 घंटों के अंदर आपसे संपर्क करेंगे।",
+    "seeMyOrders": "मेरे ऑर्डर देखें",
     "orderFailed": "आपका ऑर्डर नहीं दिया जा सका",
     "checkout": {
       "progress": "चरण {step} / {total}",
@@ -1160,6 +1163,24 @@
     }
   },
   "manager": {
+    "orders": {
+      "eyebrow": "स्टोर प्रबंधक",
+      "title": "ऑर्डर",
+      "subtitle": "स्टोर के सारे ऑर्डर, सबसे नए पहले — ग्राहक को दिखने वाले वही कार्ड, काम निपटाने के लिए तैयार।",
+      "loading": "ऑर्डर लोड हो रहे हैं…",
+      "loadFailed": "ऑर्डर लोड नहीं हो सके",
+      "refresh": "रीफ़्रेश",
+      "emptyTitle": "अभी कोई ऑर्डर नहीं",
+      "emptyBody": "जैसे ही ग्राहक ऑर्डर करेंगे, वे यहाँ दिखेंगे।",
+      "changeStatus": "बदलें",
+      "statusModalTitle": "ऑर्डर की स्थिति चुनें",
+      "statusModalHint": "इस ऑर्डर के लिए चरण चुनें:",
+      "currentStatus": "वर्तमान",
+      "stepLabel": "चरण {step}",
+      "extraSectionTitle": "अतिरिक्त विकल्प",
+      "statusSaving": "सेव हो रहा है…",
+      "statusChangeFailed": "ऑर्डर की स्थिति नहीं बदल सके"
+    },
     "globalValues": {
       "eyebrow": "स्टोर डैशबोर्ड",
       "title": "ग्लोबल वैल्यूज़",
@@ -1193,7 +1214,7 @@
       "descriptionLabel": "विवरण",
       "descriptionPlaceholder": "कुंजी की वैल्यू भरो",
       "valueLabel": "वैल्यू",
-      "valuePlaceholder": "78",
+      "valuePlaceholder": "वैल्यू भरो",
       "isActiveLabel": "सक्रिय",
       "isActiveHint": "स्टोर सिर्फ़ सक्रिय वैल्यूज़ पढ़ता है।",
       "cancel": "रद्द करो",
@@ -2343,6 +2364,19 @@
       "invoice": "इनवॉइस",
       "downloadSoon": "इनवॉइस डाउनलोड जल्द आएगा",
       "payAmount": "{amount} का भुगतान करें",
+      "payNow": "अभी भुगतान करें",
+      "paySoon": "भुगतान जल्द आएगा",
+      "addressExpand": "पूरा पता दिखाओ",
+      "addressCollapse": "पता छुपाओ",
+      "orderPayment": "भुगतान",
+      "totalAmount": "कुल राशि",
+      "downloadInvoice": "इनवॉइस डाउनलोड करें",
+      "payment": {
+        "pending": "भुगतान नहीं हुआ",
+        "paid": "भुगतान हुआ",
+        "failed": "विफल",
+        "refunded": "रिफंड"
+      },
       "qty": "मात्रा {count}",
       "itemUnavailable": "अब उपलब्ध नहीं",
       "itemDeleted": "कैटलॉग से हट गया",

@@ -186,6 +186,7 @@
     "couldNotAdd": "Could not add this item to your cart",
     "notAvailableRightNow": "This item is not available right now",
     "bestSeller": "Best seller",
+    "viewCart": "View cart",
     "viewProduct": "View {name}"
   },
   "browse": {
@@ -382,6 +383,8 @@
     "placeOrder": "Place order",
     "placingOrder": "Placing your order…",
     "orderPlaced": "Order {number} placed. We will contact you about payment.",
+    "orderThanks": "Thank you for placing your order. We will contact you in less than 24 hours for confirmation.",
+    "seeMyOrders": "See My Orders",
     "orderFailed": "Could not place your order",
     "checkout": {
       "progress": "Step {step} of {total}",
@@ -1160,6 +1163,24 @@
     }
   },
   "manager": {
+    "orders": {
+      "eyebrow": "Store Manager",
+      "title": "Orders",
+      "subtitle": "Every order in the store, newest first — the same cards the shopper sees, ready to work through.",
+      "loading": "Loading orders…",
+      "loadFailed": "Could not load the orders",
+      "refresh": "Refresh",
+      "emptyTitle": "No orders yet",
+      "emptyBody": "Orders appear here as soon as shoppers place them.",
+      "changeStatus": "Change",
+      "statusModalTitle": "Set order status",
+      "statusModalHint": "Pick the step for this order:",
+      "currentStatus": "Current",
+      "stepLabel": "Step {step}",
+      "extraSectionTitle": "Extra options",
+      "statusSaving": "Saving…",
+      "statusChangeFailed": "Could not change the order status"
+    },
     "globalValues": {
       "eyebrow": "Store Dashboard",
       "title": "Global Values",
@@ -1193,7 +1214,7 @@
       "descriptionLabel": "Description",
       "descriptionPlaceholder": "Enter the value of the key",
       "valueLabel": "Value",
-      "valuePlaceholder": "78",
+      "valuePlaceholder": "Enter value",
       "isActiveLabel": "Active",
       "isActiveHint": "Only active values are read by the store.",
       "cancel": "Cancel",
@@ -2343,6 +2364,19 @@
       "invoice": "Invoice",
       "downloadSoon": "Invoice download is coming soon",
       "payAmount": "Pay {amount}",
+      "payNow": "Pay Now",
+      "paySoon": "Payment is coming soon",
+      "addressExpand": "Show full address",
+      "addressCollapse": "Show less address",
+      "orderPayment": "Order Payment",
+      "totalAmount": "Total Amount",
+      "downloadInvoice": "Download Invoice",
+      "payment": {
+        "pending": "Not Paid",
+        "paid": "Paid",
+        "failed": "Failed",
+        "refunded": "Refunded"
+      },
       "qty": "Qty {count}",
       "itemUnavailable": "No longer available",
       "itemDeleted": "Removed from the catalogue",

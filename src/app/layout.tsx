@@ -19,6 +19,7 @@ import {
 import HomePageHeartbeat from "../hooks/Heartbeat.hook";
 import CustomLoader from "./(components)/CustomLoader";
 import Navbar from "./(components)/Navbar/Navbar";
+import PromoAnnouncementBar from "./(components)/utils/PromoAnnouncementBar";
 import IKProvider from "./(components)/Providers/Imagekit.Provider";
 import Footer from "./(components)/Footer";
 import ScrollToTop from "./(components)/utils/ScrollToTop";
@@ -215,6 +216,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <NextIntlClientProvider messages={messages} locale={locale}>
           <Suspense fallback={<CustomLoader label="Loading ..." />}>
             <IKProvider>
+              <PromoAnnouncementBar />
               <Navbar />
               <HomePageHeartbeat />
               {children}

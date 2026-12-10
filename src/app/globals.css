@@ -220,6 +220,37 @@ body {
   }
 }
 
+/* ==========================================================================
+ * Promo strip — one full pass per cycle, right to left. The element starts
+ * fully off the right edge, crosses to the left edge, and the next pass
+ * starts only after it has left the strip. `--promo-from`, `--promo-to` and
+ * `--promo-duration` come from the component, measured from the real text
+ * and strip widths.
+ * ========================================================================== */
+
+@keyframes promo-marquee {
+  from {
+    transform: translateX(var(--promo-from, 100vw));
+  }
+
+  to {
+    transform: translateX(var(--promo-to, -100%));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* No travel; the text just swaps back to the left edge. */
+  @keyframes promo-marquee {
+    from {
+      transform: translateX(0);
+    }
+
+    to {
+      transform: translateX(0);
+    }
+  }
+}
+
 /* Fewer moving pixels, same countdown: drain in eight ticks, not a sweep. */
 @media (prefers-reduced-motion: reduce) {
   .search-countdown-ring {
