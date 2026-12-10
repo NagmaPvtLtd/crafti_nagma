@@ -53,7 +53,6 @@ import {
 const GOOGLE_CLIENT_ID: string = process.env.GOOGLE_CLIENT_ID!;
 const GOOGLE_CLIENT_SECRET: string = process.env.GOOGLE_CLIENT_SECRET!;
 
-
 /* -------------------------------------------------------------------------- */
 /*  Helpers                                                                   */
 /* -------------------------------------------------------------------------- */
@@ -114,7 +113,8 @@ function splitFullName(fullName: string): {
   }
 
   const idx = trimmed.lastIndexOf(" ");
-  if (idx === -1) return { firstName: trimmed, lastName: "", fullName: trimmed };
+  if (idx === -1)
+    return { firstName: trimmed, lastName: "", fullName: trimmed };
 
   return {
     firstName: trimmed.slice(0, idx).trim() || "Customer",
@@ -334,9 +334,11 @@ const authOptions: NextAuthOptions = {
         } catch (err) {
           if (
             err instanceof Error &&
-            (["account_banned", "account_inactive", "password_not_set"].includes(
-              err.message,
-            ) ||
+            ([
+              "account_banned",
+              "account_inactive",
+              "password_not_set",
+            ].includes(err.message) ||
               err.message === RECOVERY_REQUIRED ||
               err.message.startsWith(LOGIN_COOLDOWN_PREFIX) ||
               err.message.startsWith(LOGIN_WRONG_PASSWORD_PREFIX))
@@ -374,13 +376,15 @@ const authOptions: NextAuthOptions = {
     /**
      * Gate order (Google only — Credentials already validated in authorize):
      *
-     *   1. Global lock     — nobody_can_login        → `service_offline`
+     *   1. Global lock     — backend:login           → `service_offline`
+     *                         (gate OFF; `getBackendSetting` above creates the
+     *                          row with its default ON, so open by default)
      *   2. Zod parse       — malformed Google data   → silent `false`
      *   3. Resolve identity— `google_id`, then email → see the account rules below
      *     3a. Foreign link — email owns another     → `google_identity_conflict`
      *                         google_id
-     *     3b. Signup lock  — new_user_not_allowed    → `signups_closed`
-     *                         (only fires when the user does not exist)
+     *     3b. Signup lock  — backend:signup          → `signups_closed`
+     *                         (gate OFF; only fires when the user does not exist)
      *     3c. Geo          — outside India           → `region_error`
      *                         (SIGN-UPS ONLY — a returning user is not re-checked)
      *   4. Ban / inactive  — status checks           → `account_banned` / `account_inactive`
@@ -440,6 +444,18 @@ const authOptions: NextAuthOptions = {
     async signIn({ account, profile }) {
       /* ---- Credentials: already vetted in authorize() ---- */
       if (account?.provider === "credentials") {
+        /* Login gate: `backend:login` OFF blocks password sign-in too.
+           The row is auto-created ON on first check, so this only refuses
+           after a super admin turns the gate off in settings. */
+        const loginGatePool = await getPool();
+        const loginGate = await setting.isBackendLogin(loginGatePool);
+        console.log(
+          `[AUTH - SIGNIN] ➤ toggle "${loginGate.name}" = ${loginGate.value}`,
+        );
+        if (!loginGate.value) {
+          console.warn("[AUTH - SIGNIN] ✕ service_offline");
+          return loginRedirect("service_offline");
+        }
         return true;
       }
 
@@ -449,12 +465,14 @@ const authOptions: NextAuthOptions = {
       const pool = await getPool();
       const reqHeaders = await headers();
 
-      /* 1. Global lock */
-      const globalLock = await setting.isBackendNobodyCanLogin(pool);
+      /* 1. Global lock — `backend:login` must be ON. The row is auto-created
+         ON on first check, so sign-in stays open until a super admin turns
+         the gate off in settings. */
+      const globalLock = await setting.isBackendLogin(pool);
       console.log(
         `[AUTH - SIGNIN] ➤ toggle "${globalLock.name}" = ${globalLock.value}`,
       );
-      if (globalLock.value) {
+      if (!globalLock.value) {
         console.warn("[AUTH - SIGNIN] ✕ service_offline");
         return loginRedirect("service_offline");
       }
@@ -525,7 +543,11 @@ const authOptions: NextAuthOptions = {
                 current Google holder inheriting the other person's account.
                 Not expected in normal operation; it means an email was
                 reassigned, or a row was hand-edited. */
-        if (googleLink && googleLink.google_id && googleLink.google_id !== googleId) {
+        if (
+          googleLink &&
+          googleLink.google_id &&
+          googleLink.google_id !== googleId
+        ) {
           console.warn(
             `[AUTH - SIGNIN] ✕ identity_conflict | ${email} | row already linked to another google_id | row ${googleLink.id}`,
           );
@@ -544,14 +566,15 @@ const authOptions: NextAuthOptions = {
           return loginRedirect("google_identity_conflict");
         }
 
-        /* 3a. Signup lock */
+        /* 3a. Signup lock — `backend:signup` must be ON for a new account.
+            The row is auto-created ON on first check, so sign-ups stay open
+            until a super admin turns the gate off in settings. */
         if (!googleLink) {
-          const newUserBlocked =
-            await setting.isBackendNewUserNotAllowedToLogin(pool);
+          const signupGate = await setting.isBackendSignup(pool);
           console.log(
-            `[AUTH - SIGNIN] ➤ toggle "${newUserBlocked.name}" = ${newUserBlocked.value} | new user: ${email}`,
+            `[AUTH - SIGNIN] ➤ toggle "${signupGate.name}" = ${signupGate.value} | new user: ${email}`,
           );
-          if (newUserBlocked.value) {
+          if (!signupGate.value) {
             console.warn(`[AUTH - SIGNIN] ✕ signups_closed | ${email}`);
             return loginRedirect("signups_closed");
           }

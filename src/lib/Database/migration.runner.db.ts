@@ -110,6 +110,26 @@ function splitSqlStatements(sql: string): string[] {
 }
 
 /**
+ * Limits a migration filename to the 255 characters of the `filename`
+ * column. The timestamp prefix (digits plus `_`) and the last extension
+ * (`.sql`) always survive; only the middle part is cut, from its start.
+ * Example: `20261210171951458_` (18) + `.sql` (4) leaves 233 characters
+ * for the middle part.
+ */
+function limitMigrationFilename(file: string): string {
+  const limit = 255;
+  if (file.length <= limit) return file;
+  const ext = path.extname(file);
+  const stem = ext ? file.slice(0, -ext.length) : file;
+  const prefixMatch = stem.match(/^\d+_/);
+  const prefix = prefixMatch ? prefixMatch[0] : "";
+  const middleBudget = limit - prefix.length - ext.length;
+  if (middleBudget <= 0) return stem.slice(0, limit - ext.length) + ext;
+  const middle = stem.slice(prefix.length, prefix.length + middleBudget);
+  return prefix + middle + ext;
+}
+
+/**
  * Executes all SQL statements contained in a MySQL script using the provided connection.
  *
  * @async
@@ -184,10 +204,49 @@ export async function runMigrations(pool: Pool) {
       .filter((f) => f.toLowerCase().endsWith(".sql"))
       .sort();
 
+    // `filename` is VARCHAR(255). A longer file is renamed on disk before
+    // it is applied, so the stored name matches the column. If the renamed
+    // file is already applied, it is skipped and the duplicate removed from
+    // disk. Two different long files must not be renamed to the same name:
+    // that check keeps the first one and warns about the rest.
+    const seenNames = new Map<string, string>();
+    const runnableFiles: string[] = [];
+    for (const file of files) {
+      const limited = limitMigrationFilename(file);
+      if (limited !== file) {
+        const targetPath = path.join(migrationsDir, limited);
+        if (applied.has(limited) || seenNames.has(limited)) {
+          console.warn(
+            `[MIGRATION - LIMIT] ➤ ${file} is over 255 characters and its limited name ${limited} is already applied or seen — removing the duplicate from disk`,
+          );
+          fs.unlinkSync(path.join(migrationsDir, file));
+          continue;
+        }
+        if (fs.existsSync(targetPath)) {
+          console.warn(
+            `[MIGRATION - LIMIT] ➤ ${file} is over 255 characters but ${limited} already exists on disk — leaving the file alone and skipping it`,
+          );
+          continue;
+        }
+        fs.renameSync(path.join(migrationsDir, file), targetPath);
+        console.warn(
+          `[MIGRATION - LIMIT] ➤ ${file} is over 255 characters — renamed to ${limited}`,
+        );
+      }
+      if (seenNames.has(limited)) {
+        console.warn(
+          `[MIGRATION - LIMIT] ➤ ${limited} appears more than once after limiting — skipping the later file`,
+        );
+        continue;
+      }
+      seenNames.set(limited, file);
+      runnableFiles.push(limited);
+    }
+
     let appliedCount = 0;
     let skippedCount = 0;
 
-    for (const file of files) {
+    for (const file of runnableFiles) {
       if (applied.has(file)) {
         skippedCount++;
         console.log(`[MIGRATION - SKIP] ➤ ${file} already applied`);

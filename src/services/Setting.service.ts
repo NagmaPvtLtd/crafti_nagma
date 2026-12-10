@@ -92,26 +92,31 @@ export interface BackendSettingResult {
 }
 
 /**
- * Keys of the backend login gates, stored in `setting_toggle`.
+ * Keys of the backend gates, stored in `setting_toggle`.
  *
  * Keep every gate key here, with its default value. Do not write the key
  * string in a route. Call the named method instead, for example:
  *
- *     const gate = await setting.isBackendNobodyCanLogin(pool);
+ *     const gate = await setting.isBackendLogin(pool);
  *     console.log(gate.name, gate.value);
+ *
+ * Every gate here uses the same meaning: ON (`value === true`) allows its
+ * flow, OFF blocks it. `backend:login` and `backend:signup` default to
+ * ON so sign-in and registration keep working; `backend:place_order`
+ * defaults to OFF so orders stay closed until a super admin turns it on.
  */
 export const BACKEND_SETTING_KEYS = {
-  NOBODY_CAN_LOGIN: {
-    name: "backend:nobody_can_login",
-    defaultValue: false,
+  BACKEND_SIGNUP: {
+    name: "backend:signup",
+    defaultValue: true,
     saveInRedis: true,
   },
-  NEW_USER_NOT_ALLOWED_TO_LOGIN: {
-    name: "backend:new_user_not_allowed_to_login",
-    defaultValue: false,
+  BACKEND_LOGIN: {
+    name: "backend:login",
+    defaultValue: true,
     saveInRedis: true,
   },
-  PLACE_ORDER: {
+  BACKEND_PLACE_ORDER: {
     name: "backend:place_order",
     defaultValue: false,
     saveInRedis: true,
@@ -135,7 +140,11 @@ export class SettingService {
    * behaves like a disabled feature rather than crashing the caller.
    *
    * @param db          A query executor (pool or connection).
-   * @param field_name  The toggle name, e.g. `backend:nobody_can_login`.
+   * @param field_name  The toggle name, e.g. `backend:login`.
+   *
+   * For the backend gates this ON/OFF state is the raw toggle value: the
+   * caller decides what it means. `getBackendSetting` is the gate-aware
+   * read for the named gate methods.
    * @returns           `true` if the toggle exists and is active, `false` if
    *                    it exists and is inactive, `null` if the toggle row is
    *                    not present anywhere.
@@ -224,30 +233,23 @@ export class SettingService {
   }
 
   /**
-   * Checks the `backend:nobody_can_login` gate.
+   * Checks the `backend:login` gate.
    *
-   * @returns `{ name, value }` — `value` is `true` when the gate is on,
-   *          `false` when it is off.
+   * @returns `{ name, value }` — `value` is `true` when login is allowed,
+   *          `false` when login is blocked for everyone.
    */
-  async isBackendNobodyCanLogin(
-    db: DbExecutor,
-  ): Promise<BackendSettingResult> {
-    return this.getBackendSetting(db, BACKEND_SETTING_KEYS.NOBODY_CAN_LOGIN);
+  async isBackendLogin(db: DbExecutor): Promise<BackendSettingResult> {
+    return this.getBackendSetting(db, BACKEND_SETTING_KEYS.BACKEND_LOGIN);
   }
 
   /**
-   * Checks the `backend:new_user_not_allowed_to_login` gate.
+   * Checks the `backend:signup` gate.
    *
-   * @returns `{ name, value }` — `value` is `true` when the gate is on,
-   *          `false` when it is off.
+   * @returns `{ name, value }` — `value` is `true` when new registrations
+   *          are allowed, `false` when they are blocked.
    */
-  async isBackendNewUserNotAllowedToLogin(
-    db: DbExecutor,
-  ): Promise<BackendSettingResult> {
-    return this.getBackendSetting(
-      db,
-      BACKEND_SETTING_KEYS.NEW_USER_NOT_ALLOWED_TO_LOGIN,
-    );
+  async isBackendSignup(db: DbExecutor): Promise<BackendSettingResult> {
+    return this.getBackendSetting(db, BACKEND_SETTING_KEYS.BACKEND_SIGNUP);
   }
 
   /**
@@ -259,7 +261,31 @@ export class SettingService {
   async isBackendPlaceOrder(
     db: DbExecutor,
   ): Promise<BackendSettingResult> {
-    return this.getBackendSetting(db, BACKEND_SETTING_KEYS.PLACE_ORDER);
+    return this.getBackendSetting(db, BACKEND_SETTING_KEYS.BACKEND_PLACE_ORDER);
+  }
+
+  /**
+   * Creates every `BACKEND_SETTING_KEYS` row that is not in the database
+   * yet, with its default value.
+   *
+   * A key added to the registry has no row until something reads it, so it
+   * would stay invisible on `/admin/settings` (which lists database rows)
+   * until the gated action happens — for `backend:place_order`, until a
+   * customer tries to order. Calling this before the settings list makes
+   * a new gate appear on the page as soon as it ships. Rows that already
+   * exist are never overwritten, so an admin's flipped value survives.
+   *
+   * Cacheable rows are merged into the Redis map, matching
+   * `createMissingBackendSetting`.
+   *
+   * @param db   A query executor (pool or connection).
+   */
+  async ensureBackendSettings(db: DbExecutor): Promise<void> {
+    for (const key of Object.values(BACKEND_SETTING_KEYS)) {
+      const existing = await this.loadOne(db, key.name);
+      if (existing) continue;
+      await this.createMissingBackendSetting(db, key);
+    }
   }
 
   /**

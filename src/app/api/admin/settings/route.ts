@@ -73,6 +73,11 @@ export async function GET() {
 
   try {
     const p = await getPool();
+
+    /* A backend key added to the code registry has no row yet; create the
+       missing ones first so the new toggle shows on this page at once. */
+    await setting.ensureBackendSettings(p);
+
     const [rows] = await p.query<SettingRow[]>(
       `SELECT field_name, active, save_in_redis
          FROM setting_toggle
@@ -110,7 +115,7 @@ export async function GET() {
  * @param {NextRequest} req - The incoming HTTP request with a JSON body
  * @body {string} field_name - Toggle name (trimmed, lowercased, 3-100 chars of a-z, 0-9, `_`
  *                             or `:`, starting with a letter; namespaced like
- *                             `backend:nobody_can_login`)
+ *                             `backend:login`)
  * @body {boolean} [active] - Initial state (optional, default: `true`)
  * @body {boolean} [save_in_redis] - Cache this toggle in Redis (optional, default: `true`)
  *
@@ -179,9 +184,18 @@ export async function POST(req: NextRequest) {
       metadata: created,
     });
 
-    await logLoginGateFlip(p, guard.session.user.id ?? null, "CREATE", field_name, {
-      after: { active: Boolean(created.active), save_in_redis: Boolean(created.save_in_redis) },
-    });
+    await logLoginGateFlip(
+      p,
+      guard.session.user.id ?? null,
+      "CREATE",
+      field_name,
+      {
+        after: {
+          active: Boolean(created.active),
+          save_in_redis: Boolean(created.save_in_redis),
+        },
+      },
+    );
 
     return NextResponse.json({ setting: created }, { status: 201 });
   } catch (err) {
