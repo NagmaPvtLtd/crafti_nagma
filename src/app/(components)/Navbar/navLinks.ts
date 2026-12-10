@@ -119,7 +119,7 @@ export const GUEST_LINKS: NavLink[] = [
 /* ------------------------------------------------------------------ */
 export const MANAGER_LINKS: NavLink[] = [
   {
-    href: "/admin/orders",
+    href: "/manager/orders",
     label: "Enquiries / Orders",
     labelKey: "enquiries",
     icon: Package,

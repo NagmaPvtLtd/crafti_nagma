@@ -28,23 +28,14 @@ import type {
   OrdersResponse,
   OrderView,
 } from "../../../../types/Order/Order.types";
-import { ORDER_STATUSES } from "../../../../utils/Order/orderStatus.util";
+import {
+  ORDER_STATUSES,
+  ORDER_STATUS_TEXT_STYLES,
+} from "../../../../utils/Order/orderStatus.util";
 
 /* ------------------------------------------------------------------ */
 /*  Status styling                                                     */
 /* ------------------------------------------------------------------ */
-
-/* Status is plain coloured text next to its label — no chip, no icon. */
-const STATUS_TEXT_STYLES: Record<OrderStatus, string> = {
-  pending: "text-amber-600",
-  accepted: "text-sky-600",
-  crafting_in_progress: "text-rose-600",
-  slight_delay: "text-orange-600",
-  almost_done: "text-violet-600",
-  shipped: "text-sky-600",
-  delivered: "text-green-600",
-  cancelled: "text-stone-500",
-};
 
 /** The picture for the order's current status, from the shared lifecycle list. */
 const STATUS_IMAGES = Object.fromEntries(
@@ -219,16 +210,16 @@ function OrderCard({ order }: { order: OrderView }) {
             </p>
           )}
 
-          {/* Status, payment and total, under the address. Unpaid shows
-            Pay Now, but only while the order is accepted; after payment it
-            shows Download Invoice, enabled only when an invoice exists. */}
+          {/* Status, payment and total, under the address. An unpaid accepted
+            order shows Pay Now; after payment it shows Download Invoice,
+            enabled only when an invoice exists. */}
           <div className="mt-3 space-y-1">
             <p className="flex flex-wrap items-center gap-2">
               <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
                 {t("orderStatus")}:{" "}
               </span>
               <span
-                className={`text-xs font-semibold ${STATUS_TEXT_STYLES[order.orderStatus]}`}
+                className={`text-xs font-semibold ${ORDER_STATUS_TEXT_STYLES[order.orderStatus]}`}
               >
                 {t(`status.${order.orderStatus}`)}
               </span>
@@ -250,7 +241,7 @@ function OrderCard({ order }: { order: OrderView }) {
               </span>
             </p>
 
-            {/* Pay Now only after the order is accepted (order "approved"). */}
+            {/* Pay Now only while the order is accepted and unpaid. */}
             {order.paymentStatus !== "paid" ? (
               order.orderStatus === "accepted" && (
                 /* TODO(payments): no payment gateway is wired yet. Wire the

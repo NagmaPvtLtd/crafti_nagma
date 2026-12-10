@@ -95,6 +95,39 @@ export async function loadUserOrders(
   conn: PoolConnection,
   userId: string,
 ): Promise<OrdersResponse> {
+  return loadOrders(conn, "WHERE o.user_id = ?", [userId]);
+}
+
+/**
+ * Every order in the store, newest first, with its lines.
+ *
+ * @param {PoolConnection} conn - An open connection
+ * @returns {Promise<OrdersResponse>} `{ ok, orders }`
+ *
+ * @description The same read as `loadUserOrders`, without the shopper filter, so
+ *              the staff order queue sees every order. Names, SKUs and prices
+ *              still prefer the live product and fall back to the order snapshot
+ *              when a piece was removed or switched off.
+ */
+export async function loadStoreOrders(
+  conn: PoolConnection,
+): Promise<OrdersResponse> {
+  return loadOrders(conn, "", []);
+}
+
+/**
+ * One page of orders and their lines.
+ *
+ * @param {PoolConnection} conn - An open connection
+ * @param {string} whereSql - Optional `WHERE` clause (already parameterised)
+ * @param {unknown[]} params - Values for the clause
+ * @returns {Promise<OrdersResponse>} `{ ok, orders }`
+ */
+async function loadOrders(
+  conn: PoolConnection,
+  whereSql: string,
+  params: unknown[],
+): Promise<OrdersResponse> {
   const [rows] = await conn.query<OrderRow[]>(
     `SELECT o.id,
             o.order_number,
@@ -146,9 +179,9 @@ export async function loadUserOrders(
        LEFT JOIN order_items oi ON oi.order_id = o.id
        LEFT JOIN product_variants v ON v.id = oi.variant_id
        LEFT JOIN products p ON p.id = COALESCE(oi.product_id, v.product_id)
-      WHERE o.user_id = ?
+      ${whereSql}
       ORDER BY o.created_at DESC, o.id DESC, oi.created_at ASC, oi.id ASC`,
-    [userId],
+    params,
   );
 
   const hrefBaseByProduct = await loadHrefBases(conn, rows);

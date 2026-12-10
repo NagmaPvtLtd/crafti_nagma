@@ -1163,6 +1163,24 @@
     }
   },
   "manager": {
+    "orders": {
+      "eyebrow": "Store Manager",
+      "title": "Orders",
+      "subtitle": "Every order in the store, newest first — the same cards the shopper sees, ready to work through.",
+      "loading": "Loading orders…",
+      "loadFailed": "Could not load the orders",
+      "refresh": "Refresh",
+      "emptyTitle": "No orders yet",
+      "emptyBody": "Orders appear here as soon as shoppers place them.",
+      "changeStatus": "Change",
+      "statusModalTitle": "Set order status",
+      "statusModalHint": "Pick the step for this order:",
+      "currentStatus": "Current",
+      "stepLabel": "Step {step}",
+      "extraSectionTitle": "Extra options",
+      "statusSaving": "Saving…",
+      "statusChangeFailed": "Could not change the order status"
+    },
     "globalValues": {
       "eyebrow": "Store Dashboard",
       "title": "Global Values",

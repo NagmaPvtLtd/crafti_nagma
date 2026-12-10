@@ -1163,6 +1163,24 @@
     }
   },
   "manager": {
+    "orders": {
+      "eyebrow": "स्टोर प्रबंधक",
+      "title": "ऑर्डर",
+      "subtitle": "स्टोर के सारे ऑर्डर, सबसे नए पहले — ग्राहक को दिखने वाले वही कार्ड, काम निपटाने के लिए तैयार।",
+      "loading": "ऑर्डर लोड हो रहे हैं…",
+      "loadFailed": "ऑर्डर लोड नहीं हो सके",
+      "refresh": "रीफ़्रेश",
+      "emptyTitle": "अभी कोई ऑर्डर नहीं",
+      "emptyBody": "जैसे ही ग्राहक ऑर्डर करेंगे, वे यहाँ दिखेंगे।",
+      "changeStatus": "बदलें",
+      "statusModalTitle": "ऑर्डर की स्थिति चुनें",
+      "statusModalHint": "इस ऑर्डर के लिए चरण चुनें:",
+      "currentStatus": "वर्तमान",
+      "stepLabel": "चरण {step}",
+      "extraSectionTitle": "अतिरिक्त विकल्प",
+      "statusSaving": "सेव हो रहा है…",
+      "statusChangeFailed": "ऑर्डर की स्थिति नहीं बदल सके"
+    },
     "globalValues": {
       "eyebrow": "स्टोर डैशबोर्ड",
       "title": "ग्लोबल वैल्यूज़",

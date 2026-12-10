@@ -34,6 +34,25 @@ import almostDoneImage from "../../assets/images/order_lifecycle/5almost_done.pn
 import shippedImage from "../../assets/images/order_lifecycle/6shipped.png";
 import deliveredImage from "../../assets/images/order_lifecycle/7delivered.png";
 import cancelledImage from "../../assets/images/order_lifecycle/8cancelled.png";
+import type { OrderStatus } from "../../types/Order/Order.types";
+
+/**
+ * Tailwind text colour for one order status on an order card.
+ *
+ * Shared by the shopper and the manager order pages, so the same status always
+ * reads the same colour in both places. Pending stays amber, the working run is
+ * blue, the happy end is green, a delay is stone and a cancellation is red.
+ */
+export const ORDER_STATUS_TEXT_STYLES: Record<OrderStatus, string> = {
+  pending: "text-amber-600",
+  accepted: "text-green-600",
+  crafting_in_progress: "text-blue-600",
+  slight_delay: "text-stone-500",
+  almost_done: "text-blue-600",
+  shipped: "text-blue-600",
+  delivered: "text-green-600",
+  cancelled: "text-red-600",
+};
 
 /**
  * One status, its place in the lifecycle and its picture.

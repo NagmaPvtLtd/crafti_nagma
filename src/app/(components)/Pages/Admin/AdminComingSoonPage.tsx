@@ -11,12 +11,11 @@ import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
 
 /**
  * The staff routes that are linked from the menu but have no screen behind
- * them yet: `/admin/enquiries`, `/admin/orders`, `/admin/transactions`,
- * `/admin/payments` and `/admin/discounts`.
+ * them yet: `/admin/enquiries`, `/admin/transactions`, `/admin/payments`
+ * and `/admin/discounts`.
  */
 export type AdminPlaceholderRoute =
   | "enquiries"
-  | "orders"
   | "transactions"
   | "payments"
   | "discounts";
