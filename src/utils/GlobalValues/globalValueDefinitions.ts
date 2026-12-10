@@ -24,7 +24,9 @@
 export type GlobalValueType = "boolean" | "number" | "string";
 
 /** One known global value key. `defaultValue` is the typed value. */
-export interface GlobalValueDefinition<T extends GlobalValueType = GlobalValueType> {
+export interface GlobalValueDefinition<
+  T extends GlobalValueType = GlobalValueType,
+> {
   /** The key stored in `global_values.title`. */
   title: string;
   /** The type the stored text must be converted to. */
@@ -106,6 +108,11 @@ export const GLOBAL_VALUE_DEFINITIONS = {
     title: "OFFLINE_ORDERS_COUNT",
     description: "Enter the sales of product sold offline",
     defaultValue: 0,
+  }),
+  PROMO_ANNOUNCEMENT_BAR: globalStringDefinition({
+    title: "PROMO_ANNOUNCEMENT_BAR",
+    description: "Text shown in the scrolling strip at the top of the website",
+    defaultValue: "",
   }),
 } as const;
 

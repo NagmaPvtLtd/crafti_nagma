@@ -4,11 +4,9 @@ import axios from "axios";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AlertCircle,
   Check,
   Loader2,
   Pencil,
-  Plus,
   RefreshCw,
   Search,
   SlidersHorizontal,
@@ -29,7 +27,6 @@ import { inputClass } from "../../../(components)/utils/Form/fieldStyles";
 import { useDebouncedValue } from "../../../(components)/utils/Hooks/useDebouncedValue";
 import SearchCountdownButton from "../../../(components)/utils/SearchCountdownButton";
 import {
-  createSettingSchema,
   Setting,
   SettingResponse,
   SettingsListResponse,
@@ -44,12 +41,6 @@ export default function SettingsClient() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<Record<string, boolean>>({});
-
-  const [newName, setNewName] = useState("");
-  const [newActive, setNewActive] = useState(true);
-  const [newRedis, setNewRedis] = useState(true);
-  const [creating, setCreating] = useState(false);
-  const [newNameError, setNewNameError] = useState<string | null>(null);
 
   const [editing, setEditing] = useState<Setting | null>(null);
   const [draftName, setDraftName] = useState("");
@@ -116,45 +107,6 @@ export default function SettingsClient() {
     };
     run();
   }, [load]);
-
-  /* ------------------------------------------------------------------ */
-  /*  Create                                                             */
-  /* ------------------------------------------------------------------ */
-
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault();
-    if (creating) return;
-    setNewNameError(null);
-
-    const parsed = createSettingSchema.safeParse({
-      field_name: newName,
-      active: newActive,
-      save_in_redis: newRedis,
-    });
-
-    if (!parsed.success) {
-      const fieldErrs = parsed.error.flatten().fieldErrors;
-      setNewNameError(fieldErrs.field_name?.[0] ?? t("validationMsg"));
-      return;
-    }
-
-    setCreating(true);
-    try {
-      const { data } = await axios.post<SettingResponse>(BASE, parsed.data, {
-        withCredentials: true,
-      });
-
-      setRows((prev) => sortRows([...(prev ?? []), data.setting]));
-      setNewName("");
-      setNewActive(true);
-      setNewRedis(true);
-      toast.success(t("created", { name: data.setting.field_name }));
-    } catch (e) {
-      toast.error(getAxiosErrorMessage(e, t("createFailed")));
-    } finally {
-      setCreating(false);
-    }
-  }
 
   /* ------------------------------------------------------------------ */
   /*  Update (optimistic)                                                */
@@ -308,76 +260,9 @@ export default function SettingsClient() {
           />
         </div>
 
-        {/* Create + search toolbar */}
+        {/* Search toolbar */}
         <div className="mt-8">
-          <div className="mb-4 max-w-2xl">
-            <SectionEyebrow>{t("addEyebrow")}</SectionEyebrow>
-            <h2 className="mt-2 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
-              {t("addTitle")}
-            </h2>
-            <p className="mt-1 text-sm leading-relaxed text-stone-600">
-              {t("addDescUse")}{" "}
-              <code className="bg-stone-100 px-1 text-[11px] text-stone-700">
-                &lt;backend | frontend&gt;:&lt;action&gt;
-              </code>{" "}
-              {t("addDescAfter")}
-            </p>
-          </div>
-
           <div className="flex flex-col gap-3 rounded-2xl border border-white/60 backdrop-blur-sm sm:rounded-3xl">
-            <form
-              onSubmit={handleCreate}
-              className="flex flex-col gap-2 sm:flex-row sm:items-center"
-            >
-              <div className="relative flex-1">
-                <SlidersHorizontal className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
-                <input
-                  value={newName}
-                  onChange={(e) => {
-                    setNewName(e.target.value);
-                    if (newNameError) setNewNameError(null);
-                  }}
-                  placeholder="<backend|frontend>:<action>"
-                  spellCheck={false}
-                  autoComplete="off"
-                  className={`${inputClass(Boolean(newNameError))} pl-9 font-mono`}
-                />
-              </div>
-
-              <TogglePill
-                label={t("activeLabel")}
-                hint={t("activeHint")}
-                checked={newActive}
-                onChange={setNewActive}
-              />
-              <TogglePill
-                label={t("redisLabel")}
-                hint={t("redisHint")}
-                checked={newRedis}
-                onChange={setNewRedis}
-              />
-
-              <button
-                type="submit"
-                disabled={creating || !newName.trim()}
-                className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-stone-900 px-3.5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {creating ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Plus className="h-3.5 w-3.5" />
-                )}
-                {creating ? t("creating") : t("addField")}
-              </button>
-            </form>
-
-            {newNameError && (
-              <p className="flex items-start gap-1.5 px-1 text-xs text-rose-600">
-                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                {newNameError}
-              </p>
-            )}
-
             <form
               onSubmit={(event) => {
                 event.preventDefault();
@@ -620,50 +505,6 @@ function SnapshotCard({
         {value}
       </p>
     </div>
-  );
-}
-
-function TogglePill({
-  label,
-  hint,
-  checked,
-  onChange,
-}: {
-  label: string;
-  hint: string;
-  checked: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      onClick={() => onChange(!checked)}
-      className={`flex shrink-0 cursor-pointer items-center gap-2.5 text-left transition ${
-        checked ? "text-stone-900" : "text-stone-700 hover:text-stone-900"
-      }`}
-    >
-      <span
-        className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition ${
-          checked ? "bg-rose-500" : "bg-stone-300"
-        }`}
-      >
-        <span
-          className={`inline-block h-3 w-3 transform rounded-full bg-white shadow-sm transition ${
-            checked ? "translate-x-3.5" : "translate-x-0.5"
-          }`}
-        />
-      </span>
-      <span className="flex min-w-0 flex-col">
-        <span className="truncate text-xs leading-tight font-semibold">
-          {label}
-        </span>
-        <span className="truncate text-[10px] leading-tight text-stone-500">
-          {hint}
-        </span>
-      </span>
-    </button>
   );
 }
 

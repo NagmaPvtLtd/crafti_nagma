@@ -1196,7 +1196,7 @@
       "descriptionLabel": "Description",
       "descriptionPlaceholder": "Enter the value of the key",
       "valueLabel": "Value",
-      "valuePlaceholder": "78",
+      "valuePlaceholder": "Enter value",
       "isActiveLabel": "Active",
       "isActiveHint": "Only active values are read by the store.",
       "cancel": "Cancel",
