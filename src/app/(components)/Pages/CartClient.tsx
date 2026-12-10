@@ -10,6 +10,7 @@ import {
   Flower2,
   Loader2,
   Minus,
+  PackageCheck,
   Plus,
   ShoppingBag,
   Trash2,
@@ -18,6 +19,7 @@ import {
 import toast from "react-hot-toast";
 
 import CustomLoader from "../CustomLoader";
+import CheckoutProfileModal from "./CheckoutProfileModal";
 import ErrorState from "../utils/ErrorState";
 import PageWrapper from "../utils/PageWrapper";
 import { SectionDivider, SectionEyebrow } from "../utils/SectionDiv";
@@ -28,12 +30,25 @@ import {
   needsAvailabilityNotice,
 } from "../../../utils/Cart/cartNotice.util";
 import { MAX_CART_QUANTITY } from "../../../utils/Cart/cartLimit.util";
-import type { CartItemView, CartResponse } from "../../../types/Cart.types";
+import type {
+  CartItemView,
+  CartResponse,
+  CartSummary,
+} from "../../../types/Cart.types";
+import type {
+  PlaceOrderResponse,
+  ProfileIncompleteResponse,
+} from "../../../types/Order/Order.types";
+import type { ProfileResponse } from "../../../types/User/ProfileClient.types";
+import type { CheckoutProfileField } from "../../../utils/Profile/profileCheckout.util";
 import { Link } from "../../../i18n/routing";
 
 /* -------------------------------------------------------------------------- */
 /*  /cart — login-first, so the proxy guarantees a signed-in user here        */
 /* -------------------------------------------------------------------------- */
+
+/** What the panel shows once the cart has become an order. */
+const emptySummary: CartSummary = { itemCount: 0, quantity: 0, subtotal: 0 };
 
 export default function CartClient() {
   const t = useTranslations("cart");
@@ -42,6 +57,13 @@ export default function CartClient() {
   const [error, setError] = useState<string | null>(null);
   const [busyVariantId, setBusyVariantId] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
+  const [placing, setPlacing] = useState(false);
+  /* Set when the order API reports a missing profile: the modal asks only for
+     the fields in `missing`, then the order is retried. */
+  const [profileGate, setProfileGate] = useState<{
+    missing: CheckoutProfileField[];
+    profile: ProfileResponse;
+  } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -155,6 +177,42 @@ export default function CartClient() {
     }
   }
 
+  /**
+   * Places the whole cart as one order. A missing profile is not an error the
+   * shopper has to solve elsewhere: the API names the empty fields, this opens
+   * the checkout modal, and the save retries the same call.
+   */
+  async function placeOrder() {
+    if (placing) return;
+    setPlacing(true);
+
+    try {
+      const { data } = await axios.post<PlaceOrderResponse>("/api/user/orders");
+
+      setCart({ ok: true, items: [], summary: emptySummary });
+      window.dispatchEvent(new CustomEvent("cart:updated"));
+      toast.success(t("orderPlaced", { number: data.orderNumber }));
+    } catch (err) {
+      const payload = axios.isAxiosError(err)
+        ? (err.response?.data as Partial<ProfileIncompleteResponse> | undefined)
+        : undefined;
+
+      if (payload?.code === "PROFILE_INCOMPLETE") {
+        try {
+          const { data } = await axios.get<ProfileResponse>("/api/auth/profile");
+          setProfileGate({ missing: payload.missing ?? [], profile: data });
+        } catch (profileErr) {
+          toast.error(getApiErrorMessage(profileErr, t("orderFailed")));
+        }
+        return;
+      }
+
+      toast.error(getApiErrorMessage(err, t("orderFailed")));
+    } finally {
+      setPlacing(false);
+    }
+  }
+
   const items = cart?.items ?? [];
   const summary = cart?.summary ?? { itemCount: 0, quantity: 0, subtotal: 0 };
   /** A line large enough that Crafti Nagma has to confirm it can be made. */
@@ -250,9 +308,23 @@ export default function CartClient() {
                 {t("summaryNote")}
               </p>
 
+              <button
+                type="button"
+                onClick={() => void placeOrder()}
+                disabled={placing || summary.itemCount === 0}
+                className="mt-4 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-rose-500 px-3 py-2.5 text-sm font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {placing ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <PackageCheck className="h-4 w-4" />
+                )}
+                {placing ? t("placingOrder") : t("placeOrder")}
+              </button>
+
               <Link
                 href="/collections"
-                className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-xl bg-rose-500 px-3 py-2.5 text-sm font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600"
+                className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm font-semibold text-stone-600 transition-colors hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-600"
               >
                 {t("continueShopping")}
                 <ArrowRight className="h-4 w-4" />
@@ -275,6 +347,18 @@ export default function CartClient() {
           </div>
         )}
       </div>
+
+      {profileGate && (
+        <CheckoutProfileModal
+          missing={profileGate.missing}
+          profile={profileGate.profile}
+          onClose={() => setProfileGate(null)}
+          onComplete={() => {
+            setProfileGate(null);
+            void placeOrder();
+          }}
+        />
+      )}
     </PageWrapper>
   );
 }

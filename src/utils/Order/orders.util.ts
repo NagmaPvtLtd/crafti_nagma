@@ -1,0 +1,344 @@
+import type { PoolConnection, RowDataPacket } from "mysql2/promise";
+
+import type { CollectionCategoryRef } from "../../types/Collection.types";
+import type {
+  OrderItemState,
+  OrderItemView,
+  OrdersResponse,
+  OrderStatus,
+  OrderView,
+  PaymentStatus,
+} from "../../types/Order/Order.types";
+import { toNumber } from "../Formator/toNumber.util";
+import { buildVariantHref } from "../Product/productHref.util";
+
+/* -------------------------------------------------------------------------- */
+/*  Row shape                                                                 */
+/* -------------------------------------------------------------------------- */
+
+interface OrderRow extends RowDataPacket {
+  id: string;
+  order_number: string;
+  created_at: string;
+  order_status: OrderStatus;
+  payment_status: PaymentStatus;
+  subtotal: number | string;
+  total: number | string;
+  shipping_first_name: string;
+  shipping_last_name: string | null;
+  shipping_phone: string;
+  shipping_address_line_1: string;
+  shipping_address_line_2: string | null;
+  shipping_landmark: string | null;
+  shipping_city: string;
+  shipping_state: string;
+  shipping_postal_code: string;
+  shipping_country: string | null;
+  item_id: string | null;
+  product_id: string | null;
+  variant_id: string | null;
+  product_name: string;
+  variant_name: string | null;
+  sku: string;
+  price: number | string;
+  quantity: number | string;
+  item_total: number | string;
+  variant_status: "active" | "inactive" | null;
+  product_status: "active" | "inactive" | null;
+  live_product_name: string | null;
+  live_variant_name: string | null;
+  live_product_code: string | null;
+  image_url: string | null;
+}
+
+/** One category link of a live product, used to build its storefront URL. */
+interface OrderCategoryRow extends RowDataPacket {
+  product_id: string;
+  id: string;
+  name: string;
+  slug: string;
+  parent_id: string | null;
+  parent_name: string | null;
+  parent_slug: string | null;
+}
+
+/** What `buildVariantHref` needs for one live product. */
+interface HrefBase {
+  code: string;
+  category: CollectionCategoryRef | null;
+  subcategory: CollectionCategoryRef | null;
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Reads                                                                     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Every order of the signed-in shopper, newest first, with its lines.
+ *
+ * @param {PoolConnection} conn - An open connection
+ * @param {string} userId - The trusted session user id
+ * @returns {Promise<OrdersResponse>} `{ ok, orders }`
+ *
+ * @description One query for the whole page - never one per order. `order_items`
+ *              is LEFT JOINed to `product_variants` and `products` on purpose: a
+ *              variant can be deleted or switched off after the sale, and the line
+ *              must still render. When the live rows are gone the snapshot columns
+ *              on `order_items` (`product_name`, `variant_name`, `sku`, `price`,
+ *              `total`) are used instead, so the order reads exactly as it was
+ *              placed. Photos follow README_THUMBNAILS: the variant's first
+ *              photo, falling back to the product's first photo, and `null` when
+ *              neither exists. `state` is derived per line so the UI can say why a
+ *              line can no longer be opened.
+ */
+export async function loadUserOrders(
+  conn: PoolConnection,
+  userId: string,
+): Promise<OrdersResponse> {
+  const [rows] = await conn.query<OrderRow[]>(
+    `SELECT o.id,
+            o.order_number,
+            o.created_at,
+            o.order_status,
+            o.payment_status,
+            o.subtotal,
+            o.total,
+            o.shipping_first_name,
+            o.shipping_last_name,
+            o.shipping_phone,
+            o.shipping_address_line_1,
+            o.shipping_address_line_2,
+            o.shipping_landmark,
+            o.shipping_city,
+            o.shipping_state,
+            o.shipping_postal_code,
+            o.shipping_country,
+            oi.id            AS item_id,
+            oi.product_id,
+            oi.variant_id,
+            oi.product_name,
+            oi.variant_name,
+            oi.sku,
+            oi.price,
+            oi.quantity,
+            oi.total         AS item_total,
+            v.status         AS variant_status,
+            p.status         AS product_status,
+            p.name           AS live_product_name,
+            v.name           AS live_variant_name,
+            p.code           AS live_product_code,
+            COALESCE(
+              (SELECT f.url
+                 FROM imagekit_files f
+                WHERE f.entity_type = 'product_variant'
+                  AND f.file_purpose = 'product_variant_image'
+                  AND f.entity_id = oi.variant_id
+                ORDER BY f.sort_order ASC, f.created_at ASC, f.id ASC
+                LIMIT 1),
+              (SELECT f.url
+                 FROM imagekit_files f
+                WHERE f.entity_type = 'product'
+                  AND f.entity_id = p.id
+                ORDER BY f.sort_order ASC, f.created_at ASC, f.id ASC
+                LIMIT 1)
+            )                AS image_url
+       FROM orders o
+       LEFT JOIN order_items oi ON oi.order_id = o.id
+       LEFT JOIN product_variants v ON v.id = oi.variant_id
+       LEFT JOIN products p ON p.id = COALESCE(oi.product_id, v.product_id)
+      WHERE o.user_id = ?
+      ORDER BY o.created_at DESC, o.id DESC, oi.created_at ASC, oi.id ASC`,
+    [userId],
+  );
+
+  const hrefBaseByProduct = await loadHrefBases(conn, rows);
+
+  const orders: OrderView[] = [];
+  const byId = new Map<string, OrderView>();
+
+  for (const row of rows) {
+    let order = byId.get(row.id);
+
+    if (!order) {
+      order = {
+        id: row.id,
+        orderNumber: row.order_number,
+        placedAt: row.created_at,
+        orderStatus: row.order_status,
+        paymentStatus: row.payment_status,
+        subtotal: toNumber(row.subtotal) ?? 0,
+        total: toNumber(row.total) ?? 0,
+        itemCount: 0,
+        quantity: 0,
+        items: [],
+        shipping: {
+          name: `${row.shipping_first_name} ${row.shipping_last_name ?? ""}`.trim(),
+          phone: row.shipping_phone,
+          addressLine1: row.shipping_address_line_1,
+          addressLine2: row.shipping_address_line_2 ?? "",
+          landmark: row.shipping_landmark ?? "",
+          city: row.shipping_city,
+          state: row.shipping_state,
+          postalCode: row.shipping_postal_code,
+          country: row.shipping_country ?? "India",
+        },
+      };
+
+      byId.set(row.id, order);
+      orders.push(order);
+    }
+
+    /* A cart could never hold a line without an item row, but the LEFT JOIN
+       means a deleted order item still produces one header-only row. */
+    if (!row.item_id) continue;
+
+    const base =
+      row.product_id !== null
+        ? hrefBaseByProduct.get(row.product_id)
+        : undefined;
+    const item = mapItem(row, base);
+    order.items.push(item);
+    order.itemCount += 1;
+    order.quantity += item.quantity;
+  }
+
+  return { ok: true, orders };
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Mapping                                                                   */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * One order line, preferring the live product/variant and falling back to the
+ * snapshot stored on the order.
+ *
+ * @param {OrderRow} row - One joined row
+ * @returns {OrderItemView} The line as the order list renders it
+ */
+function mapItem(row: OrderRow, base: HrefBase | undefined): OrderItemView {
+  const productGone = row.product_status === null;
+  const variantGone = row.variant_status === null;
+
+  const state: OrderItemState =
+    productGone || variantGone
+      ? "deleted"
+      : row.product_status !== "active" || row.variant_status !== "active"
+        ? "unavailable"
+        : "available";
+
+  const reason =
+    state === "deleted"
+      ? "Removed from the catalogue"
+      : state === "unavailable"
+        ? "No longer available"
+        : null;
+
+  /* Only a live, active piece may supply display data. A switched-off or
+     deleted one falls back to what the order stored, so the line never shows a
+     name the shopper could not have bought. */
+  const live = state === "available";
+
+  return {
+    id: row.item_id ?? "",
+    productId: row.product_id,
+    variantId: row.variant_id,
+    productName: live
+      ? row.live_product_name?.trim() || row.product_name
+      : row.product_name,
+    variantName: live ? row.live_variant_name ?? row.variant_name : row.variant_name,
+    sku: row.sku,
+    imageUrl: live ? row.image_url : null,
+    href:
+      live && base
+        ? buildVariantHref(base.code, base.category, base.subcategory, row.sku)
+        : null,
+    price: toNumber(row.price) ?? 0,
+    quantity: Number(row.quantity ?? 0),
+    total: toNumber(row.item_total) ?? 0,
+    state,
+    reason,
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Links                                                                     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The storefront URL parts for every live product on the page.
+ *
+ * @param {PoolConnection} conn - An open connection
+ * @param {OrderRow[]} rows - The joined order rows
+ * @returns {Promise<Map<string, HrefBase>>} Product id → code and category chain
+ *
+ * @description The product page lives at
+ *              `/collections/[category]/[subcategory]/[code]`, so the URL cannot
+ *              be built from `order_items` alone. One query loads the category
+ *              links of every live product; deleted or switched-off products are
+ *              skipped, which leaves their lines unlinked. The category pick
+ *              matches the wishlist: a subcategory link wins and its parent
+ *              becomes the category, otherwise the root link is the category.
+ */
+async function loadHrefBases(
+  conn: PoolConnection,
+  rows: OrderRow[],
+): Promise<Map<string, HrefBase>> {
+  const codes = new Map<string, string>();
+
+  for (const row of rows) {
+    if (
+      row.product_id &&
+      row.live_product_code &&
+      row.product_status === "active" &&
+      row.variant_status === "active"
+    ) {
+      codes.set(row.product_id, row.live_product_code);
+    }
+  }
+
+  const bases = new Map<string, HrefBase>();
+  if (codes.size === 0) return bases;
+
+  const [categoryRows] = await conn.query<OrderCategoryRow[]>(
+    `SELECT pc.product_id, c.id, c.name, c.slug, c.parent_id,
+            par.name AS parent_name, par.slug AS parent_slug
+       FROM product_categories pc
+       JOIN categories c        ON c.id = pc.category_id
+       LEFT JOIN categories par ON par.id = c.parent_id
+      WHERE pc.product_id IN (?)
+      ORDER BY c.name ASC`,
+    [[...codes.keys()]],
+  );
+
+  const linksByProduct = new Map<string, OrderCategoryRow[]>();
+  for (const link of categoryRows) {
+    const list = linksByProduct.get(link.product_id) ?? [];
+    list.push(link);
+    linksByProduct.set(link.product_id, list);
+  }
+
+  for (const [productId, code] of codes) {
+    const links = linksByProduct.get(productId) ?? [];
+    const subLink = links.find((link) => link.parent_id !== null) ?? null;
+    const rootLink = links.find((link) => link.parent_id === null) ?? null;
+
+    let category: CollectionCategoryRef | null = null;
+    let subcategory: CollectionCategoryRef | null = null;
+
+    if (subLink) {
+      subcategory = { id: subLink.id, name: subLink.name, slug: subLink.slug };
+      category = {
+        id: subLink.parent_id ?? "",
+        name: subLink.parent_name ?? "",
+        slug: subLink.parent_slug ?? "",
+      };
+    } else if (rootLink) {
+      category = { id: rootLink.id, name: rootLink.name, slug: rootLink.slug };
+    }
+
+    bases.set(productId, { code, category, subcategory });
+  }
+
+  return bases;
+}

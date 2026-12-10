@@ -1,0 +1,111 @@
+/**
+ * Order.types.ts
+ *
+ * Shapes shared by the order routes and the customer order list.
+ */
+
+import type { CheckoutProfileField } from "../../utils/Profile/profileCheckout.util";
+
+/** `orders.order_status` — every value the ENUM allows. */
+export type OrderStatus =
+  | "pending"
+  | "accepted"
+  | "crafting_in_progress"
+  | "slight_delay"
+  | "almost_done"
+  | "shipped"
+  | "delivered"
+  | "cancelled";
+
+export type PaymentStatus = "pending" | "paid" | "failed" | "refunded";
+
+/**
+ * Whether the ordered version can still be opened today.
+ *
+ * `deleted` means the product or variant row is gone; `unavailable` means it
+ * still exists but is switched off. Both fall back to the order snapshot.
+ */
+export type OrderItemState = "available" | "unavailable" | "deleted";
+
+/** One ordered line, live where possible and snapshot otherwise. */
+export type OrderItemView = {
+  id: string;
+  productId: string | null;
+  variantId: string | null;
+  /** Live product name when the product exists, else the order snapshot. */
+  productName: string;
+  /** Live variant name when the variant exists, else the order snapshot. */
+  variantName: string | null;
+  /** SKU as it was ordered. */
+  sku: string;
+  imageUrl: string | null;
+  /** Public product page with this version preselected, or `null` when the
+   *  piece is gone or switched off. */
+  href: string | null;
+  /** Price paid per piece, from the order snapshot. */
+  price: number;
+  quantity: number;
+  /** `price × quantity`, from the order snapshot. */
+  total: number;
+  state: OrderItemState;
+  /** Shopper-facing reason when `state` is not `available`. */
+  reason: string | null;
+};
+
+/** The delivery address the order was placed with. */
+export type OrderShipping = {
+  name: string;
+  phone: string;
+  addressLine1: string;
+  addressLine2: string;
+  landmark: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  country: string;
+};
+
+/** One order with its lines, newest first. */
+export type OrderView = {
+  id: string;
+  orderNumber: string;
+  placedAt: string;
+  orderStatus: OrderStatus;
+  paymentStatus: PaymentStatus;
+  subtotal: number;
+  total: number;
+  /** Number of lines. */
+  itemCount: number;
+  /** Number of pieces. */
+  quantity: number;
+  items: OrderItemView[];
+  shipping: OrderShipping;
+};
+
+/** `GET /api/user/orders` — every order of the signed-in shopper. */
+export type OrdersResponse = {
+  ok: true;
+  orders: OrderView[];
+};
+
+/** `POST /api/user/orders` — a placed order. */
+export type PlaceOrderResponse = {
+  ok: true;
+  orderId: string;
+  orderNumber: string;
+  /** Sum of the order lines, in rupees. */
+  total: number;
+};
+
+/** `POST /api/user/orders` — 409 while the profile is still missing fields. */
+export type ProfileIncompleteResponse = {
+  error: string;
+  code: "PROFILE_INCOMPLETE";
+  missing: CheckoutProfileField[];
+};
+
+/** `POST /api/user/checkout/profile` — saved, with what is still empty. */
+export type CheckoutProfileResponse = {
+  ok: true;
+  missing: CheckoutProfileField[];
+};

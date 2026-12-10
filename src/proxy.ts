@@ -80,7 +80,9 @@ function localePrefixed(
  * API GROUPS (mirror of app/api/* folder layout):
  *   /api/auth          public       NextAuth
  *   /api/public        public       products, webhooks
- *   /api/user          customer+    cart, orders, profile
+ *   /api/user          customer+    cart, orders, profile — except a guest
+ *                                   `GET /api/user/cart`, which answers 200 with
+ *                                   an empty cart (mutations stay 401)
  *   /api/manager       manager+     products, categories, orders
  *   /api/admin         admin+       users, payments, audit logs
  *   /api/admin-super   super_admin  settings, roles
@@ -134,6 +136,10 @@ function hasRole(user: MyJWT | null, minRole: UserRole): boolean {
 const API_AUTH = "/api/auth";
 const API_PUBLIC = "/api/public";
 const API_USER = "/api/user";
+/** The one guest-readable user path: `GET /api/user/cart` returns an empty
+ *  cart with 200 for a visitor who is not signed in. Every other method and
+ *  every other `/api/user/*` path still needs a signed-in user. */
+const API_CART = "/api/user/cart";
 const API_MANAGER = "/api/manager";
 const API_ADMIN = "/api/admin";
 const API_ADMIN_SUPER = "/api/admin-super";
@@ -312,7 +318,12 @@ function handleApi(
       return NextResponse.next();
 
     case "user":
-      if (!user) return respondUnauthorized(req, path);
+      if (!user) {
+        if (req.method === "GET" && path === API_CART) {
+          return NextResponse.next();
+        }
+        return respondUnauthorized(req, path);
+      }
       return NextResponse.next();
 
     case "manager":

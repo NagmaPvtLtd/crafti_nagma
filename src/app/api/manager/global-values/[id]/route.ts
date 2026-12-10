@@ -71,7 +71,7 @@ interface GlobalValueRow extends RowDataPacket {
  *   4. Initialize the database pool and take a connection
  *   5. Load the row by id, returning 404 when missing
  *   6. Refuse the rename when another row already uses the title
- *   7. Update `title`, `description`, `value`, `is_active`, `updated_by` and `updated_at`
+ *   7. Update `title`, `description`, `value`, `is_active` and `updated_at`
  *   8. Write an UPDATE / `GLOBAL_VALUE` audit entry, swallowing audit errors
  *   9. Return 200 with the updated row
  *   10. On `ER_DUP_ENTRY` answer 400; otherwise 500
@@ -131,9 +131,9 @@ export async function PUT(
     await conn.query(
       `UPDATE global_values
           SET title = ?, description = ?, value = ?, is_active = ?,
-              updated_by = ?, updated_at = ?
+              updated_at = ?
         WHERE id = ?`,
-      [title, description, value, isActive, managerId, now, id],
+      [title, description, value, isActive, now, id],
     );
 
     try {

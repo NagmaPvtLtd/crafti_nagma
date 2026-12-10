@@ -1,11 +1,20 @@
-import type { Pool, RowDataPacket } from "mysql2/promise";
+import type { Pool, PoolConnection, RowDataPacket } from "mysql2/promise";
 
 import { getPool } from "../lib/Database/main.db";
 import { generateULID } from "../utils/generateULID.util";
 import { getCurrentDateTime } from "../utils/ValueFetcher/getDateTime.util";
+import {
+  GLOBAL_VALUE_DEFINITIONS,
+  fromStoredGlobalValue,
+  toStoredGlobalValue,
+  type GlobalValueDefinition,
+  type GlobalValueDefinitionEntry,
+  type GlobalValueType,
+  type GlobalValueTypes,
+} from "../utils/GlobalValues/globalValueDefinitions";
 
 /* -------------------------------------------------------------------------- */
-/*  Row shapes                                                                */
+/*  Types                                                                     */
 /* -------------------------------------------------------------------------- */
 
 interface GlobalValueRow extends RowDataPacket {
@@ -18,38 +27,152 @@ interface GlobalValueRow extends RowDataPacket {
   updated_at: string | null;
 }
 
+export interface GetGlobalValueOptions {
+  /** Pool or connection to use. A new pool is taken when omitted. */
+  pool?: Pool | PoolConnection;
+}
+
+type DbExecutor = Pool | PoolConnection;
+
 /* -------------------------------------------------------------------------- */
 /*  GlobalValues                                                              */
 /* -------------------------------------------------------------------------- */
 
 /**
- * Read access to `global_values` — the editable numbers and strings the store
- * reads at runtime instead of hard coding.
+ * Read access to `global_values`.
  *
- * Every lookup returns `null` when the row is missing, inactive, or the value
- * cannot be read, so a caller never needs a try/catch for a storefront figure:
+ * The table stores every value as text. The type of a key lives in
+ * `GLOBAL_VALUE_DEFINITIONS` (`src/utils/GlobalValues/globalValueDefinitions.ts`):
+ * boolean, number or string. This service converts text to the typed value
+ * on read, and the typed default to text on create.
  *
- * @example
- * const offline = (await GlobalValues.getOfflineOrdersCount()) ?? 0;
- * count += offline;
- *
- * Rows are matched by `title` (the stable key, unique in the table) and by
- * `description` (the human label a manager types). Both lookups ignore inactive
- * rows on purpose: an inactive value is one the store no longer uses.
- *
- * @classdesc Never caches. The table is small and indexed on `title`, and a
- *            manager who fixes a figure expects the next page load to show it.
+ * A missing row for a known key is created with the default value and
+ * `is_active = FALSE`, so it never changes the storefront until a manager
+ * sets its value and turns it on. Bad stored text returns the default.
+ * Never throws.
  */
 export class GlobalValues {
-  /** Reads one active row by its `title` and creates it if missing. */
-  private static async findRow(
-    column: "title" | "description",
-    key: string,
-    pool?: Pool,
-    createIfMissing?: boolean,
-    createdBy?: string,
+  /** Parses a stored string as a number; `null` when it is not one. */
+  private static toNumber(raw: string | null): number | null {
+    if (raw === null) return null;
+    const parsed = Number(raw.replace(/,/g, ""));
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+
+  /* ======================================================================== */
+  /*                                                                          */
+  /*                         ADD NEW FUNCTION BELOW                           */
+  /*                                                                          */
+  /* ======================================================================== */
+
+  /** Sales of product sold offline — the `OFFLINE_ORDERS_COUNT` value. */
+  static async getOfflineOrdersCount(
+    options: GetGlobalValueOptions = {},
+  ): Promise<number> {
+    return GlobalValues.getValue(
+      GLOBAL_VALUE_DEFINITIONS.OFFLINE_ORDERS_COUNT,
+      options,
+    );
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /*  Typed read — add a key in GLOBAL_VALUE_DEFINITIONS, then call getValue */
+  /* ---------------------------------------------------------------------- */
+
+  /**
+   * Reads the typed value for one known key.
+   *
+   * Active row → its stored text converted by the definition type.
+   * No active row → create it from the definition default, return the default.
+   */
+  static async getValue<T extends GlobalValueType>(
+    definition: GlobalValueDefinition<T>,
+    options: GetGlobalValueOptions = {},
+  ): Promise<GlobalValueTypes[T]> {
+    const db = options.pool ?? (await getPool());
+
+    const row = await GlobalValues.findRow(definition, {
+      ...options,
+      pool: db,
+    });
+    if (row) return fromStoredGlobalValue(definition, row.value);
+
+    const created = await GlobalValues.createIfMissing(definition, db);
+    if (created && Boolean(created.is_active)) {
+      return fromStoredGlobalValue(definition, created.value);
+    }
+
+    return definition.defaultValue;
+  }
+
+  private static async findRow<T extends GlobalValueType>(
+    definition: GlobalValueDefinition<T>,
+    options: GetGlobalValueOptions = {},
   ): Promise<GlobalValueRow | null> {
-    const clean = key.trim();
+    const clean = definition.title.trim();
+    if (!clean) return null;
+
+    try {
+      const db = options.pool ?? (await getPool());
+      const [rows] = await db.query<GlobalValueRow[]>(
+        `SELECT id, title, description, value, is_active, created_at, updated_at
+           FROM global_values
+          WHERE title = ? AND is_active = TRUE
+          LIMIT 1`,
+        [clean],
+      );
+
+      if (rows[0]) return rows[0];
+      return null;
+    } catch (err) {
+      console.error("[GLOBAL VALUES - TITLE]", err);
+      return null;
+    }
+  }
+
+  private static async createIfMissing<T extends GlobalValueType>(
+    definition: GlobalValueDefinition<T>,
+    db: DbExecutor,
+  ): Promise<GlobalValueRow | null> {
+    const id = generateULID("gvl");
+    const now = getCurrentDateTime();
+    const storedDefault = toStoredGlobalValue(
+      definition,
+      definition.defaultValue,
+    );
+
+    try {
+      await db.query(
+        `INSERT IGNORE INTO global_values
+           (id, title, description, value, is_active, created_at, updated_at)
+         VALUES (?, ?, ?, ?, FALSE, ?, NULL)`,
+        [id, definition.title, definition.description, storedDefault, now],
+      );
+    } catch (err) {
+      console.error(`[GLOBAL VALUES - CREATE] ${definition.title}`, err);
+      return null;
+    }
+
+    const [rows] = await db.query<GlobalValueRow[]>(
+      `SELECT id, title, description, value, is_active, created_at, updated_at
+         FROM global_values
+        WHERE title = ?
+        LIMIT 1`,
+      [definition.title],
+    );
+    return rows[0] ?? null;
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /*  Raw reads — text exactly as stored, never create a row                 */
+  /* ---------------------------------------------------------------------- */
+
+  /** The raw stored text for a title, or `null`. */
+  static async getValueByTitle(
+    title: string,
+    pool?: Pool | PoolConnection,
+  ): Promise<string | null> {
+    const clean = title.trim();
     if (!clean) return null;
 
     try {
@@ -57,137 +180,74 @@ export class GlobalValues {
       const [rows] = await db.query<GlobalValueRow[]>(
         `SELECT id, title, description, value, is_active, created_at, updated_at
            FROM global_values
-          WHERE ${column} = ? AND is_active = TRUE
+          WHERE title = ? AND is_active = TRUE
           LIMIT 1`,
         [clean],
       );
-
-      if (rows[0]) return rows[0];
-
-      if (createIfMissing && createdBy) {
-        const id = generateULID("gvl");
-        const now = getCurrentDateTime();
-
-        await db.query(
-          `INSERT INTO global_values
-             (id, title, description, value, is_active,
-              created_by, updated_by, created_at, updated_at)
-           VALUES (?, ?, '', '', 0, ?, NULL, ?, NULL)`,
-          [id, clean, createdBy, now],
-        );
-
-        return {
-          id,
-          title: clean,
-          description: "",
-          value: "",
-          is_active: 0,
-          created_at: now,
-          updated_at: null,
-        } as GlobalValueRow;
-      }
-
-      return null;
+      return rows[0]?.value ?? null;
     } catch (err) {
-      console.error(`[GLOBAL VALUES - ${column.toUpperCase()}]`, err);
+      console.error("[GLOBAL VALUES - TITLE]", err);
       return null;
     }
   }
 
-  /**
-   * The raw string stored for a title, or `null`.
-   *
-   * @param {string} title - The key, e.g. `OFFLINE_ORDERS_COUNT`
-   */
-  static async getValueByTitle(
-    title: string,
-    pool?: Pool,
-  ): Promise<string | null> {
-    const row = await GlobalValues.findRow("title", title, pool);
-    return row?.value ?? null;
-  }
-
-  /**
-   * The raw string whose row carries this `description`, or `null`.
-   *
-   * This call does **not** create a row: unlike `getOfflineOrdersCount`, the
-   * description-based reads are manager lookups, not the public auto-create
-   * path. A missing row stays missing.
-   *
-   * @param {string} description - The manager-facing label, e.g.
-   *        "Enter the sales of product sold offline"
-   */
+  /** The raw stored text whose row has this description, or `null`. */
   static async getValueByDescription(
     description: string,
-    pool?: Pool,
+    pool?: Pool | PoolConnection,
   ): Promise<string | null> {
-    const row = await GlobalValues.findRow(
-      "description",
-      description,
-      pool,
-      /* description lookups do not auto-create */
-      false,
-    );
-    return row?.value ?? null;
+    const clean = description.trim();
+    if (!clean) return null;
+
+    try {
+      const db = pool ?? (await getPool());
+      const [rows] = await db.query<GlobalValueRow[]>(
+        `SELECT id, title, description, value, is_active, created_at, updated_at
+           FROM global_values
+          WHERE description = ? AND is_active = TRUE
+          LIMIT 1`,
+        [clean],
+      );
+      return rows[0]?.value ?? null;
+    } catch (err) {
+      console.error("[GLOBAL VALUES - DESCRIPTION]", err);
+      return null;
+    }
   }
 
-  /**
-   * The number stored for a title, or `null` when it is missing or not numeric.
-   *
-   * `78` and `1,240` both read as numbers; anything else reads as `null` so the
-   * caller decides what a bad value means.
-   */
+  /** The number stored for a title, or `null`. */
   static async getNumberByTitle(
     title: string,
-    pool?: Pool,
+    pool?: Pool | PoolConnection,
   ): Promise<number | null> {
-    return GlobalValues.toNumber(await GlobalValues.getValueByTitle(title, pool));
+    return GlobalValues.toNumber(
+      await GlobalValues.getValueByTitle(title, pool),
+    );
   }
 
-  /** Numeric `value` for a description, or `null`. */
+  /** The number stored for a description, or `null`. */
   static async getNumberByDescription(
     description: string,
-    pool?: Pool,
+    pool?: Pool | PoolConnection,
   ): Promise<number | null> {
     return GlobalValues.toNumber(
       await GlobalValues.getValueByDescription(description, pool),
     );
   }
 
-  /**
-   * Sales of product sold offline — the `OFFLINE_ORDERS_COUNT` value.
-   *
-   * When the row does not exist yet, this call creates it inside the service
-   * with `is_active = FALSE` (value `''`), so the store can keep using the key
-   * without a separate seed step from the API route. The created row is
-   * inactive, so it does not affect the count until a manager sets its `value`
-   * and turns it on.
-   *
-   * This is the only place that auto-creates by title on fetch; the
-   * description-based reads and the other title reads do not create.
-   *
-   * @param {Pool} [pool] - Optional pool, used by the landing-page route so the
-   *                         create shares the same connection as the orders count
-   * @returns {Promise<number | null>} the configured count, or `null` when the
-   *          row is missing, inactive or not a number
-   */
-  static async getOfflineOrdersCount(pool?: Pool): Promise<number | null> {
-    const row = await GlobalValues.findRow(
-      "title",
-      "OFFLINE_ORDERS_COUNT",
-      pool,
-      /* create by fetch, not only when a user id is passed */
-      true,
-    );
-    return GlobalValues.toNumber(row?.value ?? null);
-  }
-
-  /** Parses a stored string as a whole number; `null` when it is not one. */
-  private static toNumber(raw: string | null): number | null {
+  /** The boolean flag stored for a title (`"true"`/`"false"` text), or `null`. */
+  static async getBooleanByTitle(
+    title: string,
+    pool?: Pool | PoolConnection,
+  ): Promise<boolean | null> {
+    const raw = await GlobalValues.getValueByTitle(title, pool);
     if (raw === null) return null;
-    const parsed = Number(raw.replace(/,/g, ""));
-    return Number.isFinite(parsed) ? parsed : null;
+    const text = raw.trim().toLowerCase();
+    if (text === "true") return true;
+    if (text === "false") return false;
+    return null;
   }
 }
 
+export type { GlobalValueDefinitionEntry };
 export default GlobalValues;
