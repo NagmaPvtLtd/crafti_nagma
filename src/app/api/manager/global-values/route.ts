@@ -1,21 +1,13 @@
 import { NextRequest } from "next/server";
 import type { RowDataPacket } from "mysql2";
 
-import {
-  invalidInput,
-  isDuplicateEntry,
-  noStore,
-} from "../../../../utils/Api/apiResponse.util";
+import { noStore } from "../../../../utils/Api/apiResponse.util";
 import { requireManager } from "../../../../utils/Auth/Auth.requireRole.util";
 import { getPool } from "../../../../lib/Database/main.db";
-import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.util";
-import { generateULID } from "../../../../utils/generateULID.util";
-import { auditLog } from "../../../../services/AuditLog.service";
-import {
-  globalValueCreateSchema,
-  type GlobalValueItem,
-  type GlobalValueListResponse,
-  type GlobalValueMutationResponse,
+import GlobalValues from "../../../../services/GlobalValues.service";
+import type {
+  GlobalValueItem,
+  GlobalValueListResponse,
 } from "../../../../utils/GlobalValues/globalValues.zod";
 
 /* -------------------------------------------------------------------------- */
@@ -57,12 +49,12 @@ function mapRow(row: GlobalValueRow): GlobalValueItem {
  *
  * @async
  * @function GET
- * @description Manager-only read of `global_values`. An optional `search`
- *              narrows by partial title, description or value — the database
- *              collation decides case-insensitivity. `total` and `active` are
- *              computed before the search filter is applied only for `total`;
- *              `active` counts the rows in this response, so the page's stat
- *              strip always matches what is on screen.
+ * @description Manager-only read of `global_values`. Before the read, every key
+ *              in `GLOBAL_VALUE_DEFINITIONS` is created when its row is missing,
+ *              so the list always matches the code registry. There is no create
+ *              route for the same reason. An optional `search` narrows by
+ *              partial title, description or value — the database collation
+ *              decides case-insensitivity.
  *
  * @param {NextRequest} req - The incoming HTTP request
  *
@@ -83,10 +75,11 @@ function mapRow(row: GlobalValueRow): GlobalValueItem {
  *   1. Initialize the manager guard (session, active status, role rank)
  *   2. Read and trim `search` and build its `LIKE` pattern
  *   3. Initialize the database pool and take a connection
- *   4. Select `global_values`, filtered by title / description / value, ordered by title
- *   5. Map every row to `GlobalValueItem` and count the active ones
- *   6. Return 200 with `ok`, `values`, `total` and `active`, never cached
- *   7. Release the connection in `finally`
+ *   4. Create every definition key that has no row yet
+ *   5. Select `global_values`, filtered by title / description / value, ordered by title
+ *   6. Map every row to `GlobalValueItem` and count the active ones
+ *   7. Return 200 with `ok`, `values`, `total` and `active`, never cached
+ *   8. Release the connection in `finally`
  */
 export async function GET(req: NextRequest) {
   const guard = await requireManager({
@@ -101,6 +94,10 @@ export async function GET(req: NextRequest) {
   const conn = await pool.getConnection();
 
   try {
+    /* A key added to the code registry has no row yet; create the missing
+       ones first so the list always matches `GLOBAL_VALUE_DEFINITIONS`. */
+    await GlobalValues.ensureDefinitions(conn);
+
     const [rows] = await conn.query<GlobalValueRow[]>(
       `SELECT ${SELECT_COLUMNS}
          FROM global_values
@@ -123,138 +120,6 @@ export async function GET(req: NextRequest) {
     console.error("[GLOBAL VALUES - GET]", err);
     return noStore(
       { error: "Could not load the global values" },
-      { status: 500 },
-    );
-  } finally {
-    conn.release();
-  }
-}
-
-/* -------------------------------------------------------------------------- */
-/*  POST /api/manager/global-values                                           */
-/*  Creates one value; the title is the unique key the code reads.            */
-/* -------------------------------------------------------------------------- */
-
-/**
- * Creates a global value.
- *
- * @async
- * @function POST
- * @description Validates the body with `globalValueCreateSchema`: `title` is
- *              trimmed and upper-cased with spaces turned into underscores
- *              (`offline orders count` → `OFFLINE_ORDERS_COUNT`), `description`
- *              and `value` are trimmed, and `isActive` defaults to `true`. The
- *              title is unique — a second row with the same title is refused
- *              with 400 so `getValueByTitle` can never be ambiguous, and a row
- *              being turned off is what `isActive` is for. A successful insert
- *              writes a CREATE / `GLOBAL_VALUE` audit entry.
- *
- * @param {NextRequest} req - The incoming HTTP request with a JSON body
- *
- * @body {string} title - The key the code asks for (1–100 characters)
- * @body {string} description - The manager-facing label (1–255 characters)
- * @body {string} value - The stored value (1–255 characters)
- * @body {boolean} [isActive=true] - Whether the store reads this value
- *
- * @returns {Promise<NextResponse>} JSON response with:
- *   - ok: `true`
- *   - message: "Global value created"
- *   - value: the created row
- *
- * @throws {400} Validation failed - Empty or over-long field, or a title already in use
- * @throws {401} Unauthorized - No session, or a session without a user id
- * @throws {403} Forbidden - Account not active, no role, or role below manager
- * @throws {500} "Could not create the global value" - Database failure
- *
- * @description Workflow:
- *   1. Initialize the manager guard and read the manager id, returning 401 when missing
- *   2. Parse the JSON body and validate it with `globalValueCreateSchema`
- *   3. Initialize the database pool and take a connection
- *   4. Refuse with 400 when another row already uses the title
- *   5. Generate the `gvl` ULID and the timestamp and insert the row
- *   6. Write a CREATE / `GLOBAL_VALUE` audit entry, swallowing audit errors
- *   7. Return 201 with the created row
- *   8. On `ER_DUP_ENTRY` answer 400 (a concurrent insert won the title); otherwise 500
- *   9. Release the connection in `finally`
- */
-export async function POST(req: NextRequest) {
-  const guard = await requireManager({
-    label: "POST /api/manager/global-values",
-  });
-  if (!guard.ok) return guard.response;
-
-  const managerId = guard.session.user.id;
-  if (!managerId) {
-    return noStore({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const json = await req.json().catch(() => null);
-  const parsed = globalValueCreateSchema.safeParse(json);
-  if (!parsed.success) {
-    return invalidInput(parsed.error.flatten().fieldErrors);
-  }
-
-  const { title, description, value, isActive } = parsed.data;
-  const pool = await getPool();
-  const conn = await pool.getConnection();
-
-  try {
-    const [existing] = await conn.query<GlobalValueRow[]>(
-      `SELECT id FROM global_values WHERE title = ? LIMIT 1`,
-      [title],
-    );
-    if (existing[0]) {
-      return invalidInput({
-        title: ["Another global value already uses this title"],
-      });
-    }
-
-    const id = generateULID("gvl");
-    const now = getCurrentDateTime();
-
-    await conn.query(
-      `INSERT INTO global_values
-         (id, title, description, value, is_active, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, NULL)`,
-      [id, title, description, value, isActive, now],
-    );
-
-    try {
-      await auditLog.log(pool, {
-        userId: managerId,
-        action: "CREATE",
-        entityType: "GLOBAL_VALUE",
-        entityId: id,
-        description: `Global value created. [id=${id}, title=${title}, value=${value}, active=${isActive}]`,
-      });
-    } catch {
-      /* audit must never break the response */
-    }
-
-    const created: GlobalValueMutationResponse = {
-      ok: true,
-      message: "Global value created",
-      value: {
-        id,
-        title,
-        description,
-        value,
-        isActive,
-        createdAt: now,
-        updatedAt: null,
-      },
-    };
-
-    return noStore(created, { status: 201 });
-  } catch (err) {
-    if (isDuplicateEntry(err)) {
-      return invalidInput({
-        title: ["Another global value already uses this title"],
-      });
-    }
-    console.error("[GLOBAL VALUES - POST]", err);
-    return noStore(
-      { error: "Could not create the global value" },
       { status: 500 },
     );
   } finally {

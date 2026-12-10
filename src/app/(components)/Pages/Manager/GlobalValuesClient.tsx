@@ -6,7 +6,6 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Loader2,
   Pencil,
-  Plus,
   RefreshCw,
   Search,
   SlidersHorizontal,
@@ -37,13 +36,6 @@ type Draft = {
   isActive: boolean;
 };
 
-const EMPTY_DRAFT: Draft = {
-  title: "",
-  description: "",
-  value: "",
-  isActive: true,
-};
-
 export default function GlobalValuesClient() {
   const t = useTranslations("manager.globalValues");
   const [values, setValues] = useState<GlobalValueItem[] | null>(null);
@@ -54,7 +46,12 @@ export default function GlobalValuesClient() {
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<GlobalValueItem | null>(null);
-  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  const [draft, setDraft] = useState<Draft>({
+    title: "",
+    description: "",
+    value: "",
+    isActive: true,
+  });
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [saving, setSaving] = useState(false);
 
@@ -84,13 +81,6 @@ export default function GlobalValuesClient() {
     run();
   }, [load]);
 
-  function openCreate() {
-    setEditing(null);
-    setDraft(EMPTY_DRAFT);
-    setFieldErrors({});
-    setFormOpen(true);
-  }
-
   function openEdit(item: GlobalValueItem) {
     setEditing(item);
     setDraft({
@@ -110,17 +100,12 @@ export default function GlobalValuesClient() {
     setSaving(true);
     setFieldErrors({});
     try {
-      if (editing) {
-        await axios.put(
-          `${BASE}/${editing.id}`,
-          draft,
-          { withCredentials: true },
-        );
-        toast.success(t("toastUpdated"));
-      } else {
-        await axios.post(BASE, draft, { withCredentials: true });
-        toast.success(t("toastCreated"));
-      }
+      if (!editing) return;
+
+      await axios.put(`${BASE}/${editing.id}`, draft, {
+        withCredentials: true,
+      });
+      toast.success(t("toastUpdated"));
       setFormOpen(false);
       setEditing(null);
       await load();
@@ -171,15 +156,6 @@ export default function GlobalValuesClient() {
         <SectionDivider className="my-6" size={11} />
 
         <div className="flex flex-col gap-3 rounded-2xl border border-white/60 backdrop-blur-sm sm:flex-row sm:items-center sm:rounded-3xl">
-          <button
-            type="button"
-            onClick={openCreate}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-stone-800"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            {t("addValue")}
-          </button>
-
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -323,11 +299,9 @@ export default function GlobalValuesClient() {
               className="relative w-full max-w-lg rounded-2xl border border-white/70 bg-white p-5 shadow-xl shadow-rose-100/60 sm:rounded-3xl"
             >
               <h2 className="text-base font-semibold text-stone-900">
-                {editing ? t("editTitle") : t("createTitle")}
+                {t("editTitle")}
               </h2>
-              <p className="mt-1 text-xs text-stone-500">
-                {editing ? t("editBody") : t("createBody")}
-              </p>
+              <p className="mt-1 text-xs text-stone-500">{t("editBody")}</p>
 
               <div className="mt-4 space-y-3">
                 <Field label={t("titleLabel")} error={fieldErrors.title?.[0]} hint={t("titleHint")}>
@@ -407,7 +381,7 @@ export default function GlobalValuesClient() {
                   className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-stone-900 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  {editing ? t("save") : t("create")}
+                  {t("save")}
                 </button>
               </div>
             </form>

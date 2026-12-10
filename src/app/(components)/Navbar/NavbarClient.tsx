@@ -176,7 +176,8 @@ export default function NavbarClient({ user }: Props) {
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-white/60 bg-white backdrop-blur-md">
+      {/* Sits below the promo strip when one is on screen; `0px` otherwise. */}
+      <header className="sticky top-(--promo-bar-height,0px) z-40 border-b border-white/60 bg-white backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4">
           <Link href="/" aria-label="Home" className="shrink-0">
             <Image
@@ -421,7 +422,7 @@ export default function NavbarClient({ user }: Props) {
       </header>
 
       <div
-        className={`fixed inset-x-0 top-16 bottom-0 z-30 overflow-x-hidden overflow-y-auto bg-white transition-all duration-200 sm:hidden ${
+        className={`fixed inset-x-0 top-[calc(4rem+var(--promo-bar-height,0px))] bottom-0 z-30 overflow-x-hidden overflow-y-auto bg-white transition-all duration-200 sm:hidden ${
           mobileOpen
             ? "visible translate-y-0 opacity-100"
             : "pointer-events-none invisible -translate-y-2 opacity-0"

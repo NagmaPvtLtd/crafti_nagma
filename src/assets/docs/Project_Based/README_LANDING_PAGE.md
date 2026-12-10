@@ -27,6 +27,8 @@ figure stays live without blocking the first paint.
 | API — products              | `src/app/api/public/landing-page/slider-hero-products/route.ts`   |
 | API — reviews               | `src/app/api/public/landing-page/reviews-hero-random/route.ts`    |
 | API — completed orders      | `src/app/api/public/landing-page/total-orders-completed/route.ts` |
+| API — promo strip text      | `src/app/api/public/landing-page/promo-announcement-bar/route.ts` |
+| Promo strip (top of site)   | `src/app/(components)/utils/PromoAnnouncementBar.tsx`             |
 
 ## 2. Page composition and strip placement
 
@@ -57,7 +59,7 @@ navigation draws again.
 
 ## 3. Landing API tree
 
-All three endpoints are public `GET` routes, run on the Node runtime, set
+All four endpoints are public `GET` routes, run on the Node runtime, set
 `dynamic = "force-dynamic"`, and return `Cache-Control: no-store` — a just-
 featured product, a new review, or a delivered order must show on the next
 page load. Each catches database errors and returns a JSON `500`; the client
@@ -68,6 +70,7 @@ treats failure as a decorative, non-blocking failure.
 | `/api/public/landing-page/slider-hero-products`   | `{ ok: true, products: LandingProduct[] }`       | `LandingProducts`   |
 | `/api/public/landing-page/reviews-hero-random`    | `{ ok: true, reviews: PublicSpotlightReview[] }` | `LandingReviews`    |
 | `/api/public/landing-page/total-orders-completed` | `{ ok: true, count: number }`                    | `useHappyCustomers` |
+| `/api/public/landing-page/promo-announcement-bar` | `{ ok: true, text: string }`                     | `PromoAnnouncementBar` |
 
 The global `/api/public/heartbeat` remains outside this folder because it is
 not landing-specific.
