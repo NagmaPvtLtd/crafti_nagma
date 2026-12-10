@@ -999,7 +999,7 @@
       "statCached": "cached",
       "addTitle": "Add new toggle",
       "addDescUse": "Names are lowercased automatically. Use",
-      "addDescAfter": "to namespace — e.g.",
+      "addDescAfter": "to namespace.",
       "fieldName": "Field name",
       "activeLabel": "Active",
       "activeHint": "On immediately",

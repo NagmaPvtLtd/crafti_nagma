@@ -999,7 +999,7 @@
       "statCached": "कैश्ड",
       "addTitle": "नया टॉगल जोड़ो",
       "addDescUse": "नाम अपने आप lowercase हो जाते हैं। नेमस्पेस के लिए",
-      "addDescAfter": "लगाओ — जैसे",
+      "addDescAfter": "लगाओ।",
       "fieldName": "फ़ील्ड नाम",
       "activeLabel": "एक्टिव",
       "activeHint": "तुरंत चालू",

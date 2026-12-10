@@ -24,7 +24,7 @@ import { z } from "zod";
  *    • only  a–z 0–9 '_' ':'
  *    • 3–100 characters
  *
- *  The ':' lets you namespace: `backend:nobody_can_login`.
+ *  The ':' lets you namespace: `backend:login`.
  * ========================================================================== */
 
 const FIELD_NAME_RE = /^[a-z][a-z0-9_:]{2,99}$/;

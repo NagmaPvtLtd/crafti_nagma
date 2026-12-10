@@ -48,7 +48,7 @@ import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.u
  *   - total: the order total in rupees
  *
  * @throws {401} Unauthorized - No session, inactive account, or no session id
- * @throws {403} `PLACE_ORDER_CLOSED` - The `backend:place_order` toggle is off; no order is placed
+ * @throws {403} `PLACE_ORDER_CLOSED` - The `backend:place_order` toggle (`BACKEND_PLACE_ORDER`) is off; no order is placed
  * @throws {404} `PROFILE_NOT_FOUND` - The session id no longer exists in `users`
  * @throws {400} `CART_EMPTY` - The user has no cart, or no buyable line in it
  * @throws {409} `PROFILE_INCOMPLETE` - A checkout profile field is still empty; `missing` lists them
@@ -57,7 +57,7 @@ import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.u
  *
  * @description Workflow:
  *   1. Authenticate the request with `requireAuth()` and read the trusted user id
- *   2. Check the `backend:place_order` toggle; answer 403 `PLACE_ORDER_CLOSED` when it is off
+ *   2. Check the `BACKEND_PLACE_ORDER` (`backend:place_order`) toggle; answer 403 `PLACE_ORDER_CLOSED` when it is off
  *   3. Initialize the database pool and take a connection
  *   4. Select the eight checkout fields plus `landmark` from `users`
  *   5. Answer 409 `PROFILE_INCOMPLETE` with `missingCheckoutProfileFields()` when a field is empty
@@ -86,7 +86,7 @@ export async function POST() {
 
   const pool = await getPool();
 
-  /* Place-order gate: the `backend:place_order` toggle must be ON. The row
+  /* Place-order gate: the `BACKEND_PLACE_ORDER` toggle must be ON. The row
      is auto-created with default `false` on first check, so orders stay
      closed until a super admin turns the toggle on in settings. */
   const placeOrder = await setting.isBackendPlaceOrder(pool);
