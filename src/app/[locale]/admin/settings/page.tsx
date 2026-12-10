@@ -291,11 +291,7 @@ export default function SettingsClient() {
                 <p className="text-[11px] text-stone-500 sm:text-xs">
                   {t("addDescUse")}{" "}
                   <code className="bg-stone-100 px-1 text-[10px] text-stone-700 sm:text-[11px]">
-                    :
-                  </code>{" "}
-                  {t("addDescAfter")}{" "}
-                  <code className="bg-stone-100 px-1 text-[10px] text-stone-700 sm:text-[11px] break-all">
-                    backend:nobody_can_login
+                    &lt;backend | frontend&gt;:&lt;action&gt;
                   </code>
                 </p>
               </div>
@@ -316,7 +312,7 @@ export default function SettingsClient() {
                       setNewName(e.target.value);
                       if (newNameError) setNewNameError(null);
                     }}
-                    placeholder="backend:nobody_can_login"
+                    placeholder="<backend|frontend>:<action>"
                     spellCheck={false}
                     autoComplete="off"
                     className={`w-full cursor-text rounded-2xl border bg-white px-3.5 py-2.5 font-mono text-sm text-stone-900 outline-none transition placeholder:font-sans placeholder:text-stone-400 ${
