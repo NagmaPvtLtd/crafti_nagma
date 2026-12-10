@@ -20,6 +20,7 @@ import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
 import { formatDateTime } from "../../../../utils/Formator/formatDateTime.util";
 import { useDebouncedValue } from "../../utils/Hooks/useDebouncedValue";
 import SearchCountdownButton from "../../utils/SearchCountdownButton";
+import { inputClass } from "../../utils/Form/fieldStyles";
 import {
   type RangeType,
   RANGES,
@@ -226,7 +227,9 @@ export default function AdminAuditLogsClient() {
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <SectionEyebrow>{t("eyebrow")}</SectionEyebrow>
+            <SectionEyebrow href="/admin/dashboard">
+              {t("eyebrow")}
+            </SectionEyebrow>
             <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
               {t("title")}
             </h1>
@@ -272,29 +275,32 @@ export default function AdminAuditLogsClient() {
         </div>
 
         {/* Filters card */}
-        <div className="mt-5 rounded-2xl border border-white/60 backdrop-blur-sm sm:rounded-3xl">
+        <SectionDivider className="my-6" size={11} />
+
+        <div className="mt-5">
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
             <form
               onSubmit={(event) => {
                 event.preventDefault();
                 runSearch();
               }}
-              className="relative flex-1"
+              className="relative flex-[2] sm:min-w-0"
             >
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
               <input
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder={t("searchPlaceholder")}
-                className="w-full rounded-xl border border-stone-200 bg-white py-2 pr-20 pl-9 text-xs text-stone-900 placeholder:text-stone-400 transition-colors focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300"
+                className={`${inputClass(false)} pr-20 pl-9`}
               />
               {searchInput && (
                 <button
                   type="button"
                   onClick={() => setSearchInput("")}
-                  className="absolute right-10 top-1/2 -translate-y-1/2 cursor-pointer rounded p-1 text-stone-400 hover:bg-rose-50 hover:text-rose-600"
+                  aria-label={t("clearSearch")}
+                  className="absolute top-1/2 right-10 -translate-y-1/2 cursor-pointer rounded-full p-0.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <X className="h-3 w-3" />
                 </button>
               )}
               <SearchCountdownButton
@@ -316,7 +322,7 @@ export default function AdminAuditLogsClient() {
                 setAction(e.target.value);
                 setPage(1);
               }}
-              className="cursor-pointer rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-xs text-stone-700 transition-colors focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300"
+              className={`${inputClass(false)} w-full cursor-pointer text-xs text-stone-700 sm:w-36 sm:shrink-0`}
             >
               <option value="">{t("allActions")}</option>
               {(data?.facets.actions ?? []).map((a) => (
@@ -332,7 +338,7 @@ export default function AdminAuditLogsClient() {
                 setEntityType(e.target.value);
                 setPage(1);
               }}
-              className="cursor-pointer rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-xs text-stone-700 transition-colors focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300"
+              className={`${inputClass(false)} w-full cursor-pointer text-xs text-stone-700 sm:w-36 sm:shrink-0`}
             >
               <option value="">{t("allEntities")}</option>
               {(data?.facets.entityTypes ?? []).map((e) => (
