@@ -8,14 +8,18 @@ import { useTranslations } from "next-intl";
 import axios from "axios";
 import {
   AlertCircle,
+  Clock,
   Download,
   Flower2,
+  Info,
   MapPin,
   Package,
   Phone,
   ShoppingBag,
+  X,
 } from "lucide-react";
 
+import ConfirmDialog from "../../utils/ConfirmDialog";
 import CustomLoader from "../../CustomLoader";
 import PageWrapper from "../../utils/PageWrapper";
 import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
@@ -23,12 +27,14 @@ import getApiErrorMessage from "../../../../utils/Auth/Auth.axiosErrorHelper.uti
 import { formatCurrency } from "../../../../utils/Formator/formatCurrency.util";
 import { formatDateTime } from "../../../../utils/Formator/formatDateTime.util";
 import type {
+  OrderCancelRequestView,
   OrderItemView,
   OrderStatus,
   OrdersResponse,
   OrderView,
 } from "../../../../types/Order/Order.types";
 import {
+  CANCEL_REQUEST_ORDER_STATUSES,
   ORDER_STATUSES,
   ORDER_STATUS_TEXT_STYLES,
 } from "../../../../utils/Order/orderStatus.util";
@@ -129,9 +135,78 @@ function OrderItemRow({ item }: { item: OrderItemView }) {
 /*  One order card                                                     */
 /* ------------------------------------------------------------------ */
 
-function OrderCard({ order }: { order: OrderView }) {
+function OrderCard({
+  order,
+  onChange,
+}: {
+  order: OrderView;
+  onChange: (orderId: string, patch: Partial<OrderView>) => void;
+}) {
   const t = useTranslations("dashboard.orders");
   const { shipping } = order;
+
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  /* The buttons ask first: the dialogs hold the actual calls. */
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [requesting, setRequesting] = useState(false);
+
+  const request = order.cancelRequest;
+  /* Pending is cancelled on the spot. A started order needs the studio's yes.
+     An order that already carries a request is never cancelled straight here,
+     so the two paths cannot fight over the same order. */
+  const canCancelNow =
+    order.orderStatus === "pending" && request === null;
+  const canAskCancel =
+    (CANCEL_REQUEST_ORDER_STATUSES as readonly OrderStatus[]).includes(
+      order.orderStatus,
+    ) &&
+    request === null;
+
+  /* After a pending order is cancelled the card updates from the answer, so the
+     list keeps its place. */
+  async function handleCancel() {
+    setCancelling(true);
+    setCancelError(null);
+
+    try {
+      await axios.post(`/api/user/orders/${order.id}/cancel`);
+      onChange(order.id, { orderStatus: "cancelled" });
+      setConfirmOpen(false);
+    } catch (err) {
+      /* Close the dialog first, so the message on the card stays readable. */
+      setConfirmOpen(false);
+      setCancelError(getApiErrorMessage(err, t("cancelFailed")));
+    } finally {
+      setCancelling(false);
+    }
+  }
+
+  /* A started order: the studio answers, so this only sends the ask. */
+  async function handleRequestCancel() {
+    setRequesting(true);
+    setCancelError(null);
+
+    try {
+      const { data } = await axios.post<{
+        ok: true;
+        cancelRequest: OrderCancelRequestView;
+      }>(`/api/user/orders/${order.id}/cancel`, {
+        reason: reason.trim() || undefined,
+      });
+
+      onChange(order.id, { cancelRequest: data.cancelRequest });
+      setRequestOpen(false);
+      setReason("");
+    } catch (err) {
+      setRequestOpen(false);
+      setCancelError(getApiErrorMessage(err, t("requestFailed")));
+    } finally {
+      setRequesting(false);
+    }
+  }
 
   const addressLines = [
     shipping.addressLine1,
@@ -276,6 +351,55 @@ function OrderCard({ order }: { order: OrderView }) {
                 {t("downloadInvoice")}
               </button>
             )}
+
+            {/* A pending order is cancelled on the spot. Once the studio has
+                it, the shopper can only ask — and a refusal ends the matter.
+                Both share one row, so later actions can join it. */}
+            {(canCancelNow || (canAskCancel && !request)) && (
+              <div className="mt-4  flex flex-wrap items-center justify-start gap-2">
+                {canCancelNow && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmOpen(true)}
+                    disabled={cancelling}
+                    className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-full border border-red-200 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-red-600 transition-colors hover:border-red-300 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden />
+                    {cancelling ? t("cancelling") : t("cancelOrder")}
+                  </button>
+                )}
+
+                {canAskCancel && !request && (
+                  <button
+                    type="button"
+                    onClick={() => setRequestOpen(true)}
+                    disabled={requesting}
+                    className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-full border border-red-200 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-red-600 transition-colors hover:border-red-300 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden />
+                    {requesting ? t("requestSending") : t("requestCancel")}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {request?.status === "pending" && (
+              <p className="mt-1.5 inline-flex items-start gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-700">
+                <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+                {t("requestPending")}
+              </p>
+            )}
+
+            {request?.status === "rejected" && (
+              <p className="mt-1.5 inline-flex items-start gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-[11px] font-semibold text-stone-600">
+                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+                {t("requestRejected")}
+              </p>
+            )}
+
+            {cancelError && (
+              <p className="mt-1.5 text-[11px] text-red-600">{cancelError}</p>
+            )}
           </div>
         </div>
       </div>
@@ -286,6 +410,52 @@ function OrderCard({ order }: { order: OrderView }) {
           <OrderItemRow key={item.id} item={item} />
         ))}
       </ul>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        title={t("cancelOrder")}
+        description={t("cancelConfirm")}
+        confirmLabel={t("cancelYes")}
+        cancelLabel={t("keepOrder")}
+        tone="danger"
+        loading={cancelling}
+        onConfirm={handleCancel}
+        onClose={() => {
+          if (!cancelling) setConfirmOpen(false);
+        }}
+      />
+
+      {/* The ask for a started order, with a place to say why. */}
+      <ConfirmDialog
+        open={requestOpen}
+        title={t("requestTitle")}
+        description={
+          <>
+            <p>{t("requestBody")}</p>
+            <label className="mt-3 block">
+              <span className="mb-1 block font-semibold text-stone-600">
+                {t("requestReason")}
+              </span>
+              <textarea
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                rows={3}
+                maxLength={500}
+                placeholder={t("requestReasonPlaceholder")}
+                className="w-full resize-none rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-800 outline-none focus:border-rose-300 focus-visible:ring-2 focus-visible:ring-rose-200"
+              />
+            </label>
+          </>
+        }
+        confirmLabel={t("requestSend")}
+        cancelLabel={t("keepOrder")}
+        tone="neutral"
+        loading={requesting}
+        onConfirm={() => void handleRequestCancel()}
+        onClose={() => {
+          if (!requesting) setRequestOpen(false);
+        }}
+      />
     </article>
   );
 }
@@ -405,7 +575,17 @@ export default function OrdersClient() {
         ) : (
           <div className="space-y-4">
             {orders.map((order) => (
-              <OrderCard key={order.id} order={order} />
+              <OrderCard
+                key={order.id}
+                order={order}
+                onChange={(orderId, patch) =>
+                  setOrders((list) =>
+                    list.map((entry) =>
+                      entry.id === orderId ? { ...entry, ...patch } : entry,
+                    ),
+                  )
+                }
+              />
             ))}
           </div>
         )}

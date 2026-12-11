@@ -353,8 +353,11 @@ interface OrderLineRow extends RowDataPacket {
  *   - ok: always `true`
  *   - orders: newest first; each has `id`, `orderNumber`, `placedAt`,
  *             `orderStatus`, `paymentStatus`, `subtotal`, `total`, `itemCount`,
- *             `quantity`, `shipping` and `items` (`productName`, `variantName`,
- *             `sku`, `imageUrl`, `price`, `quantity`, `total`, `state`, `reason`)
+ *             `quantity`, `shipping`, `cancelRequest` (newest
+ *             `order_cancel_requests` row as `{ id, status, reason,
+ *             requestedAt, decidedAt }`, or `null`) and `items` (`productName`,
+ *             `variantName`, `sku`, `imageUrl`, `price`, `quantity`, `total`,
+ *             `state`, `reason`)
  *
  * @throws {401} Unauthorized - No session, inactive account, or no session id
  * @throws {500} `SERVER_ERROR` - Database failure while reading the order tables

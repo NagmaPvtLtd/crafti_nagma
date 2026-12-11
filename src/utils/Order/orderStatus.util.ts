@@ -12,6 +12,19 @@ export const ACTIVE_ORDER_STATUSES = [
 ] as const;
 
 /**
+ * Statuses where the shopper can no longer cancel alone: the studio has
+ * accepted the order and may have started work, so a cancellation becomes a
+ * request the studio must approve. Kept in lifecycle order.
+ */
+export const CANCEL_REQUEST_ORDER_STATUSES = [
+  "accepted",
+  "crafting_in_progress",
+  "slight_delay",
+  "almost_done",
+  "shipped",
+] as const;
+
+/**
  * Orders that will never need another fulfilment step. Their line items are
  * finished history, so the product/variant link may be cleared safely.
  */

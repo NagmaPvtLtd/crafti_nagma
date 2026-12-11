@@ -52,6 +52,24 @@ export type OrderItemView = {
   reason: string | null;
 };
 
+/** `order_cancel_requests.status` — every value the ENUM allows. */
+export type OrderCancelRequestStatus = "pending" | "approved" | "rejected";
+
+/**
+ * The shopper's ask to cancel an order the studio already accepted.
+ *
+ * `pending` waits for a manager; `approved` cancelled the order; `rejected`
+ * kept the order, and the shopper may not ask again for it.
+ */
+export type OrderCancelRequestView = {
+  id: string;
+  status: OrderCancelRequestStatus;
+  /** What the shopper wrote, or `null` when they left it empty. */
+  reason: string | null;
+  requestedAt: string;
+  decidedAt: string | null;
+};
+
 /** The delivery address the order was placed with. */
 export type OrderShipping = {
   name: string;
@@ -80,6 +98,9 @@ export type OrderView = {
   quantity: number;
   items: OrderItemView[];
   shipping: OrderShipping;
+  /** The newest cancellation request for this order, or `null` when the
+   *  shopper never asked. */
+  cancelRequest: OrderCancelRequestView | null;
   /* TODO(invoice): true only when this order has an issued invoice row.
      No invoices table exists yet — see
      src/assets/TODO/Brainstorming/smart-invoice-storage-saving-idea.md.

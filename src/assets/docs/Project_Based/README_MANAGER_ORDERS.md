@@ -13,6 +13,8 @@ page was removed; the navbar's **Enquiries / Orders** link now opens this page.
 | `src/app/(components)/Pages/Manager/ManagerOrdersClient.tsx` | The list UI: page header, refresh, loading, error, empty state and one card per order   |
 | `src/app/api/manager/orders/route.ts`                        | `GET` — every order with its lines, behind `requireManager()`                           |
 | `src/app/api/manager/orders/[orderId]/route.ts`              | `PATCH` — change one order's status, behind `requireManager()`                          |
+| `src/app/api/manager/orders/[orderId]/cancel-request/route.ts` | `PATCH` — approve or reject the shopper's cancellation request, behind `requireManager()` |
+| `src/app/api/user/orders/[orderId]/cancel/route.ts`          | `POST` — the shopper cancels a `pending` order directly, or asks to cancel a started one  |
 | `src/utils/Order/orders.util.ts`                             | `loadStoreOrders(conn)` — the same loader as `loadUserOrders`, without the user filter  |
 | `src/i18n/messages/en.json`, `hi.json`                       | `manager.orders` copy; the card labels stay in `dashboard.orders`                       |
 
@@ -46,7 +48,39 @@ change.
 
 The route fills the milestone timestamps the first time they are reached:
 `shipped_at`, `delivered_at` and `cancelled_at`. It writes `updated_at` and an
-`ORDER_STATUS_CHANGED` entry in `audit_logs`.
+`ORDER_STATUS_CHANGED` entry in `audit_logs`. A move to `cancelled` also answers
+any open cancellation request for that order: the request becomes `approved`, so
+the shopper stops seeing "waiting for the studio" on a closed order.
+
+## Cancellation requests
+
+A shopper cancels a `pending` order themselves from `/dashboard/orders`. Once the
+studio has the order in hand (`accepted`, `crafting_in_progress`, `slight_delay`,
+`almost_done`, `shipped`) that page shows **Request cancellation** instead: the
+request opens a dialog for an optional reason, stores one `order_cancel_requests`
+row as `pending` through `POST /api/user/orders/[orderId]/cancel`, and
+leaves the order untouched.
+
+A card with a waiting request shows a white panel under the totals: the red
+**Cancellation request** title, the reason in quotes and italic (or "No reason was
+given."), the time the shopper asked, then **Approve** and **Reject**. Both answers
+open the shared `ConfirmDialog` first and then send
+`PATCH /api/manager/orders/[orderId]/cancel-request` with `{ decision }`.
+
+- **Approve** cancels the order in one transaction: the request becomes `approved`
+  with `decided_by` and `decided_at`, and `orders.order_status` becomes `cancelled`
+  with `cancelled_at` and `updated_at`. The card shows the new status at once.
+- **Reject** closes only the request. The order keeps its status, the reason stays
+  on the row, and the shopper sees a "studio declined" note instead of the button,
+  so the same order cannot be asked about again.
+- Every answer writes an audit row: `ORDER_CANCEL_APPROVED` or
+  `ORDER_CANCEL_REJECTED`. A new request writes `ORDER_CANCEL_REQUESTED`, and a
+  direct cancellation of a `pending` order writes `ORDER_CANCELLED` from
+  `POST /api/user/orders/[orderId]/cancel`.
+- An order with no waiting request answers 409 `NO_PENDING_REQUEST`, and an order
+  that is already `delivered` or `cancelled` answers 409 `ORDER_FINISHED`.
+- Both lists carry the newest request per order as `cancelRequest`, so one read of
+  `/api/manager/orders` or `/api/user/orders` is enough to draw the panel.
 
 ## Notes
 

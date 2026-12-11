@@ -11,6 +11,7 @@ import {
   Check,
   ChevronDown,
   CircleCheck,
+  Clock,
   Flower2,
   MapPin,
   Package,
@@ -19,6 +20,7 @@ import {
 } from "lucide-react";
 
 import StudioModal from "./StudioModal";
+import ConfirmDialog from "../../utils/ConfirmDialog";
 import CustomLoader from "../../CustomLoader";
 import PageWrapper from "../../utils/PageWrapper";
 import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
@@ -32,6 +34,7 @@ import type {
   OrderView,
 } from "../../../../types/Order/Order.types";
 import {
+  CANCEL_REQUEST_ORDER_STATUSES,
   ORDER_STATUSES,
   ORDER_STATUS_TEXT_STYLES,
   type OrderStatusInfo,
@@ -147,13 +150,24 @@ function OrderItemRow({ item }: { item: OrderItemView }) {
 function OrderCard({
   order,
   onOpenStatus,
+  onDecideCancel,
 }: {
   order: OrderView;
   onOpenStatus: (order: OrderView) => void;
+  onDecideCancel: (
+    order: OrderView,
+    decision: "approved" | "rejected",
+  ) => void;
 }) {
   const t = useTranslations("dashboard.orders");
   const tm = useTranslations("manager.orders");
   const { shipping } = order;
+
+  /* A request can only be decided while the order is still in a requestable
+     status. */
+  const requestable = (
+    CANCEL_REQUEST_ORDER_STATUSES as readonly OrderStatus[]
+  ).includes(order.orderStatus);
 
   const addressLines = [
     shipping.addressLine1,
@@ -265,6 +279,53 @@ function OrderCard({
           </div>
         </div>
       </div>
+
+      {/* The shopper asked to cancel a started order: one answer closes it. */}
+      {order.cancelRequest?.status === "pending" && (
+        <div className="border-t border-stone-200 bg-white px-4 py-3 sm:px-5">
+          <p className="flex items-center gap-1.5 text-[11px] font-semibold text-rose-600">
+            <Clock className="h-3.5 w-3.5" aria-hidden />
+            {tm("cancelRequestTitle")}
+          </p>
+          <p className="mt-1 text-[11px] leading-relaxed text-stone-600">
+            {order.cancelRequest.reason?.trim() ? (
+              <>
+                {tm("cancelRequestReasonLabel")}{" "}
+                <span className="italic">
+                  &ldquo;{order.cancelRequest.reason}&rdquo;
+                </span>
+              </>
+            ) : (
+              tm("cancelRequestNoReason")
+            )}
+          </p>
+          <p className="mt-0.5 text-[10px] text-stone-400">
+            {tm("cancelRequestAt", {
+              time: formatDateTime(order.cancelRequest.requestedAt, {
+                format: "long",
+              }),
+            })}
+          </p>
+          {requestable ? (
+            <div className="mt-2 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => onDecideCancel(order, "approved")}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-rose-500 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600"
+            >
+              {tm("approveCancel")}
+            </button>
+            <button
+              type="button"
+              onClick={() => onDecideCancel(order, "rejected")}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-stone-600 transition-colors hover:bg-stone-50"
+            >
+              {tm("rejectCancel")}
+            </button>
+            </div>
+          ) : null}
+        </div>
+      )}
 
       <ul className="divide-y divide-stone-100 border-t border-stone-100">
         {order.items.map((item) => (
@@ -487,6 +548,13 @@ export default function ManagerOrdersClient() {
   const [savingStatus, setSavingStatus] = useState<OrderStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
 
+  const [decisionOrder, setDecisionOrder] = useState<OrderView | null>(null);
+  const [decision, setDecision] = useState<"approved" | "rejected" | null>(
+    null,
+  );
+  const [deciding, setDeciding] = useState(false);
+  const [decisionError, setDecisionError] = useState<string | null>(null);
+
   /* Apply the picked status to the one card, so the list keeps its place. */
   async function changeStatus(order: OrderView, nextStatus: OrderStatus) {
     if (nextStatus === order.orderStatus) {
@@ -515,6 +583,57 @@ export default function ManagerOrdersClient() {
       setStatusError(getApiErrorMessage(err, tm("statusChangeFailed")));
     } finally {
       setSavingStatus(null);
+    }
+  }
+
+  /* Approving cancels the order in the same call, so the card takes both the
+     new order status and the answered request from the answer. */
+  async function answerCancelRequest(
+    order: OrderView,
+    answer: "approved" | "rejected",
+  ) {
+    setDeciding(true);
+    setDecisionError(null);
+
+    try {
+      const { data } = await axios.patch<{
+        ok: true;
+        order: { id: string; orderNumber: string; orderStatus: OrderStatus };
+        cancelRequest: {
+          id: string;
+          status: "approved" | "rejected";
+          decidedAt: string | null;
+        };
+      }>(`/api/manager/orders/${order.id}/cancel-request`, {
+        decision: answer,
+      });
+
+      setOrders((prev) =>
+        prev.map((item) =>
+          item.id === order.id
+            ? {
+                ...item,
+                orderStatus: data.order.orderStatus,
+                cancelRequest: item.cancelRequest
+                  ? {
+                      ...item.cancelRequest,
+                      status: data.cancelRequest.status,
+                      decidedAt: data.cancelRequest.decidedAt,
+                    }
+                  : null,
+              }
+            : item,
+        ),
+      );
+
+      setDecisionOrder(null);
+      setDecision(null);
+    } catch (err) {
+      setDecisionOrder(null);
+      setDecision(null);
+      setDecisionError(getApiErrorMessage(err, tm("decisionFailed")));
+    } finally {
+      setDeciding(false);
     }
   }
 
@@ -581,6 +700,13 @@ export default function ManagerOrdersClient() {
 
         <SectionDivider className="my-6" size={11} />
 
+        {decisionError && (
+          <p className="mb-4 flex items-start gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+            {decisionError}
+          </p>
+        )}
+
         {loading ? (
           <CustomLoader fullScreen={false} label={tm("loading")} />
         ) : error ? (
@@ -607,6 +733,11 @@ export default function ManagerOrdersClient() {
                   setStatusError(null);
                   setStatusOrder(picked);
                 }}
+                onDecideCancel={(picked, answer) => {
+                  setDecisionError(null);
+                  setDecision(answer);
+                  setDecisionOrder(picked);
+                }}
               />
             ))}
           </div>
@@ -622,6 +753,40 @@ export default function ManagerOrdersClient() {
           }}
           onPick={(order, nextStatus) => {
             void changeStatus(order, nextStatus);
+          }}
+        />
+
+        <ConfirmDialog
+          open={decisionOrder !== null}
+          title={
+            decision === "approved"
+              ? tm("approveCancelTitle")
+              : tm("rejectCancelTitle")
+          }
+          description={
+            decision === "approved"
+              ? tm("approveCancelBody", {
+                  orderNumber: decisionOrder?.orderNumber ?? "",
+                })
+              : tm("rejectCancelBody", {
+                  orderNumber: decisionOrder?.orderNumber ?? "",
+                })
+          }
+          confirmLabel={
+            decision === "approved" ? tm("approveCancel") : tm("rejectCancel")
+          }
+          cancelLabel={tm("cancelDecision")}
+          tone={decision === "approved" ? "danger" : "neutral"}
+          loading={deciding}
+          onConfirm={() => {
+            if (decisionOrder && decision) {
+              void answerCancelRequest(decisionOrder, decision);
+            }
+          }}
+          onClose={() => {
+            if (deciding) return;
+            setDecisionOrder(null);
+            setDecision(null);
           }}
         />
       </div>

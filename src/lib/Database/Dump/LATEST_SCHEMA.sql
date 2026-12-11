@@ -460,6 +460,26 @@ CREATE TABLE orders (
     SET NULL
 );
 -- ===========================================================
+-- Order Cancel Requests (the shopper asks to cancel a started order)
+-- ===========================================================
+CREATE TABLE order_cancel_requests (
+    id CHAR(40) NOT NULL PRIMARY KEY,
+    order_id CHAR(40) NOT NULL,
+    user_id CHAR(40) DEFAULT NULL,
+    reason VARCHAR(500) DEFAULT NULL,
+    status ENUM('pending', 'approved', 'rejected')
+        NOT NULL DEFAULT 'pending',
+    decided_by CHAR(40) DEFAULT NULL,
+    decided_at DATETIME DEFAULT NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME DEFAULT NULL,
+    KEY idx_ocr_order_created (order_id, created_at),
+    KEY idx_ocr_status_created (status, created_at),
+    FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE SET NULL
+);
+-- ===========================================================
 -- Order Items (immutable snapshots of purchased items)
 -- ===========================================================
 CREATE TABLE order_items (
@@ -540,6 +560,9 @@ CREATE TABLE audit_logs (
         'ORDER_CREATED',
         'ORDER_STATUS_CHANGED',
         'ORDER_CANCELLED',
+        'ORDER_CANCEL_REQUESTED',
+        'ORDER_CANCEL_APPROVED',
+        'ORDER_CANCEL_REJECTED',
         'PAYMENT_CAPTURED',
         'PAYMENT_FAILED',
         'PAYMENT_REFUNDED',

@@ -2,6 +2,8 @@ import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 
 import type { CollectionCategoryRef } from "../../types/Collection.types";
 import type {
+  OrderCancelRequestStatus,
+  OrderCancelRequestView,
   OrderItemState,
   OrderItemView,
   OrdersResponse,
@@ -62,6 +64,16 @@ interface OrderCategoryRow extends RowDataPacket {
   parent_slug: string | null;
 }
 
+/** One `order_cancel_requests` row, newest first per order. */
+interface CancelRequestRow extends RowDataPacket {
+  id: string;
+  order_id: string;
+  status: OrderCancelRequestStatus;
+  reason: string | null;
+  decided_at: string | null;
+  created_at: string;
+}
+
 /** What `buildVariantHref` needs for one live product. */
 interface HrefBase {
   code: string;
@@ -89,7 +101,10 @@ interface HrefBase {
  *              placed. Photos follow README_THUMBNAILS: the variant's first
  *              photo, falling back to the product's first photo, and `null` when
  *              neither exists. `state` is derived per line so the UI can say why a
- *              line can no longer be opened.
+ *              line can no longer be opened. `attachCancelRequests` then puts the
+ *              newest `order_cancel_requests` row on each order as
+ *              `cancelRequest`, so the page knows whether a cancel button, a
+ *              waiting note or a refusal belongs on the card.
  */
 export async function loadUserOrders(
   conn: PoolConnection,
@@ -107,7 +122,9 @@ export async function loadUserOrders(
  * @description The same read as `loadUserOrders`, without the shopper filter, so
  *              the staff order queue sees every order. Names, SKUs and prices
  *              still prefer the live product and fall back to the order snapshot
- *              when a piece was removed or switched off.
+ *              when a piece was removed or switched off. Each order also carries
+ *              its newest `order_cancel_requests` row as `cancelRequest`, which
+ *              is what the queue shows before a manager approves or rejects it.
  */
 export async function loadStoreOrders(
   conn: PoolConnection,
@@ -215,6 +232,7 @@ async function loadOrders(
           postalCode: row.shipping_postal_code,
           country: row.shipping_country ?? "India",
         },
+        cancelRequest: null,
       };
 
       byId.set(row.id, order);
@@ -235,7 +253,59 @@ async function loadOrders(
     order.quantity += item.quantity;
   }
 
+  await attachCancelRequests(conn, orders);
+
   return { ok: true, orders };
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Cancellation requests                                                     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Puts the newest cancellation request on each order of the page.
+ *
+ * @param {PoolConnection} conn - An open connection
+ * @param {OrderView[]} orders - The orders already built, changed in place
+ * @returns {Promise<void>}
+ *
+ * @description One query for the whole page. Rows are newest first, so the
+ *              first row seen for an order is its current request and the
+ *              rest are history. `cancelRequest` stays `null` for an order the
+ *              shopper never asked about.
+ */
+async function attachCancelRequests(
+  conn: PoolConnection,
+  orders: OrderView[],
+): Promise<void> {
+  if (orders.length === 0) return;
+
+  const [rows] = await conn.query<CancelRequestRow[]>(
+    `SELECT id, order_id, status, reason, decided_at, created_at
+       FROM order_cancel_requests
+      WHERE order_id IN (?)
+      ORDER BY created_at DESC, id DESC`,
+    [orders.map((order) => order.id)],
+  );
+
+  const byOrder = new Map<string, CancelRequestRow>();
+  for (const row of rows) {
+    if (!byOrder.has(row.order_id)) byOrder.set(row.order_id, row);
+  }
+
+  for (const order of orders) {
+    const found = byOrder.get(order.id);
+    if (!found) continue;
+
+    const request: OrderCancelRequestView = {
+      id: found.id,
+      status: found.status,
+      reason: found.reason,
+      requestedAt: found.created_at,
+      decidedAt: found.decided_at,
+    };
+    order.cancelRequest = request;
+  }
 }
 
 /* -------------------------------------------------------------------------- */

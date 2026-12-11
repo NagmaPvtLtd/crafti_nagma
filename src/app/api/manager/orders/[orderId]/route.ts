@@ -11,6 +11,7 @@ import {
   noStore,
 } from "../../../../../utils/Api/apiResponse.util";
 import type { OrderStatus } from "../../../../../types/Order/Order.types";
+import { CANCEL_REQUEST_ORDER_STATUSES } from "../../../../../utils/Order/orderStatus.util";
 
 interface OrderRow extends RowDataPacket {
   id: string;
@@ -51,7 +52,12 @@ function isOrderStatus(value: unknown): value is OrderStatus {
  *              and a move to `cancelled` sets `cancelled_at`. Earlier milestones
  *              are never cleared, so the history stays. Writes `updated_at` with
  *              `getCurrentDateTime` and records an `ORDER_STATUS_CHANGED` entry
- *              in `audit_logs`; an audit failure is swallowed.
+ *              in `audit_logs`; an audit failure is swallowed. A move to
+ *              `cancelled` also answers the shopper's open cancellation
+ *              request: every `pending` row in `order_cancel_requests` for this
+ *              order becomes `approved` with `decided_by` and `decided_at`, so
+ *              a closed order never shows a stale "waiting for the studio"
+ *              note.
  *
  * @param {NextRequest} req - The request with a JSON body
  * @param {Object} context - Next.js route context
@@ -76,8 +82,10 @@ function isOrderStatus(value: unknown): value is OrderStatus {
  *   4. Return early when the status is already the same
  *   5. Fill the milestone timestamps that this move starts
  *   6. Update the row with `updated_at`
- *   7. Write the audit entry
- *   8. Return the new status
+ *   7. Approve the open `order_cancel_requests` rows when the new status is
+ *      `cancelled`
+ *   8. Write the audit entry
+ *   9. Return the new status
  */
 export async function PATCH(
   req: NextRequest,
@@ -153,6 +161,30 @@ export async function PATCH(
        WHERE id = ?`,
       [nextStatus, shippedAt, deliveredAt, cancelledAt, now, orderId],
     );
+
+    /* A direct cancellation answers the open request too, so the shopper stops
+       seeing "waiting for the studio" on a closed order. Moving the order to
+       any other non-requestable status (delivered, pending, ...) closes an
+       open request as rejected, since the order can no longer be cancelled. */
+    const requestable = (
+      CANCEL_REQUEST_ORDER_STATUSES as readonly OrderStatus[]
+    ).includes(nextStatus);
+
+    if (nextStatus === "cancelled") {
+      await p.execute(
+        `UPDATE order_cancel_requests
+            SET status = 'approved', decided_by = ?, decided_at = ?, updated_at = ?
+          WHERE order_id = ? AND status = 'pending'`,
+        [guard.session.user.id ?? null, now, now, order.id],
+      );
+    } else if (!requestable) {
+      await p.execute(
+        `UPDATE order_cancel_requests
+            SET status = 'rejected', decided_by = ?, decided_at = ?, updated_at = ?
+          WHERE order_id = ? AND status = 'pending'`,
+        [guard.session.user.id ?? null, now, now, order.id],
+      );
+    }
 
     await auditLog.log(p, {
       userId: guard.session.user.id ?? null,

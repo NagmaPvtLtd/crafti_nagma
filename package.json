@@ -23,7 +23,7 @@
     "embla-carousel-react": "^8.6.0",
     "lucide-react": "^1.55.0",
     "mysql2": "^3.24.5",
-    "next": "16.4.6",
+    "next": "16.5.1",
     "next-auth": "^4.24.15",
     "next-intl": "^4.16.2",
     "react": "19.2.4",
@@ -38,7 +38,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.4.6",
+    "eslint-config-next": "16.5.1",
     "tailwindcss": "^4",
     "typescript": "^5"
   },
