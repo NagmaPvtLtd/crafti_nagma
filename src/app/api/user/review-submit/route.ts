@@ -6,25 +6,25 @@ import type {
 } from "mysql2/promise";
 
 import { getPool } from "@/lib/Database/main.db";
-import { requireOnlyRole } from "../../../../../utils/Auth/Auth.requireRole.util";
+import { requireOnlyRole } from "../../../../utils/Auth/Auth.requireRole.util";
 import {
   reviewPhotoSchema,
   submitReviewSchema,
-} from "../../../../../utils/zod-schema/review.schemas.zod";
+} from "../../../../utils/zod-schema/review.schemas.zod";
 import {
   apiError,
   invalidInput,
   isDuplicateEntry,
-} from "../../../../../utils/Api/apiResponse.util";
-import { generateULID } from "../../../../../utils/generateULID.util";
-import { getCurrentDateTime } from "../../../../../utils/ValueFetcher/getDateTime.util";
+} from "../../../../utils/Api/apiResponse.util";
+import { generateULID } from "../../../../utils/generateULID.util";
+import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.util";
 import {
   ImageKitService,
   ImageKitUploadError,
-} from "../../../../../services/Imagekit.service";
-import { auditLog } from "../../../../../services/AuditLog.service";
-import { SubmitReviewResponse } from "../../../../../types/Review/review.types";
-import { REVIEW_SUBMIT_MESSAGE } from "../../../../../utils/Review/review.util";
+} from "../../../../services/Imagekit.service";
+import { auditLog } from "../../../../services/AuditLog.service";
+import { SubmitReviewResponse } from "../../../../types/Review/review.types";
+import { REVIEW_SUBMIT_MESSAGE } from "../../../../utils/Review/review.util";
 
 /* -------------------------------------------------------------------------- */
 /* Row shapes */
@@ -128,7 +128,7 @@ async function readSubmission(req: NextRequest): Promise<
 }
 
 /* -------------------------------------------------------------------------- */
-/* POST /api/public/reviews */
+/* POST /api/user/review-submit */
 /* -------------------------------------------------------------------------- */
 
 /**
@@ -208,11 +208,11 @@ async function readSubmission(req: NextRequest): Promise<
  *       in `finally`
  */
 export async function POST(req: NextRequest) {
- const guard = await requireOnlyRole(["customer"], {
- label: "POST /api/public/reviews",
- forbiddenMessage:
- "Only customer accounts can submit a review. Manager, admin and super admin accounts cannot post reviews.",
- });
+  const guard = await requireOnlyRole(["customer"], {
+    label: "POST /api/user/review-submit",
+    forbiddenMessage:
+      "Only customer accounts can submit a review. Manager, admin and super admin accounts cannot post reviews.",
+  });
   if (!guard.ok) return guard.response;
 
   const userId = guard.session.user.id;
@@ -443,7 +443,7 @@ export async function POST(req: NextRequest) {
           },
         });
       } catch {
-        console.error("[PUBLIC REVIEWS - SUBMIT] orphan photo", uploadedFileId);
+        console.error("[USER REVIEW-SUBMIT] orphan photo", uploadedFileId);
       }
     }
 
@@ -459,7 +459,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
 
-    console.error("[PUBLIC REVIEWS - SUBMIT]", err);
+    console.error("[USER REVIEW-SUBMIT]", err);
     return NextResponse.json(
       { error: "Could not save your review" },
       { status: 500 },
