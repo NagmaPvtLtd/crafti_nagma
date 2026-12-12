@@ -83,6 +83,20 @@ export type OrderShipping = {
   country: string;
 };
 
+/**
+ * The money breakdown of an order.
+ *
+ * `total` is the goods amount (`subtotal + delivery_charges - discount`).
+ * `razorpay_fee` is the gateway deduction on that amount, GST included.
+ */
+export type OrderInvoice = {
+  subtotal: number;
+  delivery_charges: number;
+  discount: number;
+  razorpay_fee: number;
+  total: number;
+};
+
 /** One order with its lines, newest first. */
 export type OrderView = {
   id: string;
@@ -92,6 +106,8 @@ export type OrderView = {
   paymentStatus: PaymentStatus;
   subtotal: number;
   total: number;
+  /** The full money breakdown of the order. */
+  invoice: OrderInvoice;
   /** Number of lines. */
   itemCount: number;
   /** Number of pieces. */
@@ -115,12 +131,23 @@ export type OrdersResponse = {
   orders: OrderView[];
 };
 
+/** `POST /api/user/checkout/razorpay-fee` — the fee shown in the cart summary. */
+export type RazorpayFeeResponse = {
+  ok: true;
+  /** Goods total that was sent, rounded to 2 decimals. */
+  total: number;
+  /** 2% of `total` plus 18% GST on that fee. */
+  razorpay_fee: number;
+  /** `total + razorpay_fee` — what the shopper pays. */
+  grand_total: number;
+};
+
 /** `POST /api/user/orders` — a placed order. */
 export type PlaceOrderResponse = {
   ok: true;
   orderId: string;
   orderNumber: string;
-  /** Sum of the order lines, in rupees. */
+  /** Lines plus delivery, in rupees. The Razorpay fee is not included. */
   total: number;
 };
 

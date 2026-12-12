@@ -1301,7 +1301,7 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
                 )}
 
                 {product.isFeatured && (
-                  <span className="mt-2 inline-block rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-600">
+                  <span className="mt-2 inline-block self-start rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-600">
                     {t("featured")}
                   </span>
                 )}
@@ -1629,6 +1629,12 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
                   value={
                     variant?.processingTime || product.processingTime || "—"
                   }
+                />
+                <SpecRow
+                  label={t("specDelivery")}
+                  value={formatCurrency(
+                    variant?.deliveryCharges ?? product.deliveryCharges,
+                  )}
                 />
               </dl>
             </div>

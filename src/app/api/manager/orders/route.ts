@@ -18,7 +18,9 @@ import { loadStoreOrders } from "../../../../utils/Order/orders.util";
  * @returns {Promise<NextResponse>} `no-store` JSON response with:
  *   - ok: always `true`
  *   - orders: newest first; each has `id`, `orderNumber`, `placedAt`,
- *             `orderStatus`, `paymentStatus`, `subtotal`, `total`, `itemCount`,
+ *             `orderStatus`, `paymentStatus`, `subtotal`, `total`, `invoice`
+ *             (`subtotal`, `delivery_charges`, `discount`, `razorpay_fee`,
+ *             `total`), `itemCount`,
  *             `quantity`, `shipping`, `cancelRequest` (the newest
  *             `order_cancel_requests` row, `null` when the shopper never asked)
  *             and `items`

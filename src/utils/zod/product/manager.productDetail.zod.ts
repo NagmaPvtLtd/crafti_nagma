@@ -201,6 +201,11 @@ export const variantUpdateSchema = z
 
     price,
     compareAtPrice: price.nullish(),
+    /**
+     * This variant's own shipping charge. The product's value is only the base
+     * that generation copies from; the order uses this one.
+     */
+    deliveryCharges: z.coerce.number().min(0).max(100_000),
     stock: z.coerce.number().int().min(0).max(100_000),
 
     /**
@@ -517,6 +522,8 @@ export interface VariantDetail {
   sku: string;
   price: number;
   compareAtPrice: number | null;
+  /** This variant's own shipping charge, used when an order is placed. */
+  deliveryCharges: number;
   /** Effective count: the own stock, or the sum of the linked sources. */
   stock: number;
   /** The real count is kept; the storefront reads this flag as "out of stock". */
@@ -603,6 +610,8 @@ export interface VariantDetailResponse {
     description: string;
     /** What the processing-time sync button copies into the variant. */
     processingTime: string;
+    /** What the delivery sync button copies into the variant. */
+    deliveryCharges: number;
     dimensions: ProductDimensions;
     features: string[];
     careInstructions: string[];

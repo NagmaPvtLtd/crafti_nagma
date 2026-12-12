@@ -254,7 +254,6 @@ export async function runMigrations(pool: Pool) {
       }
 
       const sql = fs.readFileSync(path.join(migrationsDir, file), "utf8");
-      console.log(`[MIGRATION - APPLY] >_ Applying ${file}`);
       await runSqlFile(conn, sql);
       await conn.query("INSERT INTO migrations (filename) VALUES (?)", [file]);
       appliedCount++;

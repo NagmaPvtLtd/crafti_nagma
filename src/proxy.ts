@@ -196,7 +196,7 @@ const RATE_LIMIT_RULES: readonly RateLimitRule[] = [
     blockTimeMs: 5 * 60_000,
   },
   {
-    prefix: `${API_PUBLIC}/reviews/submit`,
+    prefix: `${API_USER}/review-submit`,
     maxRequests: 10,
     windowMs: 60_000,
     blockTimeMs: 5 * 60_000,

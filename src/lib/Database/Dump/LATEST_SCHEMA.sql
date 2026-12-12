@@ -175,6 +175,7 @@ CREATE TABLE product_variants (
     sku VARCHAR(100) NOT NULL UNIQUE,
     price DECIMAL(10, 2) NOT NULL,
     compare_at_price DECIMAL(10, 2) DEFAULT NULL,
+    delivery_charges DECIMAL(10, 2) NOT NULL DEFAULT 0,
     stock INT NOT NULL DEFAULT 0,
     hide_stock BOOLEAN NOT NULL DEFAULT FALSE,
     min_order_qty INT DEFAULT NULL,
@@ -433,6 +434,7 @@ CREATE TABLE orders (
     shipping_country VARCHAR(100) DEFAULT 'India',
     subtotal DECIMAL(10, 2) NOT NULL,
     delivery_charges DECIMAL(10, 2) DEFAULT 0,
+    razorpay_fee DECIMAL(10, 2) NOT NULL DEFAULT 0,
     discount DECIMAL(10, 2) DEFAULT 0,
     total DECIMAL(10, 2) NOT NULL,
     order_status ENUM(
@@ -467,8 +469,7 @@ CREATE TABLE order_cancel_requests (
     order_id CHAR(40) NOT NULL,
     user_id CHAR(40) DEFAULT NULL,
     reason VARCHAR(500) DEFAULT NULL,
-    status ENUM('pending', 'approved', 'rejected')
-        NOT NULL DEFAULT 'pending',
+    status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
     decided_by CHAR(40) DEFAULT NULL,
     decided_at DATETIME DEFAULT NULL,
     created_at DATETIME NOT NULL,
@@ -476,8 +477,10 @@ CREATE TABLE order_cancel_requests (
     KEY idx_ocr_order_created (order_id, created_at),
     KEY idx_ocr_status_created (status, created_at),
     FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
-    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
-    FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE SET NULL
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE
+    SET NULL,
+        FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE
+    SET NULL
 );
 -- ===========================================================
 -- Order Items (immutable snapshots of purchased items)
@@ -701,5 +704,6 @@ CREATE TABLE suggestions (
     KEY idx_suggestions_created (created_at),
     KEY idx_suggestions_user_created (user_id, created_at),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-    FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
+    FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE
+    SET NULL
 );

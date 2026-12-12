@@ -25,6 +25,9 @@ interface OrderRow extends RowDataPacket {
   order_status: OrderStatus;
   payment_status: PaymentStatus;
   subtotal: number | string;
+  delivery_charges: number | string;
+  discount: number | string;
+  razorpay_fee: number | string;
   total: number | string;
   shipping_first_name: string;
   shipping_last_name: string | null;
@@ -152,6 +155,9 @@ async function loadOrders(
             o.order_status,
             o.payment_status,
             o.subtotal,
+            o.delivery_charges,
+            o.discount,
+            o.razorpay_fee,
             o.total,
             o.shipping_first_name,
             o.shipping_last_name,
@@ -218,6 +224,13 @@ async function loadOrders(
         paymentStatus: row.payment_status,
         subtotal: toNumber(row.subtotal) ?? 0,
         total: toNumber(row.total) ?? 0,
+        invoice: {
+          subtotal: toNumber(row.subtotal) ?? 0,
+          delivery_charges: toNumber(row.delivery_charges) ?? 0,
+          discount: toNumber(row.discount) ?? 0,
+          razorpay_fee: toNumber(row.razorpay_fee) ?? 0,
+          total: toNumber(row.total) ?? 0,
+        },
         itemCount: 0,
         quantity: 0,
         items: [],

@@ -5,7 +5,14 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import axios from "axios";
-import { Loader2, Pencil, Save, ShieldAlert, ShieldCheck, X } from "lucide-react";
+import {
+  Loader2,
+  Pencil,
+  Save,
+  ShieldAlert,
+  ShieldCheck,
+  X,
+} from "lucide-react";
 import type { ZodError } from "zod";
 
 import getApiErrorMessage from "../../../../utils/Auth/Auth.axiosErrorHelper.util";
@@ -148,13 +155,13 @@ export default function ProfileClient() {
         <div className="w-full max-w-7xl">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <SectionEyebrow href="/dashboard">{t("dashboard")}</SectionEyebrow>
+              <SectionEyebrow href="/dashboard">
+                {t("dashboard")}
+              </SectionEyebrow>
               <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
                 {t("title")}
               </h1>
-              <p className="mt-0.5 text-sm text-stone-500">
-                {t("subtitle")}
-              </p>
+              <p className="mt-0.5 text-sm text-stone-500">{t("subtitle")}</p>
             </div>
 
             {!editing ? (
@@ -236,7 +243,7 @@ function ViewMode({ profile }: { profile: ProfileResponse }) {
             {profile.email}{" "}
             {profile.email_verified ? (
               <span className="inline-flex items-center gap-1 rounded-full text-xs font-medium text-emerald-700">
-                <ShieldCheck size={14} className="mb-0.5" />
+                <ShieldCheck size={14} />
               </span>
             ) : null}
           </p>
@@ -252,7 +259,7 @@ function ViewMode({ profile }: { profile: ProfileResponse }) {
           badge={
             profile.phone && profile.phone_verified ? (
               <span className="inline-flex items-center gap-1 rounded-full text-xs font-medium text-emerald-700">
-                <ShieldCheck size={14} className="mb-0.5" />
+                <ShieldCheck size={14} />
               </span>
             ) : profile.phone ? (
               <span className="inline-flex rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-500">

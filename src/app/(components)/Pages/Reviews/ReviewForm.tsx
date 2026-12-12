@@ -126,7 +126,7 @@ export default function ReviewForm({
       if (photo) form.append("photo", photo);
 
       const response = await axios.post<SubmitReviewResponse>(
-        "/api/public/reviews/submit",
+        "/api/user/review-submit",
         form,
       );
 

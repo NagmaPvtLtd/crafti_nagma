@@ -21,6 +21,7 @@ import {
 
 import StudioModal from "./StudioModal";
 import ConfirmDialog from "../../utils/ConfirmDialog";
+import OrderInvoiceButton from "../../utils/OrderInvoiceButton";
 import CustomLoader from "../../CustomLoader";
 import PageWrapper from "../../utils/PageWrapper";
 import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
@@ -276,6 +277,10 @@ function OrderCard({
                 {formatCurrency(order.total)}
               </span>
             </p>
+
+            <div className="pt-1.5">
+              <OrderInvoiceButton order={order} />
+            </div>
           </div>
         </div>
       </div>

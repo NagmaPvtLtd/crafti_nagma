@@ -75,6 +75,10 @@ interface VariantRow extends RowDataPacket {
   sku: string;
   price: number | string;
   compare_at_price: number | string | null;
+  /** This variant's own shipping charge. */
+  delivery_charges: number | string;
+  /** The base product's charge, which the sync button copies. */
+  product_delivery_charges: number | string | null;
   /** Effective count: the own stock, or the sum of the linked sources. */
   stock: number | string;
   /** The count kept on the row, used again once sync is removed. */
@@ -163,8 +167,9 @@ async function loadVariant(
             p.brief_description AS product_brief_description,
             p.description AS product_description,
             p.processing_time AS product_processing_time,
+            p.delivery_charges AS product_delivery_charges,
             v.name, v.brief_description, v.description, v.processing_time, v.sku,
-            v.price, v.compare_at_price,
+            v.price, v.compare_at_price, v.delivery_charges,
             ${effectiveStockSql("v")} AS stock,
             v.stock AS own_stock,
             ${hasStockSyncSql("v")} AS stock_synced,
@@ -535,7 +540,8 @@ async function unlinkAndHideEmptyVariants(
  * @returns {Promise<NextResponse>} JSON response with:
  *   - ok: `true`
  *   - variant: `id`, `productId`, `productName`, `productCode`, `name`, `briefDescription`,
- *              `description`, `processingTime`, `sku`, `price`, `compareAtPrice`, `stock`,
+ *              `description`, `processingTime`, `sku`, `price`, `compareAtPrice`,
+ *              `deliveryCharges`, `stock`,
  *              `hideStock`, `minOrderQty`, `maxOrderQty`, `weight`, `status`, `isFeatured`,
  *              `mainShowcase`, `ordersCount`, `orderStats`, `createdAt`, `updatedAt`. `hideStock`
  *              is the "show as out of stock" toggle; `minOrderQty` and `maxOrderQty` are
@@ -695,6 +701,7 @@ export async function GET(
           variant.compare_at_price === null
             ? null
             : Number(variant.compare_at_price),
+        deliveryCharges: Number(variant.delivery_charges ?? 0),
         stock: Number(variant.stock ?? 0),
         hideStock: Boolean(variant.hide_stock),
         processingTime: variant.processing_time ?? "",
@@ -746,6 +753,7 @@ export async function GET(
         briefDescription: variant.product_brief_description ?? "",
         description: variant.product_description ?? "",
         processingTime: variant.product_processing_time ?? "",
+        deliveryCharges: Number(variant.product_delivery_charges ?? 0),
         dimensions: {
           length:
             baseDimensions?.length === null ||
@@ -819,6 +827,7 @@ export async function GET(
  * @body {string} [description] - Description (max 20000 chars, default: "")
  * @body {number} price - Price, 0-10000000
  * @body {number|null} [compareAtPrice] - Compare-at price, 0-10000000
+ * @body {number} deliveryCharges - This variant's own delivery charge, 0-100000
  * @body {number} stock - Own stock, integer 0-100000 (kept even when `hideStock` is on, and
  *                       ignored while `stockSourceIds` is non-empty)
  * @body {string[]} [stockSourceIds] - Full replacement of the source variants (max 50);
@@ -1152,6 +1161,7 @@ export async function PUT(
                 description = ?,
                 price = ?,
                 compare_at_price = ?,
+                delivery_charges = ?,
                 stock = ?,
                 hide_stock = ?,
                 processing_time = ?,
@@ -1174,6 +1184,7 @@ export async function PUT(
           data.description || null,
           data.price,
           data.compareAtPrice ?? null,
+          data.deliveryCharges,
           /* While synced the own count is the fallback, so a save from the
              variant form can never overwrite it with the derived total. */
           stockSyncedNext ? Number(variant.own_stock ?? 0) : data.stock,

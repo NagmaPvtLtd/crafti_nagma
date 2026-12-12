@@ -73,6 +73,7 @@ const VARIANT_FIELD_KEYS: Record<string, string> = {
   isFeatured: "fieldIsFeatured",
   mainShowcase: "fieldMainShowcase",
   processingTime: "fieldProcessing",
+  deliveryCharges: "fieldDelivery",
   hideStock: "fieldHideStock",
   minOrderQty: "fieldMinOrder",
   maxOrderQty: "fieldMaxOrder",
@@ -120,6 +121,7 @@ type FormState = {
   stockSourceIds: string[];
   weight: string;
   processingTime: string;
+  deliveryCharges: string;
   /** Shown as out of stock on the storefront; the stock count stays as entered. */
   hideStock: boolean;
   minOrderQty: string;
@@ -232,6 +234,7 @@ export default function VariantDetailClient({
             ? ""
             : String(res.data.variant.weight),
         processingTime: res.data.variant.processingTime,
+        deliveryCharges: String(res.data.variant.deliveryCharges),
         hideStock: res.data.variant.hideStock,
         minOrderQty:
           res.data.variant.minOrderQty === null
@@ -325,6 +328,7 @@ export default function VariantDetailClient({
           stockSourceIds: form.stockSourceIds,
           hideStock: form.hideStock,
           processingTime: form.processingTime.trim(),
+          deliveryCharges: Number(form.deliveryCharges || 0),
           minOrderQty,
           maxOrderQty,
           weight: form.weight.trim() === "" ? null : Number(form.weight),
@@ -777,6 +781,34 @@ export default function VariantDetailClient({
                         }
                         placeholder={t("processingPlaceholder")}
                         maxLength={100}
+                      />
+                    </Field>
+
+                    <Field
+                      label={t("deliveryLabel")}
+                      action={
+                        <SyncButton
+                          title={t("syncDelivery")}
+                          disabled={data.baseProduct.deliveryCharges <= 0}
+                          onClick={() =>
+                            setField(
+                              "deliveryCharges",
+                              String(data.baseProduct.deliveryCharges),
+                            )
+                          }
+                        />
+                      }
+                      hint={t("deliveryHint")}
+                    >
+                      <TextInput
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        value={form.deliveryCharges}
+                        onChange={(e) =>
+                          setField("deliveryCharges", e.target.value)
+                        }
+                        placeholder="0"
                       />
                     </Field>
 

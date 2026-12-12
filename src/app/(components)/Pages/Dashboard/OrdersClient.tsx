@@ -9,7 +9,6 @@ import axios from "axios";
 import {
   AlertCircle,
   Clock,
-  Download,
   Flower2,
   Info,
   MapPin,
@@ -20,6 +19,7 @@ import {
 } from "lucide-react";
 
 import ConfirmDialog from "../../utils/ConfirmDialog";
+import OrderInvoiceButton from "../../utils/OrderInvoiceButton";
 import CustomLoader from "../../CustomLoader";
 import PageWrapper from "../../utils/PageWrapper";
 import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
@@ -157,13 +157,11 @@ function OrderCard({
   /* Pending is cancelled on the spot. A started order needs the studio's yes.
      An order that already carries a request is never cancelled straight here,
      so the two paths cannot fight over the same order. */
-  const canCancelNow =
-    order.orderStatus === "pending" && request === null;
+  const canCancelNow = order.orderStatus === "pending" && request === null;
   const canAskCancel =
     (CANCEL_REQUEST_ORDER_STATUSES as readonly OrderStatus[]).includes(
       order.orderStatus,
-    ) &&
-    request === null;
+    ) && request === null;
 
   /* After a pending order is cancelled the card updates from the answer, so the
      list keeps its place. */
@@ -316,72 +314,53 @@ function OrderCard({
               </span>
             </p>
 
-            {/* Pay Now only while the order is accepted and unpaid. */}
-            {order.paymentStatus !== "paid" ? (
-              order.orderStatus === "accepted" && (
-                /* TODO(payments): no payment gateway is wired yet. Wire the
-                 button to the gateway, then refresh the orders list so this
-                 flips to Download Invoice on its own. */
+
+            {/* The invoice chip sits first; the cancel actions join it when
+                they apply. */}
+            <div className="mt-4 flex flex-wrap items-center justify-start gap-2">
+              {/* Pay Now sits left of the invoice chip while the order is accepted and unpaid. */}
+              {order.paymentStatus !== "paid" &&
+                order.orderStatus === "accepted" && (
+                  /* TODO(payments): no payment gateway is wired yet. Wire the
+                     button to the gateway, then refresh the orders list so this
+                     flips to Download Invoice on its own. */
+                  <button
+                    type="button"
+                    disabled
+                    title={t("paySoon")}
+                    aria-label={t("paySoon")}
+                    className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-full bg-green-600 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-sm shadow-green-600/25 opacity-60"
+                  >
+                    {t("payNow")} {formatCurrency(order.total)}
+                  </button>
+                )}
+
+              <OrderInvoiceButton order={order} />
+
+              {canCancelNow && (
                 <button
                   type="button"
-                  disabled
-                  title={t("paySoon")}
-                  aria-label={t("paySoon")}
-                  className="mt-1.5 inline-flex cursor-not-allowed items-center gap-1.5 rounded-full bg-green-600 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-sm shadow-green-600/25 opacity-60"
+                  onClick={() => setConfirmOpen(true)}
+                  disabled={cancelling}
+                  className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-full border border-rose-200 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {t("payNow")}
+                  <X className="h-3.5 w-3.5" aria-hidden />
+                  {cancelling ? t("cancelling") : t("cancelOrder")}
                 </button>
-              )
-            ) : (
-              /* TODO (invoice): enable this only when the order has an invoice.
-               There is no invoices table or download API yet (see
-               src/assets/TODO/Brainstorming/smart-invoice-storage-saving-idea.md),
-               so OrderView has no invoice flag today. When the schema lands,
-               add `hasInvoice: boolean` to OrderView (src/types/Order/Order.types.ts),
-               fill it in src/utils/Order/orders.util.ts from the invoices row,
-               and use it here: disabled={!order.hasInvoice}. */
-              <button
-                type="button"
-                disabled
-                title={t("downloadSoon")}
-                aria-label={t("downloadSoon")}
-                className="mt-1.5 inline-flex cursor-not-allowed items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-stone-400 opacity-70"
-              >
-                <Download className="h-3.5 w-3.5" aria-hidden />
-                {t("downloadInvoice")}
-              </button>
-            )}
+              )}
 
-            {/* A pending order is cancelled on the spot. Once the studio has
-                it, the shopper can only ask — and a refusal ends the matter.
-                Both share one row, so later actions can join it. */}
-            {(canCancelNow || (canAskCancel && !request)) && (
-              <div className="mt-4  flex flex-wrap items-center justify-start gap-2">
-                {canCancelNow && (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmOpen(true)}
-                    disabled={cancelling}
-                    className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-full border border-red-200 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-red-600 transition-colors hover:border-red-300 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <X className="h-3.5 w-3.5" aria-hidden />
-                    {cancelling ? t("cancelling") : t("cancelOrder")}
-                  </button>
-                )}
-
-                {canAskCancel && !request && (
-                  <button
-                    type="button"
-                    onClick={() => setRequestOpen(true)}
-                    disabled={requesting}
-                    className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-full border border-red-200 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-red-600 transition-colors hover:border-red-300 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <X className="h-3.5 w-3.5" aria-hidden />
-                    {requesting ? t("requestSending") : t("requestCancel")}
-                  </button>
-                )}
-              </div>
-            )}
+              {canAskCancel && !request && (
+                <button
+                  type="button"
+                  onClick={() => setRequestOpen(true)}
+                  disabled={requesting}
+                  className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-full border border-rose-200 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden />
+                  {requesting ? t("requestSending") : t("requestCancel")}
+                </button>
+              )}
+            </div>
 
             {request?.status === "pending" && (
               <p className="mt-1.5 inline-flex items-start gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-700">

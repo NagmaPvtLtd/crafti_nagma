@@ -41,7 +41,7 @@ them. `requireOnlyRole` bypasses the hierarchy entirely and matches the role exa
  * (a manager, admin or super_admin is refused)
 ```
 
-`POST /api/public/reviews/submit` is the existing example: it calls
+`POST /api/user/review-submit` is the existing example: it calls
 `requireOnlyRole(["customer"])`, so staff accounts cannot submit a customer review
 even though their rank is higher. Use it whenever the requirement says "only this
 role" instead of "this role and up".
