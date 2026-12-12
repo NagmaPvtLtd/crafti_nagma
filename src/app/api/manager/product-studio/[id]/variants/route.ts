@@ -31,6 +31,8 @@ interface ProductRow extends RowDataPacket {
   description: string | null;
   /** Copied into every generated variant as its own starting processing time. */
   processing_time: string | null;
+  /** Copied into every generated variant as its starting delivery charge. */
+  delivery_charges: number | string | null;
   status: "active" | "inactive";
   length: number | string | null;
   width: number | string | null;
@@ -233,7 +235,7 @@ export async function POST(
   try {
     const [productRows] = await conn.query<ProductRow[]>(
       `SELECT id, code, name, brief_description, description, processing_time, status,
-              length, width, height, dimension_unit
+              delivery_charges, length, width, height, dimension_unit
          FROM products WHERE id = ? LIMIT 1`,
       [id],
     );
@@ -623,11 +625,11 @@ export async function POST(
       await conn.query(
         `INSERT INTO product_variants
            (id, product_id, name, description, processing_time, brief_description, sku,
-            price, compare_at_price, stock, weight,
+            price, compare_at_price, delivery_charges, stock, weight,
             length, width, height, dimension_unit, status,
             is_featured, main_showcase, orders_count,
             created_by, updated_by, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 'inactive',
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 'inactive',
                  0, 0, 0, ?, NULL, ?, NULL)`,
         [
           variantId,
@@ -639,6 +641,7 @@ export async function POST(
           sku,
           price,
           data.compareAtPrice ?? null,
+          product.delivery_charges ?? 0,
           data.stock,
           product.length,
           product.width,

@@ -10,6 +10,7 @@ import { resolveUserCart, touchCart } from "../../../../utils/Cart/cart.util";
 import { availableUnits } from "../../../../utils/Cart/stockAvailability.util";
 import { toNumber } from "../../../../utils/Formator/toNumber.util";
 import { generateULID } from "../../../../utils/generateULID.util";
+import { calculateRazorpayFee } from "../../../../utils/Order/orderInvoice.util";
 import { snapshotOrderItemCategories } from "../../../../utils/Order/orderSnapshot.util";
 import { loadUserOrders } from "../../../../utils/Order/orders.util";
 import { effectiveStockSql } from "../../../../utils/ProductStudio/productStudio.stock.util";
@@ -45,7 +46,7 @@ import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.u
  *   - ok: always `true`
  *   - orderId: the new `orders.id`
  *   - orderNumber: the human-readable order number
- *   - total: the order total in rupees
+ *   - total: the order total in rupees, delivery included
  *
  * @throws {401} Unauthorized - No session, inactive account, or no session id
  * @throws {403} `PLACE_ORDER_CLOSED` - The `backend:place_order` toggle (`BACKEND_PLACE_ORDER`) is off; no order is placed
@@ -65,15 +66,16 @@ import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.u
  *   7. Begin the transaction
  *   8. Lock and read the cart lines joined to `product_variants` and `products`
  *   9. Answer 409 `CART_UNAVAILABLE` when a line's variant is inactive, hidden or out of stock
- *   10. Sum the line totals into `subtotal`; `total` equals it because delivery and discount are 0
- *   11. Insert the `orders` row (`pending` / `pending`, shipping columns from the profile)
- *   12. Insert one `order_items` row per line with the price, name and SKU snapshot
- *   13. Copy each product's categories with `snapshotOrderItemCategories()`
- *   14. Delete the cart lines and bump `carts.updated_at` with `touchCart()`
- *   15. Commit
- *   16. Write an ORDER_CREATED / ORDER audit row, swallowing any audit error
- *   17. Return 201 `no-store` response with the order id, number and total
- *   18. Roll back and release the connection on error
+ *   10. Sum the line totals into `subtotal`, take the highest variant delivery charge, and set `total = subtotal + delivery_charges - discount`
+ *   11. Store `razorpay_fee` as 2% of `total` plus 18% GST
+ *   12. Insert the `orders` row (`pending` / `pending`, shipping columns from the profile)
+ *   13. Insert one `order_items` row per line with the price, name and SKU snapshot
+ *   14. Copy each product's categories with `snapshotOrderItemCategories()`
+ *   15. Delete the cart lines and bump `carts.updated_at` with `touchCart()`
+ *   16. Commit
+ *   17. Write an ORDER_CREATED / ORDER audit row, swallowing any audit error
+ *   18. Return 201 `no-store` response with the order id, number and total
+ *   19. Roll back and release the connection on error
  */
 export async function POST() {
   const guard = await requireAuth({ label: "POST /api/user/orders" });
@@ -154,7 +156,8 @@ export async function POST() {
               ${effectiveStockSql("v")} AS stock,
               v.hide_stock,
               v.status,
-              p.name AS product_name
+              p.name AS product_name,
+              v.delivery_charges AS variant_delivery_charges
          FROM cart_items ci
          JOIN product_variants v ON v.id = ci.variant_id
          JOIN products p ON p.id = v.product_id
@@ -204,7 +207,19 @@ export async function POST() {
       return { row, price, quantity, lineTotal };
     });
 
-    const total = Number(subtotal.toFixed(2));
+    /* One delivery charge per order: the highest one among the ordered
+       variants. A cart with 49, 89 and 119 pays 119 once, never the sum. */
+    const deliveryCharges = Number(
+      Math.max(
+        0,
+        ...lineRows.map((row) => toNumber(row.variant_delivery_charges) ?? 0),
+      ).toFixed(2),
+    );
+    const discount = 0;
+    const total = Number((subtotal + deliveryCharges - discount).toFixed(2));
+
+    /* The gateway fee is 2% of the payable amount plus 18% GST on that fee. */
+    const razorpayFee = calculateRazorpayFee(total);
 
     await conn.execute(
       `INSERT INTO orders
@@ -212,9 +227,9 @@ export async function POST() {
                shipping_first_name, shipping_last_name, shipping_phone, shipping_email,
                shipping_address_line_1, shipping_address_line_2, shipping_landmark,
                shipping_city, shipping_state, shipping_postal_code, shipping_country,
-               subtotal, delivery_charges, discount, total,
+               subtotal, delivery_charges, discount, razorpay_fee, total,
                order_status, payment_status, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, 'pending', 'pending', ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 'pending', 'pending', ?)`,
       [
         orderId,
         orderNumber,
@@ -230,7 +245,9 @@ export async function POST() {
         profile.state,
         profile.postal_code,
         profile.country || "India",
-        total,
+        Number(subtotal.toFixed(2)),
+        deliveryCharges,
+        razorpayFee,
         total,
         now,
       ],
@@ -328,6 +345,7 @@ interface OrderLineRow extends RowDataPacket {
   stock: number | string;
   hide_stock: number | boolean;
   status: "active" | "inactive";
+  variant_delivery_charges: number | string | null;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -352,9 +370,14 @@ interface OrderLineRow extends RowDataPacket {
  * @returns {Promise<NextResponse>} `no-store` JSON response with:
  *   - ok: always `true`
  *   - orders: newest first; each has `id`, `orderNumber`, `placedAt`,
- *             `orderStatus`, `paymentStatus`, `subtotal`, `total`, `itemCount`,
- *             `quantity`, `shipping` and `items` (`productName`, `variantName`,
- *             `sku`, `imageUrl`, `price`, `quantity`, `total`, `state`, `reason`)
+ *             `orderStatus`, `paymentStatus`, `subtotal`, `total`, `invoice`
+ *             (`subtotal`, `delivery_charges`, `discount`, `razorpay_fee`,
+ *             `total`), `itemCount`,
+ *             `quantity`, `shipping`, `cancelRequest` (newest
+ *             `order_cancel_requests` row as `{ id, status, reason,
+ *             requestedAt, decidedAt }`, or `null`) and `items` (`productName`,
+ *             `variantName`, `sku`, `imageUrl`, `price`, `quantity`, `total`,
+ *             `state`, `reason`)
  *
  * @throws {401} Unauthorized - No session, inactive account, or no session id
  * @throws {500} `SERVER_ERROR` - Database failure while reading the order tables

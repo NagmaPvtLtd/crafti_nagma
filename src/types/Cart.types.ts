@@ -14,6 +14,8 @@ export type CartItemView = {
   imageUrl: string | null;
   price: number;
   compareAtPrice: number | null;
+  /** This variant's own delivery charge; the order takes the highest in the cart. */
+  deliveryCharges: number;
   quantity: number;
   lineTotal: number;
   stock: number;

@@ -20,7 +20,7 @@ Related files:
 | Review queries / formatter  | `src/utils/Review/review.util.ts`, `src/utils/Review/formatRating.util.ts`          |
 | API — list / tree           | `src/app/api/public/collections/route.ts`                                           |
 | API — one product           | `src/app/api/public/collections/product/route.ts`                                   |
-| API — reviews list / submit | `src/app/api/public/reviews/route.ts`, `src/app/api/public/reviews/submit/route.ts` |
+| API — reviews list / submit | `src/app/api/public/reviews/route.ts`, `src/app/api/user/review-submit/route.ts` |
 | API — home review strip     | `src/app/api/public/landing-page/reviews-hero-random/route.ts`                       |
 | Shared DTOs                 | `src/types/Collection.types.ts`                                                     |
 
@@ -325,7 +325,7 @@ buckets, approved review cards and "load more" pagination. Signed-out shoppers
 see a `/login?callbackUrl=…` link that returns them to the same variant after
 signing in; a shopper who already reviewed the variant sees the
 "already reviewed" note instead of the form. The composer sends
-`multipart/form-data` to `POST /api/public/reviews/submit`, validates one image
+`multipart/form-data` to `POST /api/user/review-submit`, validates one image
 (≤ 15 MB, not SVG) client-side, and shows the exact acknowledgement line:
 "Your review has been submitted, it'll appear on the product page in less than
 24 hours, thank you for your support".

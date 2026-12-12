@@ -10,7 +10,7 @@ Definition file: `src/utils/Auth/Auth.requireRole.util.ts`
 
 | API route                         | File path                                    | Handler | Role allowed    | `forbiddenMessage`                                                                                               |
 | --------------------------------- | -------------------------------------------- | ------- | --------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `POST /api/public/reviews/submit` | `src/app/api/public/reviews/submit/route.ts` | `POST`  | `customer` only | "Only customer accounts can submit a review. Manager, admin and super admin accounts cannot post reviews."       |
+| `POST /api/user/review-submit` | `src/app/api/user/review-submit/route.ts` | `POST`  | `customer` only | "Only customer accounts can submit a review. Manager, admin and super admin accounts cannot post reviews."       |
 | `POST /api/user/suggestions`      | `src/app/api/user/suggestions/route.ts`      | `POST`  | `customer` only | "Only customer accounts can send a suggestion. Manager, admin and super admin accounts cannot send suggestions." |
 
 ## How to cross-check

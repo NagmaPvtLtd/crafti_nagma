@@ -168,7 +168,8 @@ interface CategoryLinkRow extends RowDataPacket {
  *              `wishlistCount` (distinct shoppers who saved any version - exact; the page
  *              abbreviates it and hides it at 0)
  *   - variant: the one active variant on screen, with copy, `processingTime`, `price`,
- *              `stock`, `minOrderQty`, `maxOrderQty`, `weight`, `status`, `isFeatured`,
+ *              `deliveryCharges`, `stock`, `minOrderQty`, `maxOrderQty`, `weight`,
+ *              `status`, `isFeatured`,
  *              `images` and `optionValueIds`, or `null` when the product has no active variant.
  *   - variants: the SKU skeleton of every variant (`id`, `sku`, `status`, `optionValueIds`,
  *               `available`, `soldOut`)
@@ -485,7 +486,8 @@ export async function GET(req: NextRequest) {
       const [fullRows] = await conn.query<VariantRow[]>(
         `SELECT v.id, v.sku, v.name, v.brief_description, v.description,
                 v.processing_time, v.min_order_qty, v.max_order_qty,
-                v.price, v.compare_at_price, v.stock, v.hide_stock, v.weight,
+                v.price, v.compare_at_price, v.delivery_charges,
+                v.stock, v.hide_stock, v.weight,
                 v.length, v.width, v.height, v.dimension_unit,
                 v.status, v.is_featured
            FROM product_variants v
@@ -541,6 +543,7 @@ export async function GET(req: NextRequest) {
           description: full.description,
           price: Number(full.price ?? 0),
           compareAtPrice: toNumber(full.compare_at_price),
+          deliveryCharges: Number(full.delivery_charges ?? 0),
           /* What may actually be sold: the variant's effective number. A hidden or
          switched-off variant comes back as 0, which is how the storefront
          already renders "Out of stock". */

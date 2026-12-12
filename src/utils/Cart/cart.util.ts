@@ -45,6 +45,7 @@ interface CartItemRow extends RowDataPacket {
   product_code: string;
   price: number | string;
   compare_at_price: number | string | null;
+  delivery_charges: number | string | null;
   stock: number | string;
   hide_stock: number | boolean;
   min_order_qty: number | string | null;
@@ -147,6 +148,7 @@ export async function loadCart(
             v.name AS variant_name,
             v.price,
             v.compare_at_price,
+            v.delivery_charges,
             ${effectiveStockSql("v")} AS stock,
             v.hide_stock,
             v.min_order_qty,
@@ -198,6 +200,7 @@ export async function loadCart(
       imageUrl: row.image_url ?? null,
       price,
       compareAtPrice: toNumber(row.compare_at_price),
+      deliveryCharges: toNumber(row.delivery_charges) ?? 0,
       quantity,
       lineTotal: Number((price * quantity).toFixed(2)),
       stock,

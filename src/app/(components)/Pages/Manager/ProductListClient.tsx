@@ -452,7 +452,7 @@ function ProductRow({ product }: { product: ProductListItem }) {
     <li>
       <Link
         href={`/manager/product-studio/products/${product.code || product.id}`}
-        className="group flex items-start gap-3 rounded-2xl border border-white/60 bg-white/85 p-3 backdrop-blur-sm transition-all hover:border-rose-200 hover:bg-white hover:shadow-lg hover:shadow-rose-100/60 sm:items-center sm:gap-4 sm:rounded-3xl sm:p-4"
+        className="group flex items-start gap-3 rounded-2xl border border-stone-200/70 bg-white/85 p-3 backdrop-blur-sm transition-all hover:border-rose-200 hover:bg-white hover:shadow-lg hover:shadow-rose-100/60 sm:items-center sm:gap-4 sm:rounded-3xl sm:p-4"
       >
         <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-stone-100 sm:h-14 sm:w-14">
           {product.imageUrl ? (
@@ -566,7 +566,7 @@ function CountCard({
   icon: React.ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-white/60 bg-white/85 px-3 py-3 backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-rose-200 hover:bg-white hover:shadow-lg hover:shadow-rose-100/60 sm:rounded-3xl sm:px-4 sm:py-3.5">
+    <div className="rounded-2xl border border-stone-200/70 bg-white/85 px-3 py-3 backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-rose-200 hover:bg-white hover:shadow-lg hover:shadow-rose-100/60 sm:rounded-3xl sm:px-4 sm:py-3.5">
       <div className="flex items-center gap-1.5">
         <span className="text-stone-900">{icon}</span>
         <p className="truncate text-[10px] font-semibold tracking-wider text-rose-500/80 uppercase">

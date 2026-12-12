@@ -135,6 +135,8 @@ export type CollectionVariant = {
   description: string | null;
   price: number;
   compareAtPrice: number | null;
+  /** This variant's own delivery charge, shown on the page. */
+  deliveryCharges: number;
   /** Always `0` when the manager hid the stock, so the page reads as sold out. */
   stock: number;
   /** This variant's own processing time, falling back to the product's. */

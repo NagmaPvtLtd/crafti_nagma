@@ -226,7 +226,7 @@ Files: `src/utils/Auth/Auth.loginCooldown.util.ts` (pure, browser-safe),
     instance. Buckets are pruned and capped (`LOCAL_BUCKET_MAX_ENTRIES`).
   - `closed` — answer 429 for the whole outage. Used by
     `/api/auth/callback/credentials`, `/api/auth/profile/update` and
-    `/api/public/reviews/submit`: no unmetered password oracle, no spam cannon.
+    `/api/user/review-submit`: no unmetered password oracle, no spam cannon.
   - `open` — let it through; for a rule whose false block would cost more than
     the abuse it prevents.
   `failOpen` only picks `closed` when no `fallback` is set, so a rule can never
