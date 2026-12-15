@@ -10,17 +10,44 @@ import {
   invalidInput,
   noStore,
 } from "../../../../../utils/Api/apiResponse.util";
-import type { OrderStatus } from "../../../../../types/Order/Order.types";
+import type {
+  OrderStatus,
+  PaymentStatus,
+} from "../../../../../types/Order/Order.types";
 import { CANCEL_REQUEST_ORDER_STATUSES } from "../../../../../utils/Order/orderStatus.util";
+import {
+  getOrderStatusChangeRuleViolation,
+  type OrderStatusChangeRuleCode,
+} from "../../../../../utils/Order/orderStatusRules.util";
 
+/**
+ * Manager order status rules: read
+ * `src/assets/docs/Project_Based/README_MANAGER_ORDERS.md` before editing this
+ * route. Keep the shared rules util, this route, the picker and that document in
+ * sync.
+ */
 interface OrderRow extends RowDataPacket {
   id: string;
   order_number: string;
   order_status: OrderStatus;
+  payment_status: PaymentStatus;
   shipped_at: string | null;
   delivered_at: string | null;
   cancelled_at: string | null;
 }
+
+/**
+ * AI INSTRUCTION: Read the documentation before changing these status rule
+ * messages or the rules behind them. Check
+ * src/assets/docs/Project_Based/README_MANAGER_ORDERS.md (and any related docs)
+ * and make sure it is up to date. If the documentation is outdated, or the API
+ * does something else, update the documentation as well, so the API and the
+ * documentation stay in sync. Apply the same process for any future rule.
+ */
+const STATUS_RULE_MESSAGES: Record<OrderStatusChangeRuleCode, string> = {
+  PAID_ORDER_CANNOT_BE_PENDING:
+    "A paid order cannot be moved back to pending",
+};
 
 /** Every value `orders.order_status` allows, in lifecycle order. */
 const ORDER_STATUS_VALUES: readonly OrderStatus[] = [
@@ -57,7 +84,8 @@ function isOrderStatus(value: unknown): value is OrderStatus {
  *              request: every `pending` row in `order_cancel_requests` for this
  *              order becomes `approved` with `decided_by` and `decided_at`, so
  *              a closed order never shows a stale "waiting for the studio"
- *              note.
+ *              note. A paid order cannot move back to `pending`; the shared
+ *              status rules return 409 `PAID_ORDER_CANNOT_BE_PENDING`.
  *
  * @param {NextRequest} req - The request with a JSON body
  * @param {Object} context - Next.js route context
@@ -73,6 +101,8 @@ function isOrderStatus(value: unknown): value is OrderStatus {
  * @throws {401} Unauthorized - No session
  * @throws {403} Forbidden - Role below manager
  * @throws {404} Order not found
+ * @throws {409} `PAID_ORDER_CANNOT_BE_PENDING` - The order is paid and the new
+ *               status is `pending`
  * @throws {500} Database failure while reading or updating `orders`
  *
  * @description Workflow:
@@ -80,12 +110,14 @@ function isOrderStatus(value: unknown): value is OrderStatus {
  *   2. Validate the order id and the body status
  *   3. Read the order; 404 when missing
  *   4. Return early when the status is already the same
- *   5. Fill the milestone timestamps that this move starts
- *   6. Update the row with `updated_at`
- *   7. Approve the open `order_cancel_requests` rows when the new status is
+ *   5. Check the shared status-change rules; a paid order cannot move back to
+ *      `pending` (409 `PAID_ORDER_CANNOT_BE_PENDING`)
+ *   6. Fill the milestone timestamps that this move starts
+ *   7. Update the row with `updated_at`
+ *   8. Approve the open `order_cancel_requests` rows when the new status is
  *      `cancelled`
- *   8. Write the audit entry
- *   9. Return the new status
+ *   9. Write the audit entry
+ *   10. Return the new status
  */
 export async function PATCH(
   req: NextRequest,
@@ -117,7 +149,8 @@ export async function PATCH(
     const p = await getPool();
 
     const [rows] = await p.query<OrderRow[]>(
-      `SELECT id, order_number, order_status, shipped_at, delivered_at, cancelled_at
+      `SELECT id, order_number, order_status, payment_status,
+              shipped_at, delivered_at, cancelled_at
        FROM orders
        WHERE id = ?
        LIMIT 1`,
@@ -140,6 +173,14 @@ export async function PATCH(
       });
     }
 
+    const ruleViolation = getOrderStatusChangeRuleViolation(
+      { paymentStatus: order.payment_status },
+      nextStatus,
+    );
+    if (ruleViolation) {
+      return apiError(409, ruleViolation, STATUS_RULE_MESSAGES[ruleViolation]);
+    }
+
     const now = getCurrentDateTime();
 
     /* First arrival only: going back and forth must not move the milestone. */
@@ -154,7 +195,7 @@ export async function PATCH(
         ? now
         : order.cancelled_at;
 
-    await p.execute(
+    await p.query(
       `UPDATE orders
        SET order_status = ?, shipped_at = ?, delivered_at = ?, cancelled_at = ?,
            updated_at = ?
@@ -171,14 +212,14 @@ export async function PATCH(
     ).includes(nextStatus);
 
     if (nextStatus === "cancelled") {
-      await p.execute(
+      await p.query(
         `UPDATE order_cancel_requests
             SET status = 'approved', decided_by = ?, decided_at = ?, updated_at = ?
           WHERE order_id = ? AND status = 'pending'`,
         [guard.session.user.id ?? null, now, now, order.id],
       );
     } else if (!requestable) {
-      await p.execute(
+      await p.query(
         `UPDATE order_cancel_requests
             SET status = 'rejected', decided_by = ?, decided_at = ?, updated_at = ?
           WHERE order_id = ? AND status = 'pending'`,

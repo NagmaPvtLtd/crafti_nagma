@@ -87,7 +87,8 @@ export type OrderShipping = {
  * The money breakdown of an order.
  *
  * `total` is the goods amount (`subtotal + delivery_charges - discount`).
- * `razorpay_fee` is the gateway deduction on that amount, GST included.
+ * `razorpay_fee` is the gateway deduction on `subtotal`, GST included. The
+ * shopper pays `total + razorpay_fee`.
  */
 export type OrderInvoice = {
   subtotal: number;
@@ -134,12 +135,10 @@ export type OrdersResponse = {
 /** `POST /api/user/checkout/razorpay-fee` — the fee shown in the cart summary. */
 export type RazorpayFeeResponse = {
   ok: true;
-  /** Goods total that was sent, rounded to 2 decimals. */
-  total: number;
-  /** 2% of `total` plus 18% GST on that fee. */
+  /** Goods subtotal that was sent, rounded to 2 decimals. */
+  subtotal: number;
+  /** 2% of `subtotal` plus 18% GST on that fee. */
   razorpay_fee: number;
-  /** `total + razorpay_fee` — what the shopper pays. */
-  grand_total: number;
 };
 
 /** `POST /api/user/orders` — a placed order. */
@@ -149,6 +148,30 @@ export type PlaceOrderResponse = {
   orderNumber: string;
   /** Lines plus delivery, in rupees. The Razorpay fee is not included. */
   total: number;
+};
+
+/** `POST /api/user/orders/[orderId]/pay` — a Razorpay order ready for checkout. */
+export type InitiatePaymentResponse = {
+  ok: true;
+  paymentId: string;
+  razorpayOrderId: string;
+  /** Amount in paise. */
+  amount: number;
+  currency: string;
+  keyId: string;
+  orderNumber: string;
+  customer: {
+    name: string;
+    email: string;
+    contact: string;
+  };
+};
+
+/** `POST /api/user/orders/[orderId]/verify` — payment confirmed and order paid. */
+export type VerifyPaymentResponse = {
+  ok: true;
+  paymentStatus: PaymentStatus;
+  orderStatus: OrderStatus;
 };
 
 /** `POST /api/user/orders` — 409 while the profile is still missing fields. */

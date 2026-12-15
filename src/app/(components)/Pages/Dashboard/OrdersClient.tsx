@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import axios from "axios";
+import toast from "react-hot-toast";
 import {
   AlertCircle,
   Clock,
@@ -25,14 +26,24 @@ import PageWrapper from "../../utils/PageWrapper";
 import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
 import getApiErrorMessage from "../../../../utils/Auth/Auth.axiosErrorHelper.util";
 import { formatCurrency } from "../../../../utils/Formator/formatCurrency.util";
+import {
+  loadRazorpayCheckout,
+  RAZORPAY_CHECKOUT_TIMEOUT_SECONDS,
+} from "../../../../utils/Payment/razorpayCheckout.util";
 import { formatDateTime } from "../../../../utils/Formator/formatDateTime.util";
 import type {
+  InitiatePaymentResponse,
   OrderCancelRequestView,
   OrderItemView,
   OrderStatus,
   OrdersResponse,
   OrderView,
+  VerifyPaymentResponse,
 } from "../../../../types/Order/Order.types";
+import type {
+  RazorpayOptions,
+  RazorpaySuccessResponse,
+} from "../../../../types/Payment/razorpay.types";
 import {
   CANCEL_REQUEST_ORDER_STATUSES,
   ORDER_STATUSES,
@@ -152,6 +163,10 @@ function OrderCard({
   const [requestOpen, setRequestOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [requesting, setRequesting] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const paymentDoneRef = useRef(false);
+
+  const payable = Number((order.total + order.invoice.razorpay_fee).toFixed(2));
 
   const request = order.cancelRequest;
   /* Pending is cancelled on the spot. A started order needs the studio's yes.
@@ -179,6 +194,131 @@ function OrderCard({
       setCancelError(getApiErrorMessage(err, t("cancelFailed")));
     } finally {
       setCancelling(false);
+    }
+  }
+
+  /* Tells the server to release the 5-minute lock and fail the unfinished
+     payment when Razorpay closes checkout. */
+  async function cancelPendingPayment(gatewayOrderId: string) {
+    try {
+      await axios.post(`/api/user/orders/${order.id}/cancel-payment`, {
+        razorpayOrderId: gatewayOrderId,
+      });
+    } catch {
+      /* the server lock expires on its own after 5 minutes */
+    }
+  }
+
+  /* Verifies the checkout success with the server, which double-checks it
+     with Razorpay before marking the order paid. */
+  async function verifyPayment(response: RazorpaySuccessResponse) {
+    paymentDoneRef.current = true;
+
+    try {
+      const { data } = await axios.post<VerifyPaymentResponse>(
+        `/api/user/orders/${order.id}/verify`,
+        {
+          razorpayOrderId: response.razorpay_order_id,
+          razorpayPaymentId: response.razorpay_payment_id,
+          razorpaySignature: response.razorpay_signature,
+        },
+      );
+
+      onChange(order.id, { paymentStatus: data.paymentStatus });
+      toast.success(t("paymentSuccess"));
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, t("paymentVerifyFailed")));
+    } finally {
+      setPaying(false);
+    }
+  }
+
+  /* Creates the Razorpay order on the server (which also places the 5-minute
+     lock), then opens Razorpay checkout for this order. */
+  async function handlePay() {
+    if (paying) return;
+
+    paymentDoneRef.current = false;
+    setPaying(true);
+
+    try {
+      await loadRazorpayCheckout();
+
+      const { data } = await axios.post<InitiatePaymentResponse>(
+        `/api/user/orders/${order.id}/pay`,
+      );
+
+      const Razorpay = window.Razorpay;
+      if (!Razorpay) {
+        throw new Error("Razorpay checkout is not available");
+      }
+
+      const options: RazorpayOptions = {
+        key: data.keyId,
+        amount: data.amount,
+        currency: data.currency,
+        name: "Crafti Nagma",
+        description: `${t("orderId")}: ${data.orderNumber}`,
+        order_id: data.razorpayOrderId,
+        prefill: {
+          name: data.customer.name,
+          email: data.customer.email,
+          contact: data.customer.contact,
+        },
+        notes: { orderId: order.id, orderNumber: data.orderNumber },
+        theme: { color: "#e11d48" },
+        timeout: RAZORPAY_CHECKOUT_TIMEOUT_SECONDS,
+        handler: (response) => {
+          void verifyPayment(response);
+        },
+        modal: {
+          ondismiss: () => {
+            setPaying(false);
+            if (!paymentDoneRef.current) {
+              toast(t("paymentDismissed"));
+              void cancelPendingPayment(data.razorpayOrderId);
+            }
+          },
+        },
+      };
+
+      const checkout = new Razorpay(options);
+      checkout.on("payment.failed", () => {
+        setPaying(false);
+        toast.error(t("paymentFailed"));
+      });
+      checkout.open();
+    } catch (err) {
+      setPaying(false);
+
+      const code = axios.isAxiosError(err)
+        ? (err.response?.data as { code?: string } | undefined)?.code
+        : undefined;
+
+      if (code === "PAYMENT_IN_PROGRESS") {
+        const rawMinutes = axios.isAxiosError(err)
+          ? (
+              err.response?.data as
+                | { retryAfterMinutes?: unknown }
+                | undefined
+            )?.retryAfterMinutes
+          : undefined;
+        const minutesNumber = Number(rawMinutes);
+        const minutes =
+          Number.isFinite(minutesNumber) && minutesNumber > 0
+            ? Math.ceil(minutesNumber)
+            : 1;
+        toast.error(t("paymentLocked", { minutes }));
+        return;
+      }
+
+      if (code === "ORDER_ALREADY_PAID") {
+        onChange(order.id, { paymentStatus: "paid" });
+        toast(t("alreadyPaid"));
+        return;
+      }
+
+      toast.error(getApiErrorMessage(err, t("payFailed")));
     }
   }
 
@@ -301,7 +441,13 @@ function OrderCard({
               <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
                 {t("orderPayment")}:{" "}
               </span>
-              <span className="text-xs font-semibold text-stone-700">
+              <span
+                className={`text-xs font-semibold ${
+                  order.paymentStatus === "paid"
+                    ? ORDER_STATUS_TEXT_STYLES.accepted
+                    : "text-stone-700"
+                }`}
+              >
                 {t(`payment.${order.paymentStatus}`)}
               </span>
             </p>
@@ -310,7 +456,7 @@ function OrderCard({
                 {t("totalAmount")}:{" "}
               </span>
               <span className="text-xs font-semibold tabular-nums text-stone-700">
-                {formatCurrency(order.total)}
+                {formatCurrency(payable)}
               </span>
             </p>
 
@@ -321,17 +467,15 @@ function OrderCard({
               {/* Pay Now sits left of the invoice chip while the order is accepted and unpaid. */}
               {order.paymentStatus !== "paid" &&
                 order.orderStatus === "accepted" && (
-                  /* TODO(payments): no payment gateway is wired yet. Wire the
-                     button to the gateway, then refresh the orders list so this
-                     flips to Download Invoice on its own. */
                   <button
                     type="button"
-                    disabled
-                    title={t("paySoon")}
-                    aria-label={t("paySoon")}
-                    className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-full bg-green-600 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-sm shadow-green-600/25 opacity-60"
+                    onClick={() => void handlePay()}
+                    disabled={paying}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-green-600 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-sm shadow-green-600/25 transition-colors hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    {t("payNow")} {formatCurrency(order.total)}
+                    {paying
+                      ? t("paying")
+                      : `${t("payNow")} ${formatCurrency(payable)}`}
                   </button>
                 )}
 
