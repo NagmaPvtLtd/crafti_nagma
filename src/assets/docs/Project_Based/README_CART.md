@@ -5,8 +5,18 @@ The cart belongs to a **signed-in user**. There is no guest cookie, no
 shopper puts in a cart is written to MySQL under their `users.id`, so it follows
 them across devices.
 
-Scope here: the cart only. Checkout, orders, payments, personalization and
-wishlist sync are **not** implemented.
+Scope here: the cart only. Orders and payments live in `README_PAYMENTS.md`;
+per-item personalization and wishlist sync live outside this document.
+
+## Cart summary and Razorpay fee
+
+The cart summary shows Subtotal, Delivery charges, Razorpay fee (incl. GST) and
+Grand Total. `goodsTotal = subtotal + deliveryCharges`. The fee comes from
+`POST /api/user/checkout/razorpay-fee` with `{ subtotal }`, and the fee is 2% of
+the **goods subtotal** plus 18% GST on that fee. Grand Total is
+`goodsTotal + razorpayFee`. The quote is display-only; `POST /api/user/orders`
+recalculates the fee from the order lines. See `README_PAYMENTS.md` for the full
+money model.
 
 ## Tables (no migration of their own)
 
@@ -180,6 +190,6 @@ link itself stays.
 
 ## Out of scope
 
-Guest carts (`session_id`), checkout/orders, payments, per-item personalization.
-Wishlist → cart is a one-way move in `POST /api/user/wishlist/[variantId]/move-to-cart`;
-there is no cart → wishlist sync.
+Guest carts (`session_id`), per-item personalization, and cart → wishlist sync.
+Orders and payments are covered in `README_PAYMENTS.md`. Wishlist → cart is a
+one-way move in `POST /api/user/wishlist/[variantId]/move-to-cart`.

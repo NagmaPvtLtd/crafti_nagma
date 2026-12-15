@@ -4,7 +4,7 @@
  * Money helpers shared by the order routes.
  */
 
-/** Razorpay takes 2% of the payable amount. */
+/** Razorpay takes 2% of the goods subtotal. */
 export const RAZORPAY_FEE_RATE = 0.02;
 
 /** GST on the Razorpay fee is 18%. */
@@ -13,7 +13,7 @@ export const RAZORPAY_FEE_GST_RATE = 0.18;
 /**
  * The Razorpay fee on an order, GST included.
  *
- * @param {number} base - `subtotal + delivery_charges - discount`
+ * @param {number} base - The goods subtotal, before delivery and discount
  * @returns {number} `2% of base`, plus `18%` GST on that fee, rounded to 2 decimals
  *
  * @description The shopper pays the goods amount plus this fee. A base of

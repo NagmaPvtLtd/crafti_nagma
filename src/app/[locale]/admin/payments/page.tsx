@@ -1,13 +1,7 @@
-import type { Metadata } from "next";
+import AdminPaymentsClient from "../../../(components)/Pages/Admin/AdminPaymentsClient";
 
-import AdminComingSoonPage, {
-  adminComingSoonMetadata,
-} from "../../../(components)/Pages/Admin/AdminComingSoonPage";
-
-export async function generateMetadata(): Promise<Metadata> {
-  return adminComingSoonMetadata("payments");
-}
+export const metadata = { title: "Transactions · Crafti Nagma" };
 
 export default function AdminPaymentsPage() {
-  return <AdminComingSoonPage route="payments" />;
+  return <AdminPaymentsClient />;
 }

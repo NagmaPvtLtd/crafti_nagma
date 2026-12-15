@@ -155,6 +155,8 @@ const PAGES_MANAGER = "/manager";
 const RATE_LIMIT_EXCLUDED_PATHS: ReadonlySet<string> = new Set([
   `${API_AUTH}/session`,
   `${API_AUTH}/csrf`,
+  /* Razorpay retries a webhook on failure; a 429 would delay the retry. */
+  `${API_PUBLIC}/webhooks/razorpay`,
 ]);
 
 /**
