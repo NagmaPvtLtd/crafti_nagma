@@ -1,0 +1,48 @@
+# Razorpay webhooks
+
+`POST /api/public/webhooks/razorpay` is the public Razorpay webhook route. It is
+an independent second check beside the browser verify call: whichever marks the
+order paid first, the other is idempotent through the shared payment-state
+helpers.
+
+## Events handled
+
+- `payment.captured` and `order.paid` — match the stored payment by Razorpay
+  order id, check amount and currency, mark `payments.captured` and
+  `orders.payment_status = 'paid'`.
+- `payment.failed` — mark an uncaptured payment failed and a pending order failed.
+- `refund.processed` — mark the payment `refunded` with refund amount/time and set
+  `orders.payment_status = 'refunded'`.
+- `refund.created` and `refund.failed` — log only; no database change.
+- Unknown event names — log and ignore.
+
+A valid event always answers `200` so Razorpay stops retrying. A missing or
+invalid signature, or an invalid JSON body, answers `400`. A database or handler
+failure answers `500` so Razorpay retries.
+
+## Configured webhook URL
+
+```
+https://www.craftinagma.com/api/public/webhooks/razorpay
+```
+
+## Checks and rules
+
+- Verify the `X-Razorpay-Signature` header with `RAZORPAY_WEBHOOK_SECRET` against
+  the raw request body (HMAC-SHA256) before parsing or writing anything.
+- The route is excluded from rate limiting in `src/proxy.ts`, so Razorpay retries
+  are not answered with `429`.
+- The final URL must return `200` without a redirect. Test with
+  `curl -I https://www.craftinagma.com/api/public/webhooks/razorpay` and confirm
+  no `301`/`302` (a redirect can turn the POST into a GET).
+- Duplicate deliveries are expected. Payment-state helpers must stay idempotent:
+  a repeated captured, failed or refund event must not double-write audit rows or
+  change unrelated rows.
+- The database rule applies here too: use `query()`, never `execute()`.
+
+## Related files
+
+- Route: `src/app/api/public/webhooks/razorpay/route.ts`
+- Shared payment-state helpers: `src/utils/Payment/paymentState.util.ts`
+- Razorpay signing and API helpers: `src/utils/Payment/razorpay.util.ts`
+- Full order/payment flow: `README_PAYMENTS.md`

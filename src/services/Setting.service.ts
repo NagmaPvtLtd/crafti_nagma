@@ -121,6 +121,11 @@ export const BACKEND_SETTING_KEYS = {
     defaultValue: false,
     saveInRedis: true,
   },
+  BACKEND_PAYMENT: {
+    name: "backend:payment",
+    defaultValue: true,
+    saveInRedis: true,
+  },
 } as const satisfies Record<string, BackendSettingKey>;
 
 export type BackendSettingKeyName =
@@ -262,6 +267,18 @@ export class SettingService {
     db: DbExecutor,
   ): Promise<BackendSettingResult> {
     return this.getBackendSetting(db, BACKEND_SETTING_KEYS.BACKEND_PLACE_ORDER);
+  }
+
+  /**
+   * Checks the `backend:payment` gate.
+   *
+   * @returns `{ name, value }` — `value` is `true` when creating a payment
+   *          is allowed, `false` when the payment gateway is disabled.
+   */
+  async isBackendPayment(
+    db: DbExecutor,
+  ): Promise<BackendSettingResult> {
+    return this.getBackendSetting(db, BACKEND_SETTING_KEYS.BACKEND_PAYMENT);
   }
 
   /**

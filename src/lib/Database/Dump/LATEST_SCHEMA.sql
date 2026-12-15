@@ -448,6 +448,7 @@ CREATE TABLE orders (
         'cancelled'
     ) DEFAULT 'pending',
     payment_status ENUM('pending', 'paid', 'failed', 'refunded') DEFAULT 'pending',
+    payment_lock_until DATETIME DEFAULT NULL,
     customer_note TEXT DEFAULT NULL,
     admin_note TEXT DEFAULT NULL,
     tracking_number VARCHAR(100) DEFAULT NULL,

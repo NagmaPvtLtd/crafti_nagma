@@ -13,7 +13,10 @@ import { loadStoreOrders } from "../../../../utils/Order/orders.util";
  *              same loader as the shopper order list, without the user filter,
  *              so the card layout is identical: a live product supplies its
  *              name and photo, and a deleted or switched-off one falls back to
- *              the snapshot stored on the order.
+ *              the snapshot stored on the order. Each order carries the same
+ *              `invoice` block: `total` is `subtotal + delivery_charges -
+ *              discount`, `razorpay_fee` is charged on `subtotal`, and the
+ *              payable amount is `total + razorpay_fee`.
  *
  * @returns {Promise<NextResponse>} `no-store` JSON response with:
  *   - ok: always `true`

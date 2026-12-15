@@ -41,12 +41,15 @@ import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.u
  *              line, and the cart is emptied once the order is committed.
  *              Stock is not a ceiling (the maker reviews every order before
  *              payment), so placement does not change `product_variants.stock`.
+ *              The Razorpay fee is 2% of the goods subtotal plus 18% GST, stored
+ *              on `orders.razorpay_fee`; it is not part of `orders.total`.
  *
  * @returns {Promise<NextResponse>} `no-store` JSON response with:
  *   - ok: always `true`
  *   - orderId: the new `orders.id`
  *   - orderNumber: the human-readable order number
- *   - total: the order total in rupees, delivery included
+ *   - total: the order total in rupees, delivery included; the Razorpay fee is
+ *            stored separately and not included
  *
  * @throws {401} Unauthorized - No session, inactive account, or no session id
  * @throws {403} `PLACE_ORDER_CLOSED` - The `backend:place_order` toggle (`BACKEND_PLACE_ORDER`) is off; no order is placed
@@ -67,7 +70,7 @@ import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.u
  *   8. Lock and read the cart lines joined to `product_variants` and `products`
  *   9. Answer 409 `CART_UNAVAILABLE` when a line's variant is inactive, hidden or out of stock
  *   10. Sum the line totals into `subtotal`, take the highest variant delivery charge, and set `total = subtotal + delivery_charges - discount`
- *   11. Store `razorpay_fee` as 2% of `total` plus 18% GST
+ *   11. Store `razorpay_fee` as 2% of `subtotal` plus 18% GST
  *   12. Insert the `orders` row (`pending` / `pending`, shipping columns from the profile)
  *   13. Insert one `order_items` row per line with the price, name and SKU snapshot
  *   14. Copy each product's categories with `snapshotOrderItemCategories()`
@@ -218,8 +221,9 @@ export async function POST() {
     const discount = 0;
     const total = Number((subtotal + deliveryCharges - discount).toFixed(2));
 
-    /* The gateway fee is 2% of the payable amount plus 18% GST on that fee. */
-    const razorpayFee = calculateRazorpayFee(total);
+    /* The gateway fee is 2% of the goods subtotal plus 18% GST on that fee.
+       Using the subtotal keeps the fee out of its own base. */
+    const razorpayFee = calculateRazorpayFee(subtotal);
 
     await conn.execute(
       `INSERT INTO orders
@@ -365,7 +369,10 @@ interface OrderLineRow extends RowDataPacket {
  *              `state` (`available`, `unavailable`, `deleted`) so the page can
  *              explain why it can no longer be opened. Photos fall back from the
  *              variant's first photo to the product's first photo, and the whole
- *              response is `no-store` because it is per-shopper history.
+ *              response is `no-store` because it is per-shopper history. Each
+ *              `invoice` block carries the stored money breakdown: `total` is
+ *              `subtotal + delivery_charges - discount` before the fee, and the
+ *              shopper pays `total + razorpay_fee`.
  *
  * @returns {Promise<NextResponse>} `no-store` JSON response with:
  *   - ok: always `true`

@@ -68,9 +68,9 @@ export default function CartClient() {
     profile: ProfileResponse;
   } | null>(null);
   /** Gateway fee for the summary, from `/api/user/checkout/razorpay-fee`, kept
-   *  with the total it belongs to so a stale quote is never shown. */
+   *  with the subtotal it belongs to so a stale quote is never shown. */
   const [feeQuote, setFeeQuote] = useState<{
-    total: number;
+    subtotal: number;
     fee: number;
   } | null>(null);
   /* Coupons are not live yet: the code box only answers with a notice. */
@@ -239,7 +239,7 @@ export default function CartClient() {
   /* The summary fee is display-only. Placing the order recalculates it on the
      server from the order lines. */
   useEffect(() => {
-    if (goodsTotal <= 0) return;
+    if (summary.subtotal <= 0) return;
 
     let cancelled = false;
 
@@ -247,10 +247,10 @@ export default function CartClient() {
       try {
         const { data } = await axios.post<RazorpayFeeResponse>(
           "/api/user/checkout/razorpay-fee",
-          { total: goodsTotal },
+          { subtotal: summary.subtotal },
         );
         if (!cancelled) {
-          setFeeQuote({ total: goodsTotal, fee: data.razorpay_fee });
+          setFeeQuote({ subtotal: summary.subtotal, fee: data.razorpay_fee });
         }
       } catch {
         /* The summary still adds up without the fee; it just shows 0. */
@@ -261,10 +261,10 @@ export default function CartClient() {
     return () => {
       cancelled = true;
     };
-  }, [goodsTotal]);
+  }, [summary.subtotal]);
 
   const razorpayFee =
-    feeQuote && feeQuote.total === goodsTotal ? feeQuote.fee : 0;
+    feeQuote && feeQuote.subtotal === summary.subtotal ? feeQuote.fee : 0;
   const grandTotal = Number((goodsTotal + razorpayFee).toFixed(2));
   /** A line large enough that Crafti Nagma has to confirm it can be made. */
   const availabilityNotice = needsAvailabilityNotice(items);
@@ -378,7 +378,10 @@ export default function CartClient() {
                 <div className="flex items-center justify-between gap-2">
                   <dt className="text-stone-500">{t("razorpayFee")}</dt>
                   <dd className="font-semibold tabular-nums text-stone-900">
-                    {formatCurrency(razorpayFee)}
+                    {formatCurrency(razorpayFee, {
+                      maximumFractionDigits: 2,
+                      minimumFractionDigits: 2,
+                    })}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2 border-t border-stone-100 pt-2.5">

@@ -40,6 +40,7 @@ import {
   ORDER_STATUS_TEXT_STYLES,
   type OrderStatusInfo,
 } from "../../../../utils/Order/orderStatus.util";
+import { getOrderStatusChangeRuleViolation } from "../../../../utils/Order/orderStatusRules.util";
 
 /* ------------------------------------------------------------------ */
 /*  Status styling                                                     */
@@ -163,6 +164,7 @@ function OrderCard({
   const t = useTranslations("dashboard.orders");
   const tm = useTranslations("manager.orders");
   const { shipping } = order;
+  const payable = Number((order.total + order.invoice.razorpay_fee).toFixed(2));
 
   /* A request can only be decided while the order is still in a requestable
      status. */
@@ -255,7 +257,7 @@ function OrderCard({
                 type="button"
                 onClick={() => onOpenStatus(order)}
                 aria-label={tm("changeStatus")}
-                className="inline-flex cursor-pointer items-center gap-0.5 rounded-full border border-rose-200/70 bg-rose-50/70 px-2 py-0.5 text-[10px] font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-100"
+                className="inline-flex cursor-pointer items-center gap-0.5 text-[10px] font-semibold text-rose-600 transition-colors hover:text-rose-700"
               >
                 {tm("changeStatus")}
                 <ChevronDown className="h-3 w-3" aria-hidden />
@@ -265,7 +267,13 @@ function OrderCard({
               <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
                 {t("orderPayment")}:{" "}
               </span>
-              <span className="text-xs font-semibold text-stone-700">
+              <span
+                className={`text-xs font-semibold ${
+                  order.paymentStatus === "paid"
+                    ? ORDER_STATUS_TEXT_STYLES.accepted
+                    : "text-stone-700"
+                }`}
+              >
                 {t(`payment.${order.paymentStatus}`)}
               </span>
             </p>
@@ -274,7 +282,7 @@ function OrderCard({
                 {t("totalAmount")}:{" "}
               </span>
               <span className="text-xs font-semibold tabular-nums text-stone-700">
-                {formatCurrency(order.total)}
+                {formatCurrency(payable)}
               </span>
             </p>
 
@@ -402,7 +410,12 @@ function StatusPickerModal({
   const renderRow = (info: OrderStatusInfo) => {
     const isCurrent = info.status === order.orderStatus;
     const isSaving = saving === info.status;
-    const locked = saving !== null;
+    const ruleViolation = getOrderStatusChangeRuleViolation(
+      { paymentStatus: order.paymentStatus },
+      info.status,
+    );
+    const blockedByRule = !isCurrent && ruleViolation !== null;
+    const locked = saving !== null || blockedByRule;
     const runIndex = RUN_STATUSES.indexOf(info.status);
     const isSide = runIndex === -1;
     /* A side status leaves the run, so it has no step number. */
@@ -462,11 +475,13 @@ function StatusPickerModal({
                   />
                 )}
               </span>
-              {(hasStep || isSaving) && (
+              {(hasStep || isSaving || blockedByRule) && (
                 <span className="mt-0.5 block text-[10px] text-stone-400">
                   {isSaving
                     ? tm("statusSaving")
-                    : tm("stepLabel", { step: displayStep })}
+                    : blockedByRule
+                      ? tm("paidCannotPending")
+                      : tm("stepLabel", { step: displayStep })}
                 </span>
               )}
             </span>

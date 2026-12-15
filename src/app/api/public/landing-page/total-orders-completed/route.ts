@@ -23,9 +23,9 @@ export const runtime = "nodejs";
  * @description Public route with no auth check. The figure is two numbers
  *              added together:
  *
- *              1. Orders whose `order_status` is `delivered` — the only state
- *                 that means a purchase actually finished, counted from the
- *                 `orders` table.
+ *              1. Orders whose `order_status` is `delivered` AND whose
+ *                 `payment_status` is `paid` — the only state that means a
+ *                 purchase actually finished, counted from the `orders` table.
  *              2. Sales that happened outside the website, read from
  *                 `global_values` by `GlobalValues.getOfflineOrdersCount()`
  *                 (`OFFLINE_ORDERS_COUNT`, a number key). A missing, inactive
@@ -63,7 +63,7 @@ export async function GET() {
   try {
     const pool = await getPool();
     const [rows] = await pool.query<CompletedCountRow[]>(
-      "SELECT COUNT(*) AS completed FROM orders WHERE order_status = 'delivered'",
+      "SELECT COUNT(*) AS completed FROM orders WHERE order_status = 'delivered' AND payment_status = 'paid'",
     );
 
     const parsed = Number(rows[0]?.completed ?? 0);

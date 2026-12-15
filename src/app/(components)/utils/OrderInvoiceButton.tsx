@@ -67,11 +67,16 @@ export function InvoiceDialog({
   if (!open || typeof document === "undefined") return null;
 
   const rows = [
-    { label: t("invoiceSubtotal"), value: invoice.subtotal },
-    { label: t("invoiceDelivery"), value: invoice.delivery_charges },
-    { label: t("invoiceDiscount"), value: invoice.discount },
-    { label: t("invoiceRazorpayFee"), value: invoice.razorpay_fee },
+    { label: t("invoiceSubtotal"), value: invoice.subtotal, decimals: 0 },
+    { label: t("invoiceDelivery"), value: invoice.delivery_charges, decimals: 0 },
+    { label: t("invoiceDiscount"), value: invoice.discount, decimals: 0 },
+    /* The Razorpay fee can carry up to 2 decimal places; keep them visible. */
+    { label: t("invoiceRazorpayFee"), value: invoice.razorpay_fee, decimals: 2 },
   ];
+  /* The shopper pays the goods total plus the gateway fee. */
+  const grandTotal = Number(
+    (invoice.total + invoice.razorpay_fee).toFixed(2),
+  );
 
   return createPortal(
     <div
@@ -120,7 +125,10 @@ export function InvoiceDialog({
             >
               <dt className="text-xs text-stone-600">{row.label}</dt>
               <dd className="text-xs font-semibold tabular-nums text-stone-900">
-                {formatCurrency(row.value)}
+                {formatCurrency(row.value, {
+                  maximumFractionDigits: row.decimals,
+                  minimumFractionDigits: row.decimals,
+                })}
               </dd>
             </div>
           ))}
@@ -130,7 +138,7 @@ export function InvoiceDialog({
               {t("invoiceTotal")}
             </dt>
             <dd className="text-sm font-bold tabular-nums text-stone-900">
-              {formatCurrency(invoice.total)}
+              {formatCurrency(grandTotal)}
             </dd>
           </div>
         </dl>
