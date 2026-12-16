@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { RowDataPacket } from "mysql2/promise";
 import { requireAdmin } from "../../../../utils/Auth/Auth.requireRole.util";
-import { reviewListQuerySchema } from "../../../../utils/zod-schema/review.schemas.zod";
+import { reviewListQuerySchema } from "../../../../utils/zod/review.schemas.zod";
 import { invalidInput } from "../../../../utils/Api/apiResponse.util";
 import { getPool } from "../../../../lib/Database/main.db";
 import {

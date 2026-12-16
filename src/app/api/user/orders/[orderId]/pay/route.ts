@@ -221,10 +221,7 @@ export async function POST(
           );
       const remainingMs =
         Date.parse(`${lockEndsAt.replace(" ", "T")}Z`) - Date.now();
-      const retryAfterMinutes = Math.max(
-        1,
-        Math.ceil(remainingMs / 60_000),
-      );
+      const retryAfterMinutes = Math.max(1, Math.ceil(remainingMs / 60_000));
 
       await conn.rollback();
       return noStore(
@@ -292,9 +289,7 @@ export async function POST(
       );
     }
 
-    const lockUntil = formatSqlDateTime(
-      new Date(Date.now() + PAYMENT_LOCK_MS),
-    );
+    const lockUntil = formatSqlDateTime(new Date(Date.now() + PAYMENT_LOCK_MS));
 
     await conn.query(
       `UPDATE orders
@@ -344,7 +339,11 @@ export async function POST(
     }
 
     if (err instanceof RazorpayApiError) {
-      console.error("[USER ORDER PAY - POST] Razorpay error", err.status, err.message);
+      console.error(
+        "[USER ORDER PAY - POST] Razorpay error",
+        err.status,
+        err.message,
+      );
       return apiError(
         502,
         "RAZORPAY_ERROR",

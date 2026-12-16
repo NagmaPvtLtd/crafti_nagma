@@ -2868,9 +2868,10 @@
             },
             {
               "name": "ProductStudio",
-              "type": "folder",
-              "icon": "📁",
-              "children": [
+                "type": "folder",
+                "icon": "📁",
+                "parent": "Product",
+                "children": [
                 {
                   "name": "productDraft.util.ts",
                   "type": "file",
@@ -3126,7 +3127,7 @@
               ]
             },
             {
-              "name": "zod-schema",
+              "name": "zod",
               "type": "folder",
               "icon": "📁",
               "children": [

@@ -21,7 +21,7 @@ import {
   buildProductHref,
   buildVariantHref,
 } from "../../../utils/Product/productHref.util";
-import { spotlightReviewsResponseSchema } from "../../../utils/zod-schema/review.schemas.zod";
+import { spotlightReviewsResponseSchema } from "../../../utils/zod/review.schemas.zod";
 import type {
   PublicSpotlightReview,
   SpotlightReviewsResponse,

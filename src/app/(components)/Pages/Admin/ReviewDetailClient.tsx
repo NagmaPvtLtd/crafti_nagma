@@ -25,7 +25,7 @@ import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
 import { CountBadge, Stars } from "../../utils/ReviewBits";
 import { formatDateTime } from "../../../../utils/Formator/formatDateTime.util";
 import { formatRating } from "../../../../utils/Review/formatRating.util";
-import { adminReviewVariantResponseSchema } from "../../../../utils/zod-schema/review.schemas.zod";
+import { adminReviewVariantResponseSchema } from "../../../../utils/zod/review.schemas.zod";
 import type {
   AdminReview,
   AdminReviewVariantResponse,

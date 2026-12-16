@@ -1,6 +1,6 @@
-import type { TagRef } from "../Tags/tag.util";
-import type { GlobalCategory } from "../zod/product/manager.category.zod";
-import type { GlobalOption } from "../zod/product/manager.option.zod";
+import type { TagRef } from "../../Tags/tag.util";
+import type { GlobalCategory } from "../../zod/product/manager.category.zod";
+import type { GlobalOption } from "../../zod/product/manager.option.zod";
 
 /**
  * The Add-a-product form, exactly as the manager left it.

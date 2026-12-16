@@ -42,7 +42,7 @@ import type { PoolConnection } from "mysql2/promise";
 import {
   availableUnits,
   type VariantTracking,
-} from "../Cart/stockAvailability.util";
+} from "../../Cart/stockAvailability.util";
 
 /** Link table between a synced variant and its sources. */
 export const VARIANT_STOCK_SYNC_TABLE = "product_variant_stock_syncs";

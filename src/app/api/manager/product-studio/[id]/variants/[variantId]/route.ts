@@ -7,7 +7,7 @@ import {
 import {
   resolveProductId,
   resolveVariantId,
-} from "../../../../../../../utils/ProductStudio/productStudio.lookup.util";
+} from "../../../../../../../utils/Product/ProductStudio/productStudio.lookup.util";
 import type { RowDataPacket } from "mysql2";
 import type { PoolConnection } from "mysql2/promise";
 import {
@@ -31,16 +31,16 @@ import {
   hasStockSyncSql,
   loadEffectiveStocks,
   sourceContribution,
-} from "../../../../../../../utils/ProductStudio/productStudio.stock.util";
+} from "../../../../../../../utils/Product/ProductStudio/productStudio.stock.util";
 import {
   applyVariantRetirement,
   loadVariantImageFiles,
   planVariantDelete,
-} from "../../../../../../../utils/ProductStudio/productStudio.deletion.util";
+} from "../../../../../../../utils/Product/ProductStudio/productStudio.deletion.util";
 import {
   commitCatalogueDeletion,
   deleteImageKitFilesFirst,
-} from "../../../../../../../utils/ProductStudio/productStudio.deletionContract.util";
+} from "../../../../../../../utils/Product/ProductStudio/productStudio.deletionContract.util";
 import {
   excludeInheritedTagIds,
   loadProductTags,

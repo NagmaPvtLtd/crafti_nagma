@@ -150,11 +150,7 @@ export async function POST(
       razorpaySignature,
     )
   ) {
-    return apiError(
-      400,
-      "INVALID_SIGNATURE",
-      "Payment verification failed",
-    );
+    return apiError(400, "INVALID_SIGNATURE", "Payment verification failed");
   }
 
   try {

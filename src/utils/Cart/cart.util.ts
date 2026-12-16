@@ -1,16 +1,18 @@
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 
+import type { CollectionCategoryRef } from "../../types/Collection.types";
 import type {
   CartItemView,
   CartResponse,
   CartSummary,
 } from "../../types/Cart.types";
 import { isDuplicateEntry } from "../Api/apiResponse.util";
+import { buildVariantHref } from "../Product/productHref.util";
 import { MAX_CART_QUANTITY } from "./cartLimit.util";
 import { toNumber } from "../Formator/toNumber.util";
 import { getCurrentDateTime } from "../ValueFetcher/getDateTime.util";
 import { generateULID } from "../generateULID.util";
-import { effectiveStockSql } from "../ProductStudio/productStudio.stock.util";
+import { effectiveStockSql } from "../Product/ProductStudio/productStudio.stock.util";
 import { availableUnits } from "./stockAvailability.util";
 
 interface CartRow extends RowDataPacket {
@@ -38,6 +40,7 @@ export interface CartItemIdRow extends RowDataPacket {
 
 interface CartItemRow extends RowDataPacket {
   variant_id: string;
+  product_id: string;
   quantity: number | string;
   sku: string;
   variant_name: string | null;
@@ -52,6 +55,17 @@ interface CartItemRow extends RowDataPacket {
   max_order_qty: number | string | null;
   status: "active" | "inactive";
   image_url: string | null;
+}
+
+/** One category link of a cart line's product, used to build its storefront URL. */
+interface CartCategoryRow extends RowDataPacket {
+  product_id: string;
+  id: string;
+  name: string;
+  slug: string;
+  parent_id: string | null;
+  parent_name: string | null;
+  parent_slug: string | null;
 }
 
 /**
@@ -143,6 +157,7 @@ export async function loadCart(
 ): Promise<CartItemView[]> {
   const [rows] = await conn.query<CartItemRow[]>(
     `SELECT ci.variant_id,
+            v.product_id,
             ci.quantity,
             v.sku,
             v.name AS variant_name,
@@ -179,6 +194,28 @@ export async function loadCart(
     [cartId],
   );
 
+  const productIds = [...new Set(rows.map((row) => row.product_id))];
+  const linksByProduct = new Map<string, CartCategoryRow[]>();
+
+  if (productIds.length > 0) {
+    const [categoryRows] = await conn.query<CartCategoryRow[]>(
+      `SELECT pc.product_id, c.id, c.name, c.slug, c.parent_id,
+              par.name AS parent_name, par.slug AS parent_slug
+         FROM product_categories pc
+         JOIN categories c        ON c.id = pc.category_id
+         LEFT JOIN categories par ON par.id = c.parent_id
+        WHERE pc.product_id IN (?)
+        ORDER BY c.name ASC`,
+      [productIds],
+    );
+
+    for (const link of categoryRows) {
+      const list = linksByProduct.get(link.product_id) ?? [];
+      list.push(link);
+      linksByProduct.set(link.product_id, list);
+    }
+  }
+
   return rows.map((row) => {
     const price = toNumber(row.price) ?? 0;
     const quantity = Number(row.quantity ?? 0);
@@ -191,12 +228,38 @@ export async function loadCart(
       status,
     });
 
+    /* Same pick as the product page: a subcategory link wins, and its parent
+       becomes the category; otherwise the root link is the category. */
+    const links = linksByProduct.get(row.product_id) ?? [];
+    const subLink = links.find((link) => link.parent_id !== null) ?? null;
+    const rootLink = links.find((link) => link.parent_id === null) ?? null;
+
+    let category: CollectionCategoryRef | null = null;
+    let subcategory: CollectionCategoryRef | null = null;
+
+    if (subLink) {
+      subcategory = { id: subLink.id, name: subLink.name, slug: subLink.slug };
+      category = {
+        id: subLink.parent_id ?? "",
+        name: subLink.parent_name ?? "",
+        slug: subLink.parent_slug ?? "",
+      };
+    } else if (rootLink) {
+      category = { id: rootLink.id, name: rootLink.name, slug: rootLink.slug };
+    }
+
     return {
       variantId: row.variant_id,
       sku: row.sku,
       productName: row.product_name,
       productCode: row.product_code,
       name: row.variant_name?.trim() || row.product_name,
+      href: buildVariantHref(
+        row.product_code,
+        category,
+        subcategory,
+        row.sku,
+      ),
       imageUrl: row.image_url ?? null,
       price,
       compareAtPrice: toNumber(row.compare_at_price),

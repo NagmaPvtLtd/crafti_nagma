@@ -5,8 +5,8 @@ import type { RowDataPacket } from "mysql2";
 import { getPool } from "../../../../../lib/Database/main.db";
 import { availableUnits } from "../../../../../utils/Cart/stockAvailability.util";
 import { buildProductHref } from "../../../../../utils/Product/productHref.util";
-import { isCompleteVariant } from "../../../../../utils/ProductStudio/productStudio.variant.util";
-import { loadSyncedStockByVariant } from "../../../../../utils/ProductStudio/productStudio.stock.util";
+import { isCompleteVariant } from "../../../../../utils/Product/ProductStudio/productStudio.variant.util";
+import { loadSyncedStockByVariant } from "../../../../../utils/Product/ProductStudio/productStudio.stock.util";
 import { productWishlistCount } from "../../../../../utils/Wishlist/wishlist.util";
 import { fetchVariantReviewSummary } from "../../../../../utils/Review/review.util";
 import type {

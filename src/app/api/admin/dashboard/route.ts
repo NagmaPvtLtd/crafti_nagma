@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getPool } from "../../../../lib/Database/main.db";
 import { requireAdmin } from "../../../../utils/Auth/Auth.requireRole.util";
 import { AuditGap } from "../../../../services/AuditLog.service";
-import { ownsStockSql } from "../../../../utils/ProductStudio/productStudio.stock.util";
+import { ownsStockSql } from "../../../../utils/Product/ProductStudio/productStudio.stock.util";
 import {
   type RangeType,
   parseRange,

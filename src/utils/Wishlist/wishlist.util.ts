@@ -8,7 +8,7 @@ import type {
 } from "../../types/Wishlist.types";
 import { toNumber } from "../Formator/toNumber.util";
 import { buildVariantHref } from "../Product/productHref.util";
-import { effectiveStockSql } from "../ProductStudio/productStudio.stock.util";
+import { effectiveStockSql } from "../Product/ProductStudio/productStudio.stock.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row types                                                                 */

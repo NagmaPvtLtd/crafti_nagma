@@ -13,7 +13,7 @@ import { generateULID } from "../../../../utils/generateULID.util";
 import { calculateRazorpayFee } from "../../../../utils/Order/orderInvoice.util";
 import { snapshotOrderItemCategories } from "../../../../utils/Order/orderSnapshot.util";
 import { loadUserOrders } from "../../../../utils/Order/orders.util";
-import { effectiveStockSql } from "../../../../utils/ProductStudio/productStudio.stock.util";
+import { effectiveStockSql } from "../../../../utils/Product/ProductStudio/productStudio.stock.util";
 import {
   missingCheckoutProfileFields,
   type CheckoutProfileField,

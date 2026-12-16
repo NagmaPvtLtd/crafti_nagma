@@ -4,8 +4,8 @@ import type { RowDataPacket } from "mysql2";
 import { invalidInput } from "../../../../../../utils/Api/apiResponse.util";
 import { getPool } from "../../../../../../lib/Database/main.db";
 import { requireManager } from "../../../../../../utils/Auth/Auth.requireRole.util";
-import { resolveProductId } from "../../../../../../utils/ProductStudio/productStudio.lookup.util";
-import { planOptionRemoval } from "../../../../../../utils/ProductStudio/productStudio.deletion.util";
+import { resolveProductId } from "../../../../../../utils/Product/ProductStudio/productStudio.lookup.util";
+import { planOptionRemoval } from "../../../../../../utils/Product/ProductStudio/productStudio.deletion.util";
 import { productOptionImpactSchema } from "../../../../../../utils/zod/product/manager.productDeletion.zod";
 
 interface OptionIdRow extends RowDataPacket {

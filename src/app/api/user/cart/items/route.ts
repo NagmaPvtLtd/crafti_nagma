@@ -11,7 +11,7 @@ import {
   type CartVariantRow,
 } from "../../../../../utils/Cart/cart.util";
 import { availableUnits } from "../../../../../utils/Cart/stockAvailability.util";
-import { effectiveStockSql } from "../../../../../utils/ProductStudio/productStudio.stock.util";
+import { effectiveStockSql } from "../../../../../utils/Product/ProductStudio/productStudio.stock.util";
 import { cartAddSchema } from "../../../../../utils/zod/cart/cart.zod";
 
 /* -------------------------------------------------------------------------- */

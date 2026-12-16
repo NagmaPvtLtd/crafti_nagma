@@ -58,7 +58,7 @@ export default function CancellationRefundPage() {
   return (
     <PolicyLayout
       title="Cancellation & Refund Policy"
-      lastUpdated="15 October 2026"
+      lastUpdated="16 December 2026"
     >
       <div className="relative">
         <div
@@ -76,11 +76,22 @@ export default function CancellationRefundPage() {
           <div className="mt-8 space-y-8">
             <Section index={1} title="Cancellations">
               <p className={p}>
-                You can cancel your order only within{" "}
-                <span className={strong}>24 hours of payment</span>, or before
-                the payment is processed. Once this window has passed, the order
-                moves into our crafting queue and can no longer be cancelled
-                directly from your account.
+                You can cancel your order for free any time{" "}
+                <span className={strong}>
+                  before you have made the payment
+                </span>
+                . An unpaid order has not entered our crafting queue yet, so
+                cancelling it costs you nothing.
+              </p>
+              <p className={`${p} mt-3`}>
+                If you have already paid for the order, the cancellation penalty
+                is <span className={strong}>100% of the amount paid</span>,
+                which means you will not get any money back. We apply this
+                because every piece is handmade to order: the yarn, the hours
+                and the handwork are reserved for your order as soon as it is
+                paid. This keeps every order serious and protects the care that
+                goes into each handcrafted item, so please be sure you want the
+                piece before you pay.
               </p>
             </Section>
 
@@ -103,7 +114,9 @@ export default function CancellationRefundPage() {
 
             <Section index={3} title="Refunds">
               <p className={p}>
-                All approved refunds are processed within{" "}
+                A cancellation made after payment does not qualify for a refund
+                (see Cancellations above). All approved refunds are processed
+                within{" "}
                 <span className={strong}>5 working days</span> to the UPI ID you
                 have entered in your profile.
               </p>

@@ -44,7 +44,7 @@ product draws from, and the base-product form that turns them into a product.
 - Destructive-action review: `src/app/(components)/Pages/Manager/DeletionImpactDialog.tsx`
 - Schemas + response types: `src/utils/zod/product/manager.{category,option,product,productDetail,productDeletion}.zod.ts`
 - Shared slug helper: `src/utils/Slug/slug.util.ts`
-- Deletion/retirement engine: `src/utils/ProductStudio/productStudio.deletion.util.ts`; completeness helper: `productStudio.variant.util.ts`
+- Deletion/retirement engine: `src/utils/Product/ProductStudio/productStudio.deletion.util.ts`; completeness helper: `productStudio.variant.util.ts`
 - Order guards and snapshots: `src/utils/Order/orderStatus.util.ts`, `src/utils/Order/orderSnapshot.util.ts`
 
 ## Params handling for dynamic routes
@@ -161,7 +161,7 @@ syncs from (see below).
   decrement `product_variants.stock` inside the same `FOR UPDATE` transaction that
   reserves the variant, then recalculate every variant that syncs from it;
   `syncedVariantsAffectedBy()` in
-  `src/utils/ProductStudio/productStudio.stock.util.ts` lists those dependants.
+  `src/utils/Product/ProductStudio/productStudio.stock.util.ts` lists those dependants.
 - Counts exist on the version only. Option values carry no stock columns:
   `20261206100049032_drop_option_stock_tracking.sql` drops `tracks_stock`, `stock`
   and `hide_stock` from the option-value tables, so no query, schema or editor
@@ -243,7 +243,7 @@ colourways, so its count is whatever RED + BLUE can still ship.
 - **The add form survives a closed tab.** Every field, the dimensions, the
   selected categories and tags and every selected option-value id are written to
   `localStorage` (`crafti:add-product:draft`, helpers in
-  `src/utils/ProductStudio/productDraft.util.ts`) as the manager types, and
+  `src/utils/Product/ProductStudio/productDraft.util.ts`) as the manager types, and
   restored on the next visit. Stored ids are matched against the pools that load:
   a deleted category or value is dropped (a restored sub category keeps its parent
   added again), never left silently selected. A successful create clears the
