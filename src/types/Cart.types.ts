@@ -11,6 +11,8 @@ export type CartItemView = {
   productCode: string;
   /** Display name — the variant's own name, falling back to the product's. */
   name: string;
+  /** Storefront URL of the product with this variant preselected (`?variant=<sku>`). */
+  href: string;
   imageUrl: string | null;
   price: number;
   compareAtPrice: number | null;

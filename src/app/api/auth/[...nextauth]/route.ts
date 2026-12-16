@@ -400,7 +400,7 @@ const authOptions: NextAuthOptions = {
      * Account creation model — this is what makes the rules simple:
      *
      *     Google sign-in  →  the ONLY way a `users` row is ever created.
-     *     profile/update  →  the only way a `password_hash` is ever set,
+     *     profile/update-profile  →  the only way a `password_hash` is ever set,
      *                        and it requires an existing session.
      *
      * So there is no "sign up with email + password" flow, and therefore no
@@ -418,7 +418,7 @@ const authOptions: NextAuthOptions = {
      *
      * R3. Google ↔ password are two credentials on ONE row — the intended
      *     path, not a merge. Sign in with Google, set a password in
-     *     `profile/update`, and that row now accepts both. Nothing to merge.
+     *     `profile/update-profile`, and that row now accepts both. Nothing to merge.
      *
      * R4. Linking never overwrites a set `google_id`. The UPDATE below fills a
      *     NULL via COALESCE only. A set `google_id` that does not match the

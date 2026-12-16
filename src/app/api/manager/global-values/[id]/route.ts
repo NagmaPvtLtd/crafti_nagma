@@ -3,7 +3,6 @@ import type { RowDataPacket } from "mysql2";
 
 import {
   invalidInput,
-  isDuplicateEntry,
   noStore,
 } from "../../../../../utils/Api/apiResponse.util";
 import { requireManager } from "../../../../../utils/Auth/Auth.requireRole.util";
@@ -28,18 +27,17 @@ interface GlobalValueRow extends RowDataPacket {
 
 /* -------------------------------------------------------------------------- */
 /*  PUT /api/manager/global-values/[id]                                       */
-/*  Replaces one value: title, description, value and is_active.               */
+/*  Updates description, value and is_active. Title is fixed.                 */
 /* -------------------------------------------------------------------------- */
 
 /**
- * Replaces a global value.
+ * Updates a global value.
  *
  * @async
  * @function PUT
- * @description Manager-only edit of one `global_values` row. The body is the
- *              whole row — `title`, `description`, `value` and `isActive` — so
- *              the page never has to send a partial patch. Renaming onto
- *              another row's title is refused with 400, and the row's `id` is
+ * @description Manager-only edit of one `global_values` row. The body carries
+ *              `description`, `value` and `isActive`; the `title` is fixed by
+ *              the code registry and cannot be changed. The row's `id` is
  *              unchanged, so code that already reads the value picks up the new
  *              one on its next load. A successful edit writes an UPDATE /
  *              `GLOBAL_VALUE` audit entry that names the old and new value.
@@ -48,7 +46,6 @@ interface GlobalValueRow extends RowDataPacket {
  * @param {Object} context - Next.js route context
  * @param {Promise<{ id: string }>} context.params - Route parameters
  *
- * @body {string} title - The key the code asks for (1–100 characters)
  * @body {string} description - The manager-facing label (1–255 characters)
  * @body {string} value - The stored value (1–255 characters)
  * @body {boolean} isActive - Whether the store reads this value
@@ -58,7 +55,7 @@ interface GlobalValueRow extends RowDataPacket {
  *   - message: "Global value updated"
  *   - value: the updated row
  *
- * @throws {400} "Invalid global value", validation failure, or a title already in use
+ * @throws {400} "Invalid global value" or validation failure
  * @throws {401} Unauthorized - No session, or a session without a user id
  * @throws {403} Forbidden - Account not active, no role, or role below manager
  * @throws {404} "Global value not found" - No row with that id
@@ -70,12 +67,10 @@ interface GlobalValueRow extends RowDataPacket {
  *   3. Parse the JSON body and validate it with `globalValueUpdateSchema`
  *   4. Initialize the database pool and take a connection
  *   5. Load the row by id, returning 404 when missing
- *   6. Refuse the rename when another row already uses the title
- *   7. Update `title`, `description`, `value`, `is_active` and `updated_at`
- *   8. Write an UPDATE / `GLOBAL_VALUE` audit entry, swallowing audit errors
- *   9. Return 200 with the updated row
- *   10. On `ER_DUP_ENTRY` answer 400; otherwise 500
- *   11. Release the connection in `finally`
+ *   6. Update `description`, `value`, `is_active` and `updated_at`
+ *   7. Write an UPDATE / `GLOBAL_VALUE` audit entry, swallowing audit errors
+ *   8. Return 200 with the updated row
+ *   9. Release the connection in `finally`
  */
 export async function PUT(
   req: NextRequest,
@@ -102,7 +97,7 @@ export async function PUT(
     return invalidInput(parsed.error.flatten().fieldErrors);
   }
 
-  const { title, description, value, isActive } = parsed.data;
+  const { description, value, isActive } = parsed.data;
   const pool = await getPool();
   const conn = await pool.getConnection();
 
@@ -116,24 +111,14 @@ export async function PUT(
       return noStore({ error: "Global value not found" }, { status: 404 });
     }
 
-    const [collision] = await conn.query<GlobalValueRow[]>(
-      `SELECT id FROM global_values WHERE title = ? AND id <> ? LIMIT 1`,
-      [title, id],
-    );
-    if (collision[0]) {
-      return invalidInput({
-        title: ["Another global value already uses this title"],
-      });
-    }
-
     const now = getCurrentDateTime();
 
     await conn.query(
       `UPDATE global_values
-          SET title = ?, description = ?, value = ?, is_active = ?,
+          SET description = ?, value = ?, is_active = ?,
               updated_at = ?
         WHERE id = ?`,
-      [title, description, value, isActive, now, id],
+      [description, value, isActive, now, id],
     );
 
     try {
@@ -142,7 +127,7 @@ export async function PUT(
         action: "UPDATE",
         entityType: "GLOBAL_VALUE",
         entityId: id,
-        description: `Global value updated. [id=${id}, title=${existing[0].title} → ${title}, value=${existing[0].value} → ${value}, active=${isActive}]`,
+        description: `Global value updated. [id=${id}, title=${existing[0].title}, value=${existing[0].value} → ${value}, active=${isActive}]`,
       });
     } catch {
       /* audit must never break the response */
@@ -153,7 +138,7 @@ export async function PUT(
       message: "Global value updated",
       value: {
         id,
-        title,
+        title: existing[0].title,
         description,
         value,
         isActive,
@@ -164,11 +149,6 @@ export async function PUT(
 
     return noStore(updated);
   } catch (err) {
-    if (isDuplicateEntry(err)) {
-      return invalidInput({
-        title: ["Another global value already uses this title"],
-      });
-    }
     console.error("[GLOBAL VALUES - PUT]", err);
     return noStore(
       { error: "Could not update the global value" },

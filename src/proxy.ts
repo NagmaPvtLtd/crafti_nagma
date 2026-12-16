@@ -185,7 +185,14 @@ const RATE_LIMIT_RULES: readonly RateLimitRule[] = [
     fallback: "closed",
   },
   {
-    prefix: `${API_AUTH}/profile/update`,
+    prefix: `${API_AUTH}/profile/update-profile`,
+    maxRequests: 250,
+    windowMs: 60_000,
+    blockTimeMs: 5 * 60_000,
+    fallback: "closed",
+  },
+  {
+    prefix: `${API_AUTH}/profile/update-upi`,
     maxRequests: 250,
     windowMs: 60_000,
     blockTimeMs: 5 * 60_000,

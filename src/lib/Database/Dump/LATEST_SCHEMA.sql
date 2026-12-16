@@ -22,6 +22,7 @@ CREATE TABLE users (
     country VARCHAR(100) DEFAULT 'India',
     company_name VARCHAR(255) DEFAULT NULL,
     gstin VARCHAR(20) DEFAULT NULL,
+    upi_id VARCHAR(100) DEFAULT NULL,
     role ENUM('super_admin', 'admin', 'manager', 'customer') DEFAULT 'customer',
     status ENUM('active', 'inactive', 'banned') DEFAULT 'active',
     role_version INT UNSIGNED NOT NULL DEFAULT 0,
@@ -432,11 +433,12 @@ CREATE TABLE orders (
     shipping_state VARCHAR(100) NOT NULL,
     shipping_postal_code VARCHAR(10) NOT NULL,
     shipping_country VARCHAR(100) DEFAULT 'India',
-    subtotal DECIMAL(10, 2) NOT NULL,
+    items_sub_total DECIMAL(10, 2) DEFAULT 0,
     delivery_charges DECIMAL(10, 2) DEFAULT 0,
-    razorpay_fee DECIMAL(10, 2) NOT NULL DEFAULT 0,
     discount DECIMAL(10, 2) DEFAULT 0,
-    total DECIMAL(10, 2) NOT NULL,
+    razorpay_fee DECIMAL(10, 2) DEFAULT 0,
+    total_before_fee DECIMAL(10, 2) DEFAULT 0,
+    grand_total_fee_included DECIMAL(10, 2) DEFAULT 0,
     order_status ENUM(
         'pending',
         'accepted',
@@ -449,6 +451,7 @@ CREATE TABLE orders (
     ) DEFAULT 'pending',
     payment_status ENUM('pending', 'paid', 'failed', 'refunded') DEFAULT 'pending',
     payment_lock_until DATETIME DEFAULT NULL,
+    order_refunded BOOLEAN NOT NULL DEFAULT FALSE,
     customer_note TEXT DEFAULT NULL,
     admin_note TEXT DEFAULT NULL,
     tracking_number VARCHAR(100) DEFAULT NULL,
@@ -541,8 +544,6 @@ CREATE TABLE payments (
     failure_reason VARCHAR(500) DEFAULT NULL,
     raw_response JSON DEFAULT NULL,
     paid_at DATETIME DEFAULT NULL,
-    refunded_at DATETIME DEFAULT NULL,
-    refund_amount DECIMAL(10, 2) DEFAULT NULL,
     created_at DATETIME NOT NULL,
     updated_at DATETIME DEFAULT NULL,
     FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
@@ -707,4 +708,23 @@ CREATE TABLE suggestions (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE
     SET NULL
+);
+-- ===========================================================
+-- Job Queue (database-backed background jobs)
+-- ===========================================================
+CREATE TABLE job_queue (
+    id CHAR(40) NOT NULL PRIMARY KEY,
+    job_type VARCHAR(100) NOT NULL,
+    payload JSON NOT NULL,
+    status ENUM('pending', 'processing', 'completed', 'failed', 'permanent_failed') NOT NULL DEFAULT 'pending',
+    locked_at DATETIME DEFAULT NULL,
+    attempts INT NOT NULL DEFAULT 0,
+    backoff_level TINYINT NOT NULL DEFAULT 0,
+    run_at DATETIME NOT NULL,
+    error_message TEXT DEFAULT NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME DEFAULT NULL,
+    KEY idx_job_queue_status_run (status, run_at),
+    KEY idx_job_queue_status_locked (status, locked_at),
+    KEY idx_job_queue_type (job_type)
 );

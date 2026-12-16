@@ -104,7 +104,7 @@ interface PaymentRow extends RowDataPacket {
  *   7. Select the `payments` row by `order_id` and `gateway_order_id = razorpayOrderId`; answer 404 `PAYMENT_NOT_FOUND` when missing
  *   8. Return 200 immediately when the payment is already `captured` and the order `payment_status = 'paid'`
  *   9. Fetch the payment from Razorpay `GET /payments/{razorpayPaymentId}`
- *   10. When Razorpay status is `failed`, mark the payment and unpaid order failed with `applyFailedPayment` and answer 409 `PAYMENT_FAILED`
+ *   10. When Razorpay status is `failed`, mark the payment failed and keep the unpaid order `pending` with `applyFailedPayment`, then answer 409 `PAYMENT_FAILED`
  *   11. Validate Razorpay `order_id`, amount in paise and currency against the stored payment; answer 409 on each mismatch
  *   12. When Razorpay status is `authorized`, capture it with `POST /payments/{id}/capture` for the same amount and currency
  *   13. Refuse with 409 `PAYMENT_NOT_CAPTURED` when the final status is not `captured`
@@ -150,11 +150,7 @@ export async function POST(
       razorpaySignature,
     )
   ) {
-    return apiError(
-      400,
-      "INVALID_SIGNATURE",
-      "Payment verification failed",
-    );
+    return apiError(400, "INVALID_SIGNATURE", "Payment verification failed");
   }
 
   try {

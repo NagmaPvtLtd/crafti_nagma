@@ -40,16 +40,15 @@ interface PaymentListRow extends RowDataPacket {
   status: PaymentGatewayStatus;
   method: string | null;
   failure_reason: string | null;
-  refund_amount: number | string | null;
   paid_at: string | null;
-  refunded_at: string | null;
   created_at: string;
   updated_at: string | null;
-  subtotal: number | string;
+  items_sub_total: number | string;
   delivery_charges: number | string;
   discount: number | string;
   razorpay_fee: number | string;
-  total: number | string;
+  total_before_fee: number | string;
+  grand_total_fee_included: number | string;
   shipping_first_name: string;
   shipping_last_name: string | null;
   shipping_phone: string;
@@ -99,8 +98,8 @@ interface SummaryRow extends RowDataPacket {
  *              ids, method, status, refund and failure data. `summary` is
  *              computed over the whole `payments` table and ignores search and
  *              status: captured money counts `captured` plus `refunded` rows,
- *              refunded money sums `refund_amount`, and net earned is the
- *              difference. Read-only: no writes, no transaction.
+ *              refunded money sums `amount` for `refunded` rows, and net earned
+ *              is the difference. Read-only: no writes, no transaction.
  *
  * @param {NextRequest} req - The incoming HTTP request with query parameters
  *
@@ -121,8 +120,8 @@ interface SummaryRow extends RowDataPacket {
  *   - payments: rows with `id`, `orderId`, `orderNumber`, `orderStatus`,
  *               `orderPaymentStatus`, `buyer`, `gateway`, `gatewayOrderId`,
  *               `gatewayPaymentId`, `amount`, `currency`, `status`, `method`,
- *               `failureReason`, `refundAmount`, `paidAt`, `refundedAt`,
- *               `createdAt`, `updatedAt`, `invoice`, `shipping` and `items`
+ *               `failureReason`, `paidAt`, `createdAt`, `updatedAt`, `invoice`,
+ *               `shipping` and `items`
  *
  * @throws {400} Validation failed - unknown `status`, `page`/`limit` out of range,
  *               or `search` longer than 100 characters
@@ -196,6 +195,8 @@ export async function GET(req: NextRequest) {
 
   if (status === "pending") {
     where.push("p.status IN ('created', 'authorized')");
+  } else if (status === "captured_refunded") {
+    where.push("p.status IN ('captured', 'refunded')");
   } else if (status !== "all") {
     where.push("p.status = ?");
     params.push(status);
@@ -227,19 +228,18 @@ export async function GET(req: NextRequest) {
               p.status,
               p.method,
               p.failure_reason,
-              p.refund_amount,
               p.paid_at,
-              p.refunded_at,
               p.created_at,
               p.updated_at,
               o.order_number,
               o.order_status,
               o.payment_status AS order_payment_status,
-              o.subtotal,
+              o.items_sub_total,
               o.delivery_charges,
               o.discount,
               o.razorpay_fee,
-              o.total,
+              o.total_before_fee,
+              o.grand_total_fee_included,
               o.shipping_first_name,
               o.shipping_last_name,
               o.shipping_phone,
@@ -295,10 +295,11 @@ export async function GET(req: NextRequest) {
          SUM(CASE WHEN p.status IN ('captured', 'refunded') THEN 1 ELSE 0 END) AS captured_count,
          COALESCE(SUM(CASE WHEN p.status IN ('captured', 'refunded') THEN p.amount ELSE 0 END), 0) AS captured_amount,
          SUM(CASE WHEN p.status = 'refunded' THEN 1 ELSE 0 END) AS refunded_count,
-         COALESCE(SUM(CASE WHEN p.status = 'refunded' THEN COALESCE(p.refund_amount, 0) ELSE 0 END), 0) AS refunded_amount,
+         COALESCE(SUM(CASE WHEN p.status = 'refunded' THEN o.total_before_fee ELSE 0 END), 0) AS refunded_amount,
          SUM(CASE WHEN p.status IN ('created', 'authorized') THEN 1 ELSE 0 END) AS pending_count,
          SUM(CASE WHEN p.status = 'failed' THEN 1 ELSE 0 END) AS failed_count
-       FROM payments p`,
+       FROM payments p
+       JOIN orders o ON o.id = p.order_id`,
     );
     const summaryRow = summaryRows[0];
 
@@ -338,17 +339,16 @@ export async function GET(req: NextRequest) {
       status: row.status,
       method: row.method,
       failureReason: row.failure_reason,
-      refundAmount: toNumber(row.refund_amount),
       paidAt: row.paid_at,
-      refundedAt: row.refunded_at,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       invoice: {
-        subtotal: toNumber(row.subtotal) ?? 0,
+        itemsSubTotal: toNumber(row.items_sub_total) ?? 0,
         deliveryCharges: toNumber(row.delivery_charges) ?? 0,
         discount: toNumber(row.discount) ?? 0,
         razorpayFee: toNumber(row.razorpay_fee) ?? 0,
-        total: toNumber(row.total) ?? 0,
+        totalBeforeFee: toNumber(row.total_before_fee) ?? 0,
+        grandTotalFeeIncluded: toNumber(row.grand_total_fee_included) ?? 0,
       },
       shipping: {
         name: `${row.shipping_first_name} ${row.shipping_last_name ?? ""}`.trim(),

@@ -9,7 +9,11 @@ import {
   noStore,
 } from "../../../../../../utils/Api/apiResponse.util";
 import { requireAuth } from "../../../../../../utils/Auth/Auth.requireRole.util";
-import { getCurrentDateTime } from "../../../../../../utils/ValueFetcher/getDateTime.util";
+import { PAYMENT_LOCK_MS } from "../../../../../../utils/Payment/paymentLock.util";
+import {
+  formatSqlDateTime,
+  getCurrentDateTime,
+} from "../../../../../../utils/ValueFetcher/getDateTime.util";
 
 /**
  * Validates the optional Razorpay order id sent by a closed checkout
@@ -39,10 +43,12 @@ interface ActiveCountRow extends RowDataPacket {
  *              or the shopper closes it. Locks the user's order row with
  *              `FOR UPDATE`, marks matching `created`/`authorized` `payments`
  *              rows as `failed` with reason "Checkout cancelled by shopper",
- *              and clears `orders.payment_lock_until` when no other active
- *              payment remains for the order. A captured payment is never
- *              changed. The call is idempotent: a second cancel returns
- *              `cleared: 0`.
+ *              marks expired `created`/`authorized` rows as `failed` with
+ *              reason "Payment session timed out", clears
+ *              `orders.payment_lock_until`, and moves `orders.payment_status`
+ *              from `pending` to `failed` when no active payment remains for
+ *              the order. A captured payment is never changed. The call is
+ *              idempotent: a second cancel returns `cleared: 0`.
  *
  * @param {NextRequest} req - The incoming HTTP request with an optional JSON body
  * @param {Object} context - Next.js route context
@@ -68,11 +74,12 @@ interface ActiveCountRow extends RowDataPacket {
  *   4. Initialize the database pool with `getPool()` and take a connection
  *   5. Begin a transaction and select the user's order row with `FOR UPDATE`; answer 404 `NOT_FOUND` when missing
  *   6. Update matching `payments` rows (`order_id`, `gateway = 'razorpay'`, `status IN ('created', 'authorized')`, plus `gateway_order_id` when sent) to `failed`, reason "Checkout cancelled by shopper", with `updated_at`
- *   7. Count remaining `created`/`authorized` payment rows for the order
- *   8. Clear `orders.payment_lock_until` to `NULL` and update `updated_at` when no active payment remains
- *   9. Commit the transaction
- *   10. Return 200 `no-store` JSON with `ok` and the number of cleared payment rows
- *   11. Roll back on error, release the connection in `finally`, and answer 500 `SERVER_ERROR`
+ *   7. Mark remaining `created`/`authorized` rows older than 5 minutes as `failed`, reason "Payment session timed out"
+ *   8. Count remaining unexpired `created`/`authorized` payment rows for the order
+ *   9. Clear `orders.payment_lock_until` to `NULL`, change `orders.payment_status` from `pending` to `failed`, and update `updated_at` when no active payment remains
+ *   10. Commit the transaction
+ *   11. Return 200 `no-store` JSON with `ok` and the number of cleared payment rows
+ *   12. Roll back on error, release the connection in `finally`, and answer 500 `SERVER_ERROR`
  */
 export async function POST(
   req: NextRequest,
@@ -123,6 +130,9 @@ export async function POST(
     }
 
     const now = getCurrentDateTime();
+    const lockCutoff = formatSqlDateTime(
+      new Date(Date.now() - PAYMENT_LOCK_MS),
+    );
     const updateParams: string[] = [now, orderId];
     let updateSql = `UPDATE payments
           SET status = 'failed',
@@ -145,6 +155,20 @@ export async function POST(
         ? Number((result as { affectedRows?: number }).affectedRows ?? 0)
         : 0;
 
+    /* An old timed-out row must not keep the lock alive after the live
+       checkout closes. */
+    await conn.query(
+      `UPDATE payments
+          SET status = 'failed',
+              failure_reason = 'Payment session timed out',
+              updated_at = ?
+        WHERE order_id = ?
+          AND gateway = 'razorpay'
+          AND status IN ('created', 'authorized')
+          AND created_at <= ?`,
+      [now, orderId, lockCutoff],
+    );
+
     const [activeRows] = await conn.query<ActiveCountRow[]>(
       `SELECT COUNT(*) AS active
          FROM payments
@@ -157,7 +181,12 @@ export async function POST(
     if (Number(activeRows[0]?.active ?? 0) === 0) {
       await conn.query(
         `UPDATE orders
-            SET payment_lock_until = NULL, updated_at = ?
+            SET payment_lock_until = NULL,
+                payment_status = CASE
+                  WHEN payment_status = 'pending' THEN 'failed'
+                  ELSE payment_status
+                END,
+                updated_at = ?
           WHERE id = ?`,
         [now, orderId],
       );

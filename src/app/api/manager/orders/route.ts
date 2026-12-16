@@ -14,16 +14,18 @@ import { loadStoreOrders } from "../../../../utils/Order/orders.util";
  *              so the card layout is identical: a live product supplies its
  *              name and photo, and a deleted or switched-off one falls back to
  *              the snapshot stored on the order. Each order carries the same
- *              `invoice` block: `total` is `subtotal + delivery_charges -
- *              discount`, `razorpay_fee` is charged on `subtotal`, and the
- *              payable amount is `total + razorpay_fee`.
+ *              `invoice` block: `totalBeforeFee` is `itemsSubTotal +
+ *              deliveryCharges - discount`, `razorpayFee` is charged on
+ *              `itemsSubTotal`, and the payable amount is
+ *              `grandTotalFeeIncluded`.
  *
  * @returns {Promise<NextResponse>} `no-store` JSON response with:
  *   - ok: always `true`
  *   - orders: newest first; each has `id`, `orderNumber`, `placedAt`,
- *             `orderStatus`, `paymentStatus`, `subtotal`, `total`, `invoice`
- *             (`subtotal`, `delivery_charges`, `discount`, `razorpay_fee`,
- *             `total`), `itemCount`,
+ *             `orderStatus`, `paymentStatus`, `itemsSubTotal`, `totalBeforeFee`,
+ *             `grandTotalFeeIncluded`, `invoice` (`itemsSubTotal`,
+ *             `deliveryCharges`, `discount`, `razorpayFee`, `totalBeforeFee`,
+ *             `grandTotalFeeIncluded`), `itemCount`,
  *             `quantity`, `shipping`, `cancelRequest` (the newest
  *             `order_cancel_requests` row, `null` when the shopper never asked)
  *             and `items`

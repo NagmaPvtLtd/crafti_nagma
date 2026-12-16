@@ -1,8 +1,10 @@
 /** Loads the Razorpay checkout script once and resolves when `window.Razorpay` exists. */
 
+import { PAYMENT_LOCK_SECONDS } from "./paymentLock.util";
+
 const RAZORPAY_CHECKOUT_SRC = "https://checkout.razorpay.com/v1/checkout.js";
 
-export const RAZORPAY_CHECKOUT_TIMEOUT_SECONDS = 5 * 60;
+export const RAZORPAY_CHECKOUT_TIMEOUT_SECONDS = PAYMENT_LOCK_SECONDS;
 
 export function loadRazorpayCheckout(): Promise<void> {
   if (typeof window === "undefined") {

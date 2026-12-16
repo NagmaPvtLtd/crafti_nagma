@@ -92,14 +92,60 @@ export function ProductStars({
 
 const LOGIN_PATH = "/login";
 
+/** Renders a currency amount with only the `.XX` part at half size. */
+function PriceWithSmallDecimals({ value }: { value: number }) {
+  const text = formatCurrency(value);
+  const dotIndex = text.lastIndexOf(".");
+
+  if (dotIndex === -1) return <>{text}</>;
+
+  return (
+    <>
+      {text.slice(0, dotIndex)}
+      <span className="text-[0.5em]">{text.slice(dotIndex)}</span>
+    </>
+  );
+}
+
+/** Single price, range or "price on request", with optional small decimals. */
+function ProductPrice({
+  product,
+  priceOnRequestLabel,
+  smallDecimals,
+}: {
+  product: CollectionProduct;
+  priceOnRequestLabel: string;
+  smallDecimals: boolean;
+}) {
+  if (product.priceFrom === null) return <>{priceOnRequestLabel}</>;
+
+  if (!smallDecimals) {
+    return <>{productPriceLabel(product, priceOnRequestLabel)}</>;
+  }
+
+  if (product.priceTo !== null && product.priceTo > product.priceFrom) {
+    return (
+      <>
+        <PriceWithSmallDecimals value={product.priceFrom} /> –{" "}
+        <PriceWithSmallDecimals value={product.priceTo} />
+      </>
+    );
+  }
+
+  return <PriceWithSmallDecimals value={product.priceFrom} />;
+}
+
 export default function CollectionCard({
   product,
   eager = false,
+  smallPriceDecimals = false,
 }: {
   product: CollectionProduct;
   /** Above-the-fold cards load eagerly so the first photo is not LCP-warned;
       everything below the fold stays lazy. */
   eager?: boolean;
+  /** Show only the currency `.XX` part at half size (collections page). */
+  smallPriceDecimals?: boolean;
 }) {
   const router = useRouter();
   const t = useTranslations("card");
@@ -267,7 +313,11 @@ export default function CollectionCard({
         <div className="mt-auto flex items-end justify-between gap-2 pt-2.5 sm:pt-3">
           <div className="min-w-0">
             <p className="text-sm leading-none font-bold tracking-tight text-stone-900 tabular-nums sm:text-base">
-              {productPriceLabel(product, t("priceOnRequest"))}
+              <ProductPrice
+                product={product}
+                priceOnRequestLabel={t("priceOnRequest")}
+                smallDecimals={smallPriceDecimals}
+              />
             </p>
 
             {comparePrice !== null && savings > 0 && (

@@ -54,6 +54,21 @@ import type {
 } from "../../../types/Collection.types";
 import { Link, usePathname, useRouter } from "../../../i18n/routing";
 
+/** Renders a currency amount with only the `.XX` part at half size. */
+function PriceWithSmallDecimals({ value }: { value: number }) {
+  const text = formatCurrency(value);
+  const dotIndex = text.lastIndexOf(".");
+
+  if (dotIndex === -1) return <>{text}</>;
+
+  return (
+    <>
+      {text.slice(0, dotIndex)}
+      <span className="text-[0.5em]">{text.slice(dotIndex)}</span>
+    </>
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 /*  Star row — Amazon-style rating under the title                            */
 /* -------------------------------------------------------------------------- */
@@ -1315,9 +1330,11 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
                 {/* Price */}
                 <div className="mt-4 flex flex-wrap items-end gap-2">
                   <p className="text-2xl font-semibold tabular-nums text-emerald-700 sm:text-3xl">
-                    {price === null
-                      ? t("priceOnRequest")
-                      : formatCurrency(price)}
+                    {price === null ? (
+                      t("priceOnRequest")
+                    ) : (
+                      <PriceWithSmallDecimals value={price} />
+                    )}
                   </p>
                   {compareAt !== null && compareAt > (price ?? 0) && (
                     <p className="text-sm text-stone-400 line-through tabular-nums">

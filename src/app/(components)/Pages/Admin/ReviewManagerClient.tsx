@@ -20,7 +20,7 @@ import { useDebouncedValue } from "../../utils/Hooks/useDebouncedValue";
 import SearchCountdownButton from "../../utils/SearchCountdownButton";
 import { Link } from "../../../../i18n/routing";
 import { formatRating } from "../../../../utils/Review/formatRating.util";
-import { adminReviewsListResponseSchema } from "../../../../utils/zod-schema/review.schemas.zod";
+import { adminReviewsListResponseSchema } from "../../../../utils/zod/review.schemas.zod";
 import type { AdminReviewsListResponse } from "../../../../types/Review/review.types";
 
 const BASE = "/api/admin/reviews";

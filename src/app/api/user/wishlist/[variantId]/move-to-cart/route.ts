@@ -7,7 +7,7 @@ import { requireAuth } from "../../../../../../utils/Auth/Auth.requireRole.util"
 import { addVariantToCart } from "../../../../../../utils/Cart/cart.util";
 import { availableUnits } from "../../../../../../utils/Cart/stockAvailability.util";
 import { MAX_CART_QUANTITY } from "../../../../../../utils/Cart/cartLimit.util";
-import { effectiveStockSql } from "../../../../../../utils/ProductStudio/productStudio.stock.util";
+import { effectiveStockSql } from "../../../../../../utils/Product/ProductStudio/productStudio.stock.util";
 import { getCurrentDateTime } from "../../../../../../utils/ValueFetcher/getDateTime.util";
 import { loadWishlist } from "../../../../../../utils/Wishlist/wishlist.util";
 

@@ -1,12 +1,12 @@
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 
-import { ACTIVE_ORDER_SQL } from "../Order/orderStatus.util";
+import { ACTIVE_ORDER_SQL } from "../../Order/orderStatus.util";
 import { disableOrphanedSyncedVariants } from "./productStudio.stock.util";
 import type {
   DeletionImpact,
   DeletionImpactTotals,
   ImpactVariant,
-} from "../zod/product/manager.productDeletion.zod";
+} from "../../zod/product/manager.productDeletion.zod";
 
 /* ------------------------------------------------------------------ */
 /*  Row shapes                                                         */

@@ -5,8 +5,6 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Check,
-  Loader2,
-  Pencil,
   RefreshCw,
   Search,
   SlidersHorizontal,
@@ -41,10 +39,6 @@ export default function SettingsClient() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<Record<string, boolean>>({});
-
-  const [editing, setEditing] = useState<Setting | null>(null);
-  const [draftName, setDraftName] = useState("");
-  const [savingRename, setSavingRename] = useState(false);
 
   const [deleting, setDeleting] = useState<Setting | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -115,7 +109,6 @@ export default function SettingsClient() {
   async function patchRow(
     fieldName: string,
     patch: Partial<Pick<Setting, "active" | "save_in_redis">>,
-    newFieldName?: string,
   ) {
     const previous = rows ?? [];
     const target = previous.find((r) => r.field_name === fieldName);
@@ -126,9 +119,7 @@ export default function SettingsClient() {
     setRows((prev) =>
       sortRows(
         (prev ?? []).map((r) =>
-          r.field_name === fieldName
-            ? { ...r, ...patch, field_name: newFieldName ?? r.field_name }
-            : r,
+          r.field_name === fieldName ? { ...r, ...patch } : r,
         ),
       ),
     );
@@ -136,14 +127,14 @@ export default function SettingsClient() {
     try {
       const { data } = await axios.put<SettingResponse>(
         `${BASE}/${encodeURIComponent(fieldName)}`,
-        { ...patch, new_field_name: newFieldName },
+        patch,
         { withCredentials: true },
       );
 
       setRows((prev) =>
         sortRows(
           (prev ?? []).map((r) =>
-            r.field_name === (newFieldName ?? fieldName) ? data.setting : r,
+            r.field_name === fieldName ? data.setting : r,
           ),
         ),
       );
@@ -152,36 +143,6 @@ export default function SettingsClient() {
       toast.error(getAxiosErrorMessage(e, t("updateFailed")));
     } finally {
       markBusy(fieldName, false);
-    }
-  }
-
-  /* ------------------------------------------------------------------ */
-  /*  Rename                                                             */
-  /* ------------------------------------------------------------------ */
-
-  async function renameSetting() {
-    if (!editing || savingRename) return;
-    const next = draftName.trim().toLowerCase();
-    if (!next || next === editing.field_name) {
-      setEditing(null);
-      return;
-    }
-
-    const original = editing.field_name;
-    setSavingRename(true);
-    try {
-      await axios.put<SettingResponse>(
-        `${BASE}/${encodeURIComponent(original)}`,
-        { new_field_name: next },
-        { withCredentials: true },
-      );
-      toast.success(t("renamed", { name: next }));
-      setEditing(null);
-      await load();
-    } catch (e) {
-      toast.error(getAxiosErrorMessage(e, t("updateFailed")));
-    } finally {
-      setSavingRename(false);
     }
   }
 
@@ -376,19 +337,6 @@ export default function SettingsClient() {
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => {
-                          setEditing(row);
-                          setDraftName(row.field_name);
-                        }}
-                        disabled={isBusy}
-                        title={t("clickToRename")}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[10px] font-semibold text-stone-600 transition-colors hover:border-rose-200 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        <Pencil className="h-3 w-3" />
-                        {t("rename")}
-                      </button>
-                      <button
-                        type="button"
                         onClick={() => setDeleting(row)}
                         disabled={isBusy}
                         title={t("deleteToggle")}
@@ -404,67 +352,6 @@ export default function SettingsClient() {
             </ul>
           )}
         </div>
-
-        {/* Rename dialog */}
-        {editing && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-            <button
-              type="button"
-              aria-label={t("cancel")}
-              onClick={() => setEditing(null)}
-              className="absolute inset-0 cursor-default bg-white/80"
-            />
-            <div className="relative w-full max-w-md rounded-2xl border border-white/70 bg-white p-5 shadow-xl shadow-rose-100/60 sm:rounded-3xl">
-              <h2 className="text-base font-semibold text-stone-900">
-                {t("renameTitle")}
-              </h2>
-              <p className="mt-1 text-xs text-stone-500">
-                {t("renameBody")}
-              </p>
-
-              <input
-                value={draftName}
-                onChange={(e) => setDraftName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void renameSetting();
-                  if (e.key === "Escape") setEditing(null);
-                }}
-                placeholder="<backend|frontend>:<action>"
-                spellCheck={false}
-                autoComplete="off"
-                autoFocus
-                className={`${inputClass(false)} mt-3 font-mono`}
-              />
-
-              <div className="mt-4 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setEditing(null)}
-                  className="cursor-pointer rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50"
-                >
-                  {t("cancel")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void renameSetting()}
-                  disabled={
-                    !draftName.trim() ||
-                    draftName.trim().toLowerCase() === editing.field_name ||
-                    savingRename
-                  }
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-stone-900 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {savingRename ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Check className="h-3.5 w-3.5" />
-                  )}
-                  {t("saveName")}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
 
         <ConfirmDialog
           open={deleting !== null}

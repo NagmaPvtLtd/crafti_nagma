@@ -15,7 +15,7 @@ import {
 } from "../../../../../../utils/Cart/cart.util";
 import { getCurrentDateTime } from "../../../../../../utils/ValueFetcher/getDateTime.util";
 import { MAX_CART_QUANTITY } from "../../../../../../utils/Cart/cartLimit.util";
-import { effectiveStockSql } from "../../../../../../utils/ProductStudio/productStudio.stock.util";
+import { effectiveStockSql } from "../../../../../../utils/Product/ProductStudio/productStudio.stock.util";
 import { cartUpdateSchema } from "../../../../../../utils/zod/cart/cart.zod";
 
 type VariantRouteContext = {

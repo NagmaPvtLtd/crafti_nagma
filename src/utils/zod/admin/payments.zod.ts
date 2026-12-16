@@ -9,6 +9,7 @@ export const ADMIN_PAYMENT_STATUS_FILTERS = [
   "refunded",
   "failed",
   "pending",
+  "captured_refunded",
 ] as const satisfies readonly AdminPaymentStatusFilter[];
 
 /** `GET /api/admin/payments` — search, filter and paging. */

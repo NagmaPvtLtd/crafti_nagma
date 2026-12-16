@@ -54,12 +54,15 @@ function isDecision(value: unknown): value is Decision {
  * @param {Promise<{ orderId: string }>} context.params - Route parameters
  *
  * @body {string} decision - `approved` or `rejected`
+ * @body {boolean} [refund] - Required when approved: `true` marks the order for
+ *       a manual UPI refund (`order_refunded = TRUE`), `false` cancels without a refund
  *
  * @returns {Promise<NextResponse>} `{ ok: true, order: { id, orderNumber,
- *          orderStatus }, cancelRequest: { id, status, decidedAt } }` with
- *          `Cache-Control: no-store`
+ *          orderStatus }, cancelRequest: { id, status, decidedAt },
+ *          orderRefunded }` with `Cache-Control: no-store`
  *
- * @throws {400} Validation failed - Bad order id, or a decision outside the two values
+ * @throws {400} Validation failed - Bad order id, a decision outside the two values,
+ *               or an approval without `refund` true/false
  * @throws {401} Unauthorized - No session
  * @throws {403} Forbidden - Role below manager
  * @throws {404} `NOT_FOUND` - No such order
@@ -93,12 +96,19 @@ export async function PATCH(
     return invalidInput({ orderId: ["A valid order id is required"] });
   }
 
-  const body = await req.json().catch(() => null);
-  const decision = (body as { decision?: unknown } | null)?.decision;
+      const body = await req.json().catch(() => null);
+    const decision = (body as { decision?: unknown } | null)?.decision;
+    const refund = (body as { refund?: unknown } | null)?.refund;
 
   if (!isDecision(decision)) {
     return invalidInput({
       decision: ["Send `approved` or `rejected`"],
+    });
+  }
+
+  if (decision === "approved" && typeof refund !== "boolean") {
+    return invalidInput({
+      refund: ["Send `true` to refund or `false` to cancel without refunding"],
     });
   }
 
@@ -178,9 +188,10 @@ export async function PATCH(
         );
 
         let orderStatus: OrderStatus = order.order_status;
+        const markRefund = decision === "approved" && refund === true;
 
         if (decision === "approved") {
-          await cancelOrder(conn, order, now);
+          await cancelOrder(conn, order, now, markRefund);
           orderStatus = "cancelled";
         }
 
@@ -204,6 +215,7 @@ export async function PATCH(
               orderNumber: order.order_number,
               from: order.order_status,
               to: orderStatus,
+              refund: markRefund,
             },
           });
         } catch {
@@ -222,6 +234,7 @@ export async function PATCH(
             status: decision as OrderCancelRequestStatus,
             decidedAt: now,
           },
+          orderRefunded: markRefund,
         });
       } catch (err) {
         await conn.rollback();
@@ -252,11 +265,16 @@ async function cancelOrder(
   conn: PoolConnection,
   order: OrderRow,
   now: string,
+  markRefund: boolean,
 ): Promise<void> {
-  await conn.execute(
+  await conn.query(
     `UPDATE orders
-        SET order_status = 'cancelled', cancelled_at = ?, updated_at = ?
+        SET order_status = 'cancelled',
+            cancelled_at = ?,
+            order_refunded = ?,
+            payment_lock_until = NULL,
+            updated_at = ?
       WHERE id = ?`,
-    [order.cancelled_at ?? now, now, order.id],
+    [order.cancelled_at ?? now, markRefund, now, order.id],
   );
 }

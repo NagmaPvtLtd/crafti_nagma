@@ -10,7 +10,7 @@ import { requireOnlyRole } from "../../../../utils/Auth/Auth.requireRole.util";
 import {
   reviewPhotoSchema,
   submitReviewSchema,
-} from "../../../../utils/zod-schema/review.schemas.zod";
+} from "../../../../utils/zod/review.schemas.zod";
 import {
   apiError,
   invalidInput,

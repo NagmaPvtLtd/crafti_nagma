@@ -10,13 +10,13 @@ import { generateULID } from "../../../../../../utils/generateULID.util";
 import { auditLog } from "../../../../../../services/AuditLog.service";
 import { ImageKitService } from "../../../../../../services/Imagekit.service";
 import { capitalizeFirst } from "../../../../../../utils/Formator/capitalize.util";
-import { isCompleteVariant } from "../../../../../../utils/ProductStudio/productStudio.variant.util";
+import { isCompleteVariant } from "../../../../../../utils/Product/ProductStudio/productStudio.variant.util";
 import {
   applyVariantRetirement,
   loadVariantImageFiles,
   planVariantRecreate,
-} from "../../../../../../utils/ProductStudio/productStudio.deletion.util";
-import { deleteImageKitFilesFirst } from "../../../../../../utils/ProductStudio/productStudio.deletionContract.util";
+} from "../../../../../../utils/Product/ProductStudio/productStudio.deletion.util";
+import { deleteImageKitFilesFirst } from "../../../../../../utils/Product/ProductStudio/productStudio.deletionContract.util";
 import { invalidInput } from "../../../../../../utils/Api/apiResponse.util";
 
 /* -------------------------------------------------------------------------- */

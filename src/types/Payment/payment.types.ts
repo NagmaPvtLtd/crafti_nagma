@@ -18,7 +18,8 @@ export type AdminPaymentStatusFilter =
   | "captured"
   | "refunded"
   | "failed"
-  | "pending";
+  | "pending"
+  | "captured_refunded";
 
 /** One ordered line inside the payment invoice dialog. */
 export type AdminPaymentItem = {
@@ -67,17 +68,16 @@ export type AdminPaymentRow = {
   status: PaymentGatewayStatus;
   method: string | null;
   failureReason: string | null;
-  refundAmount: number | null;
   paidAt: string | null;
-  refundedAt: string | null;
   createdAt: string;
   updatedAt: string | null;
   invoice: {
-    subtotal: number;
+    itemsSubTotal: number;
     deliveryCharges: number;
     discount: number;
     razorpayFee: number;
-    total: number;
+    totalBeforeFee: number;
+    grandTotalFeeIncluded: number;
   };
   shipping: AdminPaymentShipping;
   items: AdminPaymentItem[];

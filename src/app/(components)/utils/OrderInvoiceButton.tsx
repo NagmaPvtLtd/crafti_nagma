@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Download, X } from "lucide-react";
+import { Code2, Download, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { formatCurrency } from "../../../utils/Formator/formatCurrency.util";
@@ -16,7 +16,14 @@ import type { OrderView } from "../../../types/Order/Order.types";
  * The chip sits in the card's action row. It holds its own `open` state, so a
  * page only has to drop `<OrderInvoiceButton order={order} />` on the card.
  */
-export default function OrderInvoiceButton({ order }: { order: OrderView }) {
+export default function OrderInvoiceButton({
+  order,
+  showRawResponse = false,
+}: {
+  order: OrderView;
+  /** Manager-only: offers the raw payment response inside the invoice dialog. */
+  showRawResponse?: boolean;
+}) {
   const t = useTranslations("dashboard.orders");
   const [open, setOpen] = useState(false);
 
@@ -30,7 +37,14 @@ export default function OrderInvoiceButton({ order }: { order: OrderView }) {
         {t("invoice")}
       </button>
 
-      <InvoiceDialog order={order} open={open} onClose={() => setOpen(false)} />
+      {open && (
+        <InvoiceDialog
+          order={order}
+          open={open}
+          showRawResponse={showRawResponse}
+          onClose={() => setOpen(false)}
+        />
+      )}
     </>
   );
 }
@@ -39,17 +53,30 @@ export default function OrderInvoiceButton({ order }: { order: OrderView }) {
  * The breakdown panel: order id, order date and time, then every money line
  * with the total last. Closes on Escape, the close button or a backdrop click.
  */
+function prettyJson(raw: string): string {
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2);
+  } catch {
+    return raw;
+  }
+}
+
 export function InvoiceDialog({
   order,
   open,
+  showRawResponse = false,
   onClose,
 }: {
   order: OrderView;
   open: boolean;
+  showRawResponse?: boolean;
   onClose: () => void;
 }) {
   const t = useTranslations("dashboard.orders");
   const { invoice } = order;
+  const [showRaw, setShowRaw] = useState(false);
+  const rawJson = order.rawResponse ? prettyJson(order.rawResponse) : null;
+  const canShowRaw = showRawResponse && rawJson !== null;
 
   useEffect(() => {
     if (!open) return;
@@ -67,16 +94,12 @@ export function InvoiceDialog({
   if (!open || typeof document === "undefined") return null;
 
   const rows = [
-    { label: t("invoiceSubtotal"), value: invoice.subtotal, decimals: 0 },
-    { label: t("invoiceDelivery"), value: invoice.delivery_charges, decimals: 0 },
-    { label: t("invoiceDiscount"), value: invoice.discount, decimals: 0 },
-    /* The Razorpay fee can carry up to 2 decimal places; keep them visible. */
-    { label: t("invoiceRazorpayFee"), value: invoice.razorpay_fee, decimals: 2 },
+    { label: t("invoiceSubtotal"), value: invoice.itemsSubTotal, decimals: 2 },
+    { label: t("invoiceDelivery"), value: invoice.deliveryCharges, decimals: 2 },
+    { label: t("invoiceDiscount"), value: invoice.discount, decimals: 2 },
+    { label: t("invoiceRazorpayFee"), value: invoice.razorpayFee, decimals: 2 },
   ];
-  /* The shopper pays the goods total plus the gateway fee. */
-  const grandTotal = Number(
-    (invoice.total + invoice.razorpay_fee).toFixed(2),
-  );
+  const grandTotal = invoice.grandTotalFeeIncluded;
 
   return createPortal(
     <div
@@ -88,7 +111,7 @@ export function InvoiceDialog({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-md rounded-3xl bg-white p-5 shadow-2xl shadow-stone-900/20 ring-1 ring-stone-200 sm:p-6">
+      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl shadow-stone-900/20 ring-1 ring-stone-200 sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-base font-semibold text-stone-900">
@@ -143,18 +166,42 @@ export function InvoiceDialog({
           </div>
         </dl>
 
-        {/* TODO: Enable this button (and remove `disabled`) once the invoice
-            file is available and its API is built. Until then it stays
+        {/* TODO: Enable the download button (and remove `disabled`) once the
+            invoice file is available and its API is built. Until then it stays
             disabled so users cannot trigger an empty print. */}
-        <button
-          type="button"
-          disabled
-          onClick={() => window.print()}
-          className="mt-4 flex w-full cursor-not-allowed items-center justify-center gap-1.5 rounded-full bg-rose-300 px-4 py-2 text-xs font-semibold text-white opacity-60"
+        <div
+          className={`mt-4 grid gap-2 ${
+            canShowRaw ? "grid-cols-2" : "grid-cols-1"
+          }`}
         >
-          <Download className="h-3.5 w-3.5" aria-hidden />
-          {t("downloadInvoice")}
-        </button>
+          {canShowRaw && (
+            <button
+              type="button"
+              onClick={() => setShowRaw((value) => !value)}
+              className="inline-flex min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-stone-200 bg-white px-2 py-2 text-center text-[11px] font-semibold text-stone-700 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 sm:px-4 sm:text-xs"
+            >
+              <Code2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              <span className="min-w-0 truncate">
+                {showRaw ? t("hideRaw") : t("showRaw")}
+              </span>
+            </button>
+          )}
+          <button
+            type="button"
+            disabled
+            onClick={() => window.print()}
+            className="flex w-full min-w-0 cursor-not-allowed items-center justify-center gap-1.5 rounded-full bg-rose-300 px-2 py-2 text-center text-[11px] font-semibold text-white opacity-60 sm:px-4 sm:text-xs"
+          >
+            <Download className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            <span className="min-w-0 truncate">{t("downloadInvoice")}</span>
+          </button>
+        </div>
+
+        {canShowRaw && showRaw && rawJson && (
+          <pre className="mt-3 max-h-64 overflow-auto rounded-xl border border-stone-800 bg-stone-900 p-3 text-[10px] leading-relaxed text-stone-100">
+            <code className="font-mono whitespace-pre">{rawJson}</code>
+          </pre>
+        )}
       </div>
     </div>,
     document.body,

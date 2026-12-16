@@ -33,10 +33,13 @@ page was removed; the navbar's **Enquiries / Orders** link now opens this page.
 | ----------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | `src/app/[locale]/manager/orders/page.tsx`                   | Route shell and page metadata                                                           |
 | `src/app/(components)/Pages/Manager/ManagerOrdersClient.tsx` | The list UI: page header, refresh, loading, error, empty state and one card per order   |
-| `src/app/api/manager/orders/route.ts`                        | `GET` — every order with its lines, behind `requireManager()`                           |
+| `src/app/(components)/Pages/Manager/CancellationRefundsClient.tsx` | The cancellation refund page; reuses `ManagerOrderCard` in refund mode                 |
+| `src/app/api/manager/orders/route.ts`                        | `GET` — every order with `order_refunded = FALSE`, behind `requireManager()`           |
 | `src/app/api/manager/orders/[orderId]/route.ts`              | `PATCH` — change one order's status, behind `requireManager()`                          |
-| `src/app/api/manager/orders/[orderId]/cancel-request/route.ts` | `PATCH` — approve or reject the shopper's cancellation request, behind `requireManager()` |
-| `src/app/api/user/orders/[orderId]/cancel/route.ts`          | `POST` — the shopper cancels a `pending` order directly, or asks to cancel a started one  |
+| `src/app/api/manager/orders/[orderId]/cancel-request/route.ts` | `PATCH` — approve (with refund true/false) or reject the shopper's cancellation request |
+| `src/app/api/manager/cancellation-refunds/route.ts`          | `GET` — refund-marked orders, behind `requireManager()`                                  |
+| `src/app/api/manager/cancellation-refunds/[orderId]/route.ts` | `PATCH` — mark a manual UPI refund complete, behind `requireManager()`                  |
+| `src/app/api/user/orders/[orderId]/cancel/route.ts`          | `POST` — the shopper cancels an unpaid active order directly, or asks to cancel a paid one |
 | `src/utils/Order/orders.util.ts`                             | `loadStoreOrders(conn)` — the same loader as `loadUserOrders`, without the user filter  |
 | `src/utils/Order/orderStatusRules.util.ts`                    | Shared status-change rules read by the picker and the `PATCH` route                    |
 | `src/i18n/messages/en.json`, `hi.json`                       | `manager.orders` copy; the card labels stay in `dashboard.orders`                       |
@@ -52,13 +55,17 @@ a customer gets a redirect to sign in.
 - Newest order first.
 - The customer's order number and placed-at time.
 - Ship-to name, full address and phone, taken from the order's shipping snapshot.
-- Order status (coloured text), payment status and total. The total is the
-  grand total (`total + invoice.razorpay_fee`), the amount the shopper pays.
+- Order status (coloured text), payment status and total. The total is
+  `grand_total_fee_included`, the amount the shopper pays.
 - The order lines: photo, product and version name, SKU, quantity, unit price and
   line total. A live product links to its product page; a deleted or switched-off
   one stays plain and shows why.
 - The status picture sits top-right as a watermark, the same as the shopper page.
 - Refresh button, loading state, error state with retry, and an empty state.
+- The search box matches only the shopper's name, email or phone. It uses the
+  shared admin search input with the countdown ring and automatic debounce.
+  Matching orders show first; the remaining orders show below a section divider.
+  The cancellation refund page uses the same search and grouping.
 
 ## Changing the status
 
@@ -81,12 +88,15 @@ the order unchanged.
 
 ## Cancellation requests
 
-A shopper cancels a `pending` order themselves from `/dashboard/orders`. Once the
-studio has the order in hand (`accepted`, `crafting_in_progress`, `slight_delay`,
-`almost_done`, `shipped`) that page shows **Request cancellation** instead: the
-request opens a dialog for an optional reason, stores one `order_cancel_requests`
-row as `pending` through `POST /api/user/orders/[orderId]/cancel`, and
-leaves the order untouched.
+The payment status decides who can cancel. Before payment, the shopper cancels
+an active order (`pending`, `accepted`, `crafting_in_progress`, `slight_delay`,
+`almost_done`, `shipped`) directly from `/dashboard/orders`; the order becomes
+`cancelled`, its payment lock is cleared, active payment rows become `failed`,
+and open requests become `approved`. Once the order is paid, that page stops
+showing **Cancel order** and shows **Request cancellation** for the same active
+statuses: the request opens a dialog for an optional reason, stores one
+`order_cancel_requests` row as `pending` through
+`POST /api/user/orders/[orderId]/cancel`, and leaves the order untouched.
 
 A card with a waiting request shows a white panel under the totals: the red
 **Cancellation request** title, the reason in quotes and italic (or "No reason was
@@ -94,20 +104,48 @@ given."), the time the shopper asked, then **Approve** and **Reject**. Both answ
 open the shared `ConfirmDialog` first and then send
 `PATCH /api/manager/orders/[orderId]/cancel-request` with `{ decision }`.
 
-- **Approve** cancels the order in one transaction: the request becomes `approved`
-  with `decided_by` and `decided_at`, and `orders.order_status` becomes `cancelled`
-  with `cancelled_at` and `updated_at`. The card shows the new status at once.
+- **Approve** opens a second choice: **Refund the user** (`refund: true`) or
+  **Cancel without refunding** (`refund: false`). Either answer cancels the order
+  in one transaction: the request becomes `approved` with `decided_by` and
+  `decided_at`, and `orders.order_status` becomes `cancelled` with `cancelled_at`
+  and `updated_at`. With refund, `orders.order_refunded` becomes `TRUE` and the
+  order leaves the manager orders list for the cancellation refund page. Without
+  refund, the card shows the cancelled status at once and stays in the list.
 - **Reject** closes only the request. The order keeps its status, the reason stays
   on the row, and the shopper sees a "studio declined" note instead of the button,
   so the same order cannot be asked about again.
 - Every answer writes an audit row: `ORDER_CANCEL_APPROVED` or
   `ORDER_CANCEL_REJECTED`. A new request writes `ORDER_CANCEL_REQUESTED`, and a
-  direct cancellation of a `pending` order writes `ORDER_CANCELLED` from
+  direct cancellation of an unpaid order writes `ORDER_CANCELLED` from
   `POST /api/user/orders/[orderId]/cancel`.
 - An order with no waiting request answers 409 `NO_PENDING_REQUEST`, and an order
   that is already `delivered` or `cancelled` answers 409 `ORDER_FINISHED`.
 - Both lists carry the newest request per order as `cancelRequest`, so one read of
   `/api/manager/orders` or `/api/user/orders` is enough to draw the panel.
+
+## Cancellation refund page (`/manager/cancellation-refunds`)
+
+The manager navbar link **Cancellation Refund** shows orders with
+`orders.order_refunded = TRUE` using the same order card in refund mode:
+
+- The order status row and the Change status button are hidden.
+- The payment row becomes **Refund Status**: `Pending` until
+  `orders.payment_status = 'refunded'`, then `Complete`.
+- While pending, a **Refunded?** button calls
+  `PATCH /api/manager/cancellation-refunds/[orderId]`, which sets
+  `orders.payment_status = 'refunded'` and marks the captured payment row
+  `refunded`.
+- The card shows the refund amount as `orders.total_before_fee` (the Razorpay
+  fee is not refunded) and the shopper's saved `users.upi_id` with a copy button.
+- On both manager order pages, the invoice dialog has a **Show raw** button beside
+  **Download invoice**. When a captured payment has `payments.raw_response`, the
+  button toggles a pretty-printed JSON block below the buttons. Shopper order APIs
+  do not include `rawResponse`, so this stays manager-only.
+- The search box matches only the shopper's name, email or phone, with matching
+  refunds first and the remaining refunds below a section divider.
+- A shopper's paid cancellation request first checks `users.upi_id`. When it is
+  missing, the orders page asks for the UPI ID and saves it with
+  `POST /api/auth/profile/update-upi` before opening the cancellation request dialog.
 
 ## Notes
 
