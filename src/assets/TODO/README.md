@@ -1,6 +1,6 @@
 # READ-ONLY FILE. DO NOT EVER DELETE THIS FILE
 
-- In this TODO folder ( `src\assets\TODO` )
+- In this TODO folder ( `src\\assets\\TODO` )
 - There would be some files. I've written todo for this project. So:
 
 0. Choose file sequentially from top ( except this one )
@@ -18,3 +18,19 @@
 # DO NOT TOUCH/READ/OPEN Brainstorming page
 
 - Those are the real brainstorming ideas i have, which i do not want the ai to read. so please do not read them or access them or execute them.
+
+# Current TODO files
+
+- 01-payment-lock-and-cancel-sync.md
+- 02-payment-lock-table-missing.md
+- 03-failed-order-retry-lock.md
+- 04-order-status-and-payment-status-split.md
+- 05-cancel-before-payment-is-unclear.md
+- 06-cancelled-paid-order-settlement.md
+- 07-verify-webhook-double-apply.md
+- 08-captured-payment-needs-full-confirm.md
+- 09-refund-webhook-only-partial.md
+- 10-cart-contains-unavailable-not-counted.md
+- 11-fee-calculated-on-subtotal-not-total.md
+- 12-order-placement-toggle-and-profile-gate.md
+- 13-placeorder-stocksnapshot-missing.md
