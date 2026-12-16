@@ -10,10 +10,12 @@ helpers.
 - `payment.captured` and `order.paid` — match the stored payment by Razorpay
   order id, check amount and currency, mark `payments.captured` and
   `orders.payment_status = 'paid'`.
-- `payment.failed` — mark an uncaptured payment failed and a pending order failed.
-- `refund.processed` — mark the payment `refunded` with refund amount/time and set
-  `orders.payment_status = 'refunded'`.
-- `refund.created` and `refund.failed` — log only; no database change.
+- `payment.failed` — mark an uncaptured payment failed and keep an unpaid order
+  `payment_status = 'pending'` so the shopper can retry. A captured or refunded
+  payment is never downgraded.
+- Refund events (`refund.processed`, `refund.created`, `refund.failed`) — log and
+  ignore. Refunds are manual UPI refunds from the manager cancellation refund
+  page, not Razorpay refunds.
 - Unknown event names — log and ignore.
 
 A valid event always answers `200` so Razorpay stops retrying. A missing or
@@ -36,7 +38,7 @@ https://www.craftinagma.com/api/public/webhooks/razorpay
   `curl -I https://www.craftinagma.com/api/public/webhooks/razorpay` and confirm
   no `301`/`302` (a redirect can turn the POST into a GET).
 - Duplicate deliveries are expected. Payment-state helpers must stay idempotent:
-  a repeated captured, failed or refund event must not double-write audit rows or
+  a repeated captured or failed event must not double-write audit rows or
   change unrelated rows.
 - The database rule applies here too: use `query()`, never `execute()`.
 

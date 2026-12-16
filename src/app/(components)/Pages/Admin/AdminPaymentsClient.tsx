@@ -62,9 +62,8 @@ export default function AdminPaymentsClient() {
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(searchInput);
   const [page, setPage] = useState(1);
-  const [selectedPayment, setSelectedPayment] = useState<AdminPaymentRow | null>(
-    null,
-  );
+  const [selectedPayment, setSelectedPayment] =
+    useState<AdminPaymentRow | null>(null);
 
   useEffect(() => {
     const apply = () => setSearch(debouncedSearch.trim());
@@ -84,7 +83,7 @@ export default function AdminPaymentsClient() {
       const res = await axios.get<AdminPaymentsListResponse>(BASE, {
         params: {
           search: search || undefined,
-          status: "captured",
+          status: "captured_refunded",
           page,
           limit: PAGE_LIMIT,
         },
@@ -200,7 +199,9 @@ export default function AdminPaymentsClient() {
 
         <SectionDivider className="my-6" size={11} />
 
-        {loading && !data && <CustomLoader fullScreen={false} label={t("loading")} />}
+        {loading && !data && (
+          <CustomLoader fullScreen={false} label={t("loading")} />
+        )}
 
         {error && !loading && (
           <ErrorState
@@ -333,7 +334,7 @@ function SummaryCards({ summary }: { summary: AdminPaymentsSummary }) {
             {t("summaryRefunded")}
           </p>
         </div>
-        <p className="mt-3 text-2xl font-semibold tabular-nums text-stone-900">
+        <p className="mt-3 text-2xl font-semibold tabular-nums text-rose-600">
           {formatCurrency(summary.refundedAmount)}
         </p>
         <p className="mt-1 text-[11px] text-stone-500">
@@ -386,8 +387,18 @@ function PaymentCard({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="text-lg font-semibold tabular-nums text-stone-900">
-              {formatCurrency(payment.amount)}
+            <p
+              className={`text-lg font-semibold tabular-nums ${
+                payment.status === "refunded"
+                  ? "text-rose-600"
+                  : "text-stone-900"
+              }`}
+            >
+              {formatCurrency(
+                payment.status === "refunded"
+                  ? payment.amount - payment.invoice.razorpayFee
+                  : payment.amount,
+              )}
             </p>
             <span
               className={`inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${STATUS_CHIP_STYLES[payment.status]}`}
@@ -440,7 +451,9 @@ function PaymentCard({
               </p>
             )}
             {payment.buyer.phone && (
-              <p className="text-[11px] text-stone-500">{payment.buyer.phone}</p>
+              <p className="text-[11px] text-stone-500">
+                {payment.buyer.phone}
+              </p>
             )}
           </dd>
         </div>
@@ -524,7 +537,10 @@ function PaymentDetailDialog({
 
   if (typeof document === "undefined") return null;
 
-  const refunded = payment.refundAmount ?? 0;
+  const refunded =
+    payment.status === "refunded"
+      ? Number((payment.amount - payment.invoice.razorpayFee).toFixed(2))
+      : 0;
   const net = Number((payment.amount - refunded).toFixed(2));
 
   const addressLines = [
@@ -538,12 +554,31 @@ function PaymentDetailDialog({
   ].filter((line) => line && line.trim() !== "");
 
   const invoiceRows = [
-    { label: t("invoiceSubtotal"), value: payment.invoice.subtotal, decimals: 0 },
-    { label: t("invoiceDelivery"), value: payment.invoice.deliveryCharges, decimals: 0 },
-    { label: t("invoiceDiscount"), value: payment.invoice.discount, decimals: 0 },
-    /* The Razorpay fee can carry up to 2 decimal places; keep them visible. */
-    { label: t("invoiceRazorpayFee"), value: payment.invoice.razorpayFee, decimals: 2 },
-    { label: t("invoiceTotal"), value: payment.invoice.total, decimals: 0 },
+    {
+      label: t("invoiceSubtotal"),
+      value: payment.invoice.itemsSubTotal,
+      decimals: 2,
+    },
+    {
+      label: t("invoiceDelivery"),
+      value: payment.invoice.deliveryCharges,
+      decimals: 2,
+    },
+    {
+      label: t("invoiceDiscount"),
+      value: payment.invoice.discount,
+      decimals: 2,
+    },
+    {
+      label: t("invoiceRazorpayFee"),
+      value: payment.invoice.razorpayFee,
+      decimals: 2,
+    },
+    {
+      label: t("invoiceTotal"),
+      value: payment.invoice.grandTotalFeeIncluded,
+      decimals: 2,
+    },
   ];
 
   return createPortal(
@@ -655,13 +690,17 @@ function PaymentDetailDialog({
               </dd>
             </div>
             <div className="flex min-w-0 items-center justify-between gap-3">
-              <dt className="shrink-0 text-stone-500">{t("orderPaymentLabel")}</dt>
+              <dt className="shrink-0 text-stone-500">
+                {t("orderPaymentLabel")}
+              </dt>
               <dd className="min-w-0 flex-1 wrap-break-word text-right font-semibold text-stone-800">
                 {tOrder(`payment.${payment.orderPaymentStatus}`)}
               </dd>
             </div>
             <div className="flex min-w-0 items-center justify-between gap-3">
-              <dt className="shrink-0 text-stone-500">{t("orderStatusLabel")}</dt>
+              <dt className="shrink-0 text-stone-500">
+                {t("orderStatusLabel")}
+              </dt>
               <dd className="min-w-0 flex-1 wrap-break-word text-right font-semibold text-stone-800">
                 {tOrder(`status.${payment.orderStatus}`)}
               </dd>
@@ -673,13 +712,17 @@ function PaymentDetailDialog({
               </dd>
             </div>
             <div className="flex min-w-0 items-center justify-between gap-3">
-              <dt className="shrink-0 text-stone-500">{t("razorpayOrderId")}</dt>
+              <dt className="shrink-0 text-stone-500">
+                {t("razorpayOrderId")}
+              </dt>
               <dd className="min-w-0 flex-1 break-all text-right font-mono text-[11px] text-stone-700">
                 {payment.gatewayOrderId ?? "—"}
               </dd>
             </div>
             <div className="flex min-w-0 items-center justify-between gap-3 sm:col-span-2">
-              <dt className="shrink-0 text-stone-500">{t("razorpayPaymentId")}</dt>
+              <dt className="shrink-0 text-stone-500">
+                {t("razorpayPaymentId")}
+              </dt>
               <dd className="min-w-0 flex-1 break-all text-right font-mono text-[11px] text-stone-700">
                 {payment.gatewayPaymentId ?? "—"}
               </dd>
@@ -689,14 +732,6 @@ function PaymentDetailDialog({
                 <dt className="text-stone-500">{t("failureReason")}</dt>
                 <dd className="text-right font-semibold text-rose-700">
                   {payment.failureReason}
-                </dd>
-              </div>
-            )}
-            {payment.refundedAt && (
-              <div className="flex min-w-0 items-center justify-between gap-3 sm:col-span-2">
-                <dt className="shrink-0 text-stone-500">{t("refundedOn")}</dt>
-                <dd className="min-w-0 flex-1 wrap-break-word text-right text-stone-800">
-                  {formatDateTime(payment.refundedAt, { format: "long" })}
                 </dd>
               </div>
             )}
@@ -732,13 +767,13 @@ function PaymentDetailDialog({
                 {formatCurrency(payment.amount)}
               </dd>
             </div>
-            {(payment.status === "refunded" || refunded > 0) && (
+            {payment.status === "refunded" && (
               <>
                 <div className="flex items-center justify-between gap-3 px-4 py-2.5">
                   <dt className="text-xs text-stone-600">
                     {t("invoiceRefunded")}
                   </dt>
-                  <dd className="text-xs font-semibold tabular-nums text-amber-700">
+                  <dd className="text-xs font-semibold tabular-nums text-rose-600">
                     -{formatCurrency(refunded)}
                   </dd>
                 </div>

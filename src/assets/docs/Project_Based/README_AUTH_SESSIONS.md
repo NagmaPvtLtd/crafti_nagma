@@ -114,7 +114,7 @@ say which one happened.
 
 Files: `src/app/api/auth/[...nextauth]/route.ts`,
 `src/utils/Auth/Auth.requireRole.util.ts`,
-`src/app/api/auth/profile/update/route.ts`, `src/types/User/JWT.types.ts`,
+`src/app/api/auth/profile/update-profile/route.ts`, `src/types/User/JWT.types.ts`,
 `src/types/User/UserSession.types.ts`.
 
 ## Token freshness (`users.role_version`)
@@ -189,7 +189,7 @@ customer out of password login.
 
 Files: `src/utils/Auth/Auth.loginCooldown.util.ts` (pure, browser-safe),
 `src/utils/Auth/Auth.loginGuard.util.ts` (MySQL attempt state),
-`src/app/api/auth/profile/update/route.ts`, `src/proxy.ts`,
+`src/app/api/auth/profile/update-profile/route.ts`, `src/proxy.ts`,
 `src/app/(components)/Pages/LoginClient.tsx`,
 `src/lib/Database/Migrations/20261128101121314_password_attempt_state.sql`.
 
@@ -198,7 +198,7 @@ Files: `src/utils/Auth/Auth.loginCooldown.util.ts` (pure, browser-safe),
 - One pure util, `src/utils/Auth/Auth.passwordPolicy.util.ts`, is the policy:
   8-character minimum, a local blocklist of ~180 breached passwords (no
   third-party lookup), and a refusal to reuse the account's email local part
-  or name. The browser form and `POST /api/auth/profile/update` both call
+  or name. The browser form and `POST /api/auth/profile/update-profile` both call
   `checkNewPassword`, so the form cannot submit what the route rejects.
 - `profileUpdateSchema` checks the password alone; the account-aware half runs
   in the route with the signed-in row's email and name.
@@ -225,7 +225,7 @@ Files: `src/utils/Auth/Auth.loginCooldown.util.ts` (pure, browser-safe),
     the same window, limit and block time, so 429s keep coming from a single
     instance. Buckets are pruned and capped (`LOCAL_BUCKET_MAX_ENTRIES`).
   - `closed` — answer 429 for the whole outage. Used by
-    `/api/auth/callback/credentials`, `/api/auth/profile/update` and
+    `/api/auth/callback/credentials`, `/api/auth/profile/update-profile` and
     `/api/user/review-submit`: no unmetered password oracle, no spam cannon.
   - `open` — let it through; for a rule whose false block would cost more than
     the abuse it prevents.

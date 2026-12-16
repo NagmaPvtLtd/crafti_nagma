@@ -74,6 +74,7 @@ export type OrderCancelRequestView = {
 export type OrderShipping = {
   name: string;
   phone: string;
+  email: string;
   addressLine1: string;
   addressLine2: string;
   landmark: string;
@@ -86,16 +87,18 @@ export type OrderShipping = {
 /**
  * The money breakdown of an order.
  *
- * `total` is the goods amount (`subtotal + delivery_charges - discount`).
- * `razorpay_fee` is the gateway deduction on `subtotal`, GST included. The
- * shopper pays `total + razorpay_fee`.
+ * `itemsSubTotal` is goods only. `totalBeforeFee` is
+ * `itemsSubTotal + deliveryCharges - discount`. `razorpayFee` is charged on
+ * `itemsSubTotal`, GST included. `grandTotalFeeIncluded` is what the shopper
+ * pays.
  */
 export type OrderInvoice = {
-  subtotal: number;
-  delivery_charges: number;
+  itemsSubTotal: number;
+  deliveryCharges: number;
   discount: number;
-  razorpay_fee: number;
-  total: number;
+  razorpayFee: number;
+  totalBeforeFee: number;
+  grandTotalFeeIncluded: number;
 };
 
 /** One order with its lines, newest first. */
@@ -105,8 +108,17 @@ export type OrderView = {
   placedAt: string;
   orderStatus: OrderStatus;
   paymentStatus: PaymentStatus;
-  subtotal: number;
-  total: number;
+  /** When the captured payment was completed, or `null` for an unpaid order. */
+  paidAt: string | null;
+  /** Manager-only: Razorpay payment `raw_response` JSON, when a payment exists. */
+  rawResponse?: string | null;
+  /** TRUE when a cancelled paid order is waiting for a manual refund. */
+  orderRefunded: boolean;
+  /** Shopper's saved refund UPI ID, or empty string when none is saved. */
+  upiId: string;
+  itemsSubTotal: number;
+  totalBeforeFee: number;
+  grandTotalFeeIncluded: number;
   /** The full money breakdown of the order. */
   invoice: OrderInvoice;
   /** Number of lines. */
@@ -137,7 +149,7 @@ export type RazorpayFeeResponse = {
   ok: true;
   /** Goods subtotal that was sent, rounded to 2 decimals. */
   subtotal: number;
-  /** 2% of `subtotal` plus 18% GST on that fee. */
+  /** 2% of `itemsSubTotal` plus 18% GST on that fee. */
   razorpay_fee: number;
 };
 
@@ -146,8 +158,8 @@ export type PlaceOrderResponse = {
   ok: true;
   orderId: string;
   orderNumber: string;
-  /** Lines plus delivery, in rupees. The Razorpay fee is not included. */
-  total: number;
+  /** Lines plus delivery plus the Razorpay fee, in rupees. */
+  grandTotalFeeIncluded: number;
 };
 
 /** `POST /api/user/orders/[orderId]/pay` — a Razorpay order ready for checkout. */

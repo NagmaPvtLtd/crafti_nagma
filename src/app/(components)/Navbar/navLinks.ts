@@ -10,6 +10,7 @@ import {
   ScrollText,
   ShieldCheck,
   ReceiptIndianRupee,
+  RotateCcw,
   MessageSquare,
   TicketPercent,
   TrendingUp,
@@ -123,6 +124,12 @@ export const MANAGER_LINKS: NavLink[] = [
     label: "Enquiries / Orders",
     labelKey: "enquiries",
     icon: Package,
+  },
+  {
+    href: "/manager/cancellation-refunds",
+    label: "Cancellation Refund",
+    labelKey: "cancellationRefund",
+    icon: RotateCcw,
   },
   {
     href: "/manager/product-studio",

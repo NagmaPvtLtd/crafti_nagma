@@ -389,7 +389,10 @@ export default function CartClient() {
                     {t("grandTotal")}
                   </dt>
                   <dd className="text-lg font-semibold tabular-nums text-emerald-700">
-                    {formatCurrency(grandTotal)}
+                    {formatCurrency(grandTotal, {
+                      maximumFractionDigits: 2,
+                      minimumFractionDigits: 2,
+                    })}
                   </dd>
                 </div>
               </dl>

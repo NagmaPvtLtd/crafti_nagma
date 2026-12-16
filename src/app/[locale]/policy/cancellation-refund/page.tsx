@@ -84,14 +84,13 @@ export default function CancellationRefundPage() {
                 cancelling it costs you nothing.
               </p>
               <p className={`${p} mt-3`}>
-                If you have already paid for the order, the cancellation penalty
-                is <span className={strong}>100% of the amount paid</span>,
-                which means you will not get any money back. We apply this
-                because every piece is handmade to order: the yarn, the hours
-                and the handwork are reserved for your order as soon as it is
-                paid. This keeps every order serious and protects the care that
-                goes into each handcrafted item, so please be sure you want the
-                piece before you pay.
+                If you have already paid for the order, cancellation is not
+                automatic. You can send a cancellation request, and the studio
+                will review it. If the request is approved, the refund amount is
+                the order amount before the Razorpay fee (items subtotal plus
+                delivery charges minus any discount). The Razorpay payment
+                gateway fee is non-refundable. If the request is declined, no
+                refund is issued.
               </p>
             </Section>
 
@@ -114,11 +113,11 @@ export default function CancellationRefundPage() {
 
             <Section index={3} title="Refunds">
               <p className={p}>
-                A cancellation made after payment does not qualify for a refund
-                (see Cancellations above). All approved refunds are processed
-                within{" "}
+                Approved refunds are processed within{" "}
                 <span className={strong}>5 working days</span> to the UPI ID you
-                have entered in your profile.
+                have entered in your profile. The refund amount is the order
+                amount before the Razorpay fee. The Razorpay payment gateway fee
+                is not refunded.
               </p>
               <ul className={ul}>
                 <li>

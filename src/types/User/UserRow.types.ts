@@ -24,6 +24,7 @@ export interface UserRow extends RowDataPacket {
   country: string | null;
   company_name: string | null;
   gstin: string | null;
+  upi_id: string | null;
   role: UserRole;
   status: UserStatus;
   /** Bumped on every role/status change so a stale JWT can be spotted. */

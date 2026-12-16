@@ -21,17 +21,7 @@ import {
   razorpayRequest,
   type RazorpayOrder,
 } from "../../../../../../utils/Payment/razorpay.util";
-
-/**
- * Payment lock duration for the pay-now flow
- *
- * @description `orders.payment_lock_until` (plus any `payments` row in
- *              `created`/`authorized` state younger than `PAYMENT_LOCK_MS`)
- *              blocks every other pay attempt for the order.
- *              `PAYMENT_LOCK_MINUTES` is the same window in minutes.
- */
-const PAYMENT_LOCK_MINUTES = 5;
-const PAYMENT_LOCK_MS = PAYMENT_LOCK_MINUTES * 60 * 1000;
+import { PAYMENT_LOCK_MS } from "../../../../../../utils/Payment/paymentLock.util";
 
 interface OwnOrderRow extends RowDataPacket {
   id: string;
@@ -39,17 +29,11 @@ interface OwnOrderRow extends RowDataPacket {
   order_status: string;
   payment_status: string;
   payment_lock_until: string | null;
-  total: number | string;
-  razorpay_fee: number | string;
+  grand_total_fee_included: number | string;
   shipping_first_name: string;
   shipping_last_name: string | null;
   shipping_email: string | null;
   shipping_phone: string | null;
-}
-
-interface ActivePaymentRow extends RowDataPacket {
-  id: string;
-  created_at: string;
 }
 
 /**
@@ -57,16 +41,16 @@ interface ActivePaymentRow extends RowDataPacket {
  *
  * @async
  * @function POST
- * @description Locks the order row, refuses while another payment for the
- *              same order is still inside its 5-minute lock window, creates a
- *              Razorpay order for the payable amount (`total + razorpay_fee`,
- *              where `razorpay_fee` was stored at order placement as 2% of the
- *              goods subtotal plus 18% GST), and stores one `payments` row as
- *              `created`. It sets
- *              `orders.payment_lock_until` to 5 minutes ahead, so another
- *              device gets `409 PAYMENT_IN_PROGRESS` while the lock is active.
- *              Closing the tab leaves the lock in place, so it expires on its
- *              own after 5 minutes. A stale `created`/`authorized` row is
+ * @description Locks the order row, refuses while `orders.payment_lock_until`
+ *              is in the future, creates a Razorpay order for the payable amount
+ *              (`grand_total_fee_included`, built from `total_before_fee` plus
+ *              the fee stored at placement as 2% of `items_sub_total` plus 18%
+ *              GST), and stores one `payments` row as `created`. The order row is the single
+ *              source of truth for the 5-minute lock: it is set to 5 minutes
+ *              ahead, matching the Razorpay Checkout timeout, so another device
+ *              gets `409 PAYMENT_IN_PROGRESS` while the lock is active. Closing
+ *              the tab leaves the lock in place, so it expires on its own after
+ *              5 minutes. Every `created`/`authorized` row for the order is
  *              marked `failed` before a new attempt starts.
  *
  * @param {NextRequest} _req - Unused HTTP request (no request body is read)
@@ -78,7 +62,7 @@ interface ActivePaymentRow extends RowDataPacket {
  *   - ok: always `true`
  *   - paymentId: new `payments.id` (`generateULID("pay")`)
  *   - razorpayOrderId: Razorpay order id returned by the Orders API
- *   - amount: payable amount in paise (`total + razorpay_fee`)
+ *   - amount: payable amount in paise (`grand_total_fee_included`)
  *   - currency: always `INR`
  *   - keyId: `RAZORPAY_KEY_ID` for checkout
  *   - orderNumber: `orders.order_number`
@@ -90,7 +74,7 @@ interface ActivePaymentRow extends RowDataPacket {
  * @throws {404} `NOT_FOUND` - no order with this id belongs to this shopper
  * @throws {409} `ORDER_ALREADY_PAID` - `orders.payment_status` is already `paid`
  * @throws {409} `ORDER_NOT_PAYABLE` - `orders.order_status` is not `accepted`
- * @throws {409} `PAYMENT_IN_PROGRESS` - another `payments` row for the order is `created` or `authorized` inside the 5-minute lock window (body carries `retryAfterMinutes`)
+ * @throws {409} `PAYMENT_IN_PROGRESS` - `orders.payment_lock_until` is still in the future (body carries `retryAfterMinutes`)
  * @throws {500} `SERVER_ERROR` - database failure while locking, updating or inserting payment rows
  * @throws {502} `RAZORPAY_ERROR` - Razorpay order creation failed or returned a different id, amount or currency
  *
@@ -101,16 +85,15 @@ interface ActivePaymentRow extends RowDataPacket {
  *   4. Begin a transaction and select the user's order row with `FOR UPDATE` (including `payment_lock_until` as a MySQL formatted string); answer 404 when missing
  *   5. Answer 409 `ORDER_ALREADY_PAID` when `orders.payment_status = 'paid'`
  *   6. Answer 409 `ORDER_NOT_PAYABLE` when `orders.order_status <> 'accepted'`
- *   7. Read the newest `created`/`authorized` `payments` row for the order with `FOR UPDATE` (formatted `created_at`) and compute the 5-minute lock cutoff
- *   8. When `orders.payment_lock_until` is in the future or that payment row is younger than 5 minutes, roll back and answer 409 `PAYMENT_IN_PROGRESS` with `retryAfterMinutes` (minimum 1)
- *   9. Mark older `created`/`authorized` payment rows for the order as `failed` with reason "Payment session timed out"
- *   10. Compute payable as `total + razorpay_fee`, convert to paise, and refuse with 400 `INVALID_AMOUNT` below 100 paise
- *   11. Create a Razorpay order with `POST /orders` (amount in paise, currency `INR`, receipt = `order_number`, notes `orderId`/`orderNumber`/`userId`); refuse with 502 when id, amount or currency does not match
- *   12. Set `orders.payment_lock_until` to 5 minutes ahead, reset `orders.payment_status` from `failed` to `pending`, and update `updated_at`
- *   13. Generate `payments.id` with `generateULID("pay")` and insert one `payments` row as `created` (`gateway = 'razorpay'`, Razorpay order id, payable amount, `INR`, current UTC time)
- *   14. Commit the transaction
- *   15. Return 200 `no-store` JSON with payment id, Razorpay order id, amount in paise, currency, public key id, order number and customer prefill
- *   16. Roll back on error, release the connection in `finally`, and answer 502 `RAZORPAY_ERROR` for Razorpay errors or 500 `SERVER_ERROR` for other failures
+ *   7. When `orders.payment_lock_until` is in the future, roll back and answer 409 `PAYMENT_IN_PROGRESS` with `retryAfterMinutes` (minimum 1)
+ *   8. Mark every `created`/`authorized` payment row for the order as `failed` with reason "Payment session timed out"
+ *   9. Read payable from `grand_total_fee_included`, convert to paise, and refuse with 400 `INVALID_AMOUNT` below 100 paise
+ *   10. Create a Razorpay order with `POST /orders` (amount in paise, currency `INR`, receipt = `order_number`, notes `orderId`/`orderNumber`/`userId`); refuse with 502 when id, amount or currency does not match
+ *   11. Set `orders.payment_lock_until` to 5 minutes ahead, reset `orders.payment_status` from `failed` to `pending`, and update `updated_at`
+ *   12. Generate `payments.id` with `generateULID("pay")` and insert one `payments` row as `created` (`gateway = 'razorpay'`, Razorpay order id, payable amount, `INR`, current UTC time)
+ *   13. Commit the transaction
+ *   14. Return 200 `no-store` JSON with payment id, Razorpay order id, amount in paise, currency, public key id, order number and customer prefill
+ *   15. Roll back on error, release the connection in `finally`, and answer 502 `RAZORPAY_ERROR` for Razorpay errors or 500 `SERVER_ERROR` for other failures
  */
 export async function POST(
   _req: NextRequest,
@@ -157,7 +140,7 @@ export async function POST(
     const [orderRows] = await conn.query<OwnOrderRow[]>(
       `SELECT id, order_number, order_status, payment_status,
               DATE_FORMAT(payment_lock_until, '%Y-%m-%d %H:%i:%s') AS payment_lock_until,
-              total, razorpay_fee,
+              grand_total_fee_included,
               shipping_first_name, shipping_last_name,
               shipping_email, shipping_phone
          FROM orders
@@ -188,37 +171,12 @@ export async function POST(
     }
 
     const now = getCurrentDateTime();
-    const lockCutoff = formatSqlDateTime(
-      new Date(Date.now() - PAYMENT_LOCK_MS),
-    );
-
-    const [activeRows] = await conn.query<ActivePaymentRow[]>(
-      `SELECT id, DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
-         FROM payments
-        WHERE order_id = ?
-          AND gateway = 'razorpay'
-          AND status IN ('created', 'authorized')
-        ORDER BY created_at DESC, id DESC
-        LIMIT 1
-        FOR UPDATE`,
-      [orderId],
-    );
-    const active = activeRows[0];
 
     const orderLocked =
       order.payment_lock_until !== null && order.payment_lock_until > now;
-    const paymentLocked =
-      active !== undefined && active.created_at > lockCutoff;
 
-    if (orderLocked || paymentLocked) {
-      const lockEndsAt = orderLocked
-        ? order.payment_lock_until!
-        : formatSqlDateTime(
-            new Date(
-              Date.parse(`${active.created_at.replace(" ", "T")}Z`) +
-                PAYMENT_LOCK_MS,
-            ),
-          );
+    if (orderLocked) {
+      const lockEndsAt = order.payment_lock_until!;
       const remainingMs =
         Date.parse(`${lockEndsAt.replace(" ", "T")}Z`) - Date.now();
       const retryAfterMinutes = Math.max(1, Math.ceil(remainingMs / 60_000));
@@ -234,8 +192,8 @@ export async function POST(
       );
     }
 
-    /* Any old created/authorized row is expired: release it so it never keeps
-       blocking a new attempt. */
+    /* The order lock is free, so every live-looking payment row is stale:
+       release it before the new attempt starts. */
     await conn.query(
       `UPDATE payments
           SET status = 'failed',
@@ -243,14 +201,13 @@ export async function POST(
               updated_at = ?
         WHERE order_id = ?
           AND gateway = 'razorpay'
-          AND status IN ('created', 'authorized')
-          AND created_at <= ?`,
-      [now, orderId, lockCutoff],
+          AND status IN ('created', 'authorized')`,
+      [now, orderId],
     );
 
-    const total = toNumber(order.total) ?? 0;
-    const fee = toNumber(order.razorpay_fee) ?? 0;
-    const payable = Number((total + fee).toFixed(2));
+    const payable = Number(
+      (toNumber(order.grand_total_fee_included) ?? 0).toFixed(2),
+    );
     const amountPaise = Math.round(payable * 100);
 
     if (!Number.isFinite(amountPaise) || amountPaise < 100) {

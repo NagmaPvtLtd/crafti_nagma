@@ -46,7 +46,7 @@ function cooldownResponse(till: Date): NextResponse {
 }
 
 /* -------------------------------------------------------------------------- */
-/*  POST /api/auth/profile/update                                             */
+/*  POST /api/auth/profile/update-profile                                     */
 /* -------------------------------------------------------------------------- */
 
 /**
@@ -82,6 +82,7 @@ function cooldownResponse(till: Date): NextResponse {
  * @body {string} [company_name] - Company name (optional, max 255, default: "")
  * @body {string} [gstin] - GSTIN (optional, uppercased, state code + mod-36 check digit validated,
  *                          default: "")
+ * @body {string} [upi_id] - Refund UPI ID (optional, max 100, default: "")
  * @body {string} [currentPassword] - Required when changing a password that already exists
  * @body {string} [newPassword] - New password: min 8 chars, not a known breached password and
  *                               not the account's own email or name
@@ -131,7 +132,7 @@ function cooldownResponse(till: Date): NextResponse {
 export async function POST(req: NextRequest) {
   /* ---- auth ---- */
   const guard = await requireRole(["customer"], {
-    label: "POST /api/auth/profile/update",
+    label: "POST /api/auth/profile/update-profile",
   });
   if (!guard.ok) return guard.response;
 
@@ -164,7 +165,7 @@ export async function POST(req: NextRequest) {
     /* ---- fetch current user ---- */
     const [rows] = await conn.query<UserRow[]>(
       `SELECT id, email, first_name, last_name, password_hash, phone,
-              phone_verified, cooldown_till
+              phone_verified, cooldown_till, upi_id
          FROM users
         WHERE id = ?
         LIMIT 1`,
@@ -319,6 +320,7 @@ export async function POST(req: NextRequest) {
               postal_code       = ?,
               company_name      = ?,
               gstin             = ?,
+              upi_id            = ?,
               password_hash     = ?,
               profile_completed = ?,
               updated_at        = ?
@@ -337,6 +339,7 @@ export async function POST(req: NextRequest) {
         data.postal_code || null,
         data.company_name || null,
         data.gstin || null,
+        data.upi_id || null,
         passwordHash,
         profileCompleted,
         now,
@@ -367,6 +370,7 @@ export async function POST(req: NextRequest) {
     try {
       const changes: string[] = [];
       if (phoneChanged) changes.push("phone");
+      if ((dbUser.upi_id ?? "") !== data.upi_id) changes.push("upi_id");
       if (wantsPasswordChange)
         changes.push(dbUser.password_hash ? "password" : "password (set)");
 

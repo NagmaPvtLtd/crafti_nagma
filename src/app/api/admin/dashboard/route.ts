@@ -29,8 +29,8 @@ async function fetchSummary(p: DbPool) {
       (SELECT COUNT(*)               FROM orders WHERE order_status = 'pending')  AS pending_orders,
       (SELECT COUNT(*)               FROM orders WHERE order_status = 'delivered')AS delivered_orders,
       (SELECT COUNT(*)               FROM orders WHERE order_status = 'cancelled')AS cancelled_orders,
-      (SELECT COALESCE(SUM(total),0) FROM orders WHERE payment_status = 'paid')   AS total_revenue,
-      (SELECT COALESCE(AVG(total),0) FROM orders WHERE payment_status = 'paid')   AS avg_order_value,
+      (SELECT COALESCE(SUM(grand_total_fee_included),0) FROM orders WHERE payment_status = 'paid') AS total_revenue,
+      (SELECT COALESCE(AVG(grand_total_fee_included),0) FROM orders WHERE payment_status = 'paid') AS avg_order_value,
       (SELECT COUNT(*)               FROM users  WHERE role = 'customer')         AS total_customers,
       (SELECT COUNT(*)               FROM products WHERE status = 'active')       AS active_products,
       (SELECT COUNT(*)               FROM product_variants pv
@@ -54,7 +54,7 @@ async function fetchSummary(p: DbPool) {
 async function fetchRecentOrders(p: DbPool) {
   const [rows] = await p.query<any[]>(`
     SELECT id, order_number, shipping_first_name, shipping_last_name,
-           total, order_status, payment_status, created_at
+           grand_total_fee_included, order_status, payment_status, created_at
       FROM orders
      ORDER BY created_at DESC
      LIMIT 8
@@ -65,7 +65,7 @@ async function fetchRecentOrders(p: DbPool) {
     customerName:
       [r.shipping_first_name, r.shipping_last_name].filter(Boolean).join(" ") ||
       "Guest",
-    total: Number(r.total),
+    total: Number(r.grand_total_fee_included),
     orderStatus: r.order_status,
     paymentStatus: r.payment_status,
     createdAt: r.created_at,
@@ -344,7 +344,7 @@ export async function GET(req: NextRequest) {
       fetchTrend(p, {
         from: "orders o",
         dateColumn: "o.created_at",
-        valueExpr: "COALESCE(SUM(o.total), 0)",
+        valueExpr: "COALESCE(SUM(o.grand_total_fee_included), 0)",
         where: ["o.payment_status = 'paid'"],
         range,
       }),

@@ -430,7 +430,7 @@ colourways, so its count is whatever RED + BLUE can still ship.
   script keeps every counter TTL in milliseconds (`PX`/`PEXPIRE`/`PTTL`, via
   `RateLimiter.windowTtlMs()`), and a rule with no Redis counts in a capped
   per-process bucket; `/api/auth/callback/credentials`,
-  `/api/auth/profile/update` and `/api/user/review-submit` are `closed` on
+  `/api/auth/profile/update-profile` and `/api/user/review-submit` are `closed` on
   purpose. Pinned by `npm run test:ratelimit`.
 - **1.100.121** — No hours, no rate, no price: `hourlyLabourRate` returns `null`
   instead of 0 when the salary or productive hours are empty, so a missing answer

@@ -6,6 +6,7 @@ import { auditLog } from "../../../../../../services/AuditLog.service";
 import type {
   OrderCancelRequestStatus,
   OrderStatus,
+  PaymentStatus,
 } from "../../../../../../types/Order/Order.types";
 import {
   apiError,
@@ -13,13 +14,17 @@ import {
 } from "../../../../../../utils/Api/apiResponse.util";
 import { requireAuth } from "../../../../../../utils/Auth/Auth.requireRole.util";
 import { generateULID } from "../../../../../../utils/generateULID.util";
-import { CANCEL_REQUEST_ORDER_STATUSES } from "../../../../../../utils/Order/orderStatus.util";
+import {
+  ACTIVE_ORDER_STATUSES,
+  CANCEL_REQUEST_ORDER_STATUSES,
+} from "../../../../../../utils/Order/orderStatus.util";
 import { getCurrentDateTime } from "../../../../../../utils/ValueFetcher/getDateTime.util";
 
 interface OwnOrderRow extends RowDataPacket {
   id: string;
   order_number: string;
   order_status: OrderStatus;
+  payment_status: PaymentStatus;
 }
 
 interface OpenRequestRow extends RowDataPacket {
@@ -41,17 +46,19 @@ function needsApproval(status: OrderStatus): boolean {
  *
  * @async
  * @function POST
- * @description One entry point for the shopper. A `pending` order is cancelled
- *              on the spot: its status becomes `cancelled` with `cancelled_at`
- *              and `updated_at`, any open cancellation request is closed as
- *              `approved`, and an `ORDER_CANCELLED` audit entry is written.
- *              An order the studio has already accepted (`accepted`,
+ * @description One entry point for the shopper. The gate is payment status:
+ *              an unpaid active order (`pending`, `accepted`,
  *              `crafting_in_progress`, `slight_delay`, `almost_done`, `shipped`)
- *              cannot be cancelled alone, so this stores one
- *              `order_cancel_requests` row as `pending` and leaves the order
- *              untouched; a manager approves or rejects it from the staff
- *              orders page. A shopper may hold one open request per order, and
- *              a rejected request ends the matter: they cannot ask again.
+ *              is cancelled on the spot: its status becomes `cancelled` with
+ *              `cancelled_at` and `updated_at`, its payment lock is cleared,
+ *              active `created`/`authorized` payment rows become `failed`, any
+ *              open cancellation request is closed as `approved`, and an
+ *              `ORDER_CANCELLED` audit entry is written. A paid order cannot be
+ *              cancelled alone, so this stores one `order_cancel_requests` row
+ *              as `pending` and leaves the order untouched; a manager approves
+ *              or rejects it from the staff orders page. A shopper may hold one
+ *              open request per order, and a rejected request ends the matter:
+ *              they cannot ask again.
  *
  * @param {NextRequest} req - The request with an optional JSON body
  * @param {Object} context - Next.js route context
@@ -60,18 +67,19 @@ function needsApproval(status: OrderStatus): boolean {
  * @body {string} [reason] - Why the shopper wants to cancel; at most 500
  *       characters. Only used for a started order.
  *
- * @returns {Promise<NextResponse>} For a pending order:
+ * @returns {Promise<NextResponse>} For an unpaid order:
  *          `{ ok: true, order: { id, orderNumber, orderStatus } }`.
- *          For a started order:
+ *          For a paid order:
  *          `{ ok: true, cancelRequest: { id, status, reason, requestedAt,
  *          decidedAt } }` with status 201. Both carry `Cache-Control: no-store`.
  *
  * @throws {400} `INVALID_INPUT` - Bad order id, or a reason over 500 characters
  * @throws {401} Unauthorized - No session, inactive account, or no session id
  * @throws {404} `NOT_FOUND` - No order with this id for this shopper
- * @throws {409} `ORDER_NOT_CANCELLABLE` - The order is not `pending` and not in
- *               a requestable status
- * @throws {409} `ORDER_NOT_REQUESTABLE` - The order is delivered or cancelled
+ * @throws {409} `ORDER_NOT_CANCELLABLE` - The order changed before the direct
+ *               cancel update landed
+ * @throws {409} `ORDER_NOT_REQUESTABLE` - The order is delivered, cancelled, or
+ *               paid and outside the requestable statuses
  * @throws {409} `REQUEST_ALREADY_OPEN` - A request is already waiting for an
  *               answer
  * @throws {409} `REQUEST_ALREADY_REJECTED` - The studio already said no
@@ -81,13 +89,15 @@ function needsApproval(status: OrderStatus): boolean {
  *   1. Run `requireAuth()` and read the trusted user id
  *   2. Validate the order id and the optional reason
  *   3. Read the order for this user; 404 when missing
- *   4. A `pending` order is cancelled on the spot, with its open requests
- *      closed as `approved`
- *   5. A requestable order stores one `order_cancel_requests` row as
- *      `pending`, refusing an open or a rejected one
- *   6. Anything else is refused
- *   7. Write the matching audit entry
- *   8. Return the new status or request
+ *   4. A delivered or cancelled order is refused
+ *   5. An unpaid order is cancelled on the spot: status `cancelled`, lock
+ *      cleared, active payment rows `failed`, open requests `approved`
+ *   6. A paid order in a requestable status stores one
+ *      `order_cancel_requests` row as `pending`, refusing an open or a rejected
+ *      one
+ *   7. Anything else is refused
+ *   8. Write the matching audit entry
+ *   9. Return the new status or request
  */
 export async function POST(
   req: NextRequest,
@@ -135,7 +145,7 @@ export async function POST(
     const pool = await getPool();
 
     const [orderRows] = await pool.query<OwnOrderRow[]>(
-      `SELECT id, order_number, order_status
+      `SELECT id, order_number, order_status, payment_status
          FROM orders
         WHERE id = ? AND user_id = ?
         LIMIT 1`,
@@ -147,36 +157,84 @@ export async function POST(
       return apiError(404, "NOT_FOUND", "Order not found");
     }
 
-    /* A pending order is cancelled on the spot. */
-    if (order.order_status === "pending") {
-      const now = getCurrentDateTime();
-
-      const [result] = await pool.execute(
-        `UPDATE orders
-            SET order_status = 'cancelled', cancelled_at = ?, updated_at = ?
-          WHERE id = ? AND user_id = ? AND order_status = 'pending'`,
-        [now, now, order.id, userId],
+    if (
+      !(ACTIVE_ORDER_STATUSES as readonly OrderStatus[]).includes(
+        order.order_status,
+      )
+    ) {
+      return apiError(
+        409,
+        "ORDER_NOT_REQUESTABLE",
+        "This order can no longer be cancelled",
       );
+    }
 
-      if ("affectedRows" in result && result.affectedRows === 0) {
-        return apiError(
-          409,
-          "ORDER_NOT_CANCELLABLE",
-          "Only a pending order can be cancelled",
-        );
-      }
+    /* Before payment, the shopper cancels the order directly. */
+    if (order.payment_status !== "paid") {
+      const conn = await pool.getConnection();
+      let cancelledAt = getCurrentDateTime();
 
-      /* Close any open cancellation request too, so a closed order never shows
-         a stale "waiting for the studio" note. */
       try {
-        await pool.execute(
+        await conn.beginTransaction();
+        cancelledAt = getCurrentDateTime();
+
+        const [result] = await conn.query(
+          `UPDATE orders
+              SET order_status = 'cancelled',
+                  cancelled_at = COALESCE(cancelled_at, ?),
+                  payment_lock_until = NULL,
+                  updated_at = ?
+            WHERE id = ? AND user_id = ?
+              AND order_status NOT IN ('delivered', 'cancelled')`,
+          [cancelledAt, cancelledAt, order.id, userId],
+        );
+
+        const affected =
+          typeof result === "object" &&
+          result !== null &&
+          "affectedRows" in result
+            ? Number((result as { affectedRows?: number }).affectedRows ?? 0)
+            : 0;
+
+        if (affected === 0) {
+          await conn.rollback();
+          return apiError(
+            409,
+            "ORDER_NOT_CANCELLABLE",
+            "This order can no longer be cancelled",
+          );
+        }
+
+        await conn.query(
+          `UPDATE payments
+              SET status = 'failed',
+                  failure_reason = 'Order cancelled by shopper',
+                  updated_at = ?
+            WHERE order_id = ?
+              AND gateway = 'razorpay'
+              AND status IN ('created', 'authorized')`,
+          [cancelledAt, order.id],
+        );
+
+        /* Close any open cancellation request too, so a closed order never shows
+           a stale "waiting for the studio" note. */
+        await conn.query(
           `UPDATE order_cancel_requests
               SET status = 'approved', decided_by = ?, decided_at = ?, updated_at = ?
             WHERE order_id = ? AND status = 'pending'`,
-          [userId, now, now, order.id],
+          [userId, cancelledAt, cancelledAt, order.id],
         );
-      } catch {
-        /* audit must never break the response */
+
+        await conn.commit();
+      } catch (err) {
+        try {
+          await conn.rollback();
+        } catch {
+          /* the transaction may already be closed */
+        }
+        throw err;
+      } finally {
+        conn.release();
       }
 
       try {
@@ -190,6 +248,7 @@ export async function POST(
             from: order.order_status,
             to: "cancelled",
             orderNumber: order.order_number,
+            paymentStatus: order.payment_status,
           },
         });
       } catch {
@@ -206,7 +265,7 @@ export async function POST(
       });
     }
 
-    /* A started order needs the studio's approval. */
+    /* A paid order needs the studio's approval. */
     if (needsApproval(order.order_status)) {
       const [requestRows] = await pool.query<OpenRequestRow[]>(
         `SELECT id, status
@@ -245,7 +304,7 @@ export async function POST(
       const requestId = generateULID("ocr");
       const now = getCurrentDateTime();
 
-      await pool.execute(
+      await pool.query(
         `INSERT INTO order_cancel_requests
                 (id, order_id, user_id, reason, status, created_at)
          VALUES (?, ?, ?, ?, 'pending', ?)`,

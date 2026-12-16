@@ -12,16 +12,22 @@ import {
   ChevronDown,
   CircleCheck,
   Clock,
+  Copy,
   Flower2,
   MapPin,
   Package,
   Phone,
   RefreshCw,
+  Search,
+  X,
 } from "lucide-react";
+import toast from "react-hot-toast";
 
 import StudioModal from "./StudioModal";
 import ConfirmDialog from "../../utils/ConfirmDialog";
 import OrderInvoiceButton from "../../utils/OrderInvoiceButton";
+import SearchCountdownButton from "../../utils/SearchCountdownButton";
+import { useDebouncedValue } from "../../utils/Hooks/useDebouncedValue";
 import CustomLoader from "../../CustomLoader";
 import PageWrapper from "../../utils/PageWrapper";
 import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
@@ -63,6 +69,22 @@ const RUN_STATUSES: readonly OrderStatus[] = [
 
 /** Statuses outside the numbered run. They show under Extra options, with no step. */
 const SIDE_STATUSES: readonly OrderStatus[] = ["slight_delay", "cancelled"];
+
+/** Matches an order by the shopper's name, email or phone only. */
+export function matchesOrderContact(order: OrderView, query: string): boolean {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return true;
+
+  const name = order.shipping.name.toLowerCase();
+  const email = order.shipping.email.toLowerCase();
+  const phone = order.shipping.phone.toLowerCase();
+  const haystack = `${name} ${email} ${phone}`;
+  if (haystack.includes(needle)) return true;
+
+  const compactNeedle = needle.replace(/[\s\-()+]/g, "");
+  const compactPhone = phone.replace(/[\s\-()+]/g, "");
+  return compactNeedle.length > 0 && compactPhone.includes(compactNeedle);
+}
 
 /* ------------------------------------------------------------------ */
 /*  One line                                                           */
@@ -149,28 +171,46 @@ function OrderItemRow({ item }: { item: OrderItemView }) {
 /*  One order card                                                     */
 /* ------------------------------------------------------------------ */
 
-function OrderCard({
+export function ManagerOrderCard({
   order,
+  mode = "orders",
   onOpenStatus,
   onDecideCancel,
+  onMarkRefunded,
+  refunding = false,
 }: {
   order: OrderView;
-  onOpenStatus: (order: OrderView) => void;
-  onDecideCancel: (
+  mode?: "orders" | "refunds";
+  onOpenStatus?: (order: OrderView) => void;
+  onDecideCancel?: (
     order: OrderView,
     decision: "approved" | "rejected",
   ) => void;
+  onMarkRefunded?: (order: OrderView) => void;
+  refunding?: boolean;
 }) {
   const t = useTranslations("dashboard.orders");
   const tm = useTranslations("manager.orders");
+  const tr = useTranslations("manager.cancellationRefunds");
+  const isRefundMode = mode === "refunds";
   const { shipping } = order;
-  const payable = Number((order.total + order.invoice.razorpay_fee).toFixed(2));
+  const payable = order.grandTotalFeeIncluded;
 
   /* A request can only be decided while the order is still in a requestable
      status. */
   const requestable = (
     CANCEL_REQUEST_ORDER_STATUSES as readonly OrderStatus[]
   ).includes(order.orderStatus);
+
+  async function copyUpiId() {
+    if (!order.upiId) return;
+    try {
+      await navigator.clipboard.writeText(order.upiId);
+      toast.success(tr("upiCopied"));
+    } catch {
+      toast.error(tr("upiCopyFailed"));
+    }
+  }
 
   const addressLines = [
     shipping.addressLine1,
@@ -244,57 +284,114 @@ function OrderCard({
           )}
 
           <div className="mt-3 space-y-1">
+            {!isRefundMode && (
+              <p className="flex flex-wrap items-center gap-2">
+                <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+                  {t("orderStatus")}:{" "}
+                </span>
+                <span
+                  className={`text-xs font-semibold ${ORDER_STATUS_TEXT_STYLES[order.orderStatus]}`}
+                >
+                  {t(`status.${order.orderStatus}`)}
+                </span>
+                {onOpenStatus && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenStatus(order)}
+                    aria-label={tm("changeStatus")}
+                    className="inline-flex cursor-pointer items-center gap-0.5 text-[10px] font-semibold text-rose-600 transition-colors hover:text-rose-700"
+                  >
+                    {tm("changeStatus")}
+                    <ChevronDown className="h-3 w-3" aria-hidden />
+                  </button>
+                )}
+              </p>
+            )}
             <p className="flex flex-wrap items-center gap-2">
               <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
-                {t("orderStatus")}:{" "}
+                {isRefundMode ? tr("refundStatus") : t("orderPayment")}:{" "}
               </span>
-              <span
-                className={`text-xs font-semibold ${ORDER_STATUS_TEXT_STYLES[order.orderStatus]}`}
-              >
-                {t(`status.${order.orderStatus}`)}
-              </span>
-              <button
-                type="button"
-                onClick={() => onOpenStatus(order)}
-                aria-label={tm("changeStatus")}
-                className="inline-flex cursor-pointer items-center gap-0.5 text-[10px] font-semibold text-rose-600 transition-colors hover:text-rose-700"
-              >
-                {tm("changeStatus")}
-                <ChevronDown className="h-3 w-3" aria-hidden />
-              </button>
+              {isRefundMode ? (
+                <span
+                  className={`text-xs font-semibold ${
+                    order.paymentStatus === "refunded"
+                      ? ORDER_STATUS_TEXT_STYLES.accepted
+                      : "text-amber-600"
+                  }`}
+                >
+                  {order.paymentStatus === "refunded"
+                    ? tr("complete")
+                    : tr("pending")}
+                </span>
+              ) : (
+                <span
+                  className={`text-xs font-semibold ${
+                    order.paymentStatus === "paid"
+                      ? ORDER_STATUS_TEXT_STYLES.accepted
+                      : "text-stone-700"
+                  }`}
+                >
+                  {t(`payment.${order.paymentStatus}`)}
+                </span>
+              )}
             </p>
+            {!isRefundMode && order.paidAt && (
+              <p className="flex flex-wrap items-center gap-2">
+                <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+                  {t("paymentDoneAt")}:{" "}
+                </span>
+                <span className="text-xs font-semibold text-stone-700">
+                  {formatDateTime(order.paidAt, { format: "long" })}
+                </span>
+              </p>
+            )}
             <p className="flex flex-wrap items-center gap-2">
               <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
-                {t("orderPayment")}:{" "}
-              </span>
-              <span
-                className={`text-xs font-semibold ${
-                  order.paymentStatus === "paid"
-                    ? ORDER_STATUS_TEXT_STYLES.accepted
-                    : "text-stone-700"
-                }`}
-              >
-                {t(`payment.${order.paymentStatus}`)}
-              </span>
-            </p>
-            <p className="flex flex-wrap items-center gap-2">
-              <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
-                {t("totalAmount")}:{" "}
+                {isRefundMode ? tr("refundAmount") : t("totalAmount")}:{" "}
               </span>
               <span className="text-xs font-semibold tabular-nums text-stone-700">
-                {formatCurrency(payable)}
+                {formatCurrency(
+                  isRefundMode ? order.totalBeforeFee : payable,
+                )}
               </span>
             </p>
 
-            <div className="pt-1.5">
-              <OrderInvoiceButton order={order} />
+            {isRefundMode && (
+              <p className="flex flex-wrap items-center gap-2">
+                <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+                  UPI ID:{" "}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void copyUpiId()}
+                  disabled={!order.upiId}
+                  className="inline-flex cursor-pointer items-center gap-1 font-mono text-xs font-semibold text-stone-700 transition-colors hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {order.upiId || "—"}
+                  <Copy className="h-3.5 w-3.5" aria-hidden />
+                </button>
+              </p>
+            )}
+
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              {isRefundMode && order.paymentStatus !== "refunded" && (
+                <button
+                  type="button"
+                  onClick={() => onMarkRefunded?.(order)}
+                  disabled={refunding}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-green-600 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-sm shadow-green-600/25 transition-colors hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {refunding ? tr("marking") : tr("refundedButton")}
+                </button>
+              )}
+              <OrderInvoiceButton order={order} showRawResponse />
             </div>
           </div>
         </div>
       </div>
 
       {/* The shopper asked to cancel a started order: one answer closes it. */}
-      {order.cancelRequest?.status === "pending" && (
+      {!isRefundMode && order.cancelRequest?.status === "pending" && (
         <div className="border-t border-stone-200 bg-white px-4 py-3 sm:px-5">
           <p className="flex items-center gap-1.5 text-[11px] font-semibold text-rose-600">
             <Clock className="h-3.5 w-3.5" aria-hidden />
@@ -323,14 +420,14 @@ function OrderCard({
             <div className="mt-2 flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => onDecideCancel(order, "approved")}
+              onClick={() => onDecideCancel?.(order, "approved")}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-rose-500 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600"
             >
               {tm("approveCancel")}
             </button>
             <button
               type="button"
-              onClick={() => onDecideCancel(order, "rejected")}
+              onClick={() => onDecideCancel?.(order, "rejected")}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-stone-600 transition-colors hover:bg-stone-50"
             >
               {tm("rejectCancel")}
@@ -564,6 +661,10 @@ export default function ManagerOrdersClient() {
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(searchInput);
+
   const [statusOrder, setStatusOrder] = useState<OrderView | null>(null);
   const [savingStatus, setSavingStatus] = useState<OrderStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
@@ -572,6 +673,7 @@ export default function ManagerOrdersClient() {
   const [decision, setDecision] = useState<"approved" | "rejected" | null>(
     null,
   );
+  const [refundOrder, setRefundOrder] = useState<OrderView | null>(null);
   const [deciding, setDeciding] = useState(false);
   const [decisionError, setDecisionError] = useState<string | null>(null);
 
@@ -611,6 +713,7 @@ export default function ManagerOrdersClient() {
   async function answerCancelRequest(
     order: OrderView,
     answer: "approved" | "rejected",
+    refund?: boolean,
   ) {
     setDeciding(true);
     setDecisionError(null);
@@ -624,38 +727,62 @@ export default function ManagerOrdersClient() {
           status: "approved" | "rejected";
           decidedAt: string | null;
         };
+        orderRefunded?: boolean;
       }>(`/api/manager/orders/${order.id}/cancel-request`, {
         decision: answer,
+        ...(answer === "approved" ? { refund: refund === true } : {}),
       });
 
-      setOrders((prev) =>
-        prev.map((item) =>
-          item.id === order.id
-            ? {
-                ...item,
-                orderStatus: data.order.orderStatus,
-                cancelRequest: item.cancelRequest
-                  ? {
-                      ...item.cancelRequest,
-                      status: data.cancelRequest.status,
-                      decidedAt: data.cancelRequest.decidedAt,
-                    }
-                  : null,
-              }
-            : item,
-        ),
-      );
+      if (answer === "approved" && data.orderRefunded) {
+        setOrders((prev) => prev.filter((item) => item.id !== order.id));
+      } else {
+        setOrders((prev) =>
+          prev.map((item) =>
+            item.id === order.id
+              ? {
+                  ...item,
+                  orderStatus: data.order.orderStatus,
+                  cancelRequest: item.cancelRequest
+                    ? {
+                        ...item.cancelRequest,
+                        status: data.cancelRequest.status,
+                        decidedAt: data.cancelRequest.decidedAt,
+                      }
+                    : null,
+                }
+              : item,
+          ),
+        );
+      }
 
       setDecisionOrder(null);
       setDecision(null);
+      setRefundOrder(null);
     } catch (err) {
       setDecisionOrder(null);
       setDecision(null);
+      setRefundOrder(null);
       setDecisionError(getApiErrorMessage(err, tm("decisionFailed")));
     } finally {
       setDeciding(false);
     }
   }
+
+  useEffect(() => {
+    const apply = () => setSearch(debouncedSearch.trim());
+    apply();
+  }, [debouncedSearch]);
+
+  const runSearch = () => {
+    setSearch(searchInput.trim());
+  };
+
+  const hasActiveFilters = searchInput.length > 0;
+
+  const resetFilters = () => {
+    setSearchInput("");
+    setSearch("");
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -690,6 +817,34 @@ export default function ManagerOrdersClient() {
     };
   }, [reloadKey, router, tm]);
 
+  const isSearching = search.trim().length > 0;
+  const matchingOrders = isSearching
+    ? orders.filter((order) => matchesOrderContact(order, search))
+    : [];
+  const otherOrders = isSearching
+    ? orders.filter((order) => !matchesOrderContact(order, search))
+    : [];
+
+  const renderOrderCard = (order: OrderView) => (
+    <ManagerOrderCard
+      key={order.id}
+      order={order}
+      onOpenStatus={(picked) => {
+        setStatusError(null);
+        setStatusOrder(picked);
+      }}
+      onDecideCancel={(picked, answer) => {
+        setDecisionError(null);
+        if (answer === "approved") {
+          setRefundOrder(picked);
+        } else {
+          setDecision("rejected");
+          setDecisionOrder(picked);
+        }
+      }}
+    />
+  );
+
   return (
     <PageWrapper variant="content" position="fixed">
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
@@ -720,6 +875,60 @@ export default function ManagerOrdersClient() {
 
         <SectionDivider className="my-6" size={11} />
 
+        <div className="mt-5 rounded-2xl border border-white/60 backdrop-blur-sm sm:rounded-3xl">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                runSearch();
+              }}
+              className="relative flex-1"
+            >
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
+              <input
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
+                placeholder={tm("searchPlaceholder")}
+                aria-label={tm("searchAria")}
+                className="w-full rounded-xl border border-stone-200 bg-white py-2 pr-20 pl-9 text-xs text-stone-900 placeholder:text-stone-400 transition-colors focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300"
+              />
+              {searchInput && (
+                <button
+                  type="button"
+                  onClick={() => setSearchInput("")}
+                  aria-label={tm("clearSearch")}
+                  className="absolute top-1/2 right-10 -translate-y-1/2 cursor-pointer rounded p-1 text-stone-400 hover:bg-rose-50 hover:text-rose-600"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+              <SearchCountdownButton
+                value={searchInput}
+                active={
+                  searchInput.trim().length > 0 && searchInput.trim() !== search
+                }
+                onComplete={runSearch}
+                label={tm("searchAria")}
+                title={tm("searchTitle")}
+                size={14}
+                className="absolute top-1/2 right-2 -translate-y-1/2"
+              />
+            </form>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="cursor-pointer rounded-xl border border-rose-200/70 bg-rose-50/60 px-2.5 py-2 text-xs font-semibold text-rose-600 backdrop-blur-sm transition-colors hover:border-rose-300 hover:bg-rose-100"
+              >
+                {tm("clearFilters")}
+              </button>
+            )}
+          </div>
+        </div>
+
+        <SectionDivider className="my-6" size={11} />
+
         {decisionError && (
           <p className="mb-4 flex items-start gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
             <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
@@ -743,24 +952,28 @@ export default function ManagerOrdersClient() {
           </div>
         ) : orders.length === 0 ? (
           <EmptyState />
+        ) : isSearching ? (
+          <>
+            {matchingOrders.length > 0 ? (
+              <div className="space-y-4">
+                {matchingOrders.map(renderOrderCard)}
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 bg-white/70 px-6 py-10 text-center backdrop-blur-sm sm:rounded-3xl">
+                <p className="text-sm text-stone-600">{tm("noMatches")}</p>
+              </div>
+            )}
+            {otherOrders.length > 0 && (
+              <>
+                <SectionDivider className="my-6" size={11} />
+                <div className="space-y-4">
+                  {otherOrders.map(renderOrderCard)}
+                </div>
+              </>
+            )}
+          </>
         ) : (
-          <div className="space-y-4">
-            {orders.map((order) => (
-              <OrderCard
-                key={order.id}
-                order={order}
-                onOpenStatus={(picked) => {
-                  setStatusError(null);
-                  setStatusOrder(picked);
-                }}
-                onDecideCancel={(picked, answer) => {
-                  setDecisionError(null);
-                  setDecision(answer);
-                  setDecisionOrder(picked);
-                }}
-              />
-            ))}
-          </div>
+          <div className="space-y-4">{orders.map(renderOrderCard)}</div>
         )}
 
         <StatusPickerModal
@@ -809,6 +1022,61 @@ export default function ManagerOrdersClient() {
             setDecision(null);
           }}
         />
+
+        <StudioModal
+          open={refundOrder !== null}
+          busy={deciding}
+          onClose={() => {
+            if (deciding) return;
+            setRefundOrder(null);
+          }}
+          title={tm("refundChoiceTitle")}
+          subtitle={
+            refundOrder
+              ? tm("refundChoiceBody", { orderNumber: refundOrder.orderNumber })
+              : undefined
+          }
+          footer={
+            <>
+              <button
+                type="button"
+                onClick={() => setRefundOrder(null)}
+                disabled={deciding}
+                className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-2 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {tm("cancelDecision")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (refundOrder) {
+                    void answerCancelRequest(refundOrder, "approved", false);
+                  }
+                }}
+                disabled={deciding}
+                className="cursor-pointer rounded-full border border-rose-200 bg-white px-4 py-2 text-xs font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {tm("cancelWithoutRefund")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (refundOrder) {
+                    void answerCancelRequest(refundOrder, "approved", true);
+                  }
+                }}
+                disabled={deciding}
+                className="cursor-pointer rounded-full bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {tm("refundUser")}
+              </button>
+            </>
+          }
+        >
+          <p className="text-xs leading-relaxed text-stone-600">
+            {tm("refundChoiceNote")}
+          </p>
+        </StudioModal>
       </div>
     </PageWrapper>
   );

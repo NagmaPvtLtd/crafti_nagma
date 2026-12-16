@@ -44,6 +44,7 @@ type EditFormState = {
   postal_code: string;
   company_name: string;
   gstin: string;
+  upi_id: string;
   currentPassword: string;
   newPassword: string;
   confirmPassword: string;
@@ -268,6 +269,7 @@ function ViewMode({ profile }: { profile: ProfileResponse }) {
             ) : null
           }
         />
+        <Row label={t("upiId")} value={profile.upi_id} />
       </Group>
 
       <Group title={t("groupShipping")}>
@@ -319,6 +321,7 @@ function EditForm({
     postal_code: profile.postal_code,
     company_name: profile.company_name,
     gstin: profile.gstin,
+    upi_id: profile.upi_id,
     currentPassword: "",
     newPassword: "",
     confirmPassword: "",
@@ -370,7 +373,7 @@ function EditForm({
     setSaving(true);
 
     try {
-      const res = await axios.post("/api/auth/profile/update", form, {
+      const res = await axios.post("/api/auth/profile/update-profile", form, {
         headers: { "Content-Type": "application/json" },
       });
       if (res.data?.ok) {
@@ -458,6 +461,17 @@ function EditForm({
             placeholder="123456"
             className="pl-10"
             invalid={Boolean(errors.phone)}
+          />
+        </Field>
+
+        <Field label={t("upiId")} hint={t("upiIdHint")} error={errors.upi_id}>
+          <TextInput
+            value={form.upi_id}
+            onChange={(e) => set("upi_id", e.target.value)}
+            autoComplete="off"
+            maxLength={100}
+            placeholder="name@bank"
+            invalid={Boolean(errors.upi_id)}
           />
         </Field>
       </Section>
