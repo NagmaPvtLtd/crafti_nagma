@@ -188,7 +188,7 @@ export async function loadVariantImpacts(
               WHERE oi.variant_id = v.id AND ${ACTIVE_ORDER_SQL}) AS active_order_items,
             (SELECT COUNT(*) FROM order_items oi
               JOIN orders o ON o.id = oi.order_id
-              WHERE oi.variant_id = v.id AND o.order_status IN ('delivered', 'cancelled')) AS finished_order_items,
+              WHERE oi.variant_id = v.id AND o.order_status IN ('delivered', 'cancelled', 'rejected')) AS finished_order_items,
             (SELECT COUNT(*) FROM product_reviews pr
               WHERE pr.variant_id = v.id) AS reviews
        FROM product_variants v
@@ -431,7 +431,7 @@ export async function planProductDelete(
     autoDisableVariantIds: [],
     blocked,
     blockedReason: blocked
-      ? `${activeOrderItems} order item${activeOrderItems === 1 ? "" : "s"} still belong to an order that is not delivered or cancelled. Delete is allowed only after every order is finished.`
+      ? `${activeOrderItems} order item${activeOrderItems === 1 ? "" : "s"} still belong to an order that is not delivered, cancelled, or rejected. Delete is allowed only after every order is finished.`
       : null,
   };
 }
@@ -478,7 +478,7 @@ export async function planVariantDelete(
     autoDisableVariantIds,
     blocked,
     blockedReason: blocked
-      ? `This variant appears in ${variant.activeOrderItems} order item${variant.activeOrderItems === 1 ? "" : "s"} whose order is not delivered or cancelled. Delete is allowed only after those orders are finished.`
+      ? `This variant appears in ${variant.activeOrderItems} order item${variant.activeOrderItems === 1 ? "" : "s"} whose order is not delivered, cancelled, or rejected. Delete is allowed only after those orders are finished.`
       : null,
   };
 }
@@ -653,7 +653,7 @@ export async function planVariantRecreate(
     autoDisableVariantIds: [],
     blocked,
     blockedReason: blocked
-      ? `${count} order item${count === 1 ? "" : "s"} on the current versions ${count === 1 ? "is" : "are"} still in progress. Recreating is allowed only after those orders are delivered or cancelled.`
+      ? `${count} order item${count === 1 ? "" : "s"} on the current versions ${count === 1 ? "is" : "are"} still in progress. Recreating is allowed only after those orders are delivered, cancelled, or rejected.`
       : null,
   };
 }

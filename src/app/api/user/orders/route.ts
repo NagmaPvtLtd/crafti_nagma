@@ -2,6 +2,7 @@ import type { RowDataPacket } from "mysql2/promise";
 
 import { getPool } from "../../../../lib/Database/main.db";
 import { auditLog } from "../../../../services/AuditLog.service";
+import { notificationService } from "../../../../services/Notification.service";
 import { setting } from "../../../../services/Setting.service";
 import type { PlaceOrderResponse } from "../../../../types/Order/Order.types";
 import { apiError, noStore } from "../../../../utils/Api/apiResponse.util";
@@ -43,7 +44,9 @@ import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.u
  *              payment), so placement does not change `product_variants.stock`.
  *              The Razorpay fee is 2% of `items_sub_total` plus 18% GST, stored
  *              on `orders.razorpay_fee`; `grand_total_fee_included` is the
- *              amount the shopper pays.
+ *              amount the shopper pays. After commit it writes an audit row and
+ *              creates an `order_placed` in-app notification for the manager
+ *              role; both failures are logged and never fail the order.
  *
  * @returns {Promise<NextResponse>} `no-store` JSON response with:
  *   - ok: always `true`
@@ -78,8 +81,10 @@ import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.u
  *   15. Delete the cart lines and bump `carts.updated_at` with `touchCart()`
  *   16. Commit
  *   17. Write an ORDER_CREATED / ORDER audit row, swallowing any audit error
- *   18. Return 201 `no-store` response with the order id, number and grand total
- *   19. Roll back and release the connection on error
+ *   18. Create the `order_placed` notification for active manager/admin/super_admin
+ *       accounts in a try/catch
+ *   19. Return 201 `no-store` response with the order id, number and grand total
+ *   20. Roll back and release the connection on error
  */
 export async function POST() {
   const guard = await requireAuth({ label: "POST /api/user/orders" });
@@ -312,6 +317,29 @@ export async function POST() {
       });
     } catch {
       /* audit must never break the response */
+    }
+
+    try {
+      const customerName = [profile.first_name, profile.last_name]
+        .filter(Boolean)
+        .join(" ");
+      await notificationService.create(pool, {
+        audience: { role: "manager" },
+        type: "order_placed",
+        title: "New order placed",
+        body: `${customerName || "A customer"} placed order ${orderNumber}.`,
+        link: "/manager/orders",
+        metadata: {
+          orderId,
+          orderNumber,
+          customerId: userId,
+          itemCount: snapshots.length,
+          grandTotalFeeIncluded,
+        },
+      });
+    } catch (err) {
+      /* a notification failure must never break the order response */
+      console.error("[ORDERS - POST] notification failed:", err);
     }
 
     const payload: PlaceOrderResponse = {

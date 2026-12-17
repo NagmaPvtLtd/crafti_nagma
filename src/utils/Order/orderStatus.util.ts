@@ -28,14 +28,18 @@ export const CANCEL_REQUEST_ORDER_STATUSES = [
  * Orders that will never need another fulfilment step. Their line items are
  * finished history, so the product/variant link may be cleared safely.
  */
-export const FINISHED_ORDER_STATUSES = ["delivered", "cancelled"] as const;
+export const FINISHED_ORDER_STATUSES = [
+  "delivered",
+  "cancelled",
+  "rejected",
+] as const;
 
 export type ActiveOrderStatus = (typeof ACTIVE_ORDER_STATUSES)[number];
 export type FinishedOrderStatus = (typeof FINISHED_ORDER_STATUSES)[number];
 export type OrderLifecycleStatus = ActiveOrderStatus | FinishedOrderStatus;
 
 /** SQL fragment for "order still in flight". Keep in sync with the lists above. */
-export const ACTIVE_ORDER_SQL = `o.order_status NOT IN ('delivered', 'cancelled')`;
+export const ACTIVE_ORDER_SQL = `o.order_status NOT IN ('delivered', 'cancelled', 'rejected')`;
 
 import type { StaticImageData } from "next/image";
 
@@ -54,7 +58,8 @@ import type { OrderStatus } from "../../types/Order/Order.types";
  *
  * Shared by the shopper and the manager order pages, so the same status always
  * reads the same colour in both places. Pending stays amber, the working run is
- * blue, the happy end is green, a delay is stone and a cancellation is red.
+ * blue, the happy end is green, a delay is stone and a cancellation or rejection
+ * is red.
  */
 export const ORDER_STATUS_TEXT_STYLES: Record<OrderStatus, string> = {
   pending: "text-amber-600",
@@ -65,15 +70,16 @@ export const ORDER_STATUS_TEXT_STYLES: Record<OrderStatus, string> = {
   shipped: "text-blue-600",
   delivered: "text-green-600",
   cancelled: "text-red-600",
+  rejected: "text-red-600",
 };
 
 /**
  * One status, its place in the lifecycle and its picture.
  *
  * `step` follows the photo name (`1pending`, `2accepted`, …), so the array
- * order and the file names always agree. `delivered` ends the run, and
- * `cancelled` is the side exit — it gets the last number only because its
- * photo is `8cancelled.png`.
+ * order and the file names always agree. `delivered` ends the run. `cancelled`
+ * (shopper side) and `rejected` (manager side) are the side exits — both use
+ * the last number because their shared photo is `8cancelled.png`.
  */
 export type OrderStatusInfo = {
   status: OrderLifecycleStatus;
@@ -91,6 +97,7 @@ export const ORDER_STATUSES: readonly OrderStatusInfo[] = [
   { status: "shipped", step: 6, image: shippedImage },
   { status: "delivered", step: 7, image: deliveredImage },
   { status: "cancelled", step: 8, image: cancelledImage },
+  { status: "rejected", step: 8, image: cancelledImage },
 ];
 
 /** The picture for one status, looked up in `ORDER_STATUSES`. */

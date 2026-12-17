@@ -3,9 +3,11 @@ import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 
 import { getPool } from "../../../../../../lib/Database/main.db";
 import { auditLog } from "../../../../../../services/AuditLog.service";
+import { notificationService } from "../../../../../../services/Notification.service";
 import type {
   OrderCancelRequestStatus,
   OrderStatus,
+  PaymentStatus,
 } from "../../../../../../types/Order/Order.types";
 import {
   apiError,
@@ -19,7 +21,9 @@ import { CANCEL_REQUEST_ORDER_STATUSES } from "../../../../../../utils/Order/ord
 interface OrderRow extends RowDataPacket {
   id: string;
   order_number: string;
+  user_id: string | null;
   order_status: OrderStatus;
+  payment_status: PaymentStatus;
   cancelled_at: string | null;
 }
 
@@ -41,13 +45,19 @@ function isDecision(value: unknown): value is Decision {
  * @async
  * @function PATCH
  * @description Behind the manager guard. `approved` cancels the order in the
- *              same transaction: the request row becomes `approved` and
- *              `orders.order_status` becomes `cancelled` with `cancelled_at`
- *              and `updated_at`. `rejected` only closes the request; the order
- *              keeps its status, and the shopper may not ask again for it.
- *              A rejection is written after the order was read, so a stale
- *              decision on an order that is already cancelled or delivered is
- *              refused.
+ *              same transaction as a manager-side cancellation: the request row
+ *              becomes `approved` and `orders.order_status` becomes `rejected`
+ *              with `cancelled_at` and `updated_at` (`cancelled` is reserved
+ *              for the shopper's direct cancel). `rejected` only closes the
+ *              request; the order keeps its status, and the shopper may not ask
+ *              again for it. A rejection is written after the order was read, so
+ *              a stale decision on an order that is already delivered,
+ *              cancelled, or rejected is refused. Approval with `refund: true`
+ *              on an order that was never paid is refused with 409
+ *              `ORDER_NOT_PAID`. After commit, it writes an
+ *              `ORDER_CANCEL_APPROVED` / `ORDER_CANCEL_REJECTED` audit row and
+ *              an in-app notification to the shopper; both failures are logged
+ *              and never fail the response.
  *
  * @param {NextRequest} req - The request with a JSON body
  * @param {Object} context - Next.js route context
@@ -57,9 +67,11 @@ function isDecision(value: unknown): value is Decision {
  * @body {boolean} [refund] - Required when approved: `true` marks the order for
  *       a manual UPI refund (`order_refunded = TRUE`), `false` cancels without a refund
  *
- * @returns {Promise<NextResponse>} `{ ok: true, order: { id, orderNumber,
- *          orderStatus }, cancelRequest: { id, status, decidedAt },
- *          orderRefunded }` with `Cache-Control: no-store`
+ * @returns {Promise<NextResponse>} JSON response with:
+ *   - ok: always `true`
+ *   - order: `id`, `orderNumber` and the new `orderStatus`
+ *   - cancelRequest: `id`, `status` and `decidedAt`
+ *   - orderRefunded: whether the order was marked for a manual refund
  *
  * @throws {400} Validation failed - Bad order id, a decision outside the two values,
  *               or an approval without `refund` true/false
@@ -67,17 +79,33 @@ function isDecision(value: unknown): value is Decision {
  * @throws {403} Forbidden - Role below manager
  * @throws {404} `NOT_FOUND` - No such order
  * @throws {409} `NO_PENDING_REQUEST` - The order has no cancellation request waiting
- * @throws {409} `ORDER_FINISHED` - The order is already delivered or cancelled
+ * @throws {409} `ORDER_FINISHED` - The order is already delivered, cancelled,
+ *               or rejected
+ * @throws {409} `ORDER_NOT_PAID` - Approval asked for a refund on an order that
+ *               was never paid
+ * @throws {409} `ORDER_NOT_REQUESTABLE` - The order status is no longer one that
+ *               can hold a cancellation request
  * @throws {500} `SERVER_ERROR` - Database failure while writing
  *
  * @description Workflow:
  *   1. Run `requireManager()`
- *   2. Validate the order id and the decision
- *   3. Read the order and its pending request; 404 / 409 when either is missing
- *   4. Refuse an order that is already delivered or cancelled
- *   5. In one transaction: close the request, and cancel the order when approved
- *   6. Write the audit entry
- *   7. Return the new order status and request status
+ *   2. Validate the order id (10–40 chars), `decision` (`approved`/`rejected`)
+ *      and the boolean `refund` when approved
+ *   3. Initialize the database pool and take a connection
+ *   4. Read the order; answer 404 when missing
+ *   5. Refuse an order that is already delivered, cancelled, or rejected
+ *   6. Refuse `refund: true` when the order is not paid
+ *   7. Refuse a status outside `CANCEL_REQUEST_ORDER_STATUSES`
+ *   8. Read the newest pending `order_cancel_requests` row; 409 when none
+ *   9. Begin a transaction, read the current UTC timestamp and the manager id
+ *   10. Update the request row to `decision` with `decided_by`, `decided_at` and `updated_at`
+ *   11. When approved, call `cancelOrder()`: set `orders.order_status = 'rejected'`,
+ *       `cancelled_at`, `order_refunded`, clear the payment lock and set `updated_at`
+ *   12. Commit; write the `ORDER_CANCEL_APPROVED` / `ORDER_CANCEL_REJECTED` audit row in a try/catch
+ *   13. Create the shopper notification (`cancel_request_approved` or
+ *       `cancel_request_rejected`) in a try/catch
+ *   14. Return 200 `no-store` with the order, request and refund flag; roll back on error
+ *       and release the connection in `finally`
  */
 export async function PATCH(
   req: NextRequest,
@@ -118,7 +146,7 @@ export async function PATCH(
 
     try {
       const [orderRows] = await conn.query<OrderRow[]>(
-        `SELECT id, order_number, order_status, cancelled_at
+        `SELECT id, order_number, user_id, order_status, payment_status, cancelled_at
            FROM orders
           WHERE id = ?
           LIMIT 1`,
@@ -132,12 +160,26 @@ export async function PATCH(
 
       if (
         order.order_status === "cancelled" ||
-        order.order_status === "delivered"
+        order.order_status === "delivered" ||
+        order.order_status === "rejected"
       ) {
         return apiError(
           409,
           "ORDER_FINISHED",
           "This order is already closed",
+        );
+      }
+
+      /* An unpaid order has nothing to refund; approving it closes it as-is. */
+      if (
+        decision === "approved" &&
+        refund === true &&
+        order.payment_status !== "paid"
+      ) {
+        return apiError(
+          409,
+          "ORDER_NOT_PAID",
+          "This order was not paid, so there is nothing to refund",
         );
       }
 
@@ -180,7 +222,7 @@ export async function PATCH(
         const now = getCurrentDateTime();
         const decidedBy = guard.session.user.id ?? null;
 
-        await conn.execute(
+        await conn.query(
           `UPDATE order_cancel_requests
               SET status = ?, decided_by = ?, decided_at = ?, updated_at = ?
             WHERE id = ? AND status = 'pending'`,
@@ -192,7 +234,7 @@ export async function PATCH(
 
         if (decision === "approved") {
           await cancelOrder(conn, order, now, markRefund);
-          orderStatus = "cancelled";
+          orderStatus = "rejected";
         }
 
         await conn.commit();
@@ -220,6 +262,40 @@ export async function PATCH(
           });
         } catch {
           /* audit must never break the response */
+        }
+
+        /* The shopper who asked receives the decision. */
+        if (order.user_id) {
+          const approved = decision === "approved";
+          try {
+            await notificationService.create(pool, {
+              audience: { userId: order.user_id },
+              type: approved
+                ? "cancel_request_approved"
+                : "cancel_request_rejected",
+              title: approved
+                ? "Cancellation approved"
+                : "Cancellation request declined",
+              body: approved
+                ? markRefund
+                  ? `Order ${order.order_number} was cancelled. Your refund will be processed.`
+                  : `Order ${order.order_number} was cancelled without a refund.`
+                : `Your cancellation request for order ${order.order_number} was declined.`,
+              link: "/dashboard/orders",
+              metadata: {
+                orderId: order.id,
+                orderNumber: order.order_number,
+                decision,
+                refund: markRefund,
+              },
+            });
+          } catch (err) {
+            /* a notification failure must never break the decision response */
+            console.error(
+              "[MANAGER ORDER CANCEL REQUEST - PATCH] notification failed:",
+              err,
+            );
+          }
         }
 
         return noStore({
@@ -254,11 +330,12 @@ export async function PATCH(
 }
 
 /**
- * Moves one order to `cancelled`.
+ * Moves one order to `rejected` — the manager-side cancellation status.
  *
  * @param {PoolConnection} conn - The open transaction
  * @param {OrderRow} order - The order as it was read
  * @param {string} now - Timestamp for `updated_at`
+ * @param {boolean} markRefund - Whether the order moves to the refund page
  * @returns {Promise<void>}
  */
 async function cancelOrder(
@@ -269,7 +346,7 @@ async function cancelOrder(
 ): Promise<void> {
   await conn.query(
     `UPDATE orders
-        SET order_status = 'cancelled',
+        SET order_status = 'rejected',
             cancelled_at = ?,
             order_refunded = ?,
             payment_lock_until = NULL,

@@ -36,7 +36,7 @@ export interface ImpactVariant {
   orderItems: number;
   /** Items whose order is still in flight; they block a hard delete. */
   activeOrderItems: number;
-  /** Items on delivered or cancelled orders; their snapshot is safe to keep. */
+  /** Items on delivered, cancelled, or rejected orders; their snapshot is safe to keep. */
   finishedOrderItems: number;
   reviews: number;
 }

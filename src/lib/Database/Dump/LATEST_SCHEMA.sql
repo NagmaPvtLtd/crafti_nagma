@@ -345,7 +345,8 @@ CREATE TABLE imagekit_files (
         'product_variant_image',
         'category_thumbnail',
         'discount_picture',
-        'customer_review_photo'
+        'customer_review_photo',
+        'order_invoice_pdf'
     ) DEFAULT NULL,
     file_name VARCHAR(255) DEFAULT NULL,
     alt_text VARCHAR(255) DEFAULT NULL,
@@ -359,6 +360,7 @@ CREATE TABLE imagekit_files (
         entity_type = 'product_variant'
         OR entity_type = 'product'
         OR entity_type = 'product_review'
+        OR entity_type = 'order'
     ),
     CONSTRAINT chk_imagekit_files_file_purpose_variant CHECK (
         (file_purpose IS NULL)
@@ -370,6 +372,11 @@ CREATE TABLE imagekit_files (
         OR (
             file_purpose = 'customer_review_photo'
             AND entity_type = 'product_review'
+            AND entity_id <> ''
+        )
+        OR (
+            file_purpose = 'order_invoice_pdf'
+            AND entity_type = 'order'
             AND entity_id <> ''
         )
     ),
@@ -447,7 +454,8 @@ CREATE TABLE orders (
         'almost_done',
         'shipped',
         'delivered',
-        'cancelled'
+        'cancelled',
+        'rejected'
     ) DEFAULT 'pending',
     payment_status ENUM('pending', 'paid', 'failed', 'refunded') DEFAULT 'pending',
     payment_lock_until DATETIME DEFAULT NULL,
@@ -727,4 +735,21 @@ CREATE TABLE job_queue (
     KEY idx_job_queue_status_run (status, run_at),
     KEY idx_job_queue_status_locked (status, locked_at),
     KEY idx_job_queue_type (job_type)
+);
+-- ===========================================================
+-- Notifications (one row per recipient)
+-- ===========================================================
+CREATE TABLE notifications (
+    id CHAR(40) NOT NULL PRIMARY KEY,
+    user_id CHAR(40) NOT NULL,
+    type VARCHAR(50) NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    body VARCHAR(500) NOT NULL,
+    link VARCHAR(255) DEFAULT NULL,
+    metadata JSON DEFAULT NULL,
+    read_at DATETIME DEFAULT NULL,
+    created_at DATETIME NOT NULL,
+    KEY idx_notifications_user_created (user_id, created_at),
+    KEY idx_notifications_user_read (user_id, read_at),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );

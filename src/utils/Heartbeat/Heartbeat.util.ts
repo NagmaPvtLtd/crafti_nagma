@@ -1,4 +1,5 @@
 import { getPool } from "../../lib/Database/main.db";
+import JobQueueCheckJobs from "../../lib/JobQueue/JobQueue.checkJobs";
 import { getRedis } from "../../lib/Redis/redis.config";
 import { RedisKeyService } from "../../services/RedisKey.service";
 import { HeartbeatResponseDTO } from "../../types/Heartbeat.types";
@@ -66,6 +67,15 @@ export async function runHeartbeat(): Promise<HeartbeatResponseDTO> {
     await redis.set(redis_key, new Date().toISOString(), {
       ex: redis_ttl,
     });
+
+    /* One worker pass on each heartbeat, so a pending job left behind by a
+       visitor's earlier request is picked up when someone lands on the site.
+       A queue failure must never fail the heartbeat itself. */
+    try {
+      await JobQueueCheckJobs();
+    } catch (jobError: unknown) {
+      console.error("Heartbeat job queue check failed:", jobError);
+    }
 
     return {
       success: true,

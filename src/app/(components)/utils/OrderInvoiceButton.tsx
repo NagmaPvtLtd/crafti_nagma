@@ -4,10 +4,12 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Code2, Download, X } from "lucide-react";
 import { useTranslations } from "next-intl";
+import toast from "react-hot-toast";
 
 import { formatCurrency } from "../../../utils/Formator/formatCurrency.util";
 import { formatDateTime } from "../../../utils/Formator/formatDateTime.util";
 import type { OrderView } from "../../../types/Order/Order.types";
+import { downloadInvoicePdf } from "./invoiceDownload.client";
 
 /**
  * The invoice chip and its breakdown dialog, shared by the customer and the
@@ -75,6 +77,7 @@ export function InvoiceDialog({
   const t = useTranslations("dashboard.orders");
   const { invoice } = order;
   const [showRaw, setShowRaw] = useState(false);
+  const [downloadingInvoice, setDownloadingInvoice] = useState(false);
   const rawJson = order.rawResponse ? prettyJson(order.rawResponse) : null;
   const canShowRaw = showRawResponse && rawJson !== null;
 
@@ -92,6 +95,25 @@ export function InvoiceDialog({
   /* The portal target only exists in the browser; during SSR there is nothing
      to render anyway, since the dialog only opens from a click. */
   if (!open || typeof document === "undefined") return null;
+
+  const canDownloadInvoice = Boolean(order.hasInvoice);
+
+  async function handleDownloadInvoice() {
+    if (!canDownloadInvoice || downloadingInvoice) return;
+    setDownloadingInvoice(true);
+    try {
+      const url = showRawResponse
+        ? `/api/manager/orders/${order.id}/invoice`
+        : `/api/user/orders/${order.id}/invoice`;
+      await downloadInvoicePdf(url, `invoice-${order.orderNumber}.pdf`);
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : t("invoiceDownloadFailed"),
+      );
+    } finally {
+      setDownloadingInvoice(false);
+    }
+  }
 
   const rows = [
     { label: t("invoiceSubtotal"), value: invoice.itemsSubTotal, decimals: 2 },
@@ -166,9 +188,6 @@ export function InvoiceDialog({
           </div>
         </dl>
 
-        {/* TODO: Enable the download button (and remove `disabled`) once the
-            invoice file is available and its API is built. Until then it stays
-            disabled so users cannot trigger an empty print. */}
         <div
           className={`mt-4 grid gap-2 ${
             canShowRaw ? "grid-cols-2" : "grid-cols-1"
@@ -188,9 +207,13 @@ export function InvoiceDialog({
           )}
           <button
             type="button"
-            disabled
-            onClick={() => window.print()}
-            className="flex w-full min-w-0 cursor-not-allowed items-center justify-center gap-1.5 rounded-full bg-rose-300 px-2 py-2 text-center text-[11px] font-semibold text-white opacity-60 sm:px-4 sm:text-xs"
+            disabled={!canDownloadInvoice || downloadingInvoice}
+            onClick={() => void handleDownloadInvoice()}
+            className={`flex w-full min-w-0 items-center justify-center gap-1.5 rounded-full px-2 py-2 text-center text-[11px] font-semibold text-white sm:px-4 sm:text-xs ${
+              canDownloadInvoice && !downloadingInvoice
+                ? "cursor-pointer bg-rose-500 transition-colors hover:bg-rose-600"
+                : "cursor-not-allowed bg-rose-300 opacity-60"
+            }`}
           >
             <Download className="h-3.5 w-3.5 shrink-0" aria-hidden />
             <span className="min-w-0 truncate">{t("downloadInvoice")}</span>

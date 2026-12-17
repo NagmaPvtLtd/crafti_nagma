@@ -261,7 +261,7 @@ async function normalizeMediaSortOrder(
  *              then reads the base copy, features, care instructions, categories, options with
  *              values, variants with their option values and first photo, all media rows (links
  *              resolve to their source file and owner variant), variant stock/price stats, order
- *              stats (cancelled orders excluded) and the newest reviews.
+ *              stats (cancelled and rejected orders excluded) and the newest reviews.
  *
  * @param {NextRequest} _req - The incoming HTTP request (unused)
  * @param {Object} context - Next.js route context
@@ -307,7 +307,7 @@ async function normalizeMediaSortOrder(
  *   10. Load `variant_option_values` joined to option and value names
  *   11. Load media rows with owner variant and link count, filtered to this product
  *   12. Load variant stats (count, stock, low stock, out of stock, price range)
- *   13. Load order stats excluding cancelled orders
+ *   13. Load order stats excluding cancelled and rejected orders
  *   14. Load approved review stats and the newest 20 reviews
  *   15. Count saved rows per variant (`variantWishlistCounts()`) and the distinct shoppers
  *       who saved any of them (`productWishlistCount()`)
@@ -487,7 +487,7 @@ export async function GET(
          JOIN orders o            ON o.id = oi.order_id
          LEFT JOIN product_variants v ON v.id = oi.variant_id
         WHERE (oi.product_id = ? OR v.product_id = ?)
-          AND o.order_status <> 'cancelled'`,
+          AND o.order_status NOT IN ('cancelled', 'rejected')`,
       [id, id],
     );
 
@@ -1585,7 +1585,7 @@ export async function PUT(
  *   5. Plan the deletion with `planProductDelete` - variants, photos, cart rows,
  *      wishlist saves, reviews, order history
  *   6. Answer 409 `PRODUCT_HAS_ACTIVE_ORDERS` with the impact while any order line is
- *      not `delivered` or `cancelled`
+ *      not `delivered`, `cancelled`, or `rejected`
  *   7. Load every variant, product and review image row and de-duplicate them by row id
  *   8. Delete the ImageKit originals first; answer 502 and change nothing when any file fails
  *   9. Commit the row deletion through `commitCatalogueDeletion` / `applyProductDelete`

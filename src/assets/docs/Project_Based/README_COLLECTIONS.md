@@ -289,7 +289,7 @@ Amazon-style reading order, all of it top-to-bottom in one column:
    photo); the submitted row is stored hidden and answered with the fixed
    24-hour moderation message. A shopper may review each version once. The row also
    stores `verified_purchase`, stamped at submission time when the reviewer has a
-   non-cancelled order containing that version. `/admin/reviews` shows it as a chip
+   non-cancelled, non-rejected order containing that version. `/admin/reviews` shows it as a chip
    and it never blocks a review from being written (`20261207112927391_review_verified_purchase.sql`).
 10. **Footer strip** — "Back to {category}" and "All collections".
 

@@ -20,13 +20,15 @@ interface RefundOrderRow extends RowDataPacket {
 }
 
 /**
- * Marks a cancelled paid order's manual UPI refund as complete.
+ * Marks a cancelled or rejected paid order's manual UPI refund as complete.
  *
  * @async
  * @function PATCH
  * @description Behind the manager guard. Sets `orders.payment_status` to
  *              `refunded` and marks the captured payment row `refunded`.
- *              Idempotent when the order is already refunded.
+ *              Idempotent when the order is already refunded. Writes a
+ *              `PAYMENT_REFUNDED` audit row after commit; an audit failure is
+ *              swallowed.
  *
  * @param {NextRequest} _req - Unused request (no body is read)
  * @param {Object} context - Next.js route context
@@ -41,6 +43,19 @@ interface RefundOrderRow extends RowDataPacket {
  * @throws {404} `NOT_FOUND` - No such order
  * @throws {409} `NOT_REFUND_PENDING` - The order is not marked for a refund
  * @throws {500} `SERVER_ERROR` - Database failure while writing
+ *
+ * @description Workflow:
+ *   1. Run `requireManager()`
+ *   2. Validate the order id (10–40 chars)
+ *   3. Initialize the database pool, take a connection and begin a transaction
+ *   4. Lock and read the order (`FOR UPDATE`); answer 404 when missing
+ *   5. Answer 409 `NOT_REFUND_PENDING` when `order_refunded` is false
+ *   6. Commit and return the current `refunded` status when it is already refunded
+ *   7. Set `orders.payment_status = 'refunded'` and update `updated_at`
+ *   8. Mark matching captured `payments` rows `refunded` with `updated_at`
+ *   9. Commit and write the `PAYMENT_REFUNDED` audit row in a try/catch
+ *   10. Return 200 `no-store` with the order id, order number and payment status;
+ *       roll back on error and release the connection in `finally`
  */
 export async function PATCH(
   _req: NextRequest,

@@ -527,7 +527,7 @@ async function unlinkAndHideEmptyVariants(
  * @function GET
  * @description Resolves the product (id or code) then the variant (id or SKU) inside it, and
  *              returns the variant copy, price, stock, weight, badges, option-value pairs, media
- *              rows and order stats (cancelled orders excluded). `stock` is the effective
+ *              rows and order stats (cancelled and rejected orders excluded). `stock` is the effective
  *              count — the own number, or the sum of the variants it syncs from — and
  *              `stockSync` carries the current sources plus every sibling the dialog can tick.
  *              `baseProduct` carries the copy the sync buttons pull from.
@@ -571,7 +571,7 @@ async function unlinkAndHideEmptyVariants(
  *   5. Resolve the variant id with `resolveVariantId`, returning 404 when missing
  *   6. Load the variant with `loadVariant`, returning 404 when missing
  *   7. Load the variant's option-value pairs ordered by option then value
- *   8. Load order stats across non-cancelled orders
+ *   8. Load order stats across non-cancelled, non-rejected orders
  *   9. Load media with `loadMedia`
  *   10. Map the row into `VariantDetailResponse` and return 200
  *   11. Release the connection in `finally`
@@ -635,7 +635,7 @@ export async function GET(
          FROM order_items oi
          JOIN orders o ON o.id = oi.order_id
         WHERE oi.variant_id = ?
-          AND o.order_status <> 'cancelled'`,
+          AND o.order_status NOT IN ('cancelled', 'rejected')`,
       [variantId],
     );
 
@@ -1368,7 +1368,7 @@ interface OwnedFileRow extends RowDataPacket {
  * @async
  * @function DELETE
  * @description Refuses with 409 only while an order linked to the variant is not
- *              `delivered` or `cancelled`; finished order history is preserved by clearing
+ *              `delivered`, `cancelled`, or `rejected`; finished order history is preserved by clearing
  *              `order_items.variant_id` before the row is deleted. Owned ImageKit files are
  *              deleted before any database work, so a failed deletion leaves nothing orphaned
  *              and returns 502. Inside a transaction it unlinks and hides sibling variants left

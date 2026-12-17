@@ -3,6 +3,9 @@ import type { RowDataPacket } from "mysql2/promise";
 import { z } from "zod";
 
 import { getPool } from "../../../../../../lib/Database/main.db";
+import { insertJob } from "../../../../../../lib/JobQueue/JobInsert.util";
+import JobQueueCheckJobs from "../../../../../../lib/JobQueue/JobQueue.checkJobs";
+import { CREATE_USER_ORDER_INVOICE } from "../../../../../../lib/JobQueue/Jobs.util";
 import type { VerifyPaymentResponse } from "../../../../../../types/Order/Order.types";
 import {
   apiError,
@@ -10,6 +13,7 @@ import {
   noStore,
 } from "../../../../../../utils/Api/apiResponse.util";
 import { requireAuth } from "../../../../../../utils/Auth/Auth.requireRole.util";
+import { buildOrderInvoiceSnapshot } from "../../../../../../utils/Invoice/invoiceSnapshot.util";
 import {
   applyCapturedPayment,
   applyFailedPayment,
@@ -61,9 +65,12 @@ interface PaymentRow extends RowDataPacket {
  *              an `authorized` payment is captured before it is accepted. On
  *              success the same `payments` row becomes `captured` and
  *              `orders.payment_status` becomes `paid`. The call is idempotent
- *              when the webhook already marked the order paid. Invoice
- *              generation is left as a `TODO(invoice)` comment after
- *              verification.
+ *              when the webhook already marked the order paid. After the
+ *              payment is applied, the order's invoice snapshot is built,
+ *              queued with `insertJob(CREATE_USER_ORDER_INVOICE, payload)` and
+ *              one `JobQueueCheckJobs()` pass runs so the invoice job starts at
+ *              once; invoice and queue failures are logged and never fail the
+ *              verified payment.
  *
  * @param {NextRequest} req - The incoming HTTP request with a JSON body
  * @param {Object} context - Next.js route context
@@ -110,9 +117,12 @@ interface PaymentRow extends RowDataPacket {
  *   13. Refuse with 409 `PAYMENT_NOT_CAPTURED` when the final status is not `captured`
  *   14. Call `applyCapturedPayment` inside its transaction: mark the same `payments` row `captured` with gateway payment id, signature, method, raw response and `paid_at`, set `orders.payment_status = 'paid'`, and write `PAYMENT_CAPTURED` audit when the order changed
  *   15. Refuse with 409 `PAYMENT_NOT_APPLIED` when the update did not land or the order is not paid
- *   16. Leave the `TODO(invoice)` marker for invoice generation (later task)
- *   17. Return 200 `no-store` JSON with `paymentStatus = "paid"` and the current `order_status`
- *   18. Return 502 `RAZORPAY_ERROR` on Razorpay API errors and 500 `SERVER_ERROR` on database errors
+ *   16. Build the immutable invoice snapshot with `buildOrderInvoiceSnapshot(pool, orderId)`
+ *   17. Queue the invoice job with `insertJob(CREATE_USER_ORDER_INVOICE, snapshot)`; log a failed insert without failing the verified payment
+ *   18. Run one `JobQueueCheckJobs()` worker pass so the invoice job starts at once; log a worker failure without failing the response
+ *   19. Return 200 `no-store` JSON with `paymentStatus = "paid"` and the current `order_status`
+ *   20. Return 502 `RAZORPAY_ERROR` on Razorpay API errors and 500 `SERVER_ERROR` on database errors
+ *   21. Note: the early idempotent return (step 8) does not enqueue a second invoice job
  */
 export async function POST(
   req: NextRequest,
@@ -286,8 +296,38 @@ export async function POST(
       );
     }
 
-    /* TODO(invoice): generate the invoice for this order after the payment is
-       verified. Invoice storage and download are handled in a later task. */
+    /* Payment is captured: freeze the invoice snapshot and queue the job that
+       renders it, uploads the page images to ImageKit and stores the invoice. */
+    try {
+      const invoiceSnapshot = await buildOrderInvoiceSnapshot(pool, orderId);
+      const inserted = await insertJob(
+        CREATE_USER_ORDER_INVOICE,
+        invoiceSnapshot as unknown as Record<string, unknown>,
+      );
+      if (!inserted.success) {
+        console.error(
+          "[USER ORDER VERIFY - POST] Could not queue invoice job",
+          inserted.error,
+        );
+      }
+    } catch (invoiceErr) {
+      console.error(
+        "[USER ORDER VERIFY - POST] Could not prepare invoice job",
+        invoiceErr,
+      );
+    }
+
+    /* Run one worker pass right after the payment is verified, so the queued
+       invoice job starts without waiting for another trigger. A worker failure
+       must never fail the verified payment response. */
+    try {
+      await JobQueueCheckJobs();
+    } catch (jobErr) {
+      console.error(
+        "[USER ORDER VERIFY - POST] Could not process job queue",
+        jobErr,
+      );
+    }
 
     const payload: VerifyPaymentResponse = {
       ok: true,

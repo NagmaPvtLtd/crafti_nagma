@@ -180,7 +180,7 @@ Use a fresh disposable product for each destructive case unless a case explicitl
 - [ ] Seed a `pending` order against one P1 variant (Section 3.3).
 - [ ] Open P1's delete preview.
 - [ ] An amber **Deletion is blocked** notice appears; **Continue** is disabled.
-- [ ] The reason mentions order items that are not delivered/cancelled.
+- [ ] The reason mentions order items that are not delivered/cancelled/rejected.
 - [ ] From DevTools, repeat the DELETE request. It returns HTTP **409** with `code: PRODUCT_HAS_ACTIVE_ORDERS` and the current impact.
 - [ ] Set the order to `shipped`. Refresh the preview; it is still blocked.
 - [ ] Set the order to `delivered`. Refresh the preview; **Continue** is enabled.
@@ -194,7 +194,7 @@ Use a fresh disposable product for each destructive case unless a case explicitl
 - [ ] Seed a separate order against a fresh product and set it to `cancelled`.
 - [ ] The product delete preview is not blocked and the delete succeeds.
 - [ ] The cancelled line remains in `order_items` with `variant_id = NULL`.
-- [ ] The cancelled order is still excluded from dashboard revenue.
+- [ ] The cancelled order is still excluded from dashboard revenue (same for `rejected`).
 
 ### PD-05 — Product-scoped gate works with a null variant id
 
@@ -474,9 +474,9 @@ SELECT
 ## 11. Known accepted behaviour (do not raise as a defect)
 
 - Preview and execution can race. A cart row or order added between the preview and the confirm is re-planned by the server; the counts on screen may be stale.
-- Product delete is blocked by any linked order that is not `delivered`/`cancelled`. Finished order lines are kept as snapshots.
+- Product delete is blocked by any linked order that is not `delivered`/`cancelled`/`rejected`. Finished order lines are kept as snapshots.
 - Variant delete is blocked only by an active order for that variant. Another variant's order does not block it.
-- Removing a choice deletes its variants and is refused (never downgraded to “disable”) while one of them has an order that is not `delivered`/`cancelled`. Adding an option or value never touches variants.
+- Removing a choice deletes its variants and is refused (never downgraded to “disable”) while one of them has an order that is not `delivered`/`cancelled`/`rejected`. Adding an option or value never touches variants.
 - Recreating deletes every variant of the product, so it is refused while **any** variant of the product has a live order. It never deletes an order line.
 - Reviews are kept for variant/option retirement (`variant_id = NULL`) and removed only when the whole product is deleted.
 - `order_item_categories` intentionally has no foreign key to `categories`; it must remain after a category is renamed or deleted.

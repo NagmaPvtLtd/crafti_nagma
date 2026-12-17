@@ -33,12 +33,16 @@ export interface ParsedJob extends Omit<JobRecord, "payload"> {
   payload: Record<string, unknown>;
 }
 
+import type { OrderInvoiceSnapshot } from "../../types/Invoice/invoice.types";
+import type { CREATE_USER_ORDER_INVOICE } from "./Jobs.util";
+
 /**
  * Maps each job type to its payload shape. Add one entry per job type, with
  * the key equal to the job constant string in `Jobs.util.ts`.
  */
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
-export interface JobPayloadMap {}
+export interface JobPayloadMap {
+  [CREATE_USER_ORDER_INVOICE]: OrderInvoiceSnapshot;
+}
 
 /** Union of every registered job name — derived from `JobPayloadMap` keys. */
 export type JobType = keyof JobPayloadMap;
