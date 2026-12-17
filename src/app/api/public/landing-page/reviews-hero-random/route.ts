@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import type { RowDataPacket } from "mysql2/promise";
 
 import { getPool } from "../../../../../lib/Database/main.db";
+import {
+  readCachedJson,
+  writeCachedJson,
+} from "../../../../../lib/Redis/redisCache.util";
+import { RedisKeyService } from "../../../../../services/RedisKey.service";
 import { fetchUserAvatars } from "../../../../../utils/Review/review.util";
 import {
   PublicSpotlightReview,
@@ -10,6 +15,7 @@ import {
 
 /** The strip always shows ten cards; the query string cannot change it. */
 const SPOTLIGHT_LIMIT = 10;
+const LOG_LABEL = "PUBLIC REVIEWS - HERO RANDOM";
 
 /* -------------------------------------------------------------------------- */
 /* Row shapes */
@@ -40,8 +46,9 @@ interface SpotlightRow extends RowDataPacket {
  * @async
  * @function GET
  * @description Picks up to ten approved reviews (`is_hidden = 0`) in random order,
- * so every page load shows a different handful. The count is fixed at `SPOTLIGHT_LIMIT`
- * and any `limit` query parameter is ignored: the strip is built around ten cards.
+ * cached in Redis for five minutes so the draw changes once per TTL. The count
+ * is fixed at `SPOTLIGHT_LIMIT` and any `limit` query parameter is ignored: the
+ * strip is built around ten cards.
  *
  * While more than ten approved reviews exist, every card belongs to a different
  * shopper (matched on `user_id`, falling back to `reviewer_name`), so someone who
@@ -53,7 +60,8 @@ interface SpotlightRow extends RowDataPacket {
  * exact URL the product page reads its preselected version from. Avatars come from
  * `users.google_profile_picture`; a shopper without one maps to `null` and the UI
  * falls back to initials. No auth is required — this is public storefront copy.
- * Read-only: no writes, no transaction. The draw is never cached.
+ * Read-only: no writes, no transaction. The draw is cached in Redis for five
+ * minutes; a Redis failure falls back to the database.
  *
  * @returns {Promise<NextResponse>} JSON response with:
  * - ok: always `true`
@@ -65,16 +73,30 @@ interface SpotlightRow extends RowDataPacket {
  * @throws {500} Could not load the reviews - a database query failed
  *
  * @description Workflow:
- * 1. Initialize server and database connection
- * 2. Rank the approved reviews, one random row per shopper, and count them
- * 3. Keep every rank-1 row when there are more than ten reviews; keep all rows
+ * 1. Read the cached payload from Redis with `RedisKeyService.landingReviewsHeroRandom()`
+ * 2. Return 200 `no-store` with the cached payload when present
+ * 3. Initialize server and database connection
+ * 4. Rank the approved reviews, one random row per shopper, and count them
+ * 5. Keep every rank-1 row when there are more than ten reviews; keep all rows
  *    when there are ten or fewer
- * 4. Read the reviewers' Google profile pictures in one query
- * 5. Map the rows to reviews, normalising `rating`, the version label and `createdAt`
- * 6. Return `200` with `Cache-Control: no-store`
+ * 6. Read the reviewers' Google profile pictures in one query
+ * 7. Map the rows to reviews, normalising `rating`, the version label and `createdAt`
+ * 8. Write the payload to Redis and return `200` with `Cache-Control: no-store`
  */
 export async function GET() {
   try {
+    const { redis_key, redis_ttl } = RedisKeyService.landingReviewsHeroRandom();
+    const cached = await readCachedJson<SpotlightReviewsResponse>(
+      redis_key,
+      LOG_LABEL,
+    );
+
+    if (cached) {
+      return NextResponse.json(cached, {
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
+
     const pool = await getPool();
 
     /* `reviewer_rank` collapses each shopper to one random review, so a single
@@ -82,8 +104,8 @@ export async function GET() {
        is in force: above ten reviews only rank 1 survives, at ten or below every
        review is kept so the strip is never left half empty.
 
-       `ORDER BY RAND()` is fine at this table's size, and a fresh draw on every
-       request is the whole point: a cached strip would repeat the same faces. */
+       `ORDER BY RAND()` is fine at this table's size. The draw is cached in
+       Redis for five minutes, so the strip changes once per TTL. */
     const [rows] = await pool.query<SpotlightRow[]>(
       `SELECT r.id, r.rating, r.title, r.comment, r.reviewer_name,
               r.user_id, r.created_at,
@@ -130,10 +152,12 @@ export async function GET() {
 
     const payload: SpotlightReviewsResponse = { ok: true, reviews };
 
+    await writeCachedJson(redis_key, redis_ttl, payload, LOG_LABEL);
+
     return NextResponse.json(payload, {
       headers: {
-        /* Every refresh draws a new set; a stale strip would show the same
-           reviewers until the browser cache said otherwise. */
+        /* The browser checks the server; Redis owns the server cache, so the
+           draw changes once per Redis TTL instead of on every request. */
         "Cache-Control": "no-store",
       },
     });

@@ -32,6 +32,8 @@ interface OpenRequestRow extends RowDataPacket {
   status: OrderCancelRequestStatus;
 }
 
+type CancelAction = "cancel" | "request";
+
 const REASON_MAX = 500;
 
 /** True for a status where the studio has the order in hand. */
@@ -41,45 +43,102 @@ function needsApproval(status: OrderStatus): boolean {
   );
 }
 
+function isCancelAction(value: unknown): value is CancelAction {
+  return value === "cancel" || value === "request";
+}
+
 /**
- * Cancels an order, or asks the studio to cancel it.
+ * Shopper-facing reason a direct cancel was refused after the studio moved the
+ * order on. Names the real status so a stale page learns why it stopped.
+ */
+function directCancelRefusedMessage(status: OrderStatus): string {
+  switch (status) {
+    case "accepted":
+      return "This order has already been accepted by the studio. Please request a cancellation instead.";
+    case "crafting_in_progress":
+      return "This order is already being crafted. Please request a cancellation instead.";
+    case "slight_delay":
+      return "This order is already in progress. Please request a cancellation instead.";
+    case "almost_done":
+      return "This order is almost done. Please request a cancellation instead.";
+    case "shipped":
+      return "This order has already been shipped. Please request a cancellation instead.";
+    default:
+      return "This order can no longer be cancelled directly. Please request a cancellation instead.";
+  }
+}
+
+/** 409 that also carries the live statuses, so a stale card can refresh itself. */
+function orderConflict(
+  code: string,
+  message: string,
+  order: Pick<OwnOrderRow, "order_status" | "payment_status">,
+) {
+  return noStore(
+    {
+      error: message,
+      code,
+      orderStatus: order.order_status,
+      paymentStatus: order.payment_status,
+    },
+    { status: 409 },
+  );
+}
+
+/**
+ * Cancels a pending order, or asks the studio to cancel a started one.
  *
  * @async
  * @function POST
- * @description One entry point for the shopper. The gate is payment status:
- *              an unpaid active order (`pending`, `accepted`,
- *              `crafting_in_progress`, `slight_delay`, `almost_done`, `shipped`)
- *              is cancelled on the spot: its status becomes `cancelled` with
- *              `cancelled_at` and `updated_at`, its payment lock is cleared,
- *              active `created`/`authorized` payment rows become `failed`, any
- *              open cancellation request is closed as `approved`, and an
- *              `ORDER_CANCELLED` audit entry is written. A paid order cannot be
- *              cancelled alone, so this stores one `order_cancel_requests` row
- *              as `pending` and leaves the order untouched; a manager approves
- *              or rejects it from the staff orders page. A shopper may hold one
- *              open request per order, and a rejected request ends the matter:
- *              they cannot ask again.
+ * @description One entry point for the shopper. The live
+ *              `orders.order_status` decides the path, never the page the
+ *              shopper is looking at: a `pending` unpaid order is cancelled on
+ *              the spot: its status becomes `cancelled` with `cancelled_at`
+ *              and `updated_at`, its payment lock is cleared, active
+ *              `created`/`authorized` payment rows become `failed`, any open
+ *              cancellation request is closed as `approved`, and an
+ *              `ORDER_CANCELLED` audit entry is written. Once the studio
+ *              accepts the order (`accepted`, `crafting_in_progress`,
+ *              `slight_delay`, `almost_done`, `shipped`), the shopper can no
+ *              longer cancel directly: a `cancel` action answers 409
+ *              `ORDER_NOT_PENDING` with the live status and a message naming it.
+ *              A `request` action stores one `order_cancel_requests` row as
+ *              `pending` and leaves the order untouched; a manager approves or
+ *              rejects it from the staff orders page. Manager approval closes
+ *              the order as `rejected`, while this route's direct cancel writes
+ *              `cancelled`. A shopper may hold one open request per order, and a
+ *              rejected request ends the matter: they cannot ask again. When
+ *              `action` is omitted, a pending order takes the direct path, a
+ *              paid order takes the request path, and any other order is
+ *              refused as a direct-cancel attempt.
  *
  * @param {NextRequest} req - The request with an optional JSON body
  * @param {Object} context - Next.js route context
  * @param {Promise<{ orderId: string }>} context.params - Route parameters
  *
+ * @body {string} [action] - `"cancel"` to cancel directly (only while pending)
+ *       or `"request"` to ask the studio to cancel a started order
  * @body {string} [reason] - Why the shopper wants to cancel; at most 500
  *       characters. Only used for a started order.
  *
- * @returns {Promise<NextResponse>} For an unpaid order:
+ * @returns {Promise<NextResponse>} For a pending order:
  *          `{ ok: true, order: { id, orderNumber, orderStatus } }`.
- *          For a paid order:
+ *          For a started order:
  *          `{ ok: true, cancelRequest: { id, status, reason, requestedAt,
  *          decidedAt } }` with status 201. Both carry `Cache-Control: no-store`.
  *
- * @throws {400} `INVALID_INPUT` - Bad order id, or a reason over 500 characters
+ * @throws {400} `INVALID_INPUT` - Bad order id, unknown action, or a reason over
+ *               500 characters
  * @throws {401} Unauthorized - No session, inactive account, or no session id
  * @throws {404} `NOT_FOUND` - No order with this id for this shopper
- * @throws {409} `ORDER_NOT_CANCELLABLE` - The order changed before the direct
- *               cancel update landed
- * @throws {409} `ORDER_NOT_REQUESTABLE` - The order is delivered, cancelled, or
- *               paid and outside the requestable statuses
+ * @throws {409} `ORDER_NOT_PENDING` - Direct cancel was attempted, but the
+ *               order is accepted or further along; the response carries
+ *               `orderStatus` and `paymentStatus`
+ * @throws {409} `ORDER_NOT_REQUESTABLE` - The order is delivered, cancelled,
+ *               rejected, paid while still pending, or already has an approved
+ *               request
+ * @throws {409} `ORDER_NOT_CANCELLABLE` - The pending order changed before the
+ *               direct cancel update landed
  * @throws {409} `REQUEST_ALREADY_OPEN` - A request is already waiting for an
  *               answer
  * @throws {409} `REQUEST_ALREADY_REJECTED` - The studio already said no
@@ -87,17 +146,31 @@ function needsApproval(status: OrderStatus): boolean {
  *
  * @description Workflow:
  *   1. Run `requireAuth()` and read the trusted user id
- *   2. Validate the order id and the optional reason
- *   3. Read the order for this user; 404 when missing
- *   4. A delivered or cancelled order is refused
- *   5. An unpaid order is cancelled on the spot: status `cancelled`, lock
- *      cleared, active payment rows `failed`, open requests `approved`
- *   6. A paid order in a requestable status stores one
- *      `order_cancel_requests` row as `pending`, refusing an open or a rejected
- *      one
- *   7. Anything else is refused
- *   8. Write the matching audit entry
- *   9. Return the new status or request
+ *   2. Validate the order id (10–40 chars), the optional action and the
+ *      optional reason (text, max 500 chars, trimmed to `null` when empty)
+ *   3. Initialize the database pool and read the live order row for this user;
+ *      answer 404 when missing
+ *   4. Refuse a delivered, cancelled, or rejected order with
+ *      `ORDER_NOT_REQUESTABLE` and the live statuses
+ *   5. For a pending unpaid order, open a transaction and update `orders` to
+ *      `cancelled` with `cancelled_at`, clear the payment lock and set
+ *      `updated_at`. The update repeats `order_status = 'pending'` and
+ *      `payment_status <> 'paid'` so an order that moved on is never cancelled
+ *   6. When the guarded update affects no row, roll back, re-read the order and
+ *      answer `ORDER_NOT_PENDING` (studio has it) or `ORDER_NOT_CANCELLABLE`
+ *   7. In the same transaction, fail active `payments` rows
+ *      (`created`/`authorized`) and close open `order_cancel_requests` rows as
+ *      `approved`
+ *   8. Commit, release the connection, and write the `ORDER_CANCELLED` audit
+ *      row in a try/catch
+ *   9. For a started order, allow only a request: a direct-cancel attempt is
+ *      refused with `ORDER_NOT_PENDING` and the status message
+ *   10. Reject with `REQUEST_ALREADY_OPEN`, `REQUEST_ALREADY_REJECTED` or
+ *       `ORDER_NOT_REQUESTABLE` when the order already has such a request
+ *   11. Insert one `order_cancel_requests` row as `pending`, write the
+ *       `ORDER_CANCEL_REQUESTED` audit row and return 201
+ *   12. Roll back on error, release the connection in `finally`, and answer 500
+ *       when a database write fails
  */
 export async function POST(
   req: NextRequest,
@@ -121,7 +194,23 @@ export async function POST(
   }
 
   const body = await req.json().catch(() => null);
+  const rawAction = (body as { action?: unknown } | null)?.action;
   const rawReason = (body as { reason?: unknown } | null)?.reason;
+
+  if (
+    rawAction !== undefined &&
+    rawAction !== null &&
+    !isCancelAction(rawAction)
+  ) {
+    return apiError(
+      400,
+      "INVALID_INPUT",
+      'The action must be "cancel" or "request"',
+    );
+  }
+
+  const action: CancelAction | null =
+    rawAction === "cancel" || rawAction === "request" ? rawAction : null;
 
   if (rawReason !== undefined && rawReason !== null) {
     if (typeof rawReason !== "string") {
@@ -162,15 +251,24 @@ export async function POST(
         order.order_status,
       )
     ) {
-      return apiError(
-        409,
+      return orderConflict(
         "ORDER_NOT_REQUESTABLE",
         "This order can no longer be cancelled",
+        order,
       );
     }
 
-    /* Before payment, the shopper cancels the order directly. */
-    if (order.payment_status !== "paid") {
+    /* Live read: only a pending order is cancelled directly. Once the studio
+       accepted it, the shopper has to request a cancellation instead. */
+    if (order.order_status === "pending") {
+      if (order.payment_status === "paid") {
+        return orderConflict(
+          "ORDER_NOT_REQUESTABLE",
+          "This order can no longer be cancelled",
+          order,
+        );
+      }
+
       const conn = await pool.getConnection();
       let cancelledAt = getCurrentDateTime();
 
@@ -185,7 +283,8 @@ export async function POST(
                   payment_lock_until = NULL,
                   updated_at = ?
             WHERE id = ? AND user_id = ?
-              AND order_status NOT IN ('delivered', 'cancelled')`,
+              AND order_status = 'pending'
+              AND payment_status <> 'paid'`,
           [cancelledAt, cancelledAt, order.id, userId],
         );
 
@@ -198,10 +297,46 @@ export async function POST(
 
         if (affected === 0) {
           await conn.rollback();
-          return apiError(
-            409,
+
+          /* The order moved while this cancel was in flight. Read it again so
+             the shopper is told the real status instead of a generic failure. */
+          const [freshRows] = await pool.query<OwnOrderRow[]>(
+            `SELECT id, order_number, order_status, payment_status
+               FROM orders
+              WHERE id = ? AND user_id = ?
+              LIMIT 1`,
+            [order.id, userId],
+          );
+          const fresh = freshRows[0];
+
+          if (!fresh) {
+            return apiError(404, "NOT_FOUND", "Order not found");
+          }
+
+          if (
+            !(ACTIVE_ORDER_STATUSES as readonly OrderStatus[]).includes(
+              fresh.order_status,
+            )
+          ) {
+            return orderConflict(
+              "ORDER_NOT_REQUESTABLE",
+              "This order can no longer be cancelled",
+              fresh,
+            );
+          }
+
+          if (fresh.order_status !== "pending") {
+            return orderConflict(
+              "ORDER_NOT_PENDING",
+              directCancelRefusedMessage(fresh.order_status),
+              fresh,
+            );
+          }
+
+          return orderConflict(
             "ORDER_NOT_CANCELLABLE",
             "This order can no longer be cancelled",
+            fresh,
           );
         }
 
@@ -265,7 +400,20 @@ export async function POST(
       });
     }
 
-    /* A paid order needs the studio's approval. */
+    /* The studio has the order in hand. Only a cancellation request is allowed;
+       a stale page trying to cancel directly gets the status error back. */
+    const wantsRequest =
+      action === "request" ||
+      (action === null && order.payment_status === "paid");
+
+    if (!wantsRequest) {
+      return orderConflict(
+        "ORDER_NOT_PENDING",
+        directCancelRefusedMessage(order.order_status),
+        order,
+      );
+    }
+
     if (needsApproval(order.order_status)) {
       const [requestRows] = await pool.query<OpenRequestRow[]>(
         `SELECT id, status
@@ -344,10 +492,10 @@ export async function POST(
       );
     }
 
-    return apiError(
-      409,
+    return orderConflict(
       "ORDER_NOT_REQUESTABLE",
       "This order can no longer be cancelled",
+      order,
     );
   } catch (err) {
     console.error("[USER ORDER CANCEL - POST]", err);

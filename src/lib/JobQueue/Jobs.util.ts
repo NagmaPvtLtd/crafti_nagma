@@ -9,6 +9,9 @@
  *   export const SEND_WELCOME_MAIL: string = `send_welcome_mail`;
  */
 
+/** Creates the issued invoice for a paid user order. */
+export const CREATE_USER_ORDER_INVOICE: string = `create_user_order_invoice`;
+
 /**
  * Job types that retry with backoff when they fail.
  *
@@ -16,4 +19,4 @@
  * failure. Add a constant to this list only for work that is safe to retry
  * (it must be idempotent or guarded against duplicate side effects).
  */
-export const RETRY_JOB_TYPES: readonly string[] = [];
+export const RETRY_JOB_TYPES: readonly string[] = [CREATE_USER_ORDER_INVOICE];

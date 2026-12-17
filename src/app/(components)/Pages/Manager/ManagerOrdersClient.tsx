@@ -13,7 +13,7 @@ import {
   CircleCheck,
   Clock,
   Copy,
-  Flower2,
+  ImageOff,
   MapPin,
   Package,
   Phone,
@@ -46,7 +46,10 @@ import {
   ORDER_STATUS_TEXT_STYLES,
   type OrderStatusInfo,
 } from "../../../../utils/Order/orderStatus.util";
-import { getOrderStatusChangeRuleViolation } from "../../../../utils/Order/orderStatusRules.util";
+import {
+  getOrderStatusChangeRuleViolation,
+  type OrderStatusChangeRuleCode,
+} from "../../../../utils/Order/orderStatusRules.util";
 
 /* ------------------------------------------------------------------ */
 /*  Status styling                                                     */
@@ -57,7 +60,7 @@ const STATUS_IMAGES = Object.fromEntries(
   ORDER_STATUSES.map((info) => [info.status, info.image]),
 ) as Record<OrderStatus, (typeof ORDER_STATUSES)[number]["image"]>;
 
-/** The numbered run, in order. Slight delay and cancellation are side exits. */
+/** The numbered run, in order. Slight delay and rejection are side exits. */
 const RUN_STATUSES: readonly OrderStatus[] = [
   "pending",
   "accepted",
@@ -68,7 +71,22 @@ const RUN_STATUSES: readonly OrderStatus[] = [
 ];
 
 /** Statuses outside the numbered run. They show under Extra options, with no step. */
-const SIDE_STATUSES: readonly OrderStatus[] = ["slight_delay", "cancelled"];
+const SIDE_STATUSES: readonly OrderStatus[] = ["slight_delay", "rejected"];
+
+/** `cancelled` belongs to the shopper's direct cancel, so managers never pick it. */
+const PICKER_STATUSES = ORDER_STATUSES.filter(
+  (info) => info.status !== "cancelled",
+);
+
+/** Picker hint shown under a status row blocked by a shared rule. */
+const RULE_HINT_KEYS: Record<
+  OrderStatusChangeRuleCode,
+  "paidCannotPending" | "shopperCancelledLocked" | "managerCannotSetCancelled"
+> = {
+  PAID_ORDER_CANNOT_BE_PENDING: "paidCannotPending",
+  SHOPPER_CANCELLED_ORDER_LOCKED: "shopperCancelledLocked",
+  MANAGER_CANNOT_SET_CANCELLED: "managerCannotSetCancelled",
+};
 
 /** Matches an order by the shopper's name, email or phone only. */
 export function matchesOrderContact(order: OrderView, query: string): boolean {
@@ -106,7 +124,7 @@ function OrderItemRow({ item }: { item: OrderItemView }) {
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center">
-            <Flower2 className="h-7 w-7 text-rose-300" />
+            <ImageOff className="h-7 w-7 text-stone-300" />
           </div>
         )}
       </div>
@@ -294,7 +312,7 @@ export function ManagerOrderCard({
                 >
                   {t(`status.${order.orderStatus}`)}
                 </span>
-                {onOpenStatus && (
+                {onOpenStatus && order.orderStatus !== "cancelled" && (
                   <button
                     type="button"
                     onClick={() => onOpenStatus(order)}
@@ -508,7 +526,7 @@ function StatusPickerModal({
     const isCurrent = info.status === order.orderStatus;
     const isSaving = saving === info.status;
     const ruleViolation = getOrderStatusChangeRuleViolation(
-      { paymentStatus: order.paymentStatus },
+      { orderStatus: order.orderStatus, paymentStatus: order.paymentStatus },
       info.status,
     );
     const blockedByRule = !isCurrent && ruleViolation !== null;
@@ -576,8 +594,8 @@ function StatusPickerModal({
                 <span className="mt-0.5 block text-[10px] text-stone-400">
                   {isSaving
                     ? tm("statusSaving")
-                    : blockedByRule
-                      ? tm("paidCannotPending")
+                    : blockedByRule && ruleViolation
+                      ? tm(RULE_HINT_KEYS[ruleViolation])
                       : tm("stepLabel", { step: displayStep })}
                 </span>
               )}
@@ -626,9 +644,10 @@ function StatusPickerModal({
         </p>
       )}
 
-      {/* The main run. Slight delay and cancellation are side exits, shown below. */}
+      {/* The main run. Slight delay and rejection are side exits, shown below.
+          Cancelled is shopper-only and never appears here. */}
       <ol className="space-y-2">
-        {ORDER_STATUSES.filter(
+        {PICKER_STATUSES.filter(
           (info) => !SIDE_STATUSES.includes(info.status),
         ).map(renderRow)}
       </ol>
@@ -638,7 +657,7 @@ function StatusPickerModal({
           {tm("extraSectionTitle")}
         </p>
         <ol className="space-y-2">
-          {ORDER_STATUSES.filter((info) =>
+          {PICKER_STATUSES.filter((info) =>
             SIDE_STATUSES.includes(info.status),
           ).map(renderRow)}
         </ol>
@@ -835,10 +854,10 @@ export default function ManagerOrdersClient() {
       }}
       onDecideCancel={(picked, answer) => {
         setDecisionError(null);
-        if (answer === "approved") {
+        if (answer === "approved" && picked.paymentStatus === "paid") {
           setRefundOrder(picked);
         } else {
-          setDecision("rejected");
+          setDecision(answer);
           setDecisionOrder(picked);
         }
       }}
@@ -1013,7 +1032,11 @@ export default function ManagerOrdersClient() {
           loading={deciding}
           onConfirm={() => {
             if (decisionOrder && decision) {
-              void answerCancelRequest(decisionOrder, decision);
+              void answerCancelRequest(
+                decisionOrder,
+                decision,
+                decision === "approved" ? false : undefined,
+              );
             }
           }}
           onClose={() => {

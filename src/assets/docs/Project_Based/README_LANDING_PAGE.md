@@ -60,17 +60,27 @@ navigation draws again.
 ## 3. Landing API tree
 
 All four endpoints are public `GET` routes, run on the Node runtime, set
-`dynamic = "force-dynamic"`, and return `Cache-Control: no-store` — a just-
-featured product, a new review, or a delivered order must show on the next
-page load. Each catches database errors and returns a JSON `500`; the client
-treats failure as a decorative, non-blocking failure.
+`dynamic = "force-dynamic"`, and return `Cache-Control: no-store` to the
+browser. Each route caches its JSON payload in Redis with
+`readCachedJson()` / `writeCachedJson()` (`src/lib/Redis/redisCache.util.ts`)
+and a key from `RedisKeyService`. On a cache miss the route reads the database,
+writes the payload with the key's TTL, and returns it. A cache hit returns the
+stored payload without a database query. A Redis error is logged and treated
+as a miss, so the database result is still returned. Each catches database
+errors and returns a JSON `500`; the client treats failure as a decorative,
+non-blocking failure.
 
-| Endpoint                                          | Returns                                          | Used by             |
-| ------------------------------------------------- | ------------------------------------------------ | ------------------- |
-| `/api/public/landing-page/slider-hero-products`   | `{ ok: true, products: LandingProduct[] }`       | `LandingProducts`   |
-| `/api/public/landing-page/reviews-hero-random`    | `{ ok: true, reviews: PublicSpotlightReview[] }` | `LandingReviews`    |
-| `/api/public/landing-page/total-orders-completed` | `{ ok: true, count: number }`                    | `useHappyCustomers` |
-| `/api/public/landing-page/promo-announcement-bar` | `{ ok: true, text: string }`                     | `PromoAnnouncementBar` |
+| Endpoint                                          | Returns                                          | Used by             | Redis TTL |
+| ------------------------------------------------- | ------------------------------------------------ | ------------------- | --------- |
+| `/api/public/landing-page/slider-hero-products`   | `{ ok: true, products: LandingProduct[] }`       | `LandingProducts`   | 5 minutes |
+| `/api/public/landing-page/reviews-hero-random`    | `{ ok: true, reviews: PublicSpotlightReview[] }` | `LandingReviews`    | 5 minutes |
+| `/api/public/landing-page/total-orders-completed` | `{ ok: true, count: number }`                    | `useHappyCustomers` | 1 minute  |
+| `/api/public/landing-page/promo-announcement-bar` | `{ ok: true, text: string }`                     | `PromoAnnouncementBar` | 1 minute |
+
+Every key is namespaced with the database name and environment
+(`RedisKeyService`), so local and production caches never share values. A
+featured change, new review, delivered order or promo edit appears within the
+route's TTL.
 
 The global `/api/public/heartbeat` remains outside this folder because it is
 not landing-specific.
@@ -156,7 +166,9 @@ The endpoint is fixed at **10 cards**; no `limit` query parameter exists.
 ### 5.1 Selection
 
 - Only approved reviews (`is_hidden = 0`).
-- Random order, new draw on every request (`ORDER BY RAND()`).
+- Random order, drawn with `ORDER BY RAND()`. The draw is cached for five
+  minutes (`RedisKeyService.landingReviewsHeroRandom()`), and every request in
+  that window receives the same cached set of reviews.
 - When more than 10 approved reviews exist, a window function ranks reviews
   per shopper (`COALESCE(user_id, reviewer_name)`) and keeps only rank 1, so
   one person cannot fill the strip. With 10 or fewer, all reviews are kept so
@@ -189,8 +201,10 @@ delivered orders + global_values.OFFLINE_ORDERS_COUNT
 
 The offline part is read server-side through
 `GlobalValues.getOfflineOrdersCount()`; a missing, inactive or non-numeric value
-contributes 0. Changing `OFFLINE_ORDERS_COUNT` on `/manager/global-values`
-changes the figure on the next request.
+contributes 0. The completed-orders response is cached for one minute
+(`RedisKeyService.landingTotalOrdersCompleted()`), so a delivered order or a
+change to `OFFLINE_ORDERS_COUNT` on `/manager/global-values` shows within one
+minute.
 
 `useHappyCustomers` shares one in-flight request across all mounted consumers
 (landing hero, landing stats, About stats, and Strict Mode duplicates). Until it
@@ -239,10 +253,14 @@ are not translated.
    `runtime = "nodejs"`.
 3. Select only the columns the card needs. Do not proxy the collections
    payload.
-4. Return `Cache-Control: no-store`; on failure return a readable JSON `500`
+4. Add a key and TTL method to `RedisKeyService` (namespaced with database
+   name and environment), then read and write the payload with
+   `readCachedJson()` / `writeCachedJson()` so the route survives Redis
+   failures.
+5. Return `Cache-Control: no-store`; on failure return a readable JSON `500`
    and log with a `[PUBLIC ...]` prefix.
-5. Dedupe client requests when two layouts mount the same data.
-6. Update this document if the contract or selection rule changes.
+6. Dedupe client requests when two layouts mount the same data.
+7. Update this document if the contract, selection rule or cache TTL changes.
 
 ## 9. Verification
 

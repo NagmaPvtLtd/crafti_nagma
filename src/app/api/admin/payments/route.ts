@@ -27,6 +27,7 @@ interface PaymentListRow extends RowDataPacket {
   id: string;
   order_id: string;
   order_number: string;
+  has_invoice: number | boolean;
   order_status: OrderStatus;
   order_payment_status: PaymentStatus;
   buyer_name: string | null;
@@ -232,6 +233,13 @@ export async function GET(req: NextRequest) {
               p.created_at,
               p.updated_at,
               o.order_number,
+              EXISTS(
+                SELECT 1
+                  FROM imagekit_files inv
+                 WHERE inv.entity_type = 'order'
+                   AND inv.file_purpose = 'order_invoice_pdf'
+                   AND inv.entity_id = p.order_id
+              ) AS has_invoice,
               o.order_status,
               o.payment_status AS order_payment_status,
               o.items_sub_total,
@@ -324,6 +332,7 @@ export async function GET(req: NextRequest) {
       id: row.id,
       orderId: row.order_id,
       orderNumber: row.order_number,
+      hasInvoice: Boolean(row.has_invoice),
       orderStatus: row.order_status,
       orderPaymentStatus: row.order_payment_status,
       buyer: {

@@ -179,7 +179,7 @@ import { TypedParameter } from "mysql2";
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `undefined` parameter  | `mysql2` throws `TypeError: Bind parameters must not contain undefined` before reaching the server. Coalesce (`?? null`) or drop the clause.                            |
 | `NULL` inside `IN (?)` | Expand arrays explicitly; a single `NULL` bind is not `IS NULL`.                                                                                                        |
-| `Date` objects         | Formatted using the client's `timezone` option (default `local`). The cluster is usually UTC — pass ISO-8601 UTC strings for comparisons and convert only at the edges. |
+| `Date` objects         | Formatted using the client's `timezone` option (default `local`). The app's pool sets `timezone: "Z"` because DATETIME columns store plain UTC text; connect only through `connection.db.ts` so every read and write stays UTC. |
 | Booleans               | Arrive as `1`/`0`. `TINYINT(1)` is not a boolean type.                                                                                                                  |
 | Big integers           | `BIGINT` above 2^53 loses precision as a JS `number`; use `supportBigNumbers` + `bigNumberStrings`, or store ULID/UUID strings.                                         |
 | `multipleStatements`   | Works, but only through `query()`, never `execute()`. Never enable it on a pool that serves user input (it is an SQL-injection amplifier).                              |

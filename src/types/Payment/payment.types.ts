@@ -57,6 +57,8 @@ export type AdminPaymentRow = {
   id: string;
   orderId: string;
   orderNumber: string;
+  /** True when the order has an issued invoice row. */
+  hasInvoice: boolean;
   orderStatus: OrderStatus;
   orderPaymentStatus: PaymentStatus;
   buyer: AdminPaymentBuyer;

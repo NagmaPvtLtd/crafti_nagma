@@ -15,7 +15,8 @@ export type OrderStatus =
   | "almost_done"
   | "shipped"
   | "delivered"
-  | "cancelled";
+  | "cancelled"
+  | "rejected";
 
 export type PaymentStatus = "pending" | "paid" | "failed" | "refunded";
 
@@ -58,8 +59,9 @@ export type OrderCancelRequestStatus = "pending" | "approved" | "rejected";
 /**
  * The shopper's ask to cancel an order the studio already accepted.
  *
- * `pending` waits for a manager; `approved` cancelled the order; `rejected`
- * kept the order, and the shopper may not ask again for it.
+ * `pending` waits for a manager; `approved` closed the order (manager approval
+ * writes `orders.order_status = 'rejected'`); `rejected` kept the order, and
+ * the shopper may not ask again for it.
  */
 export type OrderCancelRequestView = {
   id: string;
@@ -106,13 +108,15 @@ export type OrderView = {
   id: string;
   orderNumber: string;
   placedAt: string;
+  /** Last time the order row changed; for a refunded order this is the refund time. */
+  updatedAt: string | null;
   orderStatus: OrderStatus;
   paymentStatus: PaymentStatus;
   /** When the captured payment was completed, or `null` for an unpaid order. */
   paidAt: string | null;
   /** Manager-only: Razorpay payment `raw_response` JSON, when a payment exists. */
   rawResponse?: string | null;
-  /** TRUE when a cancelled paid order is waiting for a manual refund. */
+  /** TRUE when a cancelled or rejected paid order is waiting for a manual refund. */
   orderRefunded: boolean;
   /** Shopper's saved refund UPI ID, or empty string when none is saved. */
   upiId: string;
@@ -130,12 +134,8 @@ export type OrderView = {
   /** The newest cancellation request for this order, or `null` when the
    *  shopper never asked. */
   cancelRequest: OrderCancelRequestView | null;
-  /* TODO(invoice): true only when this order has an issued invoice row.
-     No invoices table exists yet — see
-     src/assets/TODO/Brainstorming/smart-invoice-storage-saving-idea.md.
-     When it lands, fill this in src/utils/Order/orders.util.ts and the
-     orders page will enable its Download Invoice button from it. */
-  hasInvoice?: boolean;
+  /** True only when this order has an issued invoice row. */
+  hasInvoice: boolean;
 };
 
 /** `GET /api/user/orders` — every order of the signed-in shopper. */

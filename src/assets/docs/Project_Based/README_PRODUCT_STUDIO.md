@@ -284,8 +284,8 @@ colourways, so its count is whatever RED + BLUE can still ship.
 - **Removing is destructive.** Before writing, `POST /…/option-impact` returns
   the variants that link a removed choice: they are **deleted**, with their
   photos, links and cart/wishlist rows, and nothing is remapped or disabled. If
-  any of them sits in an order that is not `delivered`/`cancelled` the save is
-  refused with 409 `OPTION_CHANGE_BLOCKED_BY_ORDERS` plus the impact, and the
+  any of them sits in an order that is not `delivered`/`cancelled`/`rejected`
+  the save is refused with 409 `OPTION_CHANGE_BLOCKED_BY_ORDERS` plus the impact, and the
   shared dialog shows its amber blocked panel with Continue disabled.
 - A save that deletes variants is a two-step action: the shared
   `DeletionImpactDialog` lists variants, photos, cart rows, wishlist saves,
@@ -300,8 +300,8 @@ colourways, so its count is whatever RED + BLUE can still ship.
   that linked them is gone by then, so in practice every removed choice that a
   variant used takes that variant with it. A removed whole option always does,
   because every variant links one of its values.
-- A product delete is blocked while any of its order lines is not `delivered`
-  or `cancelled` (checked by `order_items.product_id`, so a previously nulled
+- A product delete is blocked while any of its order lines is not `delivered`,
+  `cancelled`, or `rejected` (checked by `order_items.product_id`, so a previously nulled
   `variant_id` cannot hide it). Finished order lines keep `product_id` and the
   category snapshot; only catalog rows are removed.
 - Ticking a **sub category** also ticks its **parent main category**, on Add a
@@ -340,7 +340,7 @@ colourways, so its count is whatever RED + BLUE can still ship.
     which the client shows in `DeletionImpactDialog`. Confirming deletes every
     variant of the product (photos on ImageKit first, then rows/links) and
     creates the whole set again. A variant in an order that is not
-    `delivered`/`cancelled` refuses it with 409 `VARIANT_RECREATE_BLOCKED` and
+    `delivered`/`cancelled`/`rejected` refuses it with 409 `VARIANT_RECREATE_BLOCKED` and
     the dialog opens blocked.
     **Starting price (₹)** and **Stock per variant** sit side by side from `sm`
     up and stack top-to-bottom on mobile (`grid-cols-1 sm:grid-cols-2`).
@@ -370,7 +370,7 @@ colourways, so its count is whatever RED + BLUE can still ship.
   dropped from a live order.
 - The variant page now has **Delete** next to Disable. Delete loads
   `/…/delete-preview`, shows the same two-step dialog and is refused with 409
-  `VARIANT_HAS_ACTIVE_ORDERS` while a linked order is not delivered/cancelled;
+  `VARIANT_HAS_ACTIVE_ORDERS` while a linked order is not delivered/cancelled/rejected;
   finished order lines survive with `variant_id = NULL` and their `product_id`
   keeps the product's order stats correct. Reviews stay on the product with
   `variant_id = NULL`; the product page still counts and lists them. Disable

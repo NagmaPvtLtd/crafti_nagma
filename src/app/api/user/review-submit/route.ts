@@ -5,7 +5,7 @@ import type {
   RowDataPacket,
 } from "mysql2/promise";
 
-import { getPool } from "@/lib/Database/main.db";
+import { getPool } from "../../../../lib/Database/main.db";
 import { requireOnlyRole } from "../../../../utils/Auth/Auth.requireRole.util";
 import {
   reviewPhotoSchema,
@@ -145,7 +145,7 @@ async function readSubmission(req: NextRequest): Promise<
  *              review nobody can see; the review and its `imagekit_files` row are inserted in one
  *              transaction, and any failure rolls that back and deletes the upload again.
  *              The same insert records `verified_purchase`: TRUE when this shopper has a
- *              non-cancelled order containing the version, FALSE otherwise. It labels the row in
+ *              non-cancelled, non-rejected order containing the version, FALSE otherwise. It labels the row in
  *              the admin queue and never refuses a review.
  *
  * @param {NextRequest} req - The incoming HTTP request with multipart form data or a JSON body
@@ -189,7 +189,7 @@ async function readSubmission(req: NextRequest): Promise<
  *   7. Return `404` when the version does not exist
  *   8. Return `409 VARIANT_UNAVAILABLE` when the version or its product is not `active`
  *   9. Return `409 ALREADY_REVIEWED` when this shopper already reviewed the version
- *   10. Look for a non-cancelled order of this shopper that contains the version — the
+ *   10. Look for a non-cancelled, non-rejected order of this shopper that contains the version — the
  *       `verified_purchase` flag, a label for the admin queue and never a gate
  *   11. Read the reviewer's display name from `users` (full name, else first/last, else the
  *       email prefix, else "Customer")
@@ -295,14 +295,14 @@ export async function POST(req: NextRequest) {
     }
 
     /* ---- 3. has this shopper actually bought the version? ---- */
-    /* A signal for the moderation queue, never a gate: a cancelled order or no
-       order at all still lets the review through, it just says so. */
+    /* A signal for the moderation queue, never a gate: a cancelled/rejected
+       order or no order at all still lets the review through, it just says so. */
     const [purchaseRows] = await pool.query<PurchaseRow[]>(
       `SELECT oi.order_id
        FROM order_items oi
        JOIN orders o ON o.id = oi.order_id
        WHERE oi.variant_id = ? AND o.user_id = ?
-         AND o.order_status <> 'cancelled'
+         AND o.order_status NOT IN ('cancelled', 'rejected')
        LIMIT 1`,
       [variant.id, userId],
     );
