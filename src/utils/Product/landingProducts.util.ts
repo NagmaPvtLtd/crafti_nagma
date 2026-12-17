@@ -243,15 +243,18 @@ export async function getLandingProducts(
       }
     }
 
-    const imageByVariant = new Map<string, string>();
-    const firstImageByProduct = new Map<string, string>();
+    const imagesByVariant = new Map<string, string[]>();
+    const imagesByProduct = new Map<string, string[]>();
+    const addImage = (map: Map<string, string[]>, key: string, url: string) => {
+      const list = map.get(key) ?? [];
+      if (!list.includes(url)) {
+        list.push(url);
+        map.set(key, list);
+      }
+    };
     for (const image of imageRows) {
-      if (!imageByVariant.has(image.entity_id)) {
-        imageByVariant.set(image.entity_id, image.url);
-      }
-      if (!firstImageByProduct.has(image.product_id)) {
-        firstImageByProduct.set(image.product_id, image.url);
-      }
+      addImage(imagesByVariant, image.entity_id, image.url);
+      addImage(imagesByProduct, image.product_id, image.url);
     }
 
     const linksByProduct = new Map<string, ProductCategoryRow[]>();
@@ -272,10 +275,11 @@ export async function getLandingProducts(
       const reviewAverage = toNumber(review?.review_average ?? null) ?? 0;
       const reviewCount = Number(review?.review_count ?? 0);
 
-      const imageUrl =
-        (display ? imageByVariant.get(display.id) : null) ??
-        firstImageByProduct.get(row.id) ??
-        null;
+      const displayImages = display ? imagesByVariant.get(display.id) ?? [] : [];
+      const fallbackImages = imagesByProduct.get(row.id) ?? [];
+      const imageUrls =
+        displayImages.length > 0 ? displayImages : fallbackImages;
+      const imageUrl = imageUrls[0] ?? null;
 
       const { category, subcategory } = categoryRefs(
         linksByProduct.get(row.id) ?? [],
@@ -287,6 +291,7 @@ export async function getLandingProducts(
         name: row.name,
         briefDescription: row.brief_description,
         imageUrl,
+        imageUrls,
         reviews: {
           average: reviewAverage,
           count: Number.isFinite(reviewCount) ? reviewCount : 0,

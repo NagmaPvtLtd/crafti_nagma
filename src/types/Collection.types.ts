@@ -19,6 +19,8 @@ export type CollectionProduct = {
   briefDescription: string | null;
   isFeatured: boolean;
   imageUrl: string | null;
+  /** Every photo of the card's display variant, in display order. */
+  imageUrls: string[];
   priceFrom: number | null;
   priceTo: number | null;
   compareAtPrice: number | null;
@@ -48,6 +50,8 @@ export type LandingProduct = {
   name: string;
   briefDescription: string | null;
   imageUrl: string | null;
+  /** Every photo of the card's display variant, in display order. */
+  imageUrls: string[];
   /** Rating across every review of the product (all variants combined). */
   reviews: { average: number; count: number };
   /** `/collections/{category}/{subcategory}/{code}` */
