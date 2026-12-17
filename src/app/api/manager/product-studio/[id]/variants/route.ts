@@ -146,7 +146,7 @@ interface ExistingValueRow extends RowDataPacket {
  * @throws {409} `VARIANT_RECREATE_CONFIRMATION_REQUIRED` - outdated variants exist and
  *               `confirmRecreate` was not sent; the body carries the impact
  * @throws {409} `VARIANT_RECREATE_BLOCKED` - a variant of this product sits in an order that is
- *               not `delivered` or `cancelled`; the body carries the impact
+ *               not `delivered`, `cancelled`, or `rejected`; the body carries the impact
  * @throws {502} ImageKit could not delete the old variants' photos; nothing was changed
  * @throws {500} "Could not generate the variants" - Database failure, or a SKU that could not be
  *               made unique after 60 attempts
@@ -172,7 +172,7 @@ interface ExistingValueRow extends RowDataPacket {
  *   15. Recreate only: without `confirmRecreate: true` answer 409
  *       `VARIANT_RECREATE_CONFIRMATION_REQUIRED` with the impact
  *   16. Recreate only: answer 409 `VARIANT_RECREATE_BLOCKED` with the impact while any variant
- *       sits in an order that is not `delivered` or `cancelled`
+ *       sits in an order that is not `delivered`, `cancelled`, or `rejected`
  *   17. Recreate only: delete the old variants' ImageKit originals first; any failure answers
  *       502 and changes nothing
  *   18. Append-only: drop combinations whose sorted value-id signature already exists

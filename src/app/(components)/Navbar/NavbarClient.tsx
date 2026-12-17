@@ -5,7 +5,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { signOut } from "next-auth/react";
 import {
-  Bell,
   ChevronDown,
   Languages,
   LogOut,
@@ -25,6 +24,7 @@ import {
   useRouter,
 } from "../../../i18n/routing";
 import CartBadge from "./CartBadge";
+import NotificationBell from "./NotificationBell";
 import { getSectionsForRole, GUEST_LINKS, type NavLink } from "./navLinks";
 import CraftiNagmaPNG from "../../../assets/images/logo_png_v1.png";
 import { SectionDivider } from "../utils/SectionDiv";
@@ -258,14 +258,7 @@ export default function NavbarClient({ user }: Props) {
               </span>
             )}
 
-            <RightLink
-              href="/notifications"
-              label={nav("notifications")}
-              active={pathname.startsWith("/notifications")}
-              className="hidden sm:flex"
-            >
-              <Bell size={16} />
-            </RightLink>
+            {user && <NotificationBell />}
 
             {user ? (
               <div className="relative" ref={userMenuRef}>
@@ -460,7 +453,6 @@ export default function NavbarClient({ user }: Props) {
 
           {user ? (
             sections.map((section, idx) => {
-              const isLast = idx === sections.length - 1;
               return (
                 <div key={idx}>
                   {section.label && (
@@ -481,17 +473,6 @@ export default function NavbarClient({ user }: Props) {
                         {link.labelKey ? menu(link.labelKey) : link.label}
                       </MobileLink>
                     ))}
-
-                    {isLast && (
-                      <MobileLink
-                        href="/notifications"
-                        onClose={() => setMobileOpen(false)}
-                        icon={Bell}
-                      >
-                        {menu("notifications")}
-                        {/* TODO: add notification count badge here */}
-                      </MobileLink>
-                    )}
                   </div>
                 </div>
               );

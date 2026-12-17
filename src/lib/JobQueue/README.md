@@ -6,13 +6,13 @@ job.
 
 ## Files
 
-| File | Responsibility |
-| --- | --- |
-| `Jobs.util.ts` | Job name constants and the `RETRY_JOB_TYPES` allowlist |
-| `JobRunner.type.ts` | `JobStatus`, `JobRecord`, `ParsedJob`, `JobPayloadMap`, `InsertJobResult` |
-| `JobInsert.util.ts` | `insertJob()` — writes a `pending` row |
-| `JobRunner.util.ts` | `JobQueue` class: fetch, lock, dispatch, retry, cleanup |
-| `JobQueue.checkJobs.ts` | `JobQueueCheckJobs()` — one worker iteration |
+| File                    | Responsibility                                                            |
+| ----------------------- | ------------------------------------------------------------------------- |
+| `Jobs.util.ts`          | Job name constants and the `RETRY_JOB_TYPES` allowlist                    |
+| `JobRunner.type.ts`     | `JobStatus`, `JobRecord`, `ParsedJob`, `JobPayloadMap`, `InsertJobResult` |
+| `JobInsert.util.ts`     | `insertJob()` — writes a `pending` row                                    |
+| `JobRunner.util.ts`     | `JobQueue` class: fetch, lock, dispatch, retry, cleanup                   |
+| `JobQueue.checkJobs.ts` | `JobQueueCheckJobs()` — one worker iteration                              |
 
 ## How it works
 
@@ -42,11 +42,11 @@ pending → processing → completed
 
 `handleFailure()` increments `attempts`:
 
-| Attempt | Behaviour |
-| --- | --- |
-| 1–3 | Immediate retry (`run_at = now`) |
-| 4–6 | Delayed retry: 5, 10, 20 minutes |
-| > 6 | `permanent_failed`, logged |
+| Attempt | Behaviour                        |
+| ------- | -------------------------------- |
+| 1–3     | Immediate retry (`run_at = now`) |
+| 4–6     | Delayed retry: 5, 10, 20 minutes |
+| > 6     | `permanent_failed`, logged       |
 
 `handleEndJob()` marks a job `permanent_failed` at once: no retry, no attempt
 increment.

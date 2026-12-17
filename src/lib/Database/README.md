@@ -31,3 +31,18 @@
 3. Restart the server.
 
 > The migration file would be applied automatically.
+
+# Date and time storage
+
+- DATETIME columns store UTC as plain text, for example `2026-12-17 15:44:10`.
+  There is no `T`, `Z` or offset in the stored value.
+- Writes use `getCurrentDateTime()` / `formatSqlDateTime()`
+  (`src/utils/ValueFetcher/getDateTime.util.ts`).
+- The pool in `connection.db.ts` sets `timezone: "Z"`, so the driver reads and
+  writes DATETIME values as UTC. Do not remove it: a local driver timezone
+  shifts every timestamp returned by the API.
+- `formatDateTime()` (`src/utils/Formator/formatDateTime.util.ts`) treats a
+  plain `YYYY-MM-DD HH:MM:SS` string as UTC, then renders it in the browser's
+  local time. Client code must use this helper instead of reading date parts.
+- A route that reads a timestamp as plain text with `DATE_FORMAT` receives the
+  same UTC text. The PDF invoice reads it as UTC and prints IST.

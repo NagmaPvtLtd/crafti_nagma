@@ -33,6 +33,8 @@ export interface InvoiceAddress {
 export interface InvoiceCompany {
   name: string;
   website: string;
+  /** WhatsApp contact shown in the invoice footer. */
+  whatsapp: string;
 }
 
 /** The complete immutable invoice snapshot. */

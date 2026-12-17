@@ -5,11 +5,17 @@ import type {
   InvoiceCompany,
 } from "../../types/Invoice/invoice.types";
 import { toNumber } from "../Formator/toNumber.util";
+import {
+  storeName,
+  websiteDisplay,
+  whatsappNumber,
+} from "../main.util";
 
 /** Company details printed on the invoice. Stored in the snapshot. */
 export const INVOICE_COMPANY: InvoiceCompany = {
-  name: "Crafti Nagma",
-  website: "www.craftinagma.com",
+  name: storeName,
+  website: websiteDisplay,
+  whatsapp: whatsappNumber,
 };
 
 interface InvoiceOrderRow extends RowDataPacket {
@@ -81,7 +87,9 @@ export async function buildOrderInvoiceSnapshot(
     `SELECT o.id,
             o.order_number,
             o.user_id,
-            o.created_at,
+            /* Read UTC DATETIME as plain text; the driver would shift a Date
+               object by the server's local time zone. */
+            DATE_FORMAT(o.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
             o.items_sub_total,
             o.delivery_charges,
             o.discount,
@@ -120,7 +128,8 @@ export async function buildOrderInvoiceSnapshot(
   }
 
   const [paymentRows] = await pool.query<InvoicePaymentRow[]>(
-    `SELECT gateway_payment_id, method, paid_at
+    `SELECT gateway_payment_id, method,
+            DATE_FORMAT(paid_at, '%Y-%m-%d %H:%i:%s') AS paid_at
        FROM payments
       WHERE order_id = ? AND status = 'captured'
       ORDER BY paid_at DESC, id DESC

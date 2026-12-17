@@ -849,7 +849,8 @@
         "almost_done": "Almost done",
         "shipped": "Shipped",
         "delivered": "Delivered",
-        "cancelled": "Cancelled"
+        "cancelled": "Cancelled",
+        "rejected": "Rejected"
       }
     },
     "suggestions": {
@@ -1256,6 +1257,8 @@
       "statusModalTitle": "Set order status",
       "statusModalHint": "Select any status for this order:",
       "paidCannotPending": "Paid orders cannot move back to pending",
+      "shopperCancelledLocked": "This order was cancelled by the shopper and cannot be changed",
+      "managerCannotSetCancelled": "Managers must use rejected instead of cancelled",
       "currentStatus": "Current",
       "stepLabel": "Step {step}",
       "extraSectionTitle": "Extra options",
@@ -1282,7 +1285,7 @@
     "cancellationRefunds": {
       "eyebrow": "Store Manager",
       "title": "Cancellation Refund",
-      "subtitle": "Cancelled paid orders marked for a manual UPI refund.",
+      "subtitle": "Cancelled or rejected paid orders marked for a manual UPI refund.",
       "loading": "Loading cancellation refunds…",
       "loadFailed": "Could not load cancellation refunds",
       "refresh": "Refresh",
@@ -1735,7 +1738,7 @@
       "statPrice": "Price",
       "priceHint": "Variant price range",
       "statOrders": "Orders",
-      "ordersHint": "Non-cancelled orders",
+      "ordersHint": "Orders that are not cancelled or rejected",
       "statUnits": "Units sold",
       "unitsHint": "Across all variants",
       "statRevenue": "Revenue",
@@ -1804,7 +1807,7 @@
       "warningBody": "Saving keeps every existing variant exactly as it is — their orders and links stay intact. If a new option left variants outdated, Regenerate offers to replace the whole set instead of adding next to them. New variants start inactive: add a name, short description, description and at least one photo, then activate them.",
       "recreateSubtitle": "The current variants are deleted first, then every combination is created again.",
       "recreateWarningStrong": "Every current variant will be deleted.",
-      "recreateWarningBody": "{count, plural, one {# variant no longer matches} other {# variants no longer match}} the options, so the whole set is rebuilt. All {total} current variants are deleted with their photos and links after you confirm; orders keep the name, SKU and price they captured. If any variant sits in an order that is not delivered or cancelled, recreating is refused.",
+      "recreateWarningBody": "{count, plural, one {# variant no longer matches} other {# variants no longer match}} the options, so the whole set is rebuilt. All {total} current variants are deleted with their photos and links after you confirm; orders keep the name, SKU and price they captured. If any variant sits in an order that is not delivered, cancelled, or rejected, recreating is refused.",
       "recreateAllCount": "{count, plural, one {# combination} other {# combinations}} will be created",
       "recreateAction": "{count, plural, one {Recreate # variant} other {Recreate # variants}}",
       "recreateDialogTitle": "Delete every variant and recreate?",
@@ -1852,7 +1855,7 @@
       "statStock": "Stock",
       "stockHint": "Units available",
       "statOrders": "Orders",
-      "ordersHint": "Non-cancelled",
+      "ordersHint": "Orders that are not cancelled or rejected",
       "statUnits": "Units sold",
       "unitsHint": "Across orders",
       "statRevenue": "Revenue",
@@ -2185,7 +2188,7 @@
       "removeStepBody": "Before {name} is saved, review the variants that the removed choices delete. Nothing is disabled or kept aside.",
       "removeBodyCount": "{count, plural, one {# choice} other {# choices}}",
       "removeBodyRest": "will be removed: {list}.",
-      "removeDetail": "The listed variants are deleted for good, with their photos and every link to this product. Orders already placed keep the name, SKU and price they captured. If any listed variant sits in an order that is not delivered or cancelled, saving is refused — deliver or cancel those orders first.",
+      "removeDetail": "The listed variants are deleted for good, with their photos and every link to this product. Orders already placed keep the name, SKU and price they captured. If any listed variant sits in an order that is not delivered, cancelled, or rejected, saving is refused — deliver, cancel, or reject those orders first.",
       "removeConfirm": "Delete variants",
       "optionImpactFailed": "Could not preview the variants these removed choices delete",
       "disableTitle": "Disable this product?",
@@ -2220,7 +2223,7 @@
       "reviewsUnlinkedHint": "They stay on the product page.",
       "reviewPhotosHint": "{count} photos",
       "ordersKept": "Order items kept",
-      "ordersKeptHint": "Delivered or cancelled history stays in reports.",
+      "ordersKeptHint": "Delivered, cancelled, or rejected history stays in reports.",
       "autoDisabled": "Auto-disabled",
       "activeOrders": "Active order items",
       "activeOrdersHint": "These block a hard delete.",
@@ -2496,7 +2499,7 @@
       "payAmount": "Pay {amount}",
       "payNow": "Pay Now",
       "paySoon": "Payment is coming soon",
-      "paying": "Opening payment…",
+      "paying": "Payment in progress…",
       "payFailed": "Could not start the payment. Please try again.",
       "paymentLocked": "A payment is already in progress. Please try again after {minutes} minute(s).",
       "paymentSuccess": "Payment successful. Thank you!",
@@ -2560,8 +2563,8 @@
         "refunded": "Refunded"
       },
       "qty": "Qty {count}",
-      "itemUnavailable": "No longer available",
-      "itemDeleted": "Removed from the catalogue",
+      "itemUnavailable": "Not available",
+      "itemDeleted": "Not available",
       "status": {
         "pending": "Pending",
         "accepted": "Accepted",
@@ -2570,7 +2573,8 @@
         "almost_done": "Almost done",
         "shipped": "Shipped",
         "delivered": "Delivered",
-        "cancelled": "Cancelled"
+        "cancelled": "Cancelled",
+        "rejected": "Rejected"
       },
       "paymentStatus": {
         "pending": "Payment pending",
@@ -2581,6 +2585,21 @@
       "emptyTitle": "No orders yet",
       "emptyBody": "Start shopping to see your orders here and track your journey from crafting to delivery."
     }
+  },
+  "notifications": {
+    "title": "Notifications",
+    "openMenu": "Open notifications",
+    "close": "Close notifications",
+    "unread": "{count} unread notifications",
+    "markAllRead": "Mark all read",
+    "loading": "Loading…",
+    "loadFailed": "Could not load notifications.",
+    "retry": "Try again",
+    "empty": "No notifications yet",
+    "justNow": "Just now",
+    "minutesAgo": "{count} min ago",
+    "hoursAgo": "{count} h ago",
+    "daysAgo": "{count} d ago"
   },
   "installBanner": {
     "title": "Get our app",

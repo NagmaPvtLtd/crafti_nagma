@@ -454,7 +454,8 @@ CREATE TABLE orders (
         'almost_done',
         'shipped',
         'delivered',
-        'cancelled'
+        'cancelled',
+        'rejected'
     ) DEFAULT 'pending',
     payment_status ENUM('pending', 'paid', 'failed', 'refunded') DEFAULT 'pending',
     payment_lock_until DATETIME DEFAULT NULL,
@@ -734,4 +735,21 @@ CREATE TABLE job_queue (
     KEY idx_job_queue_status_run (status, run_at),
     KEY idx_job_queue_status_locked (status, locked_at),
     KEY idx_job_queue_type (job_type)
+);
+-- ===========================================================
+-- Notifications (one row per recipient)
+-- ===========================================================
+CREATE TABLE notifications (
+    id CHAR(40) NOT NULL PRIMARY KEY,
+    user_id CHAR(40) NOT NULL,
+    type VARCHAR(50) NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    body VARCHAR(500) NOT NULL,
+    link VARCHAR(255) DEFAULT NULL,
+    metadata JSON DEFAULT NULL,
+    read_at DATETIME DEFAULT NULL,
+    created_at DATETIME NOT NULL,
+    KEY idx_notifications_user_created (user_id, created_at),
+    KEY idx_notifications_user_read (user_id, read_at),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );

@@ -28,7 +28,7 @@ async function fetchSummary(p: DbPool) {
       (SELECT COUNT(*)               FROM orders)                                 AS total_orders,
       (SELECT COUNT(*)               FROM orders WHERE order_status = 'pending')  AS pending_orders,
       (SELECT COUNT(*)               FROM orders WHERE order_status = 'delivered')AS delivered_orders,
-      (SELECT COUNT(*)               FROM orders WHERE order_status = 'cancelled')AS cancelled_orders,
+      (SELECT COUNT(*)               FROM orders WHERE order_status IN ('cancelled', 'rejected')) AS cancelled_orders,
       (SELECT COALESCE(SUM(grand_total_fee_included),0) FROM orders WHERE payment_status = 'paid') AS total_revenue,
       (SELECT COALESCE(AVG(grand_total_fee_included),0) FROM orders WHERE payment_status = 'paid') AS avg_order_value,
       (SELECT COUNT(*)               FROM users  WHERE role = 'customer')         AS total_customers,
@@ -130,7 +130,7 @@ async function fetchTopProducts(p: DbPool) {
            SUM(oi.total)    AS revenue
       FROM order_items oi
       JOIN orders o ON oi.order_id = o.id
-     WHERE o.order_status != 'cancelled'
+     WHERE o.order_status NOT IN ('cancelled', 'rejected')
      GROUP BY oi.sku, oi.product_name
      ORDER BY revenue DESC
      LIMIT 10
@@ -151,7 +151,7 @@ async function fetchTopCategories(p: DbPool) {
       FROM order_items oi
       JOIN orders o ON oi.order_id = o.id
       JOIN order_item_categories oic ON oic.order_item_id = oi.id
-     WHERE o.order_status != 'cancelled'
+     WHERE o.order_status NOT IN ('cancelled', 'rejected')
      GROUP BY oic.category_slug, oic.category_name
      ORDER BY revenue DESC
      LIMIT 8
@@ -267,8 +267,9 @@ async function fetchAuditSummary(p: DbPool) {
  *   - generatedAt: ISO timestamp of the response
  *   - range: the applied range
  *   - summary: `totalRevenue`, `totalOrders`, `pendingOrders`, `deliveredOrders`,
- *              `cancelledOrders`, `averageOrderValue`, `totalCustomers`, `activeProducts`,
- *              `lowStockCount` (numeric strings normalized, average rounded)
+ *              `cancelledOrders` (cancelled + rejected), `averageOrderValue`,
+ *              `totalCustomers`, `activeProducts`, `lowStockCount` (numeric strings
+ *              normalized, average rounded)
  *   - recentOrders: the 8 newest orders with `customerName` (falls back to "Guest")
  *   - lowStock: up to 8 active variants with `stock <= 5`
  *   - analytics (super_admin only): `revenueTrend`, `ordersTrend`, `customersTrend`,
@@ -291,7 +292,7 @@ async function fetchAuditSummary(p: DbPool) {
  *   7. Fetch the revenue trend (paid orders only), order trend (all orders) and customer
  *      trend (role `customer`) with `fetchTrend()`, each zero-filled across its buckets
  *   8. Fetch order status mix, captured-payment method mix, top products by revenue and
- *      top categories (cancelled orders excluded)
+ *      top categories (cancelled and rejected orders excluded)
  *   9. Fetch cart metrics (conversion and abandonment rates), customer metrics (new in
  *      range and repeat-buyer rate), settings overview and audit summary
  *   10. Return 200 response with `scope: "super_admin"` and the analytics block

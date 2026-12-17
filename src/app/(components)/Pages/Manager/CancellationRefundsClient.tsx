@@ -20,7 +20,7 @@ import {
 } from "./ManagerOrdersClient";
 
 /**
- * Manager page for cancelled paid orders that need a manual UPI refund.
+ * Manager page for cancelled or rejected paid orders that need a manual UPI refund.
  */
 export default function CancellationRefundsClient() {
   const t = useTranslations("manager.cancellationRefunds");

@@ -9,24 +9,39 @@ import type {
  * Keep this list, the API route, the manager picker and
  * `src/assets/docs/Project_Based/README_MANAGER_ORDERS.md` in sync.
  */
-export type OrderStatusChangeRuleCode = "PAID_ORDER_CANNOT_BE_PENDING";
+export type OrderStatusChangeRuleCode =
+  | "PAID_ORDER_CANNOT_BE_PENDING"
+  | "SHOPPER_CANCELLED_ORDER_LOCKED"
+  | "MANAGER_CANNOT_SET_CANCELLED";
 
 /**
  * The order fields the status-change rules read.
  */
 export type OrderStatusChangeContext = {
+  orderStatus: OrderStatus;
   paymentStatus: PaymentStatus;
 };
 
 /**
  * Returns the first rule that blocks a status change, or `null` when allowed.
  *
- * Current rule: a paid order cannot move back to `pending`.
+ * Current rules:
+ * - A shopper-cancelled order is locked and cannot be changed by a manager.
+ * - Managers cannot set `cancelled`; a manager-side cancellation is `rejected`.
+ * - A paid order cannot move back to `pending`.
  */
 export function getOrderStatusChangeRuleViolation(
   order: OrderStatusChangeContext,
   nextStatus: OrderStatus,
 ): OrderStatusChangeRuleCode | null {
+  if (order.orderStatus === "cancelled") {
+    return "SHOPPER_CANCELLED_ORDER_LOCKED";
+  }
+
+  if (nextStatus === "cancelled") {
+    return "MANAGER_CANNOT_SET_CANCELLED";
+  }
+
   if (order.paymentStatus === "paid" && nextStatus === "pending") {
     return "PAID_ORDER_CANNOT_BE_PENDING";
   }

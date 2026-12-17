@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { getPool } from "../../../../../../lib/Database/main.db";
 import { insertJob } from "../../../../../../lib/JobQueue/JobInsert.util";
+import JobQueueCheckJobs from "../../../../../../lib/JobQueue/JobQueue.checkJobs";
 import { CREATE_USER_ORDER_INVOICE } from "../../../../../../lib/JobQueue/Jobs.util";
 import type { VerifyPaymentResponse } from "../../../../../../types/Order/Order.types";
 import {
@@ -65,9 +66,11 @@ interface PaymentRow extends RowDataPacket {
  *              success the same `payments` row becomes `captured` and
  *              `orders.payment_status` becomes `paid`. The call is idempotent
  *              when the webhook already marked the order paid. After the
- *              payment is applied, the order's invoice snapshot is built and
- *              queued with `insertJob(CREATE_USER_ORDER_INVOICE, payload)` for
- *              the job runner to render, upload and store.
+ *              payment is applied, the order's invoice snapshot is built,
+ *              queued with `insertJob(CREATE_USER_ORDER_INVOICE, payload)` and
+ *              one `JobQueueCheckJobs()` pass runs so the invoice job starts at
+ *              once; invoice and queue failures are logged and never fail the
+ *              verified payment.
  *
  * @param {NextRequest} req - The incoming HTTP request with a JSON body
  * @param {Object} context - Next.js route context
@@ -116,9 +119,10 @@ interface PaymentRow extends RowDataPacket {
  *   15. Refuse with 409 `PAYMENT_NOT_APPLIED` when the update did not land or the order is not paid
  *   16. Build the immutable invoice snapshot with `buildOrderInvoiceSnapshot(pool, orderId)`
  *   17. Queue the invoice job with `insertJob(CREATE_USER_ORDER_INVOICE, snapshot)`; log a failed insert without failing the verified payment
- *   18. Return 200 `no-store` JSON with `paymentStatus = "paid"` and the current `order_status`
- *   19. Return 502 `RAZORPAY_ERROR` on Razorpay API errors and 500 `SERVER_ERROR` on database errors
- *   20. Note: the early idempotent return (step 8) does not enqueue a second invoice job
+ *   18. Run one `JobQueueCheckJobs()` worker pass so the invoice job starts at once; log a worker failure without failing the response
+ *   19. Return 200 `no-store` JSON with `paymentStatus = "paid"` and the current `order_status`
+ *   20. Return 502 `RAZORPAY_ERROR` on Razorpay API errors and 500 `SERVER_ERROR` on database errors
+ *   21. Note: the early idempotent return (step 8) does not enqueue a second invoice job
  */
 export async function POST(
   req: NextRequest,
@@ -310,6 +314,18 @@ export async function POST(
       console.error(
         "[USER ORDER VERIFY - POST] Could not prepare invoice job",
         invoiceErr,
+      );
+    }
+
+    /* Run one worker pass right after the payment is verified, so the queued
+       invoice job starts without waiting for another trigger. A worker failure
+       must never fail the verified payment response. */
+    try {
+      await JobQueueCheckJobs();
+    } catch (jobErr) {
+      console.error(
+        "[USER ORDER VERIFY - POST] Could not process job queue",
+        jobErr,
       );
     }
 

@@ -44,7 +44,7 @@ user.
 | `GET /api/user/orders` | Shopper's orders, newest first, with items, shipping, cancellation request and `invoice` block. |
 | `GET /api/manager/orders` | Every order for staff, same shape, behind `requireManager()`. |
 | `POST /api/user/orders/[orderId]/pay` | Requires an `accepted`, unpaid order. Takes the 5-minute lock, creates a Razorpay order for `grand_total_fee_included`, and stores one `payments` row as `created`. |
-| `POST /api/user/orders/[orderId]/verify` | Checkout success handler. Verifies the signature, fetches and captures the payment with Razorpay, checks amount/currency and marks `payments.captured` and `orders.payment_status = 'paid'`. Idempotent with the webhook. |
+| `POST /api/user/orders/[orderId]/verify` | Checkout success handler. Verifies the signature, fetches and captures the payment with Razorpay, checks amount/currency and marks `payments.captured` and `orders.payment_status = 'paid'`. Builds the invoice snapshot, queues `CREATE_USER_ORDER_INVOICE` and runs one `JobQueueCheckJobs()` pass. Idempotent with the webhook. |
 | `POST /api/user/orders/[orderId]/cancel-payment` | Called when Checkout closes. Marks matching `created`/`authorized` payments `failed`, marks expired active rows `failed`, clears the order lock, and moves `orders.payment_status` from `pending` to `failed` when no active payment remains. Never changes a captured payment. Idempotent. |
 | `POST /api/public/webhooks/razorpay` | Independent Razorpay confirmation for captured and failed events. Refund events are ignored; refunds are manual UPI refunds. See `README_RAZORPAY_WEBHOOKS.md`. |
 
@@ -71,6 +71,54 @@ from two live checkouts:
    on timeout. When Checkout closes, `modal.ondismiss` calls `cancel-payment`
    unless the payment handler already ran. Razorpay documents `timeout` as an
    integer in seconds.
+
+After a successful verify on `/dashboard/orders`, `OrdersClient.tsx` shows the
+success toast (`dashboard.orders.paymentSuccess`) and reloads the page after
+1.2 seconds, so the order card, payment state and invoice button match the
+server.
+
+## Invoice PDF
+
+A paid order gets one immutable invoice PDF. The flow:
+
+1. `POST /api/user/orders/[orderId]/verify` calls
+   `buildOrderInvoiceSnapshot(pool, orderId)`
+   (`src/utils/Invoice/invoiceSnapshot.util.ts`). It freezes the order, buyer,
+   shipping, latest captured payment, order lines, money breakdown and company
+   details into `OrderInvoiceSnapshot`.
+2. The route inserts a `create_user_order_invoice` job with that snapshot, then
+   runs one `JobQueueCheckJobs()` pass. A queue failure is logged and never
+   fails the verified payment.
+3. `JobQueue.runCreateUserOrderInvoice()` checks that the order has no invoice
+   yet (so a retry never uploads a second copy), builds the PDF with
+   `buildInvoicePdf()` (`src/utils/Invoice/invoicePdf.util.ts`), uploads it
+   privately to ImageKit under `invoices/<orderId>` and records it in
+   `imagekit_files` as `entity_type = 'order'`,
+   `file_purpose = 'order_invoice_pdf'`, `entity_id = orderId`.
+4. `GET /api/user/orders/[orderId]/invoice` serves the shopper's own invoice;
+   `GET /api/manager/orders/[orderId]/invoice` serves any order for staff. Both
+   read the stored file through `buildInvoicePdfForOrder()`.
+
+PDF layout:
+
+- White header with the store logo, "Crafti Nagma" and the line "Stitch by
+  stitch, made just for you.". On the right: "PAYMENT INVOICE", Order ID and
+  invoice date.
+- Three-column info band: "SHIPPED / BILLED TO", "PAYMENT DETAILS" and
+  "ORDER SUMMARY". The summary lists subtotal, delivery charges, discount,
+  Razorpay fee (incl. GST) and bold "Total paid".
+- Item table: version name as the title with "Product ID: <sku>" below it,
+  wrapped to fit the column.
+- Footer: "Thank you for supporting handmade crafts.",
+  `www.craftinagma.com | +91 82991 33912`, and the page number.
+- Dates are stored in UTC as plain `YYYY-MM-DD HH:MM:SS` text; the PDF reads
+  them as UTC and prints them in India time (IST) with the " IST" suffix.
+- Long orders flow onto new pages row by row; totals move to a new page when
+  they do not fit.
+
+Invoices already stored in ImageKit keep the layout used when they were built;
+new jobs use the current layout. `InvoiceCompany.whatsapp` falls back to
+`+91 82991 33912` for older snapshots without the field.
 
 ## Admin transactions page (`/admin/payments`)
 
@@ -99,16 +147,17 @@ from two live checkouts:
 - Do not truncate data on this page. Long ids, emails and SKUs wrap with
   `break-all`/`break-words`; the payment record id and Razorpay ids are shown in
   full.
-- The **Download invoice** button sits in the dialog header but stays disabled
-  until the invoices table and invoice generation exist.
+- The **Download invoice** button sits in the dialog header and downloads the
+  stored PDF through `/api/manager/orders/[orderId]/invoice` when the payment
+  has an issued invoice.
 - The page and API use `query()`, never `execute()`.
 
 ## Order status guard
 
 `PATCH /api/manager/orders/[orderId]` shares rules with the manager picker through
-`src/utils/Order/orderStatusRules.util.ts`. Current rule: a paid order cannot move
-back to `pending` (the picker disables the row and the API answers
-`409 PAID_ORDER_CANNOT_BE_PENDING`). The full rule list and sync steps are in
+`src/utils/Order/orderStatusRules.util.ts`: a shopper-cancelled order is locked,
+managers set `rejected` instead of `cancelled`, and a paid order cannot move
+back to `pending`. The full rule list and sync steps are in
 `README_MANAGER_ORDERS.md`.
 
 ## Database rule

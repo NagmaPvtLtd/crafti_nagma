@@ -15,7 +15,18 @@ a rule, update all three places in the same change:
 
 Current rules:
 
-1. **A paid order cannot move back to `pending`.** When
+1. **An order the shopper cancelled is locked.** `orders.order_status = 'cancelled'`
+   is written only by the shopper's direct cancel. A manager can never change
+   that order's status: the card hides **Change**, every picker row is disabled,
+   and the API answers `409` with code `SHOPPER_CANCELLED_ORDER_LOCKED` and
+   message `An order cancelled by the shopper cannot be changed`.
+2. **Managers set `rejected`, never `cancelled`.** The picker removes
+   `cancelled` and offers `rejected` under Extra options in its place. A
+   manager-side cancellation — picking `rejected` or approving a cancellation
+   request — writes `orders.order_status = 'rejected'`. Asking the API for
+   `cancelled` answers `409` with code `MANAGER_CANNOT_SET_CANCELLED` and
+   message `Managers must use rejected instead of cancelled`.
+3. **A paid order cannot move back to `pending`.** When
    `orders.payment_status = 'paid'`, the `pending` row is disabled in the picker.
    The API answers `409` with code `PAID_ORDER_CANNOT_BE_PENDING` and message
    `A paid order cannot be moved back to pending`.
@@ -39,9 +50,10 @@ page was removed; the navbar's **Enquiries / Orders** link now opens this page.
 | `src/app/api/manager/orders/[orderId]/cancel-request/route.ts` | `PATCH` — approve (with refund true/false) or reject the shopper's cancellation request |
 | `src/app/api/manager/cancellation-refunds/route.ts`          | `GET` — refund-marked orders, behind `requireManager()`                                  |
 | `src/app/api/manager/cancellation-refunds/[orderId]/route.ts` | `PATCH` — mark a manual UPI refund complete, behind `requireManager()`                  |
-| `src/app/api/user/orders/[orderId]/cancel/route.ts`          | `POST` — the shopper cancels an unpaid active order directly, or asks to cancel a paid one |
+| `src/app/api/user/orders/[orderId]/cancel/route.ts`          | `POST` — the shopper cancels a pending order directly, or asks to cancel an accepted one |
 | `src/utils/Order/orders.util.ts`                             | `loadStoreOrders(conn)` — the same loader as `loadUserOrders`, without the user filter  |
 | `src/utils/Order/orderStatusRules.util.ts`                    | Shared status-change rules read by the picker and the `PATCH` route                    |
+| `src/services/Notification.service.ts`                       | Writes in-app notifications for status changes and cancellation decisions      |
 | `src/i18n/messages/en.json`, `hi.json`                       | `manager.orders` copy; the card labels stay in `dashboard.orders`                       |
 
 ## Access
@@ -59,7 +71,8 @@ a customer gets a redirect to sign in.
   `grand_total_fee_included`, the amount the shopper pays.
 - The order lines: photo, product and version name, SKU, quantity, unit price and
   line total. A live product links to its product page; a deleted or switched-off
-  one stays plain and shows why.
+  one stays plain, shows a "Not available" badge and renders an `ImageOff` icon
+  in place of the photo (the same as the shopper order card).
 - The status picture sits top-right as a watermark, the same as the shopper page.
 - Refresh button, loading state, error state with retry, and an empty state.
 - The search box matches only the shopper's name, email or phone. It uses the
@@ -71,16 +84,27 @@ a customer gets a redirect to sign in.
 
 Next to **Order status** on each card there is a plain **Change** text button with
 a chevron, with no border or background. It opens a picker that says to select
-any status: every status top to bottom, each with its lifecycle picture on the
-right. The current status is marked **Current**. Tap a status card and the page
-sends `PATCH /api/manager/orders/[orderId]` with `{ orderStatus }`. On success
-the card shows the new status at once and the modal closes; on failure the modal
-stays open with the error and the card does not change. A status blocked by the
-rules above is disabled in the picker and the API refuses it too.
+any status: every manager-selectable status top to bottom, each with its
+lifecycle picture on the right. `cancelled` is never an option; `rejected` takes
+its place under Extra options alongside `slight_delay`. The current status is
+marked **Current**. Tap a status card and the page sends
+`PATCH /api/manager/orders/[orderId]` with `{ orderStatus }`. On success the card
+shows the new status at once and the modal closes; on failure the modal stays
+open with the error and the card does not change. A status blocked by the rules
+above is disabled in the picker with the matching hint and the API refuses it
+too. A shopper-cancelled card has no **Change** button at all, and opening a
+picker for a cancelled order disables every row.
+
+A successful status change also writes an in-app notification for the order's
+shopper (`order_status_changed`, link `/dashboard/orders`), in a `try/catch` so
+a notification failure never fails the status change. See
+`README_NOTIFICATIONS.md`.
 
 The route fills the milestone timestamps the first time they are reached:
-`shipped_at`, `delivered_at` and `cancelled_at`. It writes `updated_at` and an
-`ORDER_STATUS_CHANGED` entry in `audit_logs`. A move to `cancelled` also answers
+`shipped_at`, `delivered_at` and `cancelled_at`. A manager-side cancellation is
+`rejected`, so a move to `rejected` sets `cancelled_at`; `cancelled` itself is
+reserved for the shopper's direct cancel. The route writes `updated_at` and an
+`ORDER_STATUS_CHANGED` entry in `audit_logs`. A move to `rejected` also answers
 any open cancellation request for that order: the request becomes `approved`, so
 the shopper stops seeing "waiting for the studio" on a closed order. The status
 rules above are checked before any write; a blocked move returns `409` and leaves
@@ -88,15 +112,28 @@ the order unchanged.
 
 ## Cancellation requests
 
-The payment status decides who can cancel. Before payment, the shopper cancels
-an active order (`pending`, `accepted`, `crafting_in_progress`, `slight_delay`,
-`almost_done`, `shipped`) directly from `/dashboard/orders`; the order becomes
-`cancelled`, its payment lock is cleared, active payment rows become `failed`,
-and open requests become `approved`. Once the order is paid, that page stops
-showing **Cancel order** and shows **Request cancellation** for the same active
-statuses: the request opens a dialog for an optional reason, stores one
-`order_cancel_requests` row as `pending` through
-`POST /api/user/orders/[orderId]/cancel`, and leaves the order untouched.
+The live order status decides who can cancel, and
+`POST /api/user/orders/[orderId]/cancel` re-reads `orders.order_status` from the
+database on every call. Only a `pending` unpaid order can be cancelled directly:
+the card shows **Cancel order**, which sends `action: "cancel"`; the order
+becomes `cancelled`, its payment lock is cleared, active payment rows become
+`failed`, and open requests become `approved`.
+
+Once the studio accepts the order (`accepted`, `crafting_in_progress`,
+`slight_delay`, `almost_done`, `shipped`), that page stops showing **Cancel
+order** and shows **Request cancellation**: the request sends
+`action: "request"` with an optional reason, stores one
+`order_cancel_requests` row as `pending`, and leaves the order untouched. A
+paid order checks `users.upi_id` and asks for it first; an unpaid accepted order
+skips that gate. If a shopper with a stale `pending` page tries to cancel
+directly, the API refuses with 409 `ORDER_NOT_PENDING`, a message naming the
+real status (for example "This order has already been accepted by the studio.
+Please request a cancellation instead."), and the live `orderStatus` /
+`paymentStatus`; the card refreshes from those fields and shows the error. The
+direct-cancel `UPDATE` also repeats `order_status = 'pending'` so an order
+accepted at the same moment is never cancelled. When `action` is omitted, a
+pending order takes the direct path, a paid order takes the request path, and
+any other order is refused as a direct-cancel attempt.
 
 A card with a waiting request shows a white panel under the totals: the red
 **Cancellation request** title, the reason in quotes and italic (or "No reason was
@@ -104,22 +141,31 @@ given."), the time the shopper asked, then **Approve** and **Reject**. Both answ
 open the shared `ConfirmDialog` first and then send
 `PATCH /api/manager/orders/[orderId]/cancel-request` with `{ decision }`.
 
-- **Approve** opens a second choice: **Refund the user** (`refund: true`) or
-  **Cancel without refunding** (`refund: false`). Either answer cancels the order
-  in one transaction: the request becomes `approved` with `decided_by` and
-  `decided_at`, and `orders.order_status` becomes `cancelled` with `cancelled_at`
-  and `updated_at`. With refund, `orders.order_refunded` becomes `TRUE` and the
-  order leaves the manager orders list for the cancellation refund page. Without
-  refund, the card shows the cancelled status at once and stays in the list.
+- **Approve** on a paid order opens a second choice: **Refund the user**
+  (`refund: true`) or **Cancel without refunding** (`refund: false`). An unpaid
+  order skips that choice and asks for a plain approval, cancelling with
+  `refund: false`; sending `refund: true` for an unpaid order answers 409
+  `ORDER_NOT_PAID`. Either answer closes the order in one transaction as a
+  manager-side cancellation: the request becomes `approved` with `decided_by`
+  and `decided_at`, and `orders.order_status` becomes `rejected` with
+  `cancelled_at` and `updated_at`. With refund, `orders.order_refunded` becomes
+  `TRUE` and the order leaves the manager orders list for the cancellation
+  refund page. Without refund, the card shows `rejected` at once and stays in
+  the list.
 - **Reject** closes only the request. The order keeps its status, the reason stays
   on the row, and the shopper sees a "studio declined" note instead of the button,
   so the same order cannot be asked about again.
 - Every answer writes an audit row: `ORDER_CANCEL_APPROVED` or
   `ORDER_CANCEL_REJECTED`. A new request writes `ORDER_CANCEL_REQUESTED`, and a
-  direct cancellation of an unpaid order writes `ORDER_CANCELLED` from
+  direct cancellation of a pending order writes `ORDER_CANCELLED` from
   `POST /api/user/orders/[orderId]/cancel`.
+- Approve and Reject both send an in-app notification to the order's shopper
+  (`cancel_request_approved` or `cancel_request_rejected`, link
+  `/dashboard/orders`), inside a `try/catch` so a notification failure never
+  fails the decision.
 - An order with no waiting request answers 409 `NO_PENDING_REQUEST`, and an order
-  that is already `delivered` or `cancelled` answers 409 `ORDER_FINISHED`.
+  that is already `delivered`, `cancelled`, or `rejected` answers 409
+  `ORDER_FINISHED`.
 - Both lists carry the newest request per order as `cancelRequest`, so one read of
   `/api/manager/orders` or `/api/user/orders` is enough to draw the panel.
 

@@ -1,56 +1,48 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import {
   PDFDocument,
   StandardFonts,
   rgb,
   type PDFFont,
+  type PDFImage,
   type PDFPage,
 } from "pdf-lib";
 
 import type { OrderInvoiceSnapshot } from "../../types/Invoice/invoice.types";
+import { whatsappNumber as DEFAULT_WHATSAPP } from "../main.util";
 
 /**
  * invoicePdf.util.ts
  *
- * Builds a real, multi-page PDF invoice with `pdf-lib`. Long orders flow onto
- * new pages row by row; totals move to a new page when they do not fit. No
- * image conversion is involved.
+ * Builds a clean, print-ready A4 PDF invoice with `pdf-lib`. Long orders flow
+ * onto new pages row by row; totals move to a new page when they do not fit.
+ * Item names wrap inside their fixed column instead of truncating.
  */
 
 const PAGE_WIDTH = 595.28;
 const PAGE_HEIGHT = 841.89;
 const MARGIN = 48;
 const CONTENT_WIDTH = PAGE_WIDTH - MARGIN * 2;
-const HEADER_HEIGHT = 92;
-const FOOTER_TOP = PAGE_HEIGHT - 46;
-const CONTENT_LIMIT = PAGE_HEIGHT - 64;
-const ROW_HEIGHT = 34;
+const FOOTER_TOP = PAGE_HEIGHT - 54;
+const CONTENT_LIMIT = FOOTER_TOP - 16;
+const LOGO_PATH = path.join(process.cwd(), "public", "icons", "icon-192.png");
+const LOGO_SIZE = 36;
 
 const COLORS = {
-  rose: rgb(0.882, 0.114, 0.278),
-  roseSoft: rgb(1, 0.969, 0.969),
-  roseSoftText: rgb(0.627, 0.071, 0.224),
-  pink: rgb(1, 0.898, 0.922),
-  pinkLine: rgb(0.984, 0.443, 0.522),
-  amberSoft: rgb(1, 0.984, 0.961),
-  amberText: rgb(0.573, 0.251, 0.055),
-  amberBar: rgb(0.961, 0.62, 0.043),
   dark: rgb(0.11, 0.098, 0.09),
   text: rgb(0.2, 0.184, 0.169),
-  muted: rgb(0.47, 0.443, 0.424),
-  border: rgb(0.906, 0.898, 0.894),
-  rowAlt: rgb(0.98, 0.98, 0.976),
-  white: rgb(1, 1, 1),
+  muted: rgb(0.45, 0.43, 0.41),
+  border: rgb(0.87, 0.86, 0.85),
 };
 
-/** Columns shared by the header and every row. */
+/** Columns shared by the table header and every item row. */
 const COLUMNS = {
-  numberCenter: MARGIN + 12,
-  itemX: MARGIN + 26,
-  itemWidth: 208,
-  skuX: 290,
-  skuWidth: 90,
-  qtyCenter: 404,
-  priceRight: 488,
+  numberX: MARGIN,
+  itemX: MARGIN + 24,
+  itemWidth: 232,
+  qtyCenter: 344,
+  priceRight: 456,
   totalRight: PAGE_WIDTH - MARGIN,
 };
 
@@ -59,6 +51,14 @@ interface TextOptions {
   size?: number;
   color?: ReturnType<typeof rgb>;
   align?: "left" | "center" | "right";
+}
+
+interface InfoEntry {
+  text: string;
+  font: PDFFont;
+  size: number;
+  color: ReturnType<typeof rgb>;
+  lineHeight: number;
 }
 
 /** Standard PDF fonts use WinAnsi; replace characters it cannot encode. */
@@ -83,48 +83,111 @@ function formatMoney(value: number): string {
   return `${sign}Rs. ${formatted}`;
 }
 
-function formatDate(value: string | null): string {
-  if (!value) return "-";
-  const normalized = value.includes("T")
-    ? value
-    : `${value.replace(" ", "T")}Z`;
-  const date = new Date(normalized);
-  if (Number.isNaN(date.getTime())) return value;
-  const day = date.getUTCDate().toString().padStart(2, "0");
-  const month = date.toLocaleString("en-GB", {
-    month: "short",
-    timeZone: "UTC",
-  });
-  const year = date.getUTCFullYear();
-  const hh = date.getUTCHours().toString().padStart(2, "0");
-  const mm = date.getUTCMinutes().toString().padStart(2, "0");
-  return `${day} ${month} ${year}, ${hh}:${mm} UTC`;
+/** Stored timestamps are UTC; every date printed on the invoice is India time (IST). */
+const INVOICE_TIME_ZONE = "Asia/Kolkata";
+
+/**
+ * Reads a stored timestamp. The database keeps plain UTC text such as
+ * `2026-12-17 15:44:10` with no time zone marker, so the parts are taken as
+ * UTC directly. ISO strings with a `Z` or an offset are also accepted.
+ */
+function parseUtcTimestamp(value: string): Date | null {
+  const raw = value.trim();
+  if (!raw) return null;
+
+  const plain = raw.match(
+    /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?$/,
+  );
+  if (plain) {
+    const [, y, mo, d, h, mi, sec = "0"] = plain;
+    const ms = Date.UTC(
+      Number(y),
+      Number(mo) - 1,
+      Number(d),
+      Number(h),
+      Number(mi),
+      Number(sec),
+    );
+    return Number.isNaN(ms) ? null : new Date(ms);
+  }
+
+  const withZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw) ? raw : `${raw}Z`;
+  const date = new Date(withZone);
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function fitText(
+function formatDate(value: string | null): string {
+  if (!value) return "-";
+  const date = parseUtcTimestamp(value);
+  if (!date) return value;
+
+  const formatted = new Intl.DateTimeFormat("en-IN", {
+    timeZone: INVOICE_TIME_ZONE,
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  }).format(date);
+
+  return formatted;
+}
+
+/**
+ * Splits text into lines that each fit `maxWidth`. Words are kept whole where
+ * possible; a single too-long word is hard-broken so it can never cross the
+ * column edge.
+ */
+function wrapText(
   font: PDFFont,
   size: number,
   value: string,
   maxWidth: number,
-): string {
-  let clean = toPdfText(value).replace(/\s+/g, " ").trim();
-  if (font.widthOfTextAtSize(clean, size) <= maxWidth) return clean;
+): string[] {
+  const clean = toPdfText(value).replace(/\s+/g, " ").trim();
+  if (!clean) return [];
 
-  const suffix = "...";
-  while (
-    clean.length > 0 &&
-    font.widthOfTextAtSize(clean + suffix, size) > maxWidth
-  ) {
-    clean = clean.slice(0, -1);
+  const words = clean.split(" ");
+  const lines: string[] = [];
+  let current = "";
+
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (font.widthOfTextAtSize(candidate, size) <= maxWidth) {
+      current = candidate;
+      continue;
+    }
+
+    if (current) {
+      lines.push(current);
+      current = "";
+    }
+
+    let rest = word;
+    while (font.widthOfTextAtSize(rest, size) > maxWidth) {
+      let cut = rest.length;
+      while (
+        cut > 1 &&
+        font.widthOfTextAtSize(rest.slice(0, cut), size) > maxWidth
+      ) {
+        cut -= 1;
+      }
+      lines.push(rest.slice(0, cut));
+      rest = rest.slice(cut);
+    }
+    current = rest;
   }
-  return `${clean.trimEnd()}${suffix}`;
+
+  if (current) lines.push(current);
+  return lines;
 }
 
 function drawText(
   page: PDFPage,
   value: string,
   x: number,
-  topY: number,
+  baselineFromTop: number,
   options: TextOptions,
 ): void {
   const { font, size = 9, color = COLORS.text, align = "left" } = options;
@@ -135,26 +198,9 @@ function drawText(
 
   page.drawText(safe, {
     x: drawX,
-    y: PAGE_HEIGHT - topY,
+    y: PAGE_HEIGHT - baselineFromTop,
     size,
     font,
-    color,
-  });
-}
-
-function drawRect(
-  page: PDFPage,
-  x: number,
-  topY: number,
-  width: number,
-  height: number,
-  color: ReturnType<typeof rgb>,
-): void {
-  page.drawRectangle({
-    x,
-    y: PAGE_HEIGHT - topY - height,
-    width,
-    height,
     color,
   });
 }
@@ -176,189 +222,342 @@ function drawLine(
   });
 }
 
+function paymentMethodLabel(method: string | null): string {
+  if (!method) return "Paid";
+  const clean = method.trim();
+  return clean ? clean.charAt(0).toUpperCase() + clean.slice(1) : "Paid";
+}
+
+async function loadLogo(pdfDoc: PDFDocument): Promise<PDFImage | null> {
+  try {
+    const bytes = await readFile(LOGO_PATH);
+    return await pdfDoc.embedPng(bytes);
+  } catch (err) {
+    console.warn("[INVOICE PDF] Could not load logo:", err);
+    return null;
+  }
+}
+
+/**
+ * Plain white header: logo + brand on the left, document title, order id and
+ * invoice date on the right. A thin rule closes the header.
+ */
 function drawHeader(
   page: PDFPage,
   snapshot: OrderInvoiceSnapshot,
   regular: PDFFont,
   bold: PDFFont,
+  logo: PDFImage | null,
 ): void {
-  drawRect(page, 0, 0, PAGE_WIDTH, HEADER_HEIGHT, COLORS.rose);
-  drawRect(page, 0, HEADER_HEIGHT, PAGE_WIDTH, 4, COLORS.pinkLine);
+  const logoTop = 26;
 
-  drawText(page, snapshot.company.name, MARGIN, 44, {
+  if (logo) {
+    page.drawImage(logo, {
+      x: MARGIN,
+      y: PAGE_HEIGHT - logoTop - LOGO_SIZE,
+      width: LOGO_SIZE,
+      height: LOGO_SIZE,
+    });
+  }
+
+  const brandX = logo ? MARGIN + LOGO_SIZE + 12 : MARGIN;
+  drawText(page, snapshot.company.name, brandX, 44, {
     font: bold,
-    size: 21,
-    color: COLORS.white,
+    size: 16,
+    color: COLORS.dark,
   });
-  drawText(page, "Handmade crochet & embroidery, made to order", MARGIN, 59, {
+  drawText(page, "Stitch by stitch, made just for you.", brandX, 58, {
     font: regular,
     size: 8.5,
-    color: COLORS.pink,
-  });
-  drawText(page, snapshot.company.website, MARGIN, 75, {
-    font: regular,
-    size: 8,
-    color: COLORS.pink,
+    color: COLORS.muted,
   });
 
-  drawText(page, "INVOICE", PAGE_WIDTH - MARGIN, 38, {
+  const rightX = PAGE_WIDTH - MARGIN;
+  drawText(page, "PAYMENT INVOICE", rightX, 40, {
     font: bold,
-    size: 18,
-    color: COLORS.white,
+    size: 15,
+    color: COLORS.dark,
     align: "right",
   });
-  drawText(page, snapshot.invoiceNumber, PAGE_WIDTH - MARGIN, 56, {
-    font: bold,
-    size: 10.5,
-    color: COLORS.white,
-    align: "right",
-  });
-  drawText(page, `Order ${snapshot.orderNumber}`, PAGE_WIDTH - MARGIN, 72, {
+  drawText(page, `Order ID: ${snapshot.orderNumber}`, rightX, 56, {
     font: regular,
-    size: 8.5,
-    color: COLORS.pink,
+    size: 9,
+    color: COLORS.text,
     align: "right",
   });
+  drawText(
+    page,
+    `Invoice date: ${formatDate(snapshot.paidAt ?? snapshot.orderPlacedAt)}`,
+    rightX,
+    70,
+    {
+      font: regular,
+      size: 8.5,
+      color: COLORS.muted,
+      align: "right",
+    },
+  );
+
+  drawLine(page, MARGIN, 86, rightX, 86, COLORS.border, 0.75);
 }
 
-function drawPartyBoxes(
+/**
+ * Three plain columns on white: Shipped / Billed to, Payment details, and
+ * Order summary. No boxes, no tinted fills. Returns the y below the section.
+ */
+function drawInfoSection(
   page: PDFPage,
   snapshot: OrderInvoiceSnapshot,
   regular: PDFFont,
   bold: PDFFont,
   top: number,
-): void {
-  const gap = 16;
-  const boxWidth = (CONTENT_WIDTH - gap) / 2;
-  const boxHeight = 98;
-  const leftX = MARGIN;
-  const rightX = MARGIN + boxWidth + gap;
-  const innerWidth = boxWidth - 28;
+): number {
+  const gap = 12;
+  const colWidths = [170, 130, CONTENT_WIDTH - 170 - 130 - gap * 2];
+  const columnsX = [
+    MARGIN,
+    MARGIN + colWidths[0] + gap,
+    MARGIN + colWidths[0] + colWidths[1] + gap * 2,
+  ];
 
-  /* Billed to */
-  drawRect(page, leftX, top, boxWidth, boxHeight, COLORS.roseSoft);
-  drawRect(page, leftX, top, 4, boxHeight, COLORS.rose);
-  drawText(page, "BILLED TO", leftX + 14, top + 16, {
-    font: bold,
-    size: 7.5,
-    color: COLORS.roseSoftText,
-  });
-  drawText(
-    page,
-    fitText(bold, 11.5, snapshot.buyer.name, innerWidth),
-    leftX + 14,
-    top + 34,
-    { font: bold, size: 11.5, color: COLORS.dark },
-  );
-  drawText(
-    page,
-    fitText(regular, 8.5, snapshot.buyer.email, innerWidth),
-    leftX + 14,
-    top + 51,
-    { font: regular, size: 8.5, color: COLORS.muted },
-  );
-  drawText(
-    page,
-    fitText(regular, 8.5, snapshot.buyer.phone, innerWidth),
-    leftX + 14,
-    top + 64,
-    { font: regular, size: 8.5, color: COLORS.muted },
-  );
-  drawText(
-    page,
-    fitText(
-      regular,
-      8,
-      `Paid: ${formatDate(snapshot.paidAt)}`,
-      innerWidth,
-    ),
-    leftX + 14,
-    top + 82,
-    { font: regular, size: 8, color: COLORS.muted },
-  );
+  const drawColumn = (
+    x: number,
+    width: number,
+    label: string,
+    entries: InfoEntry[],
+  ): number => {
+    let y = top;
+    drawText(page, label, x, y + 9, {
+      font: bold,
+      size: 7.5,
+      color: COLORS.muted,
+    });
+    y += 15;
 
-  /* Shipped to */
-  const s = snapshot.shipping;
-  const addressLines = [
-    s.addressLine1,
-    [s.addressLine2, s.landmark].filter(Boolean).join(", "),
-    [s.city, s.state, s.postalCode].filter(Boolean).join(", "),
-    s.country,
+    for (const entry of entries) {
+      const lines = wrapText(entry.font, entry.size, entry.text, width);
+      for (let i = 0; i < lines.length; i += 1) {
+        drawText(page, lines[i], x, y + entry.size + i * entry.lineHeight, {
+          font: entry.font,
+          size: entry.size,
+          color: entry.color,
+        });
+      }
+      if (lines.length > 0) y += lines.length * entry.lineHeight + 3;
+    }
+
+    return y;
+  };
+
+  const buyer = snapshot.buyer;
+  const ship = snapshot.shipping;
+
+  const addressParts = [
+    ship.addressLine1,
+    [ship.addressLine2, ship.landmark].filter(Boolean).join(", "),
+    [ship.city, ship.state, ship.postalCode].filter(Boolean).join(", "),
+    ship.country,
   ]
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .slice(0, 3);
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const addressText = addressParts.join(", ");
+  const shipEmail = ship.email || buyer.email;
 
-  drawRect(page, rightX, top, boxWidth, boxHeight, COLORS.amberSoft);
-  drawRect(page, rightX, top, 4, boxHeight, COLORS.amberBar);
-  drawText(page, "SHIPPED TO", rightX + 14, top + 16, {
-    font: bold,
-    size: 7.5,
-    color: COLORS.amberText,
-  });
-  drawText(
-    page,
-    fitText(bold, 11.5, s.name, innerWidth),
-    rightX + 14,
-    top + 34,
-    { font: bold, size: 11.5, color: COLORS.dark },
+  const shippedEntries: InfoEntry[] = [
+    {
+      text: ship.name,
+      font: bold,
+      size: 10,
+      color: COLORS.dark,
+      lineHeight: 13,
+    },
+    {
+      text: addressText,
+      font: regular,
+      size: 8.5,
+      color: COLORS.text,
+      lineHeight: 11,
+    },
+  ];
+  if (shipEmail) {
+    shippedEntries.push({
+      text: shipEmail,
+      font: regular,
+      size: 8.5,
+      color: COLORS.text,
+      lineHeight: 11,
+    });
+  }
+  if (ship.phone) {
+    shippedEntries.push({
+      text: ship.phone,
+      font: regular,
+      size: 8.5,
+      color: COLORS.text,
+      lineHeight: 11,
+    });
+  }
+
+  const paymentEntries: InfoEntry[] = [
+    {
+      text: `Method: ${paymentMethodLabel(snapshot.paymentMethod)}`,
+      font: regular,
+      size: 8.5,
+      color: COLORS.text,
+      lineHeight: 11,
+    },
+  ];
+  if (snapshot.paymentReference) {
+    paymentEntries.push({
+      text: `Reference: ${snapshot.paymentReference}`,
+      font: regular,
+      size: 8.5,
+      color: COLORS.text,
+      lineHeight: 11,
+    });
+  }
+  if (snapshot.paidAt) {
+    paymentEntries.push({
+      text: `Paid on: ${formatDate(snapshot.paidAt)}`,
+      font: regular,
+      size: 8.5,
+      color: COLORS.text,
+      lineHeight: 11,
+    });
+  }
+
+  const shippedBottom = drawColumn(
+    columnsX[0],
+    colWidths[0],
+    "SHIPPED / BILLED TO",
+    shippedEntries,
+  );
+  const paymentBottom = drawColumn(
+    columnsX[1],
+    colWidths[1],
+    "PAYMENT DETAILS",
+    paymentEntries,
   );
 
-  addressLines.forEach((line, index) => {
-    drawText(
-      page,
-      fitText(regular, 8.5, line, innerWidth),
-      rightX + 14,
-      top + 51 + index * 14,
-      { font: regular, size: 8.5, color: COLORS.muted },
-    );
+  /* Order summary: borderless label/value rows inside the right column. */
+  const sx = columnsX[2];
+  const sw = colWidths[2];
+  drawText(page, "ORDER SUMMARY", sx, top + 9, {
+    font: bold,
+    size: 7.5,
+    color: COLORS.muted,
   });
+  let sy = top + 15;
+
+  const summaryRows = [
+    { label: "Subtotal", value: snapshot.money.itemsSubTotal },
+    { label: "Delivery charges", value: snapshot.money.deliveryCharges },
+    { label: "Discount", value: -snapshot.money.discount },
+    { label: "Razorpay fee (incl. GST)", value: snapshot.money.razorpayFee },
+  ];
+  for (const row of summaryRows) {
+    drawText(page, row.label, sx, sy + 8, {
+      font: regular,
+      size: 7.5,
+      color: COLORS.muted,
+    });
+    drawText(page, formatMoney(row.value), sx + sw, sy + 8, {
+      font: regular,
+      size: 7.5,
+      color: COLORS.text,
+      align: "right",
+    });
+    sy += 12.5;
+  }
+
+  sy += 3;
+  drawLine(page, sx, sy, sx + sw, sy, COLORS.dark, 0.75);
+  sy += 5;
+
+  drawText(page, "Total paid", sx, sy + 10, {
+    font: bold,
+    size: 9,
+    color: COLORS.dark,
+  });
+  const totalValue = formatMoney(snapshot.money.grandTotalFeeIncluded);
+  drawText(page, totalValue, sx + sw, sy + 10, {
+    font: bold,
+    size: 9,
+    color: COLORS.dark,
+    align: "right",
+  });
+  sy += 16;
+
+  return Math.max(shippedBottom, paymentBottom, sy) + 14;
 }
 
-function drawTableHeader(
-  page: PDFPage,
-  bold: PDFFont,
-  top: number,
-): number {
-  drawRect(page, MARGIN, top, CONTENT_WIDTH, 24, COLORS.dark);
-  const baseline = top + 16;
+function drawTableHeader(page: PDFPage, bold: PDFFont, top: number): number {
+  const baseline = top + 10;
 
-  drawText(page, "#", COLUMNS.numberCenter, baseline, {
+  drawText(page, "#", COLUMNS.numberX, baseline, {
     font: bold,
     size: 7.5,
-    color: COLORS.white,
-    align: "center",
+    color: COLORS.muted,
   });
   drawText(page, "ITEM", COLUMNS.itemX, baseline, {
     font: bold,
     size: 7.5,
-    color: COLORS.white,
-  });
-  drawText(page, "SKU", COLUMNS.skuX, baseline, {
-    font: bold,
-    size: 7.5,
-    color: COLORS.white,
+    color: COLORS.muted,
   });
   drawText(page, "QTY", COLUMNS.qtyCenter, baseline, {
     font: bold,
     size: 7.5,
-    color: COLORS.white,
+    color: COLORS.muted,
     align: "center",
   });
   drawText(page, "PRICE", COLUMNS.priceRight, baseline, {
     font: bold,
     size: 7.5,
-    color: COLORS.white,
+    color: COLORS.muted,
     align: "right",
   });
   drawText(page, "TOTAL", COLUMNS.totalRight, baseline, {
     font: bold,
     size: 7.5,
-    color: COLORS.white,
+    color: COLORS.muted,
     align: "right",
   });
 
-  return top + 24;
+  drawLine(
+    page,
+    MARGIN,
+    top + 16,
+    PAGE_WIDTH - MARGIN,
+    top + 16,
+    COLORS.border,
+    0.75,
+  );
+
+  return top + 18;
+}
+
+/** Measures one item row and returns the wrapped name and meta lines. */
+function measureItemRow(
+  item: OrderInvoiceSnapshot["items"][number],
+  regular: PDFFont,
+  bold: PDFFont,
+): {
+  nameLines: string[];
+  metaLines: string[];
+  height: number;
+} {
+  /* The variant name is the item title; the base product is not shown. */
+  const itemTitle = item.variantName?.trim() || item.productName;
+  const nameLines = wrapText(bold, 9, itemTitle, COLUMNS.itemWidth);
+  const metaLines = wrapText(
+    regular,
+    7.8,
+    `Product ID: ${item.sku}`,
+    COLUMNS.itemWidth,
+  );
+
+  const height = 14 + nameLines.length * 11.5 + metaLines.length * 10 + 4;
+  return { nameLines, metaLines, height };
 }
 
 function drawItemRow(
@@ -368,168 +567,61 @@ function drawItemRow(
   top: number,
   regular: PDFFont,
   bold: PDFFont,
+  measured: { nameLines: string[]; metaLines: string[]; height: number },
 ): void {
   const item = snapshot.items[index];
+  const firstBaseline = top + 15;
 
-  if (index % 2 === 1) {
-    drawRect(page, MARGIN, top, CONTENT_WIDTH, ROW_HEIGHT, COLORS.rowAlt);
-  }
-
-  const baseline = top + 21;
-
-  drawText(page, String(index + 1), COLUMNS.numberCenter, baseline, {
+  drawText(page, String(index + 1), COLUMNS.numberX, firstBaseline, {
     font: regular,
     size: 8.5,
     color: COLORS.muted,
-    align: "center",
   });
-  drawText(
-    page,
-    fitText(bold, 9.5, item.productName, COLUMNS.itemWidth),
-    COLUMNS.itemX,
-    top + 14,
-    { font: bold, size: 9.5, color: COLORS.dark },
-  );
-  if (item.variantName) {
-    drawText(
-      page,
-      fitText(regular, 8, item.variantName, COLUMNS.itemWidth),
-      COLUMNS.itemX,
-      top + 26,
-      { font: regular, size: 8, color: COLORS.muted },
-    );
-  }
-  drawText(
-    page,
-    fitText(regular, 8, item.sku, COLUMNS.skuWidth),
-    COLUMNS.skuX,
-    baseline,
-    { font: regular, size: 8, color: COLORS.muted },
-  );
-  drawText(page, String(item.quantity), COLUMNS.qtyCenter, baseline, {
+
+  measured.nameLines.forEach((line, i) => {
+    drawText(page, line, COLUMNS.itemX, firstBaseline + i * 11.5, {
+      font: bold,
+      size: 9,
+      color: COLORS.dark,
+    });
+  });
+
+  const metaStart = firstBaseline + measured.nameLines.length * 11.5 + 2;
+  measured.metaLines.forEach((line, i) => {
+    drawText(page, line, COLUMNS.itemX, metaStart + i * 10, {
+      font: regular,
+      size: 7.8,
+      color: COLORS.muted,
+    });
+  });
+
+  drawText(page, String(item.quantity), COLUMNS.qtyCenter, firstBaseline, {
     font: regular,
     size: 9,
     color: COLORS.dark,
     align: "center",
   });
-  drawText(page, formatMoney(item.price), COLUMNS.priceRight, baseline, {
+  drawText(page, formatMoney(item.price), COLUMNS.priceRight, firstBaseline, {
     font: regular,
-    size: 9,
+    size: 8.5,
     color: COLORS.text,
     align: "right",
   });
-  drawText(page, formatMoney(item.total), COLUMNS.totalRight, baseline, {
+  drawText(page, formatMoney(item.total), COLUMNS.totalRight, firstBaseline, {
     font: bold,
     size: 9,
     color: COLORS.dark,
     align: "right",
   });
+
   drawLine(
     page,
     MARGIN,
-    top + ROW_HEIGHT,
+    top + measured.height,
     PAGE_WIDTH - MARGIN,
-    top + ROW_HEIGHT,
+    top + measured.height,
     COLORS.border,
     0.5,
-  );
-}
-
-function drawTotals(
-  page: PDFPage,
-  snapshot: OrderInvoiceSnapshot,
-  top: number,
-  regular: PDFFont,
-  bold: PDFFont,
-): void {
-  const boxWidth = 230;
-  const boxHeight = 124;
-  const boxX = PAGE_WIDTH - MARGIN - boxWidth;
-  const labelX = boxX + 14;
-  const valueX = boxX + boxWidth - 14;
-
-  drawRect(page, boxX, top, boxWidth, boxHeight, COLORS.white);
-  drawLine(page, boxX, top, boxX + boxWidth, top, COLORS.border, 1);
-  drawLine(
-    page,
-    boxX,
-    top + boxHeight,
-    boxX + boxWidth,
-    top + boxHeight,
-    COLORS.border,
-    1,
-  );
-  drawLine(page, boxX, top, boxX, top + boxHeight, COLORS.border, 1);
-  drawLine(
-    page,
-    boxX + boxWidth,
-    top,
-    boxX + boxWidth,
-    top + boxHeight,
-    COLORS.border,
-    1,
-  );
-
-  const rows = [
-    { label: "Subtotal", value: snapshot.money.itemsSubTotal },
-    { label: "Delivery charges", value: snapshot.money.deliveryCharges },
-    { label: "Discount", value: -snapshot.money.discount },
-    { label: "Razorpay fee (incl. GST)", value: snapshot.money.razorpayFee },
-  ];
-
-  rows.forEach((row, index) => {
-    const baseline = top + 18 + index * 17;
-    drawText(page, row.label, labelX, baseline, {
-      font: regular,
-      size: 8.5,
-      color: COLORS.muted,
-    });
-    drawText(page, formatMoney(row.value), valueX, baseline, {
-      font: bold,
-      size: 8.5,
-      color: COLORS.text,
-      align: "right",
-    });
-  });
-
-  const totalTop = top + 88;
-  drawRect(page, boxX + 6, totalTop, boxWidth - 12, 28, COLORS.roseSoft);
-  drawText(page, "TOTAL PAID", labelX, totalTop + 18, {
-    font: bold,
-    size: 9,
-    color: COLORS.roseSoftText,
-  });
-  drawText(
-    page,
-    formatMoney(snapshot.money.grandTotalFeeIncluded),
-    valueX - 2,
-    totalTop + 18,
-    {
-      font: bold,
-      size: 11,
-      color: COLORS.roseSoftText,
-      align: "right",
-    },
-  );
-
-  const paymentBits = [
-    snapshot.paymentMethod
-      ? `Paid via ${snapshot.paymentMethod.toUpperCase()}`
-      : "Paid",
-    snapshot.paymentReference ? `Ref ${snapshot.paymentReference}` : null,
-  ].filter(Boolean) as string[];
-
-  drawText(
-    page,
-    fitText(
-      regular,
-      8,
-      paymentBits.join("  |  "),
-      CONTENT_WIDTH,
-    ),
-    boxX,
-    top + boxHeight + 16,
-    { font: regular, size: 8, color: COLORS.muted },
   );
 }
 
@@ -540,6 +632,7 @@ function drawFooters(
   bold: PDFFont,
 ): void {
   const totalPages = pages.length;
+  const whatsapp = snapshot.company.whatsapp || DEFAULT_WHATSAPP;
 
   pages.forEach((page, index) => {
     drawLine(
@@ -551,30 +644,42 @@ function drawFooters(
       COLORS.border,
       0.75,
     );
-    drawText(page, "Thank you for supporting handmade.", PAGE_WIDTH / 2, FOOTER_TOP + 16, {
-      font: bold,
-      size: 9.5,
-      color: COLORS.dark,
-      align: "center",
-    });
     drawText(
       page,
-      `${snapshot.company.name} | ${snapshot.company.website} | Computer-generated invoice`,
+      "Thank you for supporting handmade crafts.",
       PAGE_WIDTH / 2,
-      FOOTER_TOP + 30,
+      FOOTER_TOP + 15,
+      {
+        font: bold,
+        size: 9,
+        color: COLORS.dark,
+        align: "center",
+      },
+    );
+    drawText(
+      page,
+      `${snapshot.company.website}  |  ${whatsapp}`,
+      PAGE_WIDTH / 2,
+      FOOTER_TOP + 28,
       {
         font: regular,
-        size: 7.5,
+        size: 8,
         color: COLORS.muted,
         align: "center",
       },
     );
-    drawText(page, `Page ${index + 1} of ${totalPages}`, PAGE_WIDTH - MARGIN, FOOTER_TOP + 30, {
-      font: regular,
-      size: 7.5,
-      color: COLORS.muted,
-      align: "right",
-    });
+    drawText(
+      page,
+      `Page ${index + 1} of ${totalPages}`,
+      PAGE_WIDTH - MARGIN,
+      FOOTER_TOP + 28,
+      {
+        font: regular,
+        size: 7.5,
+        color: COLORS.muted,
+        align: "right",
+      },
+    );
   });
 }
 
@@ -583,11 +688,13 @@ function drawFooters(
  *
  * @async
  * @function buildInvoicePdf
- * @description Lays out the header, billed/shipped boxes, item table, money
- *              totals and footer. Rows automatically continue on a new page
- *              when the page is full, and the totals block moves to a fresh
- *              page when it does not fit. Every page gets a footer with
- *              `Page X of Y`.
+ * @description Lays out a plain header with the logo and brand on the left
+ *              and the document title, order id and invoice date on the right;
+ *              plain Shipped / Billed to, Payment details and Order summary
+ *              columns; an item table with wrapped item names and the product
+ *              id / SKU under each name; and a footer with the website, phone
+ *              number and page number. Rows continue on a new page
+ *              when the page is full.
  *
  * @param {OrderInvoiceSnapshot} snapshot - The immutable invoice data
  * @returns {Promise<Buffer>} PDF bytes
@@ -602,40 +709,27 @@ export async function buildInvoicePdf(
 
   const regular = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const bold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const logo = await loadLogo(pdfDoc);
 
   const pages: PDFPage[] = [];
   let page = pdfDoc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
   pages.push(page);
 
-  drawHeader(page, snapshot, regular, bold);
+  drawHeader(page, snapshot, regular, bold, logo);
 
-  let y = 112;
-  drawPartyBoxes(page, snapshot, regular, bold, y);
-  y += 98 + 16;
-
-  drawText(
-    page,
-    `Invoice date: ${formatDate(snapshot.paidAt ?? snapshot.orderPlacedAt)}`,
-    MARGIN,
-    y + 12,
-    { font: regular, size: 8, color: COLORS.muted },
-  );
-  y += 22;
-
+  let y = drawInfoSection(page, snapshot, regular, bold, 104);
   y = drawTableHeader(page, bold, y);
 
   const addContentPage = (withTableHeader: boolean): void => {
     page = pdfDoc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
     pages.push(page);
-    drawHeader(page, snapshot, regular, bold);
-    drawText(
-      page,
-      `Order ${snapshot.orderNumber} - continued`,
-      MARGIN,
-      112,
-      { font: regular, size: 9, color: COLORS.muted },
-    );
-    y = 124;
+    drawHeader(page, snapshot, regular, bold, logo);
+    drawText(page, `Order ${snapshot.orderNumber} - continued`, MARGIN, 104, {
+      font: regular,
+      size: 9,
+      color: COLORS.muted,
+    });
+    y = 118;
     if (withTableHeader) {
       y = drawTableHeader(page, bold, y);
     }
@@ -647,23 +741,20 @@ export async function buildInvoicePdf(
   };
 
   if (snapshot.items.length === 0) {
-    drawText(page, "No items on this invoice.", COLUMNS.itemX, y + 22, {
+    drawText(page, "No items on this invoice.", COLUMNS.itemX, y + 20, {
       font: regular,
       size: 9,
       color: COLORS.muted,
     });
-    y += ROW_HEIGHT;
+    y += 30;
   } else {
-    snapshot.items.forEach((_, index) => {
-      ensureSpace(ROW_HEIGHT, true);
-      drawItemRow(page, snapshot, index, y, regular, bold);
-      y += ROW_HEIGHT;
+    snapshot.items.forEach((item, index) => {
+      const measured = measureItemRow(item, regular, bold);
+      ensureSpace(measured.height, true);
+      drawItemRow(page, snapshot, index, y, regular, bold, measured);
+      y += measured.height;
     });
   }
-
-  /* Totals box + payment line need about 160pt of vertical room. */
-  ensureSpace(166, false);
-  drawTotals(page, snapshot, y + 14, regular, bold);
 
   drawFooters(pages, snapshot, regular, bold);
 

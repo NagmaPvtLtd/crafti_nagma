@@ -399,6 +399,7 @@ export default function SearchProducts() {
                       key={product.id}
                       product={product}
                       eager={index < 8}
+                      smallPriceDecimals
                     />
                   ))}
                 </div>

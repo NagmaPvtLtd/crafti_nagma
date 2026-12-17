@@ -144,7 +144,7 @@ export async function loadStoreOrders(
 }
 
 /**
- * Cancelled paid orders that were marked for a manual refund.
+ * Cancelled or rejected paid orders that were marked for a manual refund.
  *
  * @param {PoolConnection} conn - An open connection
  * @returns {Promise<OrdersResponse>} `{ ok, orders }`; refunded rows first-class
@@ -420,11 +420,7 @@ function mapItem(row: OrderRow, base: HrefBase | undefined): OrderItemView {
         : "available";
 
   const reason =
-    state === "deleted"
-      ? "Removed from the catalogue"
-      : state === "unavailable"
-        ? "No longer available"
-        : null;
+    state === "deleted" || state === "unavailable" ? "Not available" : null;
 
   /* Only a live, active piece may supply display data. A switched-off or
      deleted one falls back to what the order stored, so the line never shows a

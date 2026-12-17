@@ -10,7 +10,7 @@ import toast from "react-hot-toast";
 import {
   AlertCircle,
   Clock,
-  Flower2,
+  ImageOff,
   Info,
   MapPin,
   Package,
@@ -40,6 +40,7 @@ import type {
   OrderStatus,
   OrdersResponse,
   OrderView,
+  PaymentStatus,
   VerifyPaymentResponse,
 } from "../../../../types/Order/Order.types";
 import type {
@@ -47,7 +48,6 @@ import type {
   RazorpaySuccessResponse,
 } from "../../../../types/Payment/razorpay.types";
 import {
-  ACTIVE_ORDER_STATUSES,
   CANCEL_REQUEST_ORDER_STATUSES,
   ORDER_STATUSES,
   ORDER_STATUS_TEXT_STYLES,
@@ -82,7 +82,7 @@ function OrderItemRow({ item }: { item: OrderItemView }) {
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center">
-            <Flower2 className="h-7 w-7 text-rose-300" />
+            <ImageOff className="h-7 w-7 text-stone-300" />
           </div>
         )}
       </div>
@@ -177,39 +177,61 @@ function OrderCard({
   const payable = order.grandTotalFeeIncluded;
   const showPaymentLine =
     order.orderRefunded ||
-    order.orderStatus !== "cancelled" ||
+    (order.orderStatus !== "cancelled" &&
+      order.orderStatus !== "rejected") ||
     order.paymentStatus === "paid";
 
   const request = order.cancelRequest;
-  /* Before payment, the shopper cancels directly. Once paid, cancellation
-     needs the studio's yes. An order that already carries a request is never
-     cancelled straight here, so the two paths cannot fight over the same order. */
+  /* Only a pending order is cancelled directly. Once the studio accepts it,
+     cancellation needs a request the studio answers. An order that already
+     carries a request is never cancelled straight here, so the two paths cannot
+     fight over the same order. */
   const canCancelNow =
     order.paymentStatus !== "paid" &&
-    (ACTIVE_ORDER_STATUSES as readonly OrderStatus[]).includes(
-      order.orderStatus,
-    ) &&
+    order.orderStatus === "pending" &&
     request === null;
   const canAskCancel =
-    order.paymentStatus === "paid" &&
     (CANCEL_REQUEST_ORDER_STATUSES as readonly OrderStatus[]).includes(
       order.orderStatus,
-    ) &&
-    request === null;
+    ) && request === null;
 
-  /* After an unpaid order is cancelled the card updates from the answer, so
-     the list keeps its place. */
+  /* After a pending order is cancelled the card updates from the answer, so
+     the list keeps its place. If the studio moved the order on before this
+     click, the 409 carries the live status: refresh the card from it and show
+     the error so a stale page cannot cancel directly. */
   async function handleCancel() {
     setCancelling(true);
     setCancelError(null);
 
     try {
-      await axios.post(`/api/user/orders/${order.id}/cancel`);
+      await axios.post(`/api/user/orders/${order.id}/cancel`, {
+        action: "cancel",
+      });
       onChange(order.id, { orderStatus: "cancelled" });
       setConfirmOpen(false);
     } catch (err) {
       /* Close the dialog first, so the message on the card stays readable. */
       setConfirmOpen(false);
+
+      const data = axios.isAxiosError(err)
+        ? (err.response?.data as
+            | {
+                orderStatus?: OrderStatus;
+                paymentStatus?: PaymentStatus;
+              }
+            | undefined)
+        : undefined;
+      const patch: Partial<OrderView> = {};
+      if (data?.orderStatus && data.orderStatus !== order.orderStatus) {
+        patch.orderStatus = data.orderStatus;
+      }
+      if (data?.paymentStatus && data.paymentStatus !== order.paymentStatus) {
+        patch.paymentStatus = data.paymentStatus;
+      }
+      if (Object.keys(patch).length > 0) {
+        onChange(order.id, patch);
+      }
+
       setCancelError(getApiErrorMessage(err, t("cancelFailed")));
     } finally {
       setCancelling(false);
@@ -249,6 +271,8 @@ function OrderCard({
 
       onChange(order.id, { paymentStatus: data.paymentStatus });
       toast.success(t("paymentSuccess"));
+      /* Reload after the success toast shows, so the page matches the server. */
+      window.setTimeout(() => window.location.reload(), 1200);
     } catch (err) {
       toast.error(getApiErrorMessage(err, t("paymentVerifyFailed")));
     } finally {
@@ -345,17 +369,20 @@ function OrderCard({
     }
   }
 
-  /* A paid order: check for a UPI ID first, then open the request dialog. */
+  /* A paid order checks for a UPI ID first, then opens the request dialog. An
+     unpaid order has nothing to refund, so it opens the dialog straight away. */
   async function openCancelRequest() {
     if (checkingUpi || requesting) return;
     setCheckingUpi(true);
 
     try {
-      const { data } = await axios.get<ProfileResponse>("/api/auth/profile");
-      if (!data.upi_id?.trim()) {
-        setProfileForUpi(data);
-        setUpiGateOpen(true);
-        return;
+      if (order.paymentStatus === "paid") {
+        const { data } = await axios.get<ProfileResponse>("/api/auth/profile");
+        if (!data.upi_id?.trim()) {
+          setProfileForUpi(data);
+          setUpiGateOpen(true);
+          return;
+        }
       }
       setRequestOpen(true);
     } catch (err) {
@@ -365,7 +392,7 @@ function OrderCard({
     }
   }
 
-  /* A paid order: the studio answers, so this only sends the ask. */
+  /* A started order: the studio answers, so this only sends the ask. */
   async function handleRequestCancel() {
     setRequesting(true);
     setCancelError(null);
@@ -375,6 +402,7 @@ function OrderCard({
         ok: true;
         cancelRequest: OrderCancelRequestView;
       }>(`/api/user/orders/${order.id}/cancel`, {
+        action: "request",
         reason: reason.trim() || undefined,
       });
 

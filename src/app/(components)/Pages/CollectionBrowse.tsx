@@ -198,6 +198,7 @@ export default function CollectionBrowse({
                       key={product.id}
                       product={product}
                       eager={index < 8}
+                      smallPriceDecimals
                     />
                   ))}
                 </div>
