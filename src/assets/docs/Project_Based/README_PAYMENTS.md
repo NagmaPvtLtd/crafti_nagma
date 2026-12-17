@@ -6,22 +6,23 @@ rules live in `README_MANAGER_ORDERS.md`.
 
 ## Money model (keep in sync)
 
-- Order lines sum into `orders.subtotal` (goods only).
+- Order lines sum into `orders.items_sub_total` (goods only).
 - Delivery is charged once per order: the highest variant delivery charge in the
   cart. `orders.discount` is currently `0`.
-- `orders.total = subtotal + delivery_charges - discount`. This is the goods
-  total **before** the Razorpay fee.
-- `orders.razorpay_fee = calculateRazorpayFee(subtotal)`: **2% of the goods
+- `orders.total_before_fee = items_sub_total + delivery_charges - discount`. This
+  is the goods total **before** the Razorpay fee.
+- `orders.razorpay_fee = calculateRazorpayFee(items_sub_total)`: **2% of the goods
   subtotal plus 18% GST on that fee**, rounded to 2 decimals.
-- The fee is never calculated on `total` or on an amount that already includes
-  the fee. That would create a recursive base.
-- What the shopper pays is `total + razorpay_fee`. This is the amount sent to
-  Razorpay in paise and stored in `payments.amount`.
-- Order cards on `/dashboard/orders` and `/manager/orders` show the grand total
-  `total + razorpay_fee` as **Total amount**.
+- The fee is never calculated on `total_before_fee` or on an amount that already
+  includes the fee. That would create a recursive base.
+- `orders.grand_total_fee_included = total_before_fee + razorpay_fee`. This is
+  what the shopper pays, the amount sent to Razorpay in paise and stored in
+  `payments.amount`.
+- Order cards on `/dashboard/orders` and `/manager/orders` show
+  `grand_total_fee_included` as **Total amount**.
 - The shared order invoice popup (shopper and manager pages) lists Subtotal,
-  Delivery, Discount, Razorpay fee (incl. GST), then **Total** with the grand
-  total `total + razorpay_fee`. The fee row stays visible.
+  Delivery, Discount, Razorpay fee (incl. GST), then **Total** with
+  `grand_total_fee_included`. The fee row stays visible.
 
 ### Cart fee quote
 
@@ -39,32 +40,37 @@ user.
 
 | API | Behaviour |
 | --- | --- |
-| `POST /api/user/orders` | Places the active cart as an order after the profile gate. Stores `subtotal`, `delivery_charges`, `discount`, `razorpay_fee` (on subtotal) and `total` (before fee); order and payment statuses start as `pending`. |
+| `POST /api/user/orders` | Places the active cart as an order after the profile gate. Stores `items_sub_total`, `delivery_charges`, `discount`, `razorpay_fee` (on `items_sub_total`), `total_before_fee` and `grand_total_fee_included`; order and payment statuses start as `pending`. |
 | `GET /api/user/orders` | Shopper's orders, newest first, with items, shipping, cancellation request and `invoice` block. |
 | `GET /api/manager/orders` | Every order for staff, same shape, behind `requireManager()`. |
-| `POST /api/user/orders/[orderId]/pay` | Requires an `accepted`, unpaid order. Takes the 5-minute lock, creates a Razorpay order for `total + razorpay_fee`, and stores one `payments` row as `created`. |
+| `POST /api/user/orders/[orderId]/pay` | Requires an `accepted`, unpaid order. Takes the 5-minute lock, creates a Razorpay order for `grand_total_fee_included`, and stores one `payments` row as `created`. |
 | `POST /api/user/orders/[orderId]/verify` | Checkout success handler. Verifies the signature, fetches and captures the payment with Razorpay, checks amount/currency and marks `payments.captured` and `orders.payment_status = 'paid'`. Idempotent with the webhook. |
-| `POST /api/user/orders/[orderId]/cancel-payment` | Called when Checkout closes. Marks matching `created`/`authorized` payments `failed` and clears the order lock when no active payment remains. Never changes a captured payment. Idempotent. |
-| `POST /api/public/webhooks/razorpay` | Independent Razorpay confirmation for captured, failed and refund events. See `README_RAZORPAY_WEBHOOKS.md`. |
+| `POST /api/user/orders/[orderId]/cancel-payment` | Called when Checkout closes. Marks matching `created`/`authorized` payments `failed`, marks expired active rows `failed`, clears the order lock, and moves `orders.payment_status` from `pending` to `failed` when no active payment remains. Never changes a captured payment. Idempotent. |
+| `POST /api/public/webhooks/razorpay` | Independent Razorpay confirmation for captured and failed events. Refund events are ignored; refunds are manual UPI refunds. See `README_RAZORPAY_WEBHOOKS.md`. |
 
 ## 5-minute payment window
 
-Two layers protect one order from two live checkouts:
+One 5-minute window (`paymentLock.util.ts`: `PAYMENT_LOCK_MINUTES = 5`,
+`PAYMENT_LOCK_SECONDS = 300`, `PAYMENT_LOCK_MS = 300000`) protects one order
+from two live checkouts:
 
 1. **Server lock:** `orders.payment_lock_until` (migration
-   `20261215164259375_order_payment_lock.sql`) plus an active payment row in
-   `created`/`authorized` younger than 5 minutes. While either is live,
-   `POST /api/user/orders/[orderId]/pay` rolls back and answers
-   `409 PAYMENT_IN_PROGRESS` with `retryAfterMinutes` (minimum 1). Stale
-   `created`/`authorized` rows are marked `failed` with reason
-   "Payment session timed out" before a new attempt starts. Closing the tab
-   leaves the lock, and it expires on its own.
-2. **Razorpay Checkout timeout:** the checkout options in
-   `OrdersClient.tsx` pass `timeout: 300` seconds. Razorpay closes Checkout
-   itself after 5 minutes. The app does **not** run a client `setTimeout` timer
-   or call `checkout.close()` on timeout. When Checkout closes,
-   `modal.ondismiss` calls `cancel-payment` unless the payment handler already
-   ran. Razorpay documents `timeout` as an integer in seconds.
+   `20261215164259375_order_payment_lock.sql`) is the single source of truth.
+   While it is in the future, `POST /api/user/orders/[orderId]/pay` rolls back
+   and answers `409 PAYMENT_IN_PROGRESS` with `retryAfterMinutes` (minimum 1).
+   When the lock is free, every `created`/`authorized` row for the order is
+   marked `failed` with reason "Payment session timed out" before a new attempt
+   starts. Closing the tab leaves the lock, and it expires on its own.
+   `cancel-payment` clears expired active rows before it counts remaining
+   active rows, so a stale row does not keep the lock alive. The lock is
+   cleared only when no active payment remains.
+2. **Razorpay Checkout timeout:** `OrdersClient.tsx` passes
+   `timeout: 300` seconds through `RAZORPAY_CHECKOUT_TIMEOUT_SECONDS`, which is
+   `PAYMENT_LOCK_SECONDS`. Razorpay closes Checkout itself after 5 minutes. The
+   app does **not** run a client `setTimeout` timer or call `checkout.close()`
+   on timeout. When Checkout closes, `modal.ondismiss` calls `cancel-payment`
+   unless the payment handler already ran. Razorpay documents `timeout` as an
+   integer in seconds.
 
 ## Admin transactions page (`/admin/payments`)
 
@@ -79,7 +85,7 @@ Two layers protect one order from two live checkouts:
   search/status:
   - `capturedAmount` sums `payments.amount` where status is `captured` or
     `refunded`.
-  - `refundedAmount` sums `refund_amount` for refunded rows.
+  - `refundedAmount` sums `payments.amount` for refunded rows.
   - `netEarned = capturedAmount - refundedAmount`.
   - It also returns pending (`created`/`authorized`) and failed counts.
 - Each payment row joins the order, buyer (`users` row with shipping fallback),

@@ -24,14 +24,20 @@ interface OrderRow extends RowDataPacket {
   created_at: string;
   order_status: OrderStatus;
   payment_status: PaymentStatus;
-  subtotal: number | string;
+  paid_at: string | null;
+  payment_raw_response: unknown;
+  order_refunded: boolean | number;
+  upi_id: string | null;
+  items_sub_total: number | string;
   delivery_charges: number | string;
   discount: number | string;
   razorpay_fee: number | string;
-  total: number | string;
+  total_before_fee: number | string;
+  grand_total_fee_included: number | string;
   shipping_first_name: string;
   shipping_last_name: string | null;
   shipping_phone: string;
+  shopper_email: string | null;
   shipping_address_line_1: string;
   shipping_address_line_2: string | null;
   shipping_landmark: string | null;
@@ -113,7 +119,7 @@ export async function loadUserOrders(
   conn: PoolConnection,
   userId: string,
 ): Promise<OrdersResponse> {
-  return loadOrders(conn, "WHERE o.user_id = ?", [userId]);
+  return loadOrders(conn, "WHERE o.user_id = ?", [userId], false);
 }
 
 /**
@@ -132,7 +138,19 @@ export async function loadUserOrders(
 export async function loadStoreOrders(
   conn: PoolConnection,
 ): Promise<OrdersResponse> {
-  return loadOrders(conn, "", []);
+  return loadOrders(conn, "WHERE o.order_refunded = FALSE", [], true);
+}
+
+/**
+ * Cancelled paid orders that were marked for a manual refund.
+ *
+ * @param {PoolConnection} conn - An open connection
+ * @returns {Promise<OrdersResponse>} `{ ok, orders }`; refunded rows first-class
+ */
+export async function loadRefundOrders(
+  conn: PoolConnection,
+): Promise<OrdersResponse> {
+  return loadOrders(conn, "WHERE o.order_refunded = TRUE", [], true);
 }
 
 /**
@@ -143,22 +161,57 @@ export async function loadStoreOrders(
  * @param {unknown[]} params - Values for the clause
  * @returns {Promise<OrdersResponse>} `{ ok, orders }`
  */
+/** Converts a database JSON value into text the client can pretty-print. */
+function normalizeRawResponse(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return trimmed ? trimmed : null;
+  }
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return null;
+  }
+}
+
 async function loadOrders(
   conn: PoolConnection,
   whereSql: string,
   params: unknown[],
+  includeRawResponse: boolean,
 ): Promise<OrdersResponse> {
+  const rawResponseSql = includeRawResponse
+    ? `(SELECT p.raw_response
+          FROM payments p
+         WHERE p.order_id = o.id
+           AND p.paid_at IS NOT NULL
+         ORDER BY p.paid_at DESC, p.id DESC
+         LIMIT 1)`
+    : "NULL";
+
   const [rows] = await conn.query<OrderRow[]>(
     `SELECT o.id,
             o.order_number,
             o.created_at,
             o.order_status,
             o.payment_status,
-            o.subtotal,
+            (SELECT p.paid_at
+               FROM payments p
+              WHERE p.order_id = o.id
+                AND p.paid_at IS NOT NULL
+              ORDER BY p.paid_at DESC, p.id DESC
+              LIMIT 1) AS paid_at,
+            ${rawResponseSql} AS payment_raw_response,
+            o.order_refunded,
+            u.upi_id,
+            COALESCE(u.email, o.shipping_email) AS shopper_email,
+            o.items_sub_total,
             o.delivery_charges,
             o.discount,
             o.razorpay_fee,
-            o.total,
+            o.total_before_fee,
+            o.grand_total_fee_included,
             o.shipping_first_name,
             o.shipping_last_name,
             o.shipping_phone,
@@ -202,6 +255,7 @@ async function loadOrders(
        LEFT JOIN order_items oi ON oi.order_id = o.id
        LEFT JOIN product_variants v ON v.id = oi.variant_id
        LEFT JOIN products p ON p.id = COALESCE(oi.product_id, v.product_id)
+       LEFT JOIN users u ON u.id = o.user_id
       ${whereSql}
       ORDER BY o.created_at DESC, o.id DESC, oi.created_at ASC, oi.id ASC`,
     params,
@@ -222,14 +276,23 @@ async function loadOrders(
         placedAt: row.created_at,
         orderStatus: row.order_status,
         paymentStatus: row.payment_status,
-        subtotal: toNumber(row.subtotal) ?? 0,
-        total: toNumber(row.total) ?? 0,
+        paidAt: row.paid_at ?? null,
+        ...(includeRawResponse
+          ? { rawResponse: normalizeRawResponse(row.payment_raw_response) }
+          : {}),
+        orderRefunded: Boolean(row.order_refunded),
+        upiId: row.upi_id ?? "",
+        itemsSubTotal: toNumber(row.items_sub_total) ?? 0,
+        totalBeforeFee: toNumber(row.total_before_fee) ?? 0,
+        grandTotalFeeIncluded: toNumber(row.grand_total_fee_included) ?? 0,
         invoice: {
-          subtotal: toNumber(row.subtotal) ?? 0,
-          delivery_charges: toNumber(row.delivery_charges) ?? 0,
+          itemsSubTotal: toNumber(row.items_sub_total) ?? 0,
+          deliveryCharges: toNumber(row.delivery_charges) ?? 0,
           discount: toNumber(row.discount) ?? 0,
-          razorpay_fee: toNumber(row.razorpay_fee) ?? 0,
-          total: toNumber(row.total) ?? 0,
+          razorpayFee: toNumber(row.razorpay_fee) ?? 0,
+          totalBeforeFee: toNumber(row.total_before_fee) ?? 0,
+          grandTotalFeeIncluded:
+            toNumber(row.grand_total_fee_included) ?? 0,
         },
         itemCount: 0,
         quantity: 0,
@@ -237,6 +300,7 @@ async function loadOrders(
         shipping: {
           name: `${row.shipping_first_name} ${row.shipping_last_name ?? ""}`.trim(),
           phone: row.shipping_phone,
+          email: row.shopper_email ?? "",
           addressLine1: row.shipping_address_line_1,
           addressLine2: row.shipping_address_line_2 ?? "",
           landmark: row.shipping_landmark ?? "",

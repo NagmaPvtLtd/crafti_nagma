@@ -21,12 +21,12 @@ import {
 import type { PoolConnection } from "mysql2/promise";
 import { capitalizeFirst } from "../../../../../utils/Formator/capitalize.util";
 import { isSlugTaken } from "../../../../../utils/Slug/slug.util";
-import { isCompleteVariant } from "../../../../../utils/ProductStudio/productStudio.variant.util";
+import { isCompleteVariant } from "../../../../../utils/Product/ProductStudio/productStudio.variant.util";
 import {
   effectiveStockSql,
   hasStockSyncSql,
   ownsStockSql,
-} from "../../../../../utils/ProductStudio/productStudio.stock.util";
+} from "../../../../../utils/Product/ProductStudio/productStudio.stock.util";
 import {
   applyProductDelete,
   applyVariantRetirement,
@@ -35,11 +35,11 @@ import {
   loadVariantImageFiles,
   planOptionRemoval,
   planProductDelete,
-} from "../../../../../utils/ProductStudio/productStudio.deletion.util";
+} from "../../../../../utils/Product/ProductStudio/productStudio.deletion.util";
 import {
   commitCatalogueDeletion,
   deleteImageKitFilesFirst,
-} from "../../../../../utils/ProductStudio/productStudio.deletionContract.util";
+} from "../../../../../utils/Product/ProductStudio/productStudio.deletionContract.util";
 import type { DeletionImpact } from "../../../../../utils/zod/product/manager.productDeletion.zod";
 import {
   loadProductTags,

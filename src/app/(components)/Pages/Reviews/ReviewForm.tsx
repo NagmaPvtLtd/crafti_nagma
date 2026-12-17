@@ -22,7 +22,7 @@ import {
 import {
   reviewFormSchema,
   reviewPhotoSchema,
-} from "../../../../utils/zod-schema/review.schemas.zod";
+} from "../../../../utils/zod/review.schemas.zod";
 
 type Props = {
   variantId: string;

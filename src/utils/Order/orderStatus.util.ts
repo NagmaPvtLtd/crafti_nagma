@@ -12,9 +12,9 @@ export const ACTIVE_ORDER_STATUSES = [
 ] as const;
 
 /**
- * Statuses where the shopper can no longer cancel alone: the studio has
- * accepted the order and may have started work, so a cancellation becomes a
- * request the studio must approve. Kept in lifecycle order.
+ * Statuses where a paid order can still be requested for cancellation. The
+ * shopper can cancel an unpaid active order directly; once paid, cancellation
+ * becomes a request the studio must approve. Kept in lifecycle order.
  */
 export const CANCEL_REQUEST_ORDER_STATUSES = [
   "accepted",

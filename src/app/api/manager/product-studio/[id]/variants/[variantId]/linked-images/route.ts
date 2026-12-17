@@ -4,11 +4,11 @@ import {
   isDuplicateEntry,
 } from "../../../../../../../../utils/Api/apiResponse.util";
 
-import { resolveProductId } from "../../../../../../../../utils/ProductStudio/productStudio.lookup.util";
+import { resolveProductId } from "../../../../../../../../utils/Product/ProductStudio/productStudio.lookup.util";
 import {
   LAST_IMAGE_DELETE_ERROR,
   countVariantImages,
-} from "../../../../../../../../utils/ProductStudio/productStudio.media.util";
+} from "../../../../../../../../utils/Product/ProductStudio/productStudio.media.util";
 import type { RowDataPacket } from "mysql2";
 import { requireManager } from "../../../../../../../../utils/Auth/Auth.requireRole.util";
 import { getPool } from "../../../../../../../../lib/Database/main.db";

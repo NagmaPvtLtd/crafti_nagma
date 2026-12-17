@@ -1,7 +1,7 @@
 import type { Pool, PoolConnection } from "mysql2/promise";
 
-import { auditLog } from "../../services/AuditLog.service";
-import { ImageKitService } from "../../services/Imagekit.service";
+import { auditLog } from "../../../services/AuditLog.service";
+import { ImageKitService } from "../../../services/Imagekit.service";
 import type { OwnedImageFile } from "./productStudio.deletion.util";
 
 /* -------------------------------------------------------------------------- */

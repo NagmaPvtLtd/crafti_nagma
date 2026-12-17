@@ -21,6 +21,7 @@ import {
 
 import ConfirmDialog from "../../utils/ConfirmDialog";
 import OrderInvoiceButton from "../../utils/OrderInvoiceButton";
+import UpiIdModal from "../../utils/UpiIdModal";
 import CustomLoader from "../../CustomLoader";
 import PageWrapper from "../../utils/PageWrapper";
 import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
@@ -31,6 +32,7 @@ import {
   RAZORPAY_CHECKOUT_TIMEOUT_SECONDS,
 } from "../../../../utils/Payment/razorpayCheckout.util";
 import { formatDateTime } from "../../../../utils/Formator/formatDateTime.util";
+import type { ProfileResponse } from "../../../../types/User/ProfileClient.types";
 import type {
   InitiatePaymentResponse,
   OrderCancelRequestView,
@@ -45,6 +47,7 @@ import type {
   RazorpaySuccessResponse,
 } from "../../../../types/Payment/razorpay.types";
 import {
+  ACTIVE_ORDER_STATUSES,
   CANCEL_REQUEST_ORDER_STATUSES,
   ORDER_STATUSES,
   ORDER_STATUS_TEXT_STYLES,
@@ -164,22 +167,38 @@ function OrderCard({
   const [reason, setReason] = useState("");
   const [requesting, setRequesting] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [checkingUpi, setCheckingUpi] = useState(false);
+  const [upiGateOpen, setUpiGateOpen] = useState(false);
+  const [profileForUpi, setProfileForUpi] = useState<ProfileResponse | null>(
+    null,
+  );
   const paymentDoneRef = useRef(false);
 
-  const payable = Number((order.total + order.invoice.razorpay_fee).toFixed(2));
+  const payable = order.grandTotalFeeIncluded;
+  const showPaymentLine =
+    order.orderRefunded ||
+    order.orderStatus !== "cancelled" ||
+    order.paymentStatus === "paid";
 
   const request = order.cancelRequest;
-  /* Pending is cancelled on the spot. A started order needs the studio's yes.
-     An order that already carries a request is never cancelled straight here,
-     so the two paths cannot fight over the same order. */
-  const canCancelNow = order.orderStatus === "pending" && request === null;
+  /* Before payment, the shopper cancels directly. Once paid, cancellation
+     needs the studio's yes. An order that already carries a request is never
+     cancelled straight here, so the two paths cannot fight over the same order. */
+  const canCancelNow =
+    order.paymentStatus !== "paid" &&
+    (ACTIVE_ORDER_STATUSES as readonly OrderStatus[]).includes(
+      order.orderStatus,
+    ) &&
+    request === null;
   const canAskCancel =
+    order.paymentStatus === "paid" &&
     (CANCEL_REQUEST_ORDER_STATUSES as readonly OrderStatus[]).includes(
       order.orderStatus,
-    ) && request === null;
+    ) &&
+    request === null;
 
-  /* After a pending order is cancelled the card updates from the answer, so the
-     list keeps its place. */
+  /* After an unpaid order is cancelled the card updates from the answer, so
+     the list keeps its place. */
   async function handleCancel() {
     setCancelling(true);
     setCancelError(null);
@@ -201,9 +220,13 @@ function OrderCard({
      payment when Razorpay closes checkout. */
   async function cancelPendingPayment(gatewayOrderId: string) {
     try {
-      await axios.post(`/api/user/orders/${order.id}/cancel-payment`, {
-        razorpayOrderId: gatewayOrderId,
-      });
+      const { data } = await axios.post<{ ok: true; cleared: number }>(
+        `/api/user/orders/${order.id}/cancel-payment`,
+        { razorpayOrderId: gatewayOrderId },
+      );
+      if (data.cleared > 0) {
+        onChange(order.id, { paymentStatus: "failed" });
+      }
     } catch {
       /* the server lock expires on its own after 5 minutes */
     }
@@ -322,7 +345,27 @@ function OrderCard({
     }
   }
 
-  /* A started order: the studio answers, so this only sends the ask. */
+  /* A paid order: check for a UPI ID first, then open the request dialog. */
+  async function openCancelRequest() {
+    if (checkingUpi || requesting) return;
+    setCheckingUpi(true);
+
+    try {
+      const { data } = await axios.get<ProfileResponse>("/api/auth/profile");
+      if (!data.upi_id?.trim()) {
+        setProfileForUpi(data);
+        setUpiGateOpen(true);
+        return;
+      }
+      setRequestOpen(true);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, t("requestFailed")));
+    } finally {
+      setCheckingUpi(false);
+    }
+  }
+
+  /* A paid order: the studio answers, so this only sends the ask. */
   async function handleRequestCancel() {
     setRequesting(true);
     setCancelError(null);
@@ -437,20 +480,46 @@ function OrderCard({
                 {t(`status.${order.orderStatus}`)}
               </span>
             </p>
-            <p className="flex flex-wrap items-center gap-2">
-              <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
-                {t("orderPayment")}:{" "}
-              </span>
-              <span
-                className={`text-xs font-semibold ${
-                  order.paymentStatus === "paid"
-                    ? ORDER_STATUS_TEXT_STYLES.accepted
-                    : "text-stone-700"
-                }`}
-              >
-                {t(`payment.${order.paymentStatus}`)}
-              </span>
-            </p>
+            {showPaymentLine && (
+              <p className="flex flex-wrap items-center gap-2">
+                <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+                  {order.orderRefunded ? t("refundStatus") : t("orderPayment")}:{" "}
+                </span>
+                {order.orderRefunded ? (
+                  <span
+                    className={`text-xs font-semibold ${
+                      order.paymentStatus === "refunded"
+                        ? ORDER_STATUS_TEXT_STYLES.accepted
+                        : "text-amber-600"
+                    }`}
+                  >
+                    {order.paymentStatus === "refunded"
+                      ? t("refundComplete")
+                      : t("refundPending")}
+                  </span>
+                ) : (
+                  <span
+                    className={`text-xs font-semibold ${
+                      order.paymentStatus === "paid"
+                        ? ORDER_STATUS_TEXT_STYLES.accepted
+                        : "text-stone-700"
+                    }`}
+                  >
+                    {t(`payment.${order.paymentStatus}`)}
+                  </span>
+                )}
+              </p>
+            )}
+            {showPaymentLine && !order.orderRefunded && order.paidAt && (
+              <p className="flex flex-wrap items-center gap-2">
+                <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+                  {t("paymentDoneAt")}:{" "}
+                </span>
+                <span className="text-xs font-semibold text-stone-700">
+                  {formatDateTime(order.paidAt, { format: "long" })}
+                </span>
+              </p>
+            )}
             <p className="flex flex-wrap items-center gap-2">
               <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
                 {t("totalAmount")}:{" "}
@@ -481,6 +550,13 @@ function OrderCard({
 
               <OrderInvoiceButton order={order} />
 
+              {request?.status === "pending" && (
+                <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3.5 py-1.5 text-[11px] font-semibold text-amber-700">
+                  <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                  {t("requestPending")}
+                </span>
+              )}
+
               {canCancelNow && (
                 <button
                   type="button"
@@ -496,22 +572,17 @@ function OrderCard({
               {canAskCancel && !request && (
                 <button
                   type="button"
-                  onClick={() => setRequestOpen(true)}
-                  disabled={requesting}
+                  onClick={() => void openCancelRequest()}
+                  disabled={requesting || checkingUpi}
                   className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-full border border-rose-200 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden />
-                  {requesting ? t("requestSending") : t("requestCancel")}
+                  {requesting || checkingUpi
+                    ? t("requestSending")
+                    : t("requestCancel")}
                 </button>
               )}
             </div>
-
-            {request?.status === "pending" && (
-              <p className="mt-1.5 inline-flex items-start gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-700">
-                <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-                {t("requestPending")}
-              </p>
-            )}
 
             {request?.status === "rejected" && (
               <p className="mt-1.5 inline-flex items-start gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-[11px] font-semibold text-stone-600">
@@ -548,7 +619,18 @@ function OrderCard({
         }}
       />
 
-      {/* The ask for a started order, with a place to say why. */}
+      {upiGateOpen && profileForUpi && (
+        <UpiIdModal
+          profile={profileForUpi}
+          onClose={() => setUpiGateOpen(false)}
+          onComplete={() => {
+            setUpiGateOpen(false);
+            setRequestOpen(true);
+          }}
+        />
+      )}
+
+      {/* The ask for a paid order, with a place to say why. */}
       <ConfirmDialog
         open={requestOpen}
         title={t("requestTitle")}

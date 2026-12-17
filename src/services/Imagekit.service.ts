@@ -11,7 +11,7 @@ import type { AuditEntityType } from "../types/AuditLog/auditLog.types";
 import {
   UploadServerOptions,
   uploadServerOptionsSchema,
-} from "../utils/zod-schema/imagekit.schemas.zod";
+} from "../utils/zod/imagekit.schemas.zod";
 import {
   base64ByteLength,
   formatFileSize,

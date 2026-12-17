@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { getPool } from "../../../../../../lib/Database/main.db";
 import { requireManager } from "../../../../../../utils/Auth/Auth.requireRole.util";
-import { resolveProductId } from "../../../../../../utils/ProductStudio/productStudio.lookup.util";
-import { planProductDelete } from "../../../../../../utils/ProductStudio/productStudio.deletion.util";
+import { resolveProductId } from "../../../../../../utils/Product/ProductStudio/productStudio.lookup.util";
+import { planProductDelete } from "../../../../../../utils/Product/ProductStudio/productStudio.deletion.util";
 
 /**
  * Previews what deleting a base product would remove.

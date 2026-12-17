@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { RowDataPacket } from "mysql2";
 import { requireManager } from "../../../../../utils/Auth/Auth.requireRole.util";
 import { getPool } from "../../../../../lib/Database/main.db";
-import { ownsStockSql } from "../../../../../utils/ProductStudio/productStudio.stock.util";
+import { ownsStockSql } from "../../../../../utils/Product/ProductStudio/productStudio.stock.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row types — must extend RowDataPacket for mysql2's generic query()        */

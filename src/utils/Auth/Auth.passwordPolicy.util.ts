@@ -232,7 +232,7 @@ export interface PasswordContext {
  *
  * @function checkNewPassword
  * @description The one policy both the profile form and `POST
- *              /api/auth/profile/update` call, so the browser cannot submit
+ *              /api/auth/profile/update-profile` call, so the browser cannot submit
  *              something the route will reject — and the route cannot be talked
  *              into accepting it either. Checks, in order: length, breached list,
  *              then the account's own email and name.

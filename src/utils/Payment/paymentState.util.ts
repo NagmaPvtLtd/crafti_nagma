@@ -15,15 +15,6 @@ interface PaymentOrderRow extends RowDataPacket {
   order_payment_status: PaymentStatus;
 }
 
-interface PaymentRefundRow extends RowDataPacket {
-  id: string;
-  order_id: string;
-  order_number: string;
-  user_id: string | null;
-  status: "created" | "authorized" | "captured" | "failed" | "refunded";
-  order_payment_status: PaymentStatus;
-}
-
 export type ApplyCapturedInput = {
   gatewayOrderId: string;
   gatewayPaymentId: string;
@@ -204,7 +195,7 @@ export type ApplyFailedInput = {
   source: "verify" | "webhook";
 };
 
-/** Marks a payment failed and the order failed only while it is still unpaid. */
+/** Marks a payment failed and keeps an unpaid order payment_status pending for retry. */
 export async function applyFailedPayment(
   pool: Pool,
   input: ApplyFailedInput,
@@ -270,8 +261,8 @@ export async function applyFailedPayment(
 
     const [result] = await conn.query(
       `UPDATE orders
-          SET payment_status = 'failed', updated_at = ?
-        WHERE id = ? AND payment_status = 'pending'`,
+          SET payment_status = 'pending', updated_at = ?
+        WHERE id = ? AND payment_status = 'failed'`,
       [now, row.order_id],
     );
     const changed =
@@ -307,123 +298,7 @@ export async function applyFailedPayment(
       handled: true,
       changed,
       orderId: row.order_id,
-      orderPaymentStatus: changed ? "failed" : row.order_payment_status,
-    };
-  } catch (err) {
-    try {
-      await conn.rollback();
-    } catch {
-      /* the transaction may already be closed */
-    }
-    throw err;
-  } finally {
-    conn.release();
-  }
-}
-
-export type ApplyRefundInput = {
-  gatewayPaymentId: string;
-  refundAmountPaise: number;
-  refundedAt?: string | null;
-  rawResponse?: unknown;
-};
-
-/** Marks one captured payment refunded and its order payment refunded. */
-export async function applyRefundProcessed(
-  pool: Pool,
-  input: ApplyRefundInput,
-): Promise<PaymentStateResult> {
-  const conn = await pool.getConnection();
-
-  try {
-    await conn.beginTransaction();
-
-    const [rows] = await conn.query<PaymentRefundRow[]>(
-      `SELECT p.id, p.order_id, o.order_number, o.user_id, p.status,
-              o.payment_status AS order_payment_status
-         FROM payments p
-         JOIN orders o ON o.id = p.order_id
-        WHERE p.gateway_payment_id = ?
-        ORDER BY p.created_at DESC, p.id DESC
-        LIMIT 1
-        FOR UPDATE`,
-      [input.gatewayPaymentId],
-    );
-
-    const row = rows[0];
-    if (!row) {
-      await conn.rollback();
-      console.error(
-        `[PAYMENT - REFUND] No payment row for Razorpay payment ${input.gatewayPaymentId}`,
-      );
-      return {
-        handled: false,
-        changed: false,
-        orderId: null,
-        orderPaymentStatus: null,
-      };
-    }
-
-    const now = getCurrentDateTime();
-    const refundedAt = input.refundedAt ?? now;
-    const refundAmount = Number((input.refundAmountPaise / 100).toFixed(2));
-    const rawJson =
-      input.rawResponse === undefined
-        ? null
-        : JSON.stringify(input.rawResponse);
-    const previousStatus = row.status;
-
-    await conn.query(
-      `UPDATE payments
-          SET status = 'refunded',
-              refunded_at = COALESCE(refunded_at, ?),
-              refund_amount = ?,
-              raw_response = COALESCE(?, raw_response),
-              updated_at = ?
-        WHERE id = ?`,
-      [refundedAt, refundAmount, rawJson, now, row.id],
-    );
-
-    const [result] = await conn.query(
-      `UPDATE orders
-          SET payment_status = 'refunded', updated_at = ?
-        WHERE id = ? AND payment_status <> 'refunded'`,
-      [now, row.order_id],
-    );
-    const changed =
-      typeof result === "object" &&
-      result !== null &&
-      "affectedRows" in result &&
-      Number((result as { affectedRows?: number }).affectedRows ?? 0) > 0;
-
-    await conn.commit();
-
-    if (previousStatus !== "refunded" || changed) {
-      try {
-        await auditLog.log(pool, {
-          userId: row.user_id,
-          action: "PAYMENT_REFUNDED",
-          entityType: "PAYMENT",
-          entityId: row.id,
-          description: `Refund of ${refundAmount} processed for order ${row.order_number}`,
-          metadata: {
-            orderId: row.order_id,
-            orderNumber: row.order_number,
-            paymentId: row.id,
-            gatewayPaymentId: input.gatewayPaymentId,
-            refundAmount,
-          },
-        });
-      } catch {
-        /* audit must never break the response */
-      }
-    }
-
-    return {
-      handled: true,
-      changed,
-      orderId: row.order_id,
-      orderPaymentStatus: changed ? "refunded" : row.order_payment_status,
+      orderPaymentStatus: changed ? "pending" : row.order_payment_status,
     };
   } catch (err) {
     try {

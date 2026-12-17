@@ -389,7 +389,10 @@ export default function CartClient() {
                     {t("grandTotal")}
                   </dt>
                   <dd className="text-lg font-semibold tabular-nums text-emerald-700">
-                    {formatCurrency(grandTotal)}
+                    {formatCurrency(grandTotal, {
+                      maximumFractionDigits: 2,
+                      minimumFractionDigits: 2,
+                    })}
                   </dd>
                 </div>
               </dl>
@@ -537,9 +540,12 @@ function CartRow({
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-sm leading-snug font-semibold wrap-break-word text-stone-900">
+            <Link
+              href={item.href}
+              className="text-sm leading-snug font-semibold wrap-break-word text-stone-900 transition-colors hover:text-rose-600"
+            >
               {item.name}
-            </p>
+            </Link>
             {item.name !== item.productName && (
               <p className="text-[11px] wrap-break-word text-stone-500">
                 {item.productName}

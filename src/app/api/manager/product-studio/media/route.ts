@@ -5,7 +5,7 @@ import {
   ImageKitService,
   ImageKitUploadError,
 } from "../../../../../services/Imagekit.service";
-import { uploadImageParamsSchema } from "../../../../../utils/zod-schema/imagekit.schemas.zod";
+import { uploadImageParamsSchema } from "../../../../../utils/zod/imagekit.schemas.zod";
 import { getPool } from "../../../../../lib/Database/main.db";
 import { getCurrentDateTime } from "../../../../../utils/ValueFetcher/getDateTime.util";
 import { generateULID } from "../../../../../utils/generateULID.util";
@@ -13,7 +13,7 @@ import { auditLog } from "../../../../../services/AuditLog.service";
 import {
   LAST_IMAGE_DELETE_ERROR,
   countVariantImages,
-} from "../../../../../utils/ProductStudio/productStudio.media.util";
+} from "../../../../../utils/Product/ProductStudio/productStudio.media.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row types — must extend RowDataPacket for mysql2's generic query()        */

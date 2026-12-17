@@ -47,8 +47,7 @@ import { RedisKeyService } from "./RedisKey.service";
  *  ----------
  *
  *    create()           INSERT → merge into map if cacheable.
- *    update()           UPDATE → drop old name if renamed; merge or drop
- *                                the new entry based on save_in_redis.
+ *    update()           UPDATE → merge or drop the entry based on save_in_redis.
  *    remove()           DELETE → drop from map if a row was deleted.
  *    setActive()        thin wrapper over update().
  *    setSaveInRedis()   thin wrapper over update().
@@ -100,10 +99,10 @@ export interface BackendSettingResult {
  *     const gate = await setting.isBackendLogin(pool);
  *     console.log(gate.name, gate.value);
  *
- * Every gate here uses the same meaning: ON (`value === true`) allows its
- * flow, OFF blocks it. `backend:login` and `backend:signup` default to
- * ON so sign-in and registration keep working; `backend:place_order`
- * defaults to OFF so orders stay closed until a super admin turns it on.
+ * Most gates use the same meaning: ON (`value === true`) allows its flow,
+ * OFF blocks it. `backend:login` and `backend:signup` default to ON so
+ * sign-in and registration keep working; `backend:place_order` defaults to
+ * OFF so orders stay closed until a super admin turns it on.
  */
 export const BACKEND_SETTING_KEYS = {
   BACKEND_SIGNUP: {
@@ -141,7 +140,7 @@ export class SettingService {
    *
    * Consulted from feature-gate call sites — for example the NextAuth
    * `signIn` callback — where the result must be cheap and must never
-   * throw. A missing field returns `false`, so a deleted or renamed row
+   * throw. A missing field returns `false`, so a deleted row
    * behaves like a disabled feature rather than crashing the caller.
    *
    * @param db          A query executor (pool or connection).
@@ -368,16 +367,14 @@ export class SettingService {
   /* ------------------------------------------------------------------ */
 
   /**
-   * Updates one or more fields on an existing toggle, with optional
-   * rename support.
+   * Updates one or more fields on an existing toggle. The field name is fixed.
    *
    * Cache reconciliation:
    *
-   *   1. If the name changed, the old entry is removed from the map.
-   *   2. If the resulting `save_in_redis` is TRUE, the new entry is
-   *      merged into the map.
-   *   3. If the resulting `save_in_redis` is FALSE, the entry is dropped
-   *      from the map (it should never have been there).
+   *   1. If the resulting `save_in_redis` is TRUE, the entry is merged into
+   *      the map.
+   *   2. If the resulting `save_in_redis` is FALSE, the entry is dropped from
+   *      the map (it should never have been there).
    *
    * @returns The updated `SettingResult`, or `null` if the row was not
    *          found.
@@ -390,26 +387,24 @@ export class SettingService {
     const before = await this.loadOne(db, original);
     if (!before) return null;
 
-    const nextName = patch.new_field_name ?? original;
     const nextActive = patch.active ?? before.active;
     const nextRedis = patch.save_in_redis ?? before.save_in_redis;
 
     await db.query(
       `UPDATE setting_toggle
-          SET field_name = ?, active = ?, save_in_redis = ?
+          SET active = ?, save_in_redis = ?
         WHERE field_name = ?`,
-      [nextName, nextActive, nextRedis, original],
+      [nextActive, nextRedis, original],
     );
 
     const after: SettingResult = {
-      field_name: nextName,
+      field_name: original,
       active: nextActive,
       save_in_redis: nextRedis,
     };
 
-    if (nextName !== original) await this.removeFromCache(original);
-    if (nextRedis) await this.mergeIntoCache(nextName, after);
-    else await this.removeFromCache(nextName);
+    if (nextRedis) await this.mergeIntoCache(original, after);
+    else await this.removeFromCache(original);
 
     return after;
   }

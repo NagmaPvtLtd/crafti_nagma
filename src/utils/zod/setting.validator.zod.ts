@@ -53,18 +53,13 @@ export const createSettingSchema = z.object({
 
 export const updateSettingSchema = z
   .object({
-    new_field_name: fieldNameSchema.optional(),
     active: z.boolean().optional(),
     save_in_redis: z.boolean().optional(),
   })
   .refine(
-    (v) =>
-      v.new_field_name !== undefined ||
-      v.active !== undefined ||
-      v.save_in_redis !== undefined,
+    (v) => v.active !== undefined || v.save_in_redis !== undefined,
     {
-      message:
-        "at least one of new_field_name, active, save_in_redis is required",
+      message: "at least one of active, save_in_redis is required",
     },
   );
 

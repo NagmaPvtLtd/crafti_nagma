@@ -58,7 +58,7 @@ export default function CancellationRefundPage() {
   return (
     <PolicyLayout
       title="Cancellation & Refund Policy"
-      lastUpdated="15 October 2026"
+      lastUpdated="16 December 2026"
     >
       <div className="relative">
         <div
@@ -76,11 +76,21 @@ export default function CancellationRefundPage() {
           <div className="mt-8 space-y-8">
             <Section index={1} title="Cancellations">
               <p className={p}>
-                You can cancel your order only within{" "}
-                <span className={strong}>24 hours of payment</span>, or before
-                the payment is processed. Once this window has passed, the order
-                moves into our crafting queue and can no longer be cancelled
-                directly from your account.
+                You can cancel your order for free any time{" "}
+                <span className={strong}>
+                  before you have made the payment
+                </span>
+                . An unpaid order has not entered our crafting queue yet, so
+                cancelling it costs you nothing.
+              </p>
+              <p className={`${p} mt-3`}>
+                If you have already paid for the order, cancellation is not
+                automatic. You can send a cancellation request, and the studio
+                will review it. If the request is approved, the refund amount is
+                the order amount before the Razorpay fee (items subtotal plus
+                delivery charges minus any discount). The Razorpay payment
+                gateway fee is non-refundable. If the request is declined, no
+                refund is issued.
               </p>
             </Section>
 
@@ -103,9 +113,11 @@ export default function CancellationRefundPage() {
 
             <Section index={3} title="Refunds">
               <p className={p}>
-                All approved refunds are processed within{" "}
+                Approved refunds are processed within{" "}
                 <span className={strong}>5 working days</span> to the UPI ID you
-                have entered in your profile.
+                have entered in your profile. The refund amount is the order
+                amount before the Razorpay fee. The Razorpay payment gateway fee
+                is not refunded.
               </p>
               <ul className={ul}>
                 <li>

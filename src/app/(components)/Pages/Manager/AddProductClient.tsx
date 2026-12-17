@@ -41,7 +41,7 @@ import {
   pruneSelectedValues,
   readAddProductDraft,
   writeAddProductDraft,
-} from "../../../../utils/ProductStudio/productDraft.util";
+} from "../../../../utils/Product/ProductStudio/productDraft.util";
 import type {
   GlobalCategoriesResponse,
   GlobalCategory,

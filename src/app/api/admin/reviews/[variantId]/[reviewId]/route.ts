@@ -4,7 +4,7 @@ import { requireAdmin } from "../../../../../../utils/Auth/Auth.requireRole.util
 import {
   reviewVariantReviewParamsSchema,
   reviewVisibilitySchema,
-} from "../../../../../../utils/zod-schema/review.schemas.zod";
+} from "../../../../../../utils/zod/review.schemas.zod";
 import {
   apiError,
   invalidInput,
