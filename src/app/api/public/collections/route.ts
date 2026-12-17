@@ -353,7 +353,7 @@ function relevance(
  *   - ok: `true`
  *   - featured: up to 8 featured products (empty when a scope is applied)
  *   - categories: the root category tree with `productCount`, `totalProductCount`, `thumbnailUrl`, `subcategories` and `href`
- *   - products: the scoped / searched / price-filtered list, each with `id`, `code`, `name`, `slug`, `briefDescription`, `isFeatured`, `imageUrl`, `priceFrom`, `priceTo`, `compareAtPrice`, `totalStock`, `reviews { average, count }`, `category`, `subcategory`, `href` and `variantHref` (the same URL with its display variant preselected)
+ *   - products: the scoped / searched / price-filtered list, each with `id`, `code`, `name`, `slug`, `briefDescription`, `isFeatured`, `imageUrl`, `imageUrls` (every photo of the display variant, used by the hover gallery), `priceFrom`, `priceTo`, `compareAtPrice`, `totalStock`, `reviews { average, count }`, `category`, `subcategory`, `href` and `variantHref` (the same URL with its display variant preselected)
  *   - totalProducts: number of active products before scoping, search or price filters
  *   - priceRange: `{ min, max }` bounds of active variant prices across the whole catalogue
  *   - filterRange: `{ min, max }` lowest variant price and highest variant price among the
@@ -462,17 +462,20 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    /* The card's photo follows the same version, so it never shows one pack
+    /* The card's photos follow the same version, so it never shows one pack
        while quoting another pack's price. */
-    const imageByVariant = new Map<string, string>();
-    const firstImageByProduct = new Map<string, string>();
+    const imagesByVariant = new Map<string, string[]>();
+    const imagesByProduct = new Map<string, string[]>();
+    const addImage = (map: Map<string, string[]>, key: string, url: string) => {
+      const list = map.get(key) ?? [];
+      if (!list.includes(url)) {
+        list.push(url);
+        map.set(key, list);
+      }
+    };
     for (const image of variantImageRows) {
-      if (!imageByVariant.has(image.entity_id)) {
-        imageByVariant.set(image.entity_id, image.url);
-      }
-      if (!firstImageByProduct.has(image.product_id)) {
-        firstImageByProduct.set(image.product_id, image.url);
-      }
+      addImage(imagesByVariant, image.entity_id, image.url);
+      addImage(imagesByProduct, image.product_id, image.url);
     }
 
     /* product id → its category links */
@@ -524,11 +527,17 @@ export async function GET(req: NextRequest) {
         range && displayPrice !== null
           ? Math.max(range.max, displayPrice)
           : (range?.max ?? displayPrice);
-      const imageUrl =
-        (display ? imageByVariant.get(display.id) : null) ??
-        firstImageByProduct.get(row.id) ??
-        row.variant_image ??
-        null;
+      const displayImages = display ? imagesByVariant.get(display.id) ?? [] : [];
+      const fallbackImages = imagesByProduct.get(row.id) ?? [];
+      const imageUrls =
+        displayImages.length > 0
+          ? displayImages
+          : fallbackImages.length > 0
+            ? fallbackImages
+            : row.variant_image
+              ? [row.variant_image]
+              : [];
+      const imageUrl = imageUrls[0] ?? null;
       const href = buildProductHref(row.code, category, subcategory);
 
       return {
@@ -539,6 +548,7 @@ export async function GET(req: NextRequest) {
         briefDescription: row.brief_description,
         isFeatured: Boolean(row.is_featured),
         imageUrl,
+        imageUrls,
         priceFrom,
         priceTo,
         compareAtPrice:

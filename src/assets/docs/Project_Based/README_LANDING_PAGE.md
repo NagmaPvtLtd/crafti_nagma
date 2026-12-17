@@ -118,6 +118,7 @@ The payload is deliberately flat and smaller than the collections payload:
   "name": "Hand Embroidered Floral Hair Clips – Set of 3",
   "briefDescription": "Set of 3 hand-embroidered floral ...",
   "imageUrl": "https://ik.imagekit.io/.../clips.webp",
+  "imageUrls": ["https://ik.imagekit.io/.../clips.webp", "https://ik.imagekit.io/.../clips-2.webp"],
   "reviews": { "average": 4.5, "count": 2 },
   "href": "/collections/embroidered-floral-clip/all/LISD-P2600-8BY3",
   "variantHref": "/collections/...?...variant=HLRF-P2601-4XDK"
@@ -151,6 +152,14 @@ variant, falling back to any variant image. `variantHref` carries the SKU as
   pauses on hover, pointer down/up and when the tab is hidden.
 - The overflow viewport has `py-2` so the card's `shadow-sm` is not clipped.
   White-to-transparent fades sit over both ends (`w-6`, `sm:w-20`).
+- On a desktop pointer (`hover: hover` and `pointer: fine`), hovering the left
+  20% of the photo steps back through `imageUrls` and the right 20% steps
+  forward, with a slow horizontal slide between photos (1600 ms between moves,
+  700 ms slide). The middle 60% does nothing and the cursor stays a pointer.
+  Touch devices keep a single static photo.
+- Only the first photo loads with the card. Hovering a side zone loads up to the
+  next three photos in that direction, and each slide keeps that three-photo
+  look-ahead. Unhovered cards never fetch their extra photos.
 - A failed or empty request returns `null`, leaving no gap. It also reports
   `false` through `onItemsChange`, which removes the desktop dividers around
   the strip (see §2).

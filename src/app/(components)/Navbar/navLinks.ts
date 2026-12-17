@@ -39,6 +39,51 @@ export interface NavSection {
   links: NavLink[];
 }
 
+export interface NavSearchChild {
+  href: string;
+  label: string;
+  labelKey?: string;
+}
+
+/**
+ * Nested settings pages shown under their parent page in the navbar search.
+ * Keyed by the parent link's href.
+ */
+export const NAV_SEARCH_CHILDREN: Record<string, NavSearchChild[]> = {
+  "/manager/product-studio": [
+    {
+      href: "/manager/product-studio/products",
+      label: "All products",
+      labelKey: "studioProducts",
+    },
+    {
+      href: "/manager/product-studio/products/new",
+      label: "Add a product",
+      labelKey: "studioAddProduct",
+    },
+    {
+      href: "/manager/product-studio/categories",
+      label: "Categories",
+      labelKey: "studioCategories",
+    },
+    {
+      href: "/manager/product-studio/options",
+      label: "Global Options",
+      labelKey: "studioOptions",
+    },
+    {
+      href: "/manager/product-studio/tags",
+      label: "Global Tags",
+      labelKey: "studioTags",
+    },
+  ],
+};
+
+/** Extra words that should find a page even when its label uses another name. */
+export const NAV_SEARCH_ALIASES: Record<string, string[]> = {
+  "/manager/product-studio": ["Product Studio"],
+};
+
 /* ------------------------------------------------------------------ */
 /*  CUSTOMER — A-Z                                                     */
 /* ------------------------------------------------------------------ */
@@ -247,7 +292,11 @@ export function getSectionsForRole(role: UserRole): NavSection[] {
     links: MANAGER_LINKS,
   });
   if (isAdmin)
-    sections.push({ label: "Admin", labelKey: "sectionAdmin", links: ADMIN_LINKS });
+    sections.push({
+      label: "Admin",
+      labelKey: "sectionAdmin",
+      links: ADMIN_LINKS,
+    });
   if (isSuperAdmin)
     sections.push({
       label: "Super Admin",
