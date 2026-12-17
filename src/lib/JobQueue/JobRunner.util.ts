@@ -5,7 +5,11 @@ import {
   formatSqlDateTime,
   getCurrentDateTime,
 } from "../../utils/ValueFetcher/getDateTime.util";
-import { RETRY_JOB_TYPES } from "./Jobs.util";
+import { ImageKitService } from "../../services/Imagekit.service";
+import type { OrderInvoiceSnapshot } from "../../types/Invoice/invoice.types";
+import { generateULID } from "../../utils/generateULID.util";
+import { buildInvoicePdf } from "../../utils/Invoice/invoicePdf.util";
+import { CREATE_USER_ORDER_INVOICE, RETRY_JOB_TYPES } from "./Jobs.util";
 import type { JobRecord, ParsedJob } from "./JobRunner.type";
 
 interface JobQueueRow extends JobRecord, RowDataPacket {}
@@ -320,14 +324,11 @@ export class JobQueue {
       );
 
       switch (job.job_type) {
-        // Add one case per job type from `Jobs.util.ts`, for example:
-        //
-        // case SEND_WELCOME_MAIL:
-        //   await this.runSendWelcomeMail(
-        //     job.payload as SendWelcomeMailPayload,
-        //   );
-        //   break;
-        //
+        case CREATE_USER_ORDER_INVOICE:
+          await this.runCreateUserOrderInvoice(
+            job.payload as unknown as OrderInvoiceSnapshot,
+          );
+          break;
         default:
           throw new Error(`Unknown job type: ${job.job_type}`);
       }
@@ -347,6 +348,86 @@ export class JobQueue {
         await this.handleEndJob(job, errorMessage);
       }
     }
+  }
+
+  /**
+   * Creates and stores the issued invoice PDF for one paid order.
+   *
+   * @description Idempotent: an order that already has an invoice PDF row in
+   *              `imagekit_files` is skipped, so a retry never uploads a second
+   *              PDF. The invoice is built as a multi-page PDF, uploaded
+   *              privately to ImageKit and recorded in `imagekit_files` as
+   *              `entity_type = 'order'`, `file_purpose = 'order_invoice_pdf'`,
+   *              `entity_id = orderId`. Any failure throws so the retry policy
+   *              can run.
+   *
+   * @param {OrderInvoiceSnapshot} payload - Frozen invoice data from the verify route
+   */
+  static async runCreateUserOrderInvoice(
+    payload: OrderInvoiceSnapshot,
+  ): Promise<void> {
+    if (!payload.userId) {
+      throw new Error(
+        `Order ${payload.orderId} has no user id; cannot store the invoice file`,
+      );
+    }
+
+    const pool = await getPool();
+
+    const [existingRows] = await pool.query<RowDataPacket[]>(
+      `SELECT id
+         FROM imagekit_files
+        WHERE entity_type = 'order'
+          AND entity_id = ?
+          AND file_purpose = 'order_invoice_pdf'
+        LIMIT 1`,
+      [payload.orderId],
+    );
+    if (existingRows[0]) {
+      console.log(
+        `[Job Runner] Invoice already exists for order #${payload.orderId}; skipping`,
+      );
+      return;
+    }
+
+    const pdfBuffer = await buildInvoicePdf(payload);
+    const fileName = `${payload.invoiceNumber}.pdf`;
+    const uploaded = await ImageKitService.upload(pdfBuffer, {
+      folder: ImageKitService.envFolder("invoices", payload.orderId),
+      fileName,
+      isPrivateFile: true,
+      convertTo: "original",
+    });
+
+    if (!uploaded.fileId || !uploaded.url) {
+      throw new Error(
+        `ImageKit upload for invoice ${payload.invoiceNumber} returned incomplete data`,
+      );
+    }
+
+    const now = getCurrentDateTime();
+    const fileRowId = generateULID("img");
+
+    await pool.query(
+      `INSERT INTO imagekit_files
+              (id, entity_type, entity_id, source_image_id, file_id, url,
+               file_purpose, file_name, alt_text, sort_order, created_by, created_at)
+       VALUES (?, 'order', ?, NULL, ?, ?, 'order_invoice_pdf', ?, ?, 0, ?, ?)`,
+      [
+        fileRowId,
+        payload.orderId,
+        uploaded.fileId,
+        uploaded.url,
+        uploaded.name ?? fileName,
+        payload.invoiceNumber,
+        payload.userId,
+        now,
+      ],
+    );
+
+    console.log(
+      `[Job Runner] Invoice ${payload.invoiceNumber} PDF stored for order #${payload.orderId}`,
+    );
   }
 
   /**

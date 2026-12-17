@@ -106,6 +106,8 @@ export type OrderView = {
   id: string;
   orderNumber: string;
   placedAt: string;
+  /** Last time the order row changed; for a refunded order this is the refund time. */
+  updatedAt: string | null;
   orderStatus: OrderStatus;
   paymentStatus: PaymentStatus;
   /** When the captured payment was completed, or `null` for an unpaid order. */
@@ -130,12 +132,8 @@ export type OrderView = {
   /** The newest cancellation request for this order, or `null` when the
    *  shopper never asked. */
   cancelRequest: OrderCancelRequestView | null;
-  /* TODO(invoice): true only when this order has an issued invoice row.
-     No invoices table exists yet — see
-     src/assets/TODO/Brainstorming/smart-invoice-storage-saving-idea.md.
-     When it lands, fill this in src/utils/Order/orders.util.ts and the
-     orders page will enable its Download Invoice button from it. */
-  hasInvoice?: boolean;
+  /** True only when this order has an issued invoice row. */
+  hasInvoice: boolean;
 };
 
 /** `GET /api/user/orders` — every order of the signed-in shopper. */

@@ -22,6 +22,7 @@ interface OrderRow extends RowDataPacket {
   id: string;
   order_number: string;
   created_at: string;
+  updated_at: string | null;
   order_status: OrderStatus;
   payment_status: PaymentStatus;
   paid_at: string | null;
@@ -60,6 +61,7 @@ interface OrderRow extends RowDataPacket {
   live_variant_name: string | null;
   live_product_code: string | null;
   image_url: string | null;
+  has_invoice: number | boolean;
 }
 
 /** One category link of a live product, used to build its storefront URL. */
@@ -194,6 +196,7 @@ async function loadOrders(
     `SELECT o.id,
             o.order_number,
             o.created_at,
+            o.updated_at,
             o.order_status,
             o.payment_status,
             (SELECT p.paid_at
@@ -236,6 +239,13 @@ async function loadOrders(
             p.name           AS live_product_name,
             v.name           AS live_variant_name,
             p.code           AS live_product_code,
+            EXISTS(
+              SELECT 1
+                FROM imagekit_files inv
+               WHERE inv.entity_type = 'order'
+                 AND inv.file_purpose = 'order_invoice_pdf'
+                 AND inv.entity_id = o.id
+            ) AS has_invoice,
             COALESCE(
               (SELECT f.url
                  FROM imagekit_files f
@@ -274,6 +284,7 @@ async function loadOrders(
         id: row.id,
         orderNumber: row.order_number,
         placedAt: row.created_at,
+        updatedAt: row.updated_at ?? null,
         orderStatus: row.order_status,
         paymentStatus: row.payment_status,
         paidAt: row.paid_at ?? null,
@@ -310,6 +321,7 @@ async function loadOrders(
           country: row.shipping_country ?? "India",
         },
         cancelRequest: null,
+        hasInvoice: Boolean(row.has_invoice),
       };
 
       byId.set(row.id, order);

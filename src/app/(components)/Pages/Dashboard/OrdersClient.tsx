@@ -510,23 +510,51 @@ function OrderCard({
                 )}
               </p>
             )}
-            {showPaymentLine && !order.orderRefunded && order.paidAt && (
-              <p className="flex flex-wrap items-center gap-2">
-                <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
-                  {t("paymentDoneAt")}:{" "}
-                </span>
-                <span className="text-xs font-semibold text-stone-700">
-                  {formatDateTime(order.paidAt, { format: "long" })}
-                </span>
-              </p>
-            )}
+            {showPaymentLine &&
+              order.paymentStatus === "refunded" &&
+              order.updatedAt && (
+                <p className="flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+                    {t("refundedAt")}:{" "}
+                  </span>
+                  <span className="text-xs font-semibold text-stone-700">
+                    {formatDateTime(order.updatedAt, { format: "long" })}
+                  </span>
+                </p>
+              )}
+            {showPaymentLine &&
+              order.paymentStatus !== "refunded" &&
+              !order.orderRefunded &&
+              order.paidAt && (
+                <p className="flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+                    {t("paymentDoneAt")}:{" "}
+                  </span>
+                  <span className="text-xs font-semibold text-stone-700">
+                    {formatDateTime(order.paidAt, { format: "long" })}
+                  </span>
+                </p>
+              )}
             <p className="flex flex-wrap items-center gap-2">
               <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
                 {t("totalAmount")}:{" "}
               </span>
-              <span className="text-xs font-semibold tabular-nums text-stone-700">
+              <span
+                className={`text-xs font-semibold tabular-nums ${
+                  order.paymentStatus === "refunded"
+                    ? "text-stone-400 line-through"
+                    : "text-stone-700"
+                }`}
+              >
                 {formatCurrency(payable)}
               </span>
+              {order.paymentStatus === "refunded" && (
+                <span className="text-xs font-medium tabular-nums text-stone-500">
+                  {t("refundedAmount", {
+                    amount: formatCurrency(order.totalBeforeFee),
+                  })}
+                </span>
+              )}
             </p>
 
 

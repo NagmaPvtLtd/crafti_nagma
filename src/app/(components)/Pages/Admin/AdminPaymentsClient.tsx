@@ -4,6 +4,7 @@ import axios from "axios";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import toast from "react-hot-toast";
 import {
   Clock,
   CreditCard,
@@ -30,6 +31,7 @@ import { useDebouncedValue } from "../../utils/Hooks/useDebouncedValue";
 import ErrorState from "../../utils/ErrorState";
 import PageWrapper from "../../utils/PageWrapper";
 import SearchCountdownButton from "../../utils/SearchCountdownButton";
+import { downloadInvoicePdf } from "../../utils/invoiceDownload.client";
 import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
 
 /* ------------------------------------------------------------------ */
@@ -521,6 +523,24 @@ function PaymentDetailDialog({
 }) {
   const t = useTranslations("admin.payments");
   const tOrder = useTranslations("dashboard.orders");
+  const [downloadingInvoice, setDownloadingInvoice] = useState(false);
+
+  async function handleDownloadInvoice() {
+    if (!payment.hasInvoice || downloadingInvoice) return;
+    setDownloadingInvoice(true);
+    try {
+      await downloadInvoicePdf(
+        `/api/manager/orders/${payment.orderId}/invoice`,
+        `invoice-${payment.orderNumber}.pdf`,
+      );
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : t("invoiceDownloadFailed"),
+      );
+    } finally {
+      setDownloadingInvoice(false);
+    }
+  }
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -617,8 +637,13 @@ function PaymentDetailDialog({
           <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
-              disabled
-              className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-full bg-rose-300 px-3.5 py-1.5 text-[11px] font-semibold text-white opacity-60"
+              disabled={!payment.hasInvoice || downloadingInvoice}
+              onClick={() => void handleDownloadInvoice()}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[11px] font-semibold text-white ${
+                payment.hasInvoice && !downloadingInvoice
+                  ? "cursor-pointer bg-rose-500 transition-colors hover:bg-rose-600"
+                  : "cursor-not-allowed bg-rose-300 opacity-60"
+              }`}
             >
               <Download className="h-3.5 w-3.5" aria-hidden />
               {t("downloadInvoice")}

@@ -345,7 +345,8 @@ CREATE TABLE imagekit_files (
         'product_variant_image',
         'category_thumbnail',
         'discount_picture',
-        'customer_review_photo'
+        'customer_review_photo',
+        'order_invoice_pdf'
     ) DEFAULT NULL,
     file_name VARCHAR(255) DEFAULT NULL,
     alt_text VARCHAR(255) DEFAULT NULL,
@@ -359,6 +360,7 @@ CREATE TABLE imagekit_files (
         entity_type = 'product_variant'
         OR entity_type = 'product'
         OR entity_type = 'product_review'
+        OR entity_type = 'order'
     ),
     CONSTRAINT chk_imagekit_files_file_purpose_variant CHECK (
         (file_purpose IS NULL)
@@ -370,6 +372,11 @@ CREATE TABLE imagekit_files (
         OR (
             file_purpose = 'customer_review_photo'
             AND entity_type = 'product_review'
+            AND entity_id <> ''
+        )
+        OR (
+            file_purpose = 'order_invoice_pdf'
+            AND entity_type = 'order'
             AND entity_id <> ''
         )
     ),
