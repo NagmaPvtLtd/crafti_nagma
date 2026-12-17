@@ -42,6 +42,12 @@ export default function HoverSlideGallery({
   const [animate, setAnimate] = useState(true);
   const [canHover, setCanHover] = useState(false);
   const [loaded, setLoaded] = useState<Record<string, boolean>>({});
+  /* Only the first photo loads with the card. Other photos mount on hover,
+     three ahead in the hovered direction, so a page with many cards does not
+     fetch every photo of every product. */
+  const [allowed, setAllowed] = useState<Set<string>>(
+    () => new Set(count > 0 ? [images[0]] : []),
+  );
   const timerRef = useRef<number | null>(null);
   const snapTimerRef = useRef<number | null>(null);
 
@@ -53,6 +59,14 @@ export default function HoverSlideGallery({
     return () => media.removeEventListener("change", update);
   }, []);
 
+  const activeIndex = isLoop
+    ? ((position - 1) % count + count) % count
+    : 0;
+  const activeIndexRef = useRef(activeIndex);
+  useEffect(() => {
+    activeIndexRef.current = activeIndex;
+  }, [activeIndex]);
+
   const stop = useCallback(() => {
     if (timerRef.current !== null) {
       window.clearInterval(timerRef.current);
@@ -60,16 +74,41 @@ export default function HoverSlideGallery({
     }
   }, []);
 
+  const allowAhead = useCallback(
+    (fromIndex: number, direction: 1 | -1) => {
+      if (count < 2) return;
+      setAllowed((prev) => {
+        let changed = false;
+        const next = new Set(prev);
+        for (let step = 1; step <= 3; step += 1) {
+          const index = (((fromIndex + direction * step) % count) + count) % count;
+          const url = images[index];
+          if (url && !next.has(url)) {
+            next.add(url);
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    },
+    [count, images],
+  );
+
   const start = useCallback(
     (direction: 1 | -1) => {
       if (!canHover || !isLoop) return;
       stop();
+      allowAhead(activeIndexRef.current, direction);
       timerRef.current = window.setInterval(() => {
+        const nextIndex =
+          (activeIndexRef.current + direction + count) % count;
+        activeIndexRef.current = nextIndex;
+        allowAhead(nextIndex, direction);
         setAnimate(true);
         setPosition((current) => current + direction);
       }, SLIDE_INTERVAL_MS);
     },
-    [canHover, isLoop, stop],
+    [allowAhead, canHover, count, isLoop, stop],
   );
 
   const reset = useCallback(() => {
@@ -88,9 +127,7 @@ export default function HoverSlideGallery({
     };
   }, [stop]);
 
-  const activeUrl = isLoop
-    ? images[((position - 1) % count + count) % count]
-    : images[0];
+  const activeUrl = images[activeIndex];
 
   function handleTransitionEnd() {
     if (!isLoop) return;
@@ -127,29 +164,41 @@ export default function HoverSlideGallery({
         style={{ transform: `translateX(-${position * 100}%)` }}
         onTransitionEnd={handleTransitionEnd}
       >
-        {slides.map((url, index) => (
-          <div
-            key={`${url}-${index}`}
-            className="relative h-full w-full shrink-0 basis-full"
-          >
-            <Image
-              src={url}
-              alt={index === firstSlide ? alt : ""}
-              fill
-              loading={eager && index === firstSlide ? "eager" : "lazy"}
-              sizes={sizes}
-              draggable={false}
-              onLoad={() =>
-                setLoaded((prev) =>
-                  prev[url] ? prev : { ...prev, [url]: true },
-                )
-              }
-              className={`${imageClassName} ${
-                loaded[url] ? "opacity-100" : "opacity-0"
-              }`}
-            />
-          </div>
-        ))}
+        {slides.map((url, index) => {
+          const isAllowed = allowed.has(url);
+          const isFirstPhoto = url === images[0];
+          return (
+            <div
+              key={`${url}-${index}`}
+              className="relative h-full w-full shrink-0 basis-full"
+            >
+              {isAllowed && (
+                <Image
+                  src={url}
+                  alt={index === firstSlide ? alt : ""}
+                  fill
+                  loading={
+                    isFirstPhoto
+                      ? eager && index === firstSlide
+                        ? "eager"
+                        : "lazy"
+                      : "eager"
+                  }
+                  sizes={sizes}
+                  draggable={false}
+                  onLoad={() =>
+                    setLoaded((prev) =>
+                      prev[url] ? prev : { ...prev, [url]: true },
+                    )
+                  }
+                  className={`${imageClassName} ${
+                    loaded[url] ? "opacity-100" : "opacity-0"
+                  }`}
+                />
+              )}
+            </div>
+          );
+        })}
       </div>
 
       {showLoader && activeUrl && !loaded[activeUrl] && (

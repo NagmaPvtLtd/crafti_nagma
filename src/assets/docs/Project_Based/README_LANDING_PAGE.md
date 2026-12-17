@@ -157,6 +157,9 @@ variant, falling back to any variant image. `variantHref` carries the SKU as
   forward, with a slow horizontal slide between photos (1600 ms between moves,
   700 ms slide). The middle 60% does nothing and the cursor stays a pointer.
   Touch devices keep a single static photo.
+- Only the first photo loads with the card. Hovering a side zone loads up to the
+  next three photos in that direction, and each slide keeps that three-photo
+  look-ahead. Unhovered cards never fetch their extra photos.
 - A failed or empty request returns `null`, leaving no gap. It also reports
   `false` through `onItemsChange`, which removes the desktop dividers around
   the strip (see §2).
