@@ -49,6 +49,8 @@ interface OrderRow extends RowDataPacket {
 const STATUS_RULE_MESSAGES: Record<OrderStatusChangeRuleCode, string> = {
   PAID_ORDER_CANNOT_BE_PENDING:
     "A paid order cannot be moved back to pending",
+  UNPAID_ORDER_STATUS_RESTRICTED:
+    "An unpaid order can only be set to pending, accepted, or rejected",
   SHOPPER_CANCELLED_ORDER_LOCKED:
     "An order cancelled by the shopper cannot be changed",
   MANAGER_CANNOT_SET_CANCELLED:
@@ -113,7 +115,10 @@ function isOrderStatus(value: unknown): value is OrderStatus {
  *              order is locked; the shared status rules return 409
  *              `SHOPPER_CANCELLED_ORDER_LOCKED`. Asking for `cancelled` returns
  *              409 `MANAGER_CANNOT_SET_CANCELLED`, and a paid order cannot move
- *              back to `pending` (409 `PAID_ORDER_CANNOT_BE_PENDING`).
+ *              back to `pending` (409 `PAID_ORDER_CANNOT_BE_PENDING`). An unpaid
+ *              order can only move to `pending`, `accepted` or `rejected`; any
+ *              later fulfilment status returns 409
+ *              `UNPAID_ORDER_STATUS_RESTRICTED`.
  *
  * @param {NextRequest} req - The request with a JSON body
  * @param {Object} context - Next.js route context
@@ -132,6 +137,8 @@ function isOrderStatus(value: unknown): value is OrderStatus {
  * @throws {404} Order not found
  * @throws {409} `PAID_ORDER_CANNOT_BE_PENDING` - The order is paid and the new
  *               status is `pending`
+ * @throws {409} `UNPAID_ORDER_STATUS_RESTRICTED` - The order is not paid and
+ *               the new status is not `pending`, `accepted` or `rejected`
  * @throws {409} `SHOPPER_CANCELLED_ORDER_LOCKED` - The order was cancelled by
  *               the shopper and its status cannot be changed
  * @throws {409} `MANAGER_CANNOT_SET_CANCELLED` - The new status is `cancelled`;
@@ -143,8 +150,9 @@ function isOrderStatus(value: unknown): value is OrderStatus {
  *   2. Validate the order id and the body status
  *   3. Read the order; 404 when missing
  *   4. Check the shared status-change rules: a shopper-cancelled order is
- *      locked, `cancelled` cannot be chosen by a manager, and a paid order
- *      cannot move back to `pending`
+ *      locked, `cancelled` cannot be chosen by a manager, a paid order cannot
+ *      move back to `pending`, and an unpaid order can only move to `pending`,
+ *      `accepted` or `rejected`
  *   5. Return early when the status is already the same
  *   6. Fill the milestone timestamps that this move starts
  *   7. Update the row with `updated_at`

@@ -11,8 +11,16 @@ import type {
  */
 export type OrderStatusChangeRuleCode =
   | "PAID_ORDER_CANNOT_BE_PENDING"
+  | "UNPAID_ORDER_STATUS_RESTRICTED"
   | "SHOPPER_CANCELLED_ORDER_LOCKED"
   | "MANAGER_CANNOT_SET_CANCELLED";
+
+/** The only statuses a manager may pick while an order is still unpaid. */
+export const UNPAID_MANAGER_STATUSES: readonly OrderStatus[] = [
+  "pending",
+  "accepted",
+  "rejected",
+];
 
 /**
  * The order fields the status-change rules read.
@@ -29,6 +37,8 @@ export type OrderStatusChangeContext = {
  * - A shopper-cancelled order is locked and cannot be changed by a manager.
  * - Managers cannot set `cancelled`; a manager-side cancellation is `rejected`.
  * - A paid order cannot move back to `pending`.
+ * - An unpaid order can only move between `pending`, `accepted` and `rejected`;
+ *   later fulfilment statuses require a paid order.
  */
 export function getOrderStatusChangeRuleViolation(
   order: OrderStatusChangeContext,
@@ -44,6 +54,13 @@ export function getOrderStatusChangeRuleViolation(
 
   if (order.paymentStatus === "paid" && nextStatus === "pending") {
     return "PAID_ORDER_CANNOT_BE_PENDING";
+  }
+
+  if (
+    order.paymentStatus !== "paid" &&
+    !UNPAID_MANAGER_STATUSES.includes(nextStatus)
+  ) {
+    return "UNPAID_ORDER_STATUS_RESTRICTED";
   }
 
   return null;

@@ -45,8 +45,10 @@ import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.u
  *              The Razorpay fee is 2% of `items_sub_total` plus 18% GST, stored
  *              on `orders.razorpay_fee`; `grand_total_fee_included` is the
  *              amount the shopper pays. After commit it writes an audit row and
- *              creates an `order_placed` in-app notification for the manager
- *              role; both failures are logged and never fail the order.
+ *              counts every `pending` order, then creates an `order_placed`
+ *              in-app notification for the manager role (manager, admin and
+ *              super_admin) saying how many pending orders the store has; both
+ *              failures are logged and never fail the order.
  *
  * @returns {Promise<NextResponse>} `no-store` JSON response with:
  *   - ok: always `true`
@@ -81,8 +83,9 @@ import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.u
  *   15. Delete the cart lines and bump `carts.updated_at` with `touchCart()`
  *   16. Commit
  *   17. Write an ORDER_CREATED / ORDER audit row, swallowing any audit error
- *   18. Create the `order_placed` notification for active manager/admin/super_admin
- *       accounts in a try/catch
+ *   18. Count every `pending` order and create the `order_placed` notification
+ *       for active manager/admin/super_admin accounts saying
+ *       `You got X pending orders` in a try/catch
  *   19. Return 201 `no-store` response with the order id, number and grand total
  *   20. Roll back and release the connection on error
  */
@@ -320,14 +323,18 @@ export async function POST() {
     }
 
     try {
-      const customerName = [profile.first_name, profile.last_name]
-        .filter(Boolean)
-        .join(" ");
+      const [pendingRows] = await pool.query<PendingCountRow[]>(
+        `SELECT COUNT(*) AS total
+           FROM orders
+          WHERE order_status = 'pending'`,
+      );
+      const pendingCount = Number(pendingRows[0]?.total ?? 0);
+
       await notificationService.create(pool, {
         audience: { role: "manager" },
         type: "order_placed",
-        title: "New order placed",
-        body: `${customerName || "A customer"} placed order ${orderNumber}.`,
+        title: "Pending orders",
+        body: `You got ${pendingCount} pending order${pendingCount === 1 ? "" : "s"}`,
         link: "/manager/orders",
         metadata: {
           orderId,
@@ -335,6 +342,7 @@ export async function POST() {
           customerId: userId,
           itemCount: snapshots.length,
           grandTotalFeeIncluded,
+          pendingCount,
         },
       });
     } catch (err) {
@@ -361,6 +369,11 @@ export async function POST() {
   } finally {
     conn.release();
   }
+}
+
+/** Total pending orders returned by the notification count query. */
+interface PendingCountRow extends RowDataPacket {
+  total: number | string;
 }
 
 /** The profile columns the order copies into its shipping snapshot. */

@@ -81,9 +81,13 @@ const PICKER_STATUSES = ORDER_STATUSES.filter(
 /** Picker hint shown under a status row blocked by a shared rule. */
 const RULE_HINT_KEYS: Record<
   OrderStatusChangeRuleCode,
-  "paidCannotPending" | "shopperCancelledLocked" | "managerCannotSetCancelled"
+  | "paidCannotPending"
+  | "unpaidStatusRestricted"
+  | "shopperCancelledLocked"
+  | "managerCannotSetCancelled"
 > = {
   PAID_ORDER_CANNOT_BE_PENDING: "paidCannotPending",
+  UNPAID_ORDER_STATUS_RESTRICTED: "unpaidStatusRestricted",
   SHOPPER_CANCELLED_ORDER_LOCKED: "shopperCancelledLocked",
   MANAGER_CANNOT_SET_CANCELLED: "managerCannotSetCancelled",
 };
@@ -630,7 +634,9 @@ function StatusPickerModal({
       title={tm("statusModalTitle")}
       subtitle={
         <>
-          {tm("statusModalHint")}{" "}
+          {order.paymentStatus === "paid"
+            ? tm("statusModalHint")
+            : tm("statusModalUnpaidHint")}{" "}
           <span className="font-mono font-semibold text-stone-900">
             {order.orderNumber}
           </span>
@@ -721,7 +727,9 @@ export default function ManagerOrdersClient() {
       );
       setStatusOrder(null);
     } catch (err) {
-      setStatusError(getApiErrorMessage(err, tm("statusChangeFailed")));
+      const message = getApiErrorMessage(err, tm("statusChangeFailed"));
+      setStatusError(message);
+      toast.error(message);
     } finally {
       setSavingStatus(null);
     }
@@ -781,7 +789,9 @@ export default function ManagerOrdersClient() {
       setDecisionOrder(null);
       setDecision(null);
       setRefundOrder(null);
-      setDecisionError(getApiErrorMessage(err, tm("decisionFailed")));
+      const message = getApiErrorMessage(err, tm("decisionFailed"));
+      setDecisionError(message);
+      toast.error(message);
     } finally {
       setDeciding(false);
     }
