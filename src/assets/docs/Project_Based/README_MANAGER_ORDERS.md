@@ -30,6 +30,14 @@ Current rules:
    `orders.payment_status = 'paid'`, the `pending` row is disabled in the picker.
    The API answers `409` with code `PAID_ORDER_CANNOT_BE_PENDING` and message
    `A paid order cannot be moved back to pending`.
+4. **An unpaid order can only be `pending`, `accepted` or `rejected`.** When
+   `orders.payment_status <> 'paid'`, every later fulfilment status
+   (`crafting_in_progress`, `slight_delay`, `almost_done`, `shipped`,
+   `delivered`) is disabled in the picker. The API answers `409` with code
+   `UNPAID_ORDER_STATUS_RESTRICTED` and message
+   `An unpaid order can only be set to pending, accepted, or rejected`.
+   Only after the order is paid can it move further along the lifecycle. Status
+   changes and cancellation decisions that fail also show an error toast.
 
 ## Overview
 

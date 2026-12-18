@@ -517,6 +517,7 @@
     "submit": "Login",
     "newUser": "New User?",
     "signupHint": "Signup with Google today!",
+    "oneTapSuccess": "Signed in with Google",
     "recover": {
       "metaTitle": "Confirm it is you — Crafti Nagma",
       "metaDescription": "Someone tried to sign in to your account several times. Confirm your password, then change it.",
@@ -1264,7 +1265,9 @@
       "changeStatus": "Change",
       "statusModalTitle": "Set order status",
       "statusModalHint": "Select any status for this order:",
+      "statusModalUnpaidHint": "This order is not paid yet. Only pending, accepted or rejected can be chosen:",
       "paidCannotPending": "Paid orders cannot move back to pending",
+      "unpaidStatusRestricted": "Unpaid orders can only be moved between pending, accepted and rejected",
       "shopperCancelledLocked": "This order was cancelled by the shopper and cannot be changed",
       "managerCannotSetCancelled": "Managers must use rejected instead of cancelled",
       "currentStatus": "Current",

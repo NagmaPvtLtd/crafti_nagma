@@ -19,6 +19,8 @@ export const APP_ERRORS = {
      Remedy: use the Google account the email was first registered with. */
   google_identity_conflict:
     "This email is already linked to a different Google account. Sign in with the Google account you registered with.",
+  google_email_not_gmail:
+    "Only Gmail addresses (@gmail.com) can sign in with Google.",
   signin_race_retry: "Your account was just created. Please try signing in again.",
 } as const;
 

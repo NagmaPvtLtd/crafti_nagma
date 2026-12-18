@@ -33,7 +33,7 @@ Current events:
 
 | Event | Type | Recipient | Link |
 | --- | --- | --- | --- |
-| Shopper places an order | `order_placed` | Role `manager` (manager, admin, super_admin) | `/manager/orders` |
+| Shopper places an order | `order_placed` | Role `manager` (manager, admin, super_admin) | `/manager/orders` — title `Pending orders`, body `You got X pending orders` where X is the live count of `pending` orders |
 | Manager changes order status | `order_status_changed` | The order's shopper | `/dashboard/orders` |
 | Manager approves a cancellation request | `cancel_request_approved` | The order's shopper | `/dashboard/orders` |
 | Manager rejects a cancellation request | `cancel_request_rejected` | The order's shopper | `/dashboard/orders` |

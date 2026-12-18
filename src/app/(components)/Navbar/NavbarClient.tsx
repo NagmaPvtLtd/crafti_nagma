@@ -171,6 +171,8 @@ export default function NavbarClient({ user }: Props) {
    */
   function handleSignOut() {
     window.dispatchEvent(new CustomEvent("wishlist:reset"));
+    /* Tell Google One Tap not to auto-select this account after sign-out. */
+    window.google?.accounts?.id?.disableAutoSelect?.();
     signOut({ callbackUrl: "/" });
   }
 
