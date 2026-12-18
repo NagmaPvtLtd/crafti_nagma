@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 
 import CollectionProduct from "../../../../../(components)/Pages/CollectionProduct";
 import {
-  getProductSeo,
   productSeoDescription,
   productSeoTitle,
 } from "../../../../../../utils/Seo/collectionSeo.util";
@@ -10,6 +10,7 @@ import {
   buildPageMetadata,
   safeDecodePath,
 } from "../../../../../../utils/Seo/seo.util";
+import { loadProductDetail } from "../../../../../../utils/Product/productDetail.util";
 
 type PageProps = {
   params: Promise<{
@@ -21,10 +22,6 @@ type PageProps = {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 };
 
-const FALLBACK_TITLE = "Handmade product — Crafti Nagma";
-const FALLBACK_DESCRIPTION =
-  "A handmade piece by Crafti Nagma — crocheted or embroidered to order and shipped across India.";
-
 export async function generateMetadata({
   params,
   searchParams,
@@ -33,21 +30,37 @@ export async function generateMetadata({
   const query = await searchParams;
 
   const code = safeDecodePath(product);
-  const variant = typeof query.variant === "string" ? query.variant : null;
-  const seo = await getProductSeo(code, variant);
+  const variant = typeof query.variant === "string" ? query.variant : "";
+  const loaded = await loadProductDetail(code, variant);
+  if (!loaded) notFound();
 
   return buildPageMetadata({
     locale,
     path: `/collections/${safeDecodePath(category)}/${safeDecodePath(
       subcategory,
     )}/${code}`,
-    title: seo ? productSeoTitle(seo) : FALLBACK_TITLE,
-    description: seo ? productSeoDescription(seo) : FALLBACK_DESCRIPTION,
+    title: productSeoTitle(loaded.seo),
+    description: productSeoDescription(loaded.seo),
   });
 }
 
-export default async function CollectionProductPage({ params }: PageProps) {
+export default async function CollectionProductPage({
+  params,
+  searchParams,
+}: PageProps) {
   const { product } = await params;
+  const query = await searchParams;
 
-  return <CollectionProduct code={decodeURIComponent(product)} />;
+  const code = safeDecodePath(product);
+  const variant = typeof query.variant === "string" ? query.variant : "";
+  const loaded = await loadProductDetail(code, variant);
+  if (!loaded) notFound();
+
+  return (
+    <CollectionProduct
+      key={code}
+      code={code}
+      initialData={loaded.response}
+    />
+  );
 }
