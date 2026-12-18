@@ -524,9 +524,11 @@ function PaymentDetailDialog({
   const t = useTranslations("admin.payments");
   const tOrder = useTranslations("dashboard.orders");
   const [downloadingInvoice, setDownloadingInvoice] = useState(false);
+  const [refreshingInvoice, setRefreshingInvoice] = useState(false);
+  const [hasInvoice, setHasInvoice] = useState(Boolean(payment.hasInvoice));
 
   async function handleDownloadInvoice() {
-    if (!payment.hasInvoice || downloadingInvoice) return;
+    if (!hasInvoice || downloadingInvoice) return;
     setDownloadingInvoice(true);
     try {
       await downloadInvoicePdf(
@@ -539,6 +541,26 @@ function PaymentDetailDialog({
       );
     } finally {
       setDownloadingInvoice(false);
+    }
+  }
+
+  async function handleRefreshInvoice() {
+    if (refreshingInvoice) return;
+    setRefreshingInvoice(true);
+    try {
+      const { data } = await axios.post<{ ok: true; hasInvoice: boolean }>(
+        `/api/manager/orders/${payment.orderId}/invoice/refresh`,
+      );
+      setHasInvoice(Boolean(data.hasInvoice));
+      if (data.hasInvoice) {
+        toast.success(t("invoiceRegenerated"));
+      } else {
+        toast.error(t("invoiceRefreshFailed"));
+      }
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, t("invoiceRefreshFailed")));
+    } finally {
+      setRefreshingInvoice(false);
     }
   }
 
@@ -637,16 +659,33 @@ function PaymentDetailDialog({
           <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
-              disabled={!payment.hasInvoice || downloadingInvoice}
+              disabled={!hasInvoice || downloadingInvoice}
               onClick={() => void handleDownloadInvoice()}
               className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[11px] font-semibold text-white ${
-                payment.hasInvoice && !downloadingInvoice
+                hasInvoice && !downloadingInvoice
                   ? "cursor-pointer bg-rose-500 transition-colors hover:bg-rose-600"
                   : "cursor-not-allowed bg-rose-300 opacity-60"
               }`}
             >
               <Download className="h-3.5 w-3.5" aria-hidden />
               {t("downloadInvoice")}
+            </button>
+            <button
+              type="button"
+              disabled={refreshingInvoice}
+              onClick={() => void handleRefreshInvoice()}
+              aria-label={t("refreshInvoice")}
+              title={t("refreshInvoice")}
+              className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                !refreshingInvoice
+                  ? "cursor-pointer border-stone-200 bg-white text-stone-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+                  : "cursor-not-allowed border-stone-200 bg-stone-50 text-stone-300"
+              }`}
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${refreshingInvoice ? "animate-spin" : ""}`}
+                aria-hidden
+              />
             </button>
             <button
               type="button"

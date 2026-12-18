@@ -19,8 +19,8 @@ interface JobQueueRow extends JobRecord, RowDataPacket {}
  *
  * Jobs live in the `job_queue` table, so they survive restarts. Each worker
  * iteration (`checkJobExists()`) recovers stuck jobs, claims at most one due
- * pending job with `FOR UPDATE SKIP LOCKED`, runs it, and marks it completed
- * or failed.
+ * pending job with a short `SELECT ... FOR UPDATE` transaction, runs it, and
+ * marks it completed or failed.
  *
  * States:
  *   pending → processing → completed
@@ -40,30 +40,38 @@ export class JobQueue {
   private static readonly BACKOFF_DELAYS: number[] = [5, 10, 20];
 
   /**
-   * @description Fetches the oldest due pending job and parses its JSON
-   *              payload. Uses `FOR UPDATE SKIP LOCKED` so concurrent workers
-   *              never take the same row.
+   * @description Claims the oldest due pending job and parses its JSON
+   *              payload. Uses a short transaction with `FOR UPDATE` to lock
+   *              the row and mark it `processing` before returning it; TiDB
+   *              does not support `SKIP LOCKED`, so concurrent workers wait
+   *              briefly and then see the updated status.
    *
-   * @returns {Promise<ParsedJob | null>} The next job, or `null` when idle
+   * @returns {Promise<ParsedJob | null>} The claimed job, or `null` when idle
    */
   static async getNextPendingJob(): Promise<ParsedJob | null> {
     const pool = await getPool();
     const now = getCurrentDateTime();
+    const conn = await pool.getConnection();
 
     try {
-      const [rows] = await pool.query<JobQueueRow[]>(
+      await conn.beginTransaction();
+
+      const [rows] = await conn.query<JobQueueRow[]>(
         `SELECT *
            FROM job_queue
           WHERE status = 'pending'
             AND run_at <= ?
           ORDER BY run_at ASC
           LIMIT 1
-          FOR UPDATE SKIP LOCKED`,
+          FOR UPDATE`,
         [now],
       );
 
       const job = rows[0];
-      if (!job) return null;
+      if (!job) {
+        await conn.commit();
+        return null;
+      }
 
       let parsedPayload: Record<string, unknown>;
       if (typeof job.payload === "string") {
@@ -82,10 +90,31 @@ export class JobQueue {
         parsedPayload = job.payload as unknown as Record<string, unknown>;
       }
 
-      return { ...job, payload: parsedPayload };
+      await conn.query(
+        `UPDATE job_queue
+            SET status = 'processing', locked_at = ?, updated_at = ?
+          WHERE id = ? AND status = 'pending'`,
+        [now, now, job.id],
+      );
+      await conn.commit();
+
+      return {
+        ...job,
+        status: "processing",
+        locked_at: now,
+        updated_at: now,
+        payload: parsedPayload,
+      };
     } catch (error: unknown) {
+      try {
+        await conn.rollback();
+      } catch {
+        /* the transaction may already be closed */
+      }
       console.error("[Job Runner] Failed to fetch next pending job:", error);
       return null;
+    } finally {
+      conn.release();
     }
   }
 
@@ -431,9 +460,10 @@ export class JobQueue {
   }
 
   /**
-   * @description Runs one worker iteration: recover stuck jobs, take the next
-   *              due job, mark it processing and run it. When no job is due,
-   *              cleans one completed row instead.
+   * @description Runs one worker iteration: recover stuck jobs, claim the next
+   *              due job (already marked processing by
+   *              `getNextPendingJob()`) and run it. When no job is due, cleans
+   *              one completed row instead.
    */
   static async checkJobExists(): Promise<void> {
     try {
@@ -453,7 +483,6 @@ export class JobQueue {
       console.log(
         `[Job Runner] Picked up job #${job.id} (type: ${job.job_type})`,
       );
-      await this.markProcessing(job.id);
       await this.runJob(job);
     } catch (error: unknown) {
       console.error("[Job Runner] Worker loop error:", error);

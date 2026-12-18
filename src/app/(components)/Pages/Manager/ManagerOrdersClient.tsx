@@ -406,7 +406,11 @@ export function ManagerOrderCard({
                   {refunding ? tr("marking") : tr("refundedButton")}
                 </button>
               )}
-              <OrderInvoiceButton order={order} showRawResponse />
+              <OrderInvoiceButton
+                order={order}
+                showRawResponse
+                showRefreshInvoice
+              />
             </div>
           </div>
         </div>
