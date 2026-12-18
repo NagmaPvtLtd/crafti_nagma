@@ -271,6 +271,17 @@ function selectionForVariant(
   return next;
 }
 
+/** Rewrites the variant query without a server round-trip; Next syncs the hooks. */
+function replaceVariantQuery(sku: string) {
+  const url = new URL(window.location.href);
+  url.searchParams.set("variant", sku);
+  window.history.replaceState(
+    null,
+    "",
+    `${url.pathname}${url.search}${url.hash}`,
+  );
+}
+
 /** Embla's slider API, exactly as `useEmblaCarousel` hands it back. */
 type GallerySlider = NonNullable<UseEmblaCarouselType[1]>;
 /** Every stacked square's slider, keyed by slot, so one call moves them all. */
@@ -400,22 +411,37 @@ function GallerySquare({
 /*  shared link reopens exactly the variant it was copied from.               */
 /* -------------------------------------------------------------------------- */
 
-export default function CollectionProduct({ code }: { code: string }) {
+export default function CollectionProduct({
+  code,
+  initialData,
+}: {
+  code: string;
+  initialData: CollectionProductResponse;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const t = useTranslations("product");
   const requestedSku = searchParams.get("variant") ?? "";
+  const initialVariantSku = initialData.variant?.sku ?? null;
 
-  const [product, setProduct] = useState<CollectionProductDetail | null>(null);
-  const [variant, setVariant] = useState<CollectionVariant | null>(null);
-  const [variantRefs, setVariantRefs] = useState<CollectionVariantRef[]>([]);
-  const [selection, setSelection] = useState<Record<string, string>>({});
+  const [product, setProduct] = useState<CollectionProductDetail | null>(
+    initialData.product,
+  );
+  const [variant, setVariant] = useState<CollectionVariant | null>(
+    initialData.variant,
+  );
+  const [variantRefs, setVariantRefs] = useState<CollectionVariantRef[]>(
+    initialData.variants,
+  );
+  const [selection, setSelection] = useState<Record<string, string>>(() =>
+    selectionForVariant(initialData.product.options, initialData.variant),
+  );
   const [imageIndex, setImageIndex] = useState(0);
   const [viewerOpen, setViewerOpen] = useState(false);
   /** Photo the full-screen viewer opened on — a square can differ from the run. */
   const [viewerIndex, setViewerIndex] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
@@ -426,7 +452,8 @@ export default function CollectionProduct({ code }: { code: string }) {
   const { status: wishlistStatus, isSaved } = useWishlist();
 
   /** `code|sku` already on screen — keeps the URL normalisation from refetching. */
-  const loadedKeyRef = useRef<string | null>(null);
+  const loadedKeyRef = useRef<string | null>(`${code}|${requestedSku}`);
+  const initialRouteSyncedRef = useRef(false);
 
   useEffect(() => {
     const key = `${code}|${requestedSku}`;
@@ -474,12 +501,14 @@ export default function CollectionProduct({ code }: { code: string }) {
           ? `${code}|${loaded.variant.sku}`
           : key;
 
-        /* Keep the address bar on the actual variant, so copy-link shares it. */
-        if (loaded.variant && loaded.variant.sku !== requestedSku) {
-          router.replace(
-            `${pathname}?variant=${encodeURIComponent(loaded.variant.sku)}`,
-            { scroll: false },
-          );
+        /* Keep the address bar on the actual variant, so copy-link shares it.
+           A clean URL stays clean; only an explicit stale `?variant=` is fixed. */
+        if (
+          loaded.variant &&
+          requestedSku &&
+          loaded.variant.sku !== requestedSku
+        ) {
+          replaceVariantQuery(loaded.variant.sku);
         }
       } catch (err) {
         if (cancelled) return;
@@ -498,7 +527,24 @@ export default function CollectionProduct({ code }: { code: string }) {
     return () => {
       cancelled = true;
     };
-  }, [code, requestedSku, pathname, router, t]);
+  }, [code, requestedSku, t]);
+
+  /* The server already rendered the requested variant, so no fetch is needed
+     on mount. If the URL named an inactive variant and the server fell back,
+     normalise the address bar to the active SKU once. */
+  useEffect(() => {
+    if (initialRouteSyncedRef.current) return;
+    initialRouteSyncedRef.current = true;
+
+    if (
+      requestedSku &&
+      initialVariantSku &&
+      initialVariantSku !== requestedSku
+    ) {
+      loadedKeyRef.current = `${code}|${initialVariantSku}`;
+      replaceVariantQuery(initialVariantSku);
+    }
+  }, [code, initialVariantSku, requestedSku]);
 
   /** `addCart`/`qty` are written by the login round-trip — used once, then cleaned. */
   const autoAddRef = useRef<string | null>(null);
@@ -933,9 +979,7 @@ export default function CollectionProduct({ code }: { code: string }) {
     if (chosen.id === variant?.id) return;
 
     setSwitching(true);
-    router.replace(`${pathname}?variant=${encodeURIComponent(chosen.sku)}`, {
-      scroll: false,
-    });
+    replaceVariantQuery(chosen.sku);
   }
 
   const discount =
