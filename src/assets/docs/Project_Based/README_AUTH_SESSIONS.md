@@ -7,13 +7,13 @@ cooldown is part of the same auth flow.
 
 Migration: `src/lib/Database/Migrations/20261127200835897_user_sessions.sql`
 
-| Column | Type | Meaning |
-| --- | --- | --- |
-| `user_sessions.session_id` | `CHAR(40) PRIMARY KEY` | Unique `sess_<ulid>` carried by one device's JWT |
-| `user_sessions.user_id` | `CHAR(40) NOT NULL` | Account that owns the device session |
-| `user_sessions.created_at` | `DATETIME NOT NULL` | Sign-in time; the absolute window counts from here |
-| `user_sessions.last_seen_at` | `DATETIME NOT NULL` | Last request that used the row; the idle window counts from here |
-| `users.cooldown_till` | `DATETIME NULL` | UTC moment password sign-in is allowed again |
+| Column                       | Type                   | Meaning                                                          |
+| ---------------------------- | ---------------------- | ---------------------------------------------------------------- |
+| `user_sessions.session_id`   | `CHAR(40) PRIMARY KEY` | Unique `sess_<ulid>` carried by one device's JWT                 |
+| `user_sessions.user_id`      | `CHAR(40) NOT NULL`    | Account that owns the device session                             |
+| `user_sessions.created_at`   | `DATETIME NOT NULL`    | Sign-in time; the absolute window counts from here               |
+| `user_sessions.last_seen_at` | `DATETIME NOT NULL`    | Last request that used the row; the idle window counts from here |
+| `users.cooldown_till`        | `DATETIME NULL`        | UTC moment password sign-in is allowed again                     |
 
 The migration creates `user_sessions`, then drops the old shared
 `users.session_id` column. `LATEST_SCHEMA.sql`, `UserRow.types.ts` and
@@ -23,10 +23,10 @@ The migration creates `user_sessions`, then drops the old shared
 
 Two windows, both checked against the `user_sessions` row:
 
-| Window | Length | Starts at | Ends the session when |
-| --- | --- | --- | --- |
-| Idle | 180 days | the last request that used the row | the device sits unused for 180 days |
-| Absolute | 365 days | sign-in | the calendar passes, however busy the device |
+| Window   | Length   | Starts at                          | Ends the session when                        |
+| -------- | -------- | ---------------------------------- | -------------------------------------------- |
+| Idle     | 180 days | the last request that used the row | the device sits unused for 180 days          |
+| Absolute | 365 days | sign-in                            | the calendar passes, however busy the device |
 
 **The idle window slides.** Any guarded request refreshes `last_seen_at` (at
 most once an hour - that throttle is `SESSION_TOUCH_SECONDS`), and next-auth
@@ -40,7 +40,7 @@ the guard refuses it even if it was used a minute earlier. Nothing else would
 retire a token that is used every day.
 
 **Why activity decides, not the sign-in.** Pruning on `created_at` alone, and only
-inside a *sign-in*, would delete a device someone used that morning the moment any
+inside a _sign-in_, would delete a device someone used that morning the moment any
 other device of the same account signed in after six months - and would never prune a
 device whose old row never signed in again. Activity decides, and the guard enforces
 exactly what the prune removes.
@@ -80,6 +80,7 @@ say which one happened.
    A row past either window returns `401` with the expiry sentence and is
    deleted; a row still inside both has `last_seen_at` refreshed when the last
    touch is over an hour old (see [Lifetime policy](#lifetime-policy)).
+
 3. Normal sign-out runs `authOptions.events.signOut` and deletes only the row
    identified by the token:
 
@@ -89,6 +90,7 @@ say which one happened.
    ```
 
    Other devices remain signed in.
+
 4. Changing a password in `/dashboard/profile` deletes every other device's row
    and keeps the current device's row:
 
@@ -100,6 +102,7 @@ say which one happened.
    If a legacy token has no `session_id`, the fallback deletes all rows for that
    user. A future "sign out everywhere" action can use that same fallback
    explicitly.
+
 5. Other profile edits do not touch `user_sessions`, so they do not sign out the
    device making the change.
 6. `GET /api/auth/profile` already reads the live `users` row. Other devices see
@@ -116,6 +119,100 @@ Files: `src/app/api/auth/[...nextauth]/route.ts`,
 `src/utils/Auth/Auth.requireRole.util.ts`,
 `src/app/api/auth/profile/update-profile/route.ts`, `src/types/User/JWT.types.ts`,
 `src/types/User/UserSession.types.ts`.
+
+## Google One Tap
+
+Signed-out visitors can sign in with Google's top-right One Tap prompt. The
+Google Identity Services (GIS) script is loaded once in the root layout
+(`src/app/layout.tsx`) with `next/script` (`id="google-one-tap-script"`,
+`strategy="afterInteractive"`). The root layout calls
+`getServerSession(authOptions)` and mounts `GoogleOneTap` only when there is no
+session and `GOOGLE_CLIENT_ID` is set.
+
+### Flow
+
+1. `src/app/(components)/Auth/GoogleOneTap.tsx` waits for
+   `window.google.accounts.id` (it checks immediately, listens for the script's
+   `load` event, and uses `window.onGoogleLibraryLoad`), then calls
+   `initialize()` with the server-provided `GOOGLE_CLIENT_ID`, `context: "signup"`,
+   `auto_select: false`, `cancel_on_tap_outside: true`, `itp_support: true`, and
+   calls `prompt()`.
+2. The credential callback signs in through NextAuth with
+   `signIn("google-one-tap", { credential, redirect: false, callbackUrl })`.
+   On `/login`, `/en/login` or `/hi/login` it keeps a safe in-app `callbackUrl`;
+   elsewhere it returns to the current page.
+3. The `google-one-tap` Credentials provider in
+   `src/app/api/auth/[...nextauth]/route.ts` verifies the ID token with
+   `google-auth-library`'s `OAuth2Client.verifyIdToken` (audience
+   `GOOGLE_CLIENT_ID`, issuer/expiry checked by the library, `email_verified`
+   required), parses only `sub`, `email`, `name` and `picture` through
+   `googleProfileSchema`, then calls `signInWithGoogleProfile()`.
+4. `src/utils/Auth/Auth.googleIdentity.util.ts` owns the shared gate chain and
+   account upsert for both Google OAuth and One Tap: `backend:login` lock,
+   profile parse, **`@gmail.com`-only email check**
+   (`google_email_not_gmail`), `backend:signup` lock, India geo check on new
+   accounts, banned/inactive checks, `google_id` conflict refusal,
+   concurrent-signup retry, password attempt clearing, linking/updating the
+   existing row, and creating a new customer row. The Gmail check runs before
+   any account lookup or row creation, so both new sign-ups and existing
+   non-Gmail Google accounts are refused. Neither Google provider may duplicate
+   these gates.
+5. The `signIn` callback accepts `google-one-tap` because the gates already ran
+   in `authorize()`. The normal `jwt` callback then creates the `user_sessions`
+   row and session claims exactly like any other sign-in. Gate failures thrown
+   from `authorize()` become NextAuth errors; the client maps them with
+   `resolveAuthError`.
+6. On success the client resets the wishlist store (`wishlist:reset`) and
+   navigates to the resolved callback URL. On sign-out
+   `NavbarClient.handleSignOut()` calls `google.accounts.id.disableAutoSelect()`
+   so a stale Google account is not auto-selected.
+
+### Dependencies and configuration
+
+- `google-auth-library` is a direct dependency and is the only ID-token
+  verifier. Do not add `jose` for this flow.
+- `GOOGLE_CLIENT_ID` is read on the server and passed to the client component as
+  a prop. There is no `NEXT_PUBLIC_GOOGLE_CLIENT_ID` requirement.
+- GIS is current FedCM-based One Tap; `use_fedcm_for_prompt` is deprecated and
+  ignored by Google, so do not add it. `use_fedcm_for_button` applies only to
+  the JavaScript-rendered button flow.
+- The Google Cloud OAuth Web Client needs the site origins under **Authorized
+  JavaScript origins** (`http://localhost:3000` and the production origin; add
+  both `http://localhost` and `http://localhost:<port>` for local testing).
+- CSP must allow GIS (see `README_API_STRUCTURE.md` and `next.config.ts`):
+  `https://accounts.google.com/gsi/client` in `script-src`,
+  `https://accounts.google.com/gsi/` in `connect-src` and `frame-src`, and
+  `https://accounts.google.com/gsi/style` in `style-src`. Without these the
+  browser blocks `/gsi/client`, `window.google` stays undefined, and One Tap
+  never initializes.
+- `/api/auth/callback/google-one-tap` currently uses the generic `/api/auth`
+  rate-limit rule in `src/proxy.ts`. If it ever needs the stricter `closed`
+  fallback used by `/api/auth/callback/credentials`, add a dedicated rule above
+  the generic one.
+- On sign-out `disableAutoSelect()` only disables automatic selection; it does
+  not revoke the Google session.
+
+### Why One Tap may not appear (check in this order)
+
+1. **CSP:** browser console shows a `Content-Security-Policy` violation for
+   `accounts.google.com/gsi/client`; fix the allowlist and restart/redeploy
+   after editing `next.config.ts`.
+2. **No Google session:** One Tap is not shown when the browser has no active
+   Google session (Google returns an empty FedCM account list), or when the user
+   disabled third-party sign-in / Google Account sign-in prompts for the site.
+   The login page's normal Google button remains the working fallback.
+3. **Wrong origin:** `http://localhost:3000` or the production origin is missing
+   from the OAuth client's authorized JavaScript origins.
+4. **Cooldown:** manually closing One Tap can suppress it for a period defined
+   by Google/browser; reset site permissions in Chrome to test again.
+5. **Deployment:** HTTPS is required in production (localhost is accepted for
+   development), and a running server must restart after `next.config.ts`
+   changes.
+
+Files: `src/app/(components)/Auth/GoogleOneTap.tsx`, `src/app/layout.tsx`,
+`src/app/api/auth/[...nextauth]/route.ts`,
+`src/utils/Auth/Auth.googleIdentity.util.ts`, `src/app/(components)/Navbar/NavbarClient.tsx`,
+`next.config.ts`, `src/i18n/messages/en.json`, `src/i18n/messages/hi.json`.
 
 ## Token freshness (`users.role_version`)
 
@@ -214,7 +311,7 @@ Files: `src/utils/Auth/Auth.loginCooldown.util.ts` (pure, browser-safe),
 `src/lib/Redis/rateLimiter.redis.ts` owns the counter.
 
 - The counter is one atomic Lua call: `INCR`-style on `prefix:limit:<ip>:<window
-  index>`, `SET … PX` with the window, and a `prefix:blocked:<ip>` key for the
+index>`, `SET … PX` with the window, and a `prefix:blocked:<ip>` key for the
   block. Every TTL is **milliseconds** (`PX` / `PEXPIRE` / `PTTL`).
   `RateLimiter.windowTtlMs()` is the single place that decides it, because
   dividing a 60 000 ms window by 1000 expires the counter after 60 ms and
@@ -229,8 +326,8 @@ Files: `src/utils/Auth/Auth.loginCooldown.util.ts` (pure, browser-safe),
     `/api/user/review-submit`: no unmetered password oracle, no spam cannon.
   - `open` — let it through; for a rule whose false block would cost more than
     the abuse it prevents.
-  `failOpen` only picks `closed` when no `fallback` is set, so a rule can never
-  quietly lose its limit because someone forgot one.
+    `failOpen` only picks `closed` when no `fallback` is set, so a rule can never
+    quietly lose its limit because someone forgot one.
 - `npm run test:ratelimit` pins the TTL math (milliseconds, never /1000) and the
   degraded bucket (limit still bites, another IP gets a fresh window, `closed`
   and `open` behave as declared). It bundles the module with Next's SWC loader

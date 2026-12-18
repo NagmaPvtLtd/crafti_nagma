@@ -156,8 +156,9 @@ new jobs use the current layout. `InvoiceCompany.whatsapp` falls back to
 
 `PATCH /api/manager/orders/[orderId]` shares rules with the manager picker through
 `src/utils/Order/orderStatusRules.util.ts`: a shopper-cancelled order is locked,
-managers set `rejected` instead of `cancelled`, and a paid order cannot move
-back to `pending`. The full rule list and sync steps are in
+managers set `rejected` instead of `cancelled`, a paid order cannot move back to
+`pending`, and an unpaid order can only be set to `pending`, `accepted` or
+`rejected`. The full rule list and sync steps are in
 `README_MANAGER_ORDERS.md`.
 
 ## Database rule

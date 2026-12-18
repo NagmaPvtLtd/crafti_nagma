@@ -23,6 +23,22 @@ Writing a second copy of something that already exists is a bug, not a shortcut.
 - If a service or route layer already performs the operation, call it — do not re-derive its logic inside a component.
 - Aim for code that scales, reads clearly and is reused. Writing the same function in file after file is laziness, not speed.
 
+# Third-party browser scripts — check security headers first
+
+- A third-party SDK loaded with a script tag, iframe, fetch or stylesheet can be
+  blocked by the project's own security headers even when the integration code is
+  correct. When its global is missing or a prompt never renders, inspect the
+  browser Console for a `Content-Security-Policy` violation and check the
+  project's header configuration before rewriting the integration.
+- If the project sends a CSP allowlist, add the minimum required origins to the
+  matching directive (`script-src`, `connect-src`, `frame-src`, `style-src`,
+  `img-src`) in every environment branch, then restart/redeploy the server.
+  Never work around a blocked SDK by disabling security headers or widening the
+  policy to `*`.
+- Record the required origins and any provider-side prerequisites (authorized
+  origins, HTTPS, active provider session, fallback login path) in the owning
+  feature document so the next change does not have to rediscover them.
+
 # Images and links — always the framework components
 
 - Use the framework's image component (e.g. `next/image`) everywhere instead of a plain HTML `<img>` — cards, galleries, thumbnails, admin media lists, modals, all of them.
