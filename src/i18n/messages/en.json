@@ -517,6 +517,7 @@
     "submit": "Login",
     "newUser": "New User?",
     "signupHint": "Signup with Google today!",
+    "oneTapSuccess": "Signed in with Google",
     "recover": {
       "metaTitle": "Confirm it is you — Crafti Nagma",
       "metaDescription": "Someone tried to sign in to your account several times. Confirm your password, then change it.",

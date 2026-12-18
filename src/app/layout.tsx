@@ -1,10 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
+import Script from "next/script";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Noto_Sans_Devanagari } from "next/font/google";
 import { Toaster } from "react-hot-toast";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
+import { getServerSession } from "next-auth";
 import "./globals.css";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
@@ -18,7 +20,9 @@ import {
 
 import HomePageHeartbeat from "../hooks/Heartbeat.hook";
 import CustomLoader from "./(components)/CustomLoader";
+import GoogleOneTap from "./(components)/Auth/GoogleOneTap";
 import Navbar from "./(components)/Navbar/Navbar";
+import { authOptions } from "./api/auth/[...nextauth]/route";
 import PromoAnnouncementBar from "./(components)/utils/PromoAnnouncementBar";
 import IKProvider from "./(components)/Providers/Imagekit.Provider";
 import Footer from "./(components)/Footer";
@@ -206,6 +210,8 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const locale = await documentLanguage();
   const messages = await requestMessages();
+  const session = await getServerSession(authOptions);
+  const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim() ?? "";
 
   return (
     <html
@@ -213,11 +219,22 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} ${notoDevanagari.variable} h-full antialiased`}
     >
       <body className="min-h-full">
+        {googleClientId && (
+          <Script
+            id="google-one-tap-script"
+            src="https://accounts.google.com/gsi/client"
+            strategy="afterInteractive"
+          />
+        )}
+
         <NextIntlClientProvider messages={messages} locale={locale}>
           <Suspense fallback={<CustomLoader label="Loading ..." />}>
             <IKProvider>
               <PromoAnnouncementBar />
               <Navbar />
+              {!session?.user && googleClientId && (
+                <GoogleOneTap clientId={googleClientId} />
+              )}
               <HomePageHeartbeat />
               {children}
               <ScrollToTop />
