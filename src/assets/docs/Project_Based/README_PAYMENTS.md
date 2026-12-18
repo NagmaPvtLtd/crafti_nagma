@@ -44,9 +44,9 @@ user.
 | `GET /api/user/orders` | Shopper's orders, newest first, with items, shipping, cancellation request and `invoice` block. |
 | `GET /api/manager/orders` | Every order for staff, same shape, behind `requireManager()`. |
 | `POST /api/user/orders/[orderId]/pay` | Requires an `accepted`, unpaid order. Takes the 5-minute lock, creates a Razorpay order for `grand_total_fee_included`, and stores one `payments` row as `created`. |
-| `POST /api/user/orders/[orderId]/verify` | Checkout success handler. Verifies the signature, fetches and captures the payment with Razorpay, checks amount/currency and marks `payments.captured` and `orders.payment_status = 'paid'`. Builds the invoice snapshot, queues `CREATE_USER_ORDER_INVOICE` and runs one `JobQueueCheckJobs()` pass. Idempotent with the webhook. |
+| `POST /api/user/orders/[orderId]/verify` | Checkout success handler. Verifies the signature, fetches and captures the payment with Razorpay, checks amount/currency and marks `payments.captured` and `orders.payment_status = 'paid'`. Ensures the invoice job exists with `queueOrderInvoiceJob()` (also on the early idempotent return) and runs one `JobQueueCheckJobs()` pass. Idempotent with the webhook. |
 | `POST /api/user/orders/[orderId]/cancel-payment` | Called when Checkout closes. Marks matching `created`/`authorized` payments `failed`, marks expired active rows `failed`, clears the order lock, and moves `orders.payment_status` from `pending` to `failed` when no active payment remains. Never changes a captured payment. Idempotent. |
-| `POST /api/public/webhooks/razorpay` | Independent Razorpay confirmation for captured and failed events. Refund events are ignored; refunds are manual UPI refunds. See `README_RAZORPAY_WEBHOOKS.md`. |
+| `POST /api/public/webhooks/razorpay` | Independent Razorpay confirmation for captured and failed events. On capture it also calls `queueOrderInvoiceJob()`, so the invoice job is queued even when the webhook wins the race with verify. Refund events are ignored; refunds are manual UPI refunds. See `README_RAZORPAY_WEBHOOKS.md`. |
 
 ## 5-minute payment window
 
@@ -81,12 +81,15 @@ server.
 
 A paid order gets one immutable invoice PDF. The flow:
 
-1. `POST /api/user/orders/[orderId]/verify` calls
-   `buildOrderInvoiceSnapshot(pool, orderId)`
-   (`src/utils/Invoice/invoiceSnapshot.util.ts`). It freezes the order, buyer,
+1. `queueOrderInvoiceJob(pool, orderId)`
+   (`src/utils/Invoice/invoiceQueue.util.ts`) is called by both the verify route
+   and the Razorpay webhook after the order is paid. It skips when the order
+   already has an invoice row or a pending/processing invoice job, otherwise
+   calls `buildOrderInvoiceSnapshot(pool, orderId)`
+   (`src/utils/Invoice/invoiceSnapshot.util.ts`) to freeze the order, buyer,
    shipping, latest captured payment, order lines, money breakdown and company
    details into `OrderInvoiceSnapshot`.
-2. The route inserts a `create_user_order_invoice` job with that snapshot, then
+2. It inserts a `create_user_order_invoice` job with that snapshot; verify then
    runs one `JobQueueCheckJobs()` pass. A queue failure is logged and never
    fails the verified payment.
 3. `JobQueue.runCreateUserOrderInvoice()` checks that the order has no invoice
@@ -98,6 +101,13 @@ A paid order gets one immutable invoice PDF. The flow:
 4. `GET /api/user/orders/[orderId]/invoice` serves the shopper's own invoice;
    `GET /api/manager/orders/[orderId]/invoice` serves any order for staff. Both
    read the stored file through `buildInvoicePdfForOrder()`.
+5. `POST /api/manager/orders/[orderId]/invoice/refresh` (manager-only) regenerates
+   a paid order's invoice: it deletes any stored `order_invoice_pdf` ImageKit
+   file and `imagekit_files` row, clears pending/processing invoice jobs for
+   that order, queues a fresh job with a new snapshot, and runs one
+   `JobQueueCheckJobs()` pass. If no invoice existed, deletion is skipped and a
+   fresh invoice is generated. Staff have an icon-only refresh button beside
+   the download button in the manager orders and admin payments invoice dialogs.
 
 PDF layout:
 
