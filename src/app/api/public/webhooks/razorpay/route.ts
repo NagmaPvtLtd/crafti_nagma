@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 
 import { getPool } from "../../../../../lib/Database/main.db";
 import { noStore } from "../../../../../utils/Api/apiResponse.util";
+import { queueOrderInvoiceJob } from "../../../../../utils/Invoice/invoiceQueue.util";
 import {
   applyCapturedPayment,
   applyFailedPayment,
@@ -64,7 +65,7 @@ type WebhookEvent = {
  *   3. Parse the JSON body as an event; answer 400 on invalid JSON
  *   4. Initialize the database pool with `getPool()`
  *   5. Read `payload.payment.entity`
- *   6. For `payment.captured` or `order.paid`, require payment `id` and `order_id`, then call `applyCapturedPayment` (matches the stored payment by `gateway_order_id`, checks amount and currency, marks `payments` `captured` and order `payment_status = 'paid'`, writes `PAYMENT_CAPTURED` audit when the order changed)
+ *   6. For `payment.captured` or `order.paid`, require payment `id` and `order_id`, then call `applyCapturedPayment` (matches the stored payment by `gateway_order_id`, checks amount and currency, marks `payments` `captured` and order `payment_status = 'paid'`, writes `PAYMENT_CAPTURED` audit when the order changed), then call idempotent `queueOrderInvoiceJob(pool, orderId)` so the invoice job is queued even when the webhook wins the race with the browser verify call; an actual queue failure throws so the route answers 500 and Razorpay retries, while “already exists/queued” is treated as success
  *   7. For `payment.failed`, require payment `order_id`, then call `applyFailedPayment` (marks an uncaptured payment failed and keeps an unpaid order `pending`, writes `PAYMENT_FAILED` audit when the payment changed)
  *   8. Log and ignore an unknown event name, including refund events
  *   9. Return 200 `no-store` `{ ok: true }` for a valid event; a caught error logs and returns 500 so Razorpay retries
@@ -128,6 +129,16 @@ export async function POST(req: NextRequest) {
           console.warn(
             `[RAZORPAY WEBHOOK] ${event.event} was not applied for Razorpay order ${payment.order_id}`,
           );
+        } else if (
+          result.orderPaymentStatus === "paid" &&
+          result.orderId
+        ) {
+          const invoiceJob = await queueOrderInvoiceJob(pool, result.orderId);
+          if (!invoiceJob.queued && invoiceJob.reason === "error") {
+            throw new Error(
+              `Could not queue invoice job for order ${result.orderId}`,
+            );
+          }
         }
         break;
       }

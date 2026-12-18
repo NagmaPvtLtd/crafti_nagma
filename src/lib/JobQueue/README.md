@@ -22,8 +22,9 @@ job.
 2. **Run a worker tick.** Call `JobQueueCheckJobs()` (one iteration, one job):
    - `recoverStuckJobs()` puts rows stuck in `processing` for more than 10
      minutes back to `pending`.
-   - `getNextPendingJob()` selects the oldest due pending row with
-     `FOR UPDATE SKIP LOCKED`.
+   - `getNextPendingJob()` claims the oldest due pending row inside a short
+     transaction with `FOR UPDATE`, marks it `processing`, and commits. (TiDB
+     does not support `SKIP LOCKED`.)
    - If no row is due, one `completed` row is deleted and the call returns.
    - Otherwise the job is marked `processing`, `runJob()` dispatches it, and the
      job is marked `completed` or passed to the failure handler.
