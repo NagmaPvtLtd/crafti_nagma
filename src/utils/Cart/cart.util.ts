@@ -7,7 +7,7 @@ import type {
   CartSummary,
 } from "../../types/Cart.types";
 import { isDuplicateEntry } from "../Api/apiResponse.util";
-import { buildVariantHref } from "../Product/productHref.util";
+import { buildProductHref } from "../Product/productHref.util";
 import { MAX_CART_QUANTITY } from "./cartLimit.util";
 import { toNumber } from "../Formator/toNumber.util";
 import { getCurrentDateTime } from "../ValueFetcher/getDateTime.util";
@@ -46,6 +46,7 @@ interface CartItemRow extends RowDataPacket {
   variant_name: string | null;
   product_name: string;
   product_code: string;
+  product_slug: string;
   price: number | string;
   compare_at_price: number | string | null;
   delivery_charges: number | string | null;
@@ -171,6 +172,7 @@ export async function loadCart(
             v.status,
             p.name AS product_name,
             p.code AS product_code,
+            p.slug AS product_slug,
             COALESCE(
               (SELECT f.url
                  FROM imagekit_files f
@@ -254,12 +256,7 @@ export async function loadCart(
       productName: row.product_name,
       productCode: row.product_code,
       name: row.variant_name?.trim() || row.product_name,
-      href: buildVariantHref(
-        row.product_code,
-        category,
-        subcategory,
-        row.sku,
-      ),
+      href: buildProductHref(row.product_slug, category, subcategory, row.sku),
       imageUrl: row.image_url ?? null,
       price,
       compareAtPrice: toNumber(row.compare_at_price),

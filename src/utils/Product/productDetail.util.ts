@@ -2,6 +2,11 @@ import type { RowDataPacket } from "mysql2";
 import { cache } from "react";
 
 import { getPool } from "../../lib/Database/main.db";
+import {
+  readCachedJson,
+  writeCachedJson,
+} from "../../lib/Redis/redisCache.util";
+import { RedisKeyService } from "../../services/RedisKey.service";
 import { toNumber } from "../Formator/toNumber.util";
 import { availableUnits } from "../Cart/stockAvailability.util";
 import { buildProductHref } from "./productHref.util";
@@ -51,6 +56,7 @@ interface ImageRow extends RowDataPacket {
 interface VariantRefRow extends RowDataPacket {
   id: string;
   sku: string;
+  price: number | string;
   stock: number | string;
   /** Manager hid the stock: the variant reads as sold out, stock stays intact. */
   hide_stock: number | boolean;
@@ -125,6 +131,8 @@ interface CategoryLinkRow extends RowDataPacket {
   parent_slug: string | null;
 }
 
+const LOG_LABEL = "PUBLIC COLLECTIONS PRODUCT - LOAD";
+
 /* -------------------------------------------------------------------------- */
 /*  One storefront product, with exactly one variant loaded in full           */
 /* -------------------------------------------------------------------------- */
@@ -178,6 +186,8 @@ async function loadProductDetailUncached(
   const conn = await pool.getConnection();
 
   try {
+    /* The public URL names the variant SKU; older links still use the product
+       code, slug or id. Match either, so both keep working. */
     const [productRows] = await conn.query<ProductRow[]>(
       `SELECT p.id, p.code, p.name, p.slug, p.brief_description, p.description,
               p.meta_title, p.meta_description,
@@ -186,28 +196,22 @@ async function loadProductDetailUncached(
               p.is_featured
          FROM products p
         WHERE p.status = 'active'
-          AND (p.code = ? OR p.slug = ? OR p.id = ?)
+          AND (p.code = ? OR p.slug = ? OR p.id = ?
+               OR p.id IN (SELECT pv.product_id
+                             FROM product_variants pv
+                            WHERE pv.sku = ?))
         LIMIT 1`,
-      [codeRef, codeRef, codeRef],
+      [codeRef, codeRef, codeRef, codeRef],
     );
 
     const row = productRows[0];
     if (!row) return null;
 
-    /* Product-level photos — the fallback gallery when a variant has none. */
-    const [productImages] = await conn.query<ImageRow[]>(
-      `SELECT f.id, f.url, f.alt_text
-         FROM imagekit_files f
-        WHERE f.entity_type = 'product' AND f.entity_id = ?
-        ORDER BY f.sort_order ASC, f.created_at ASC, f.id ASC`,
-      [row.id],
-    );
-
     /* The SKU skeleton for every variant — no copy, no price, no photos.
        Featured first, because the collection card shows that variant's photo
        and price, so opening the product must land on the same variant. */
     let [variantRefRows] = await conn.query<VariantRefRow[]>(
-      `SELECT v.id, v.sku, v.stock, v.hide_stock, v.status, v.is_featured
+      `SELECT v.id, v.sku, v.price, v.stock, v.hide_stock, v.status, v.is_featured
          FROM product_variants v
         WHERE v.product_id = ?
         ORDER BY v.is_featured DESC, v.status = 'active' DESC,
@@ -238,48 +242,6 @@ async function loadProductDetailUncached(
          JOIN product_option_values pov ON pov.id = vov.option_value_id
          JOIN product_options po       ON po.id = pov.option_id
         WHERE po.product_id = ?`,
-      [row.id],
-    );
-
-    const [featureRows] = await conn.query<FeatureRow[]>(
-      `SELECT id, feature
-         FROM product_features
-        WHERE product_id = ?
-        ORDER BY sort_order ASC, created_at ASC, id ASC`,
-      [row.id],
-    );
-
-    const [careRows] = await conn.query<CareRow[]>(
-      `SELECT id, instruction
-         FROM product_care_instructions
-        WHERE product_id = ?
-        ORDER BY sort_order ASC, created_at ASC, id ASC`,
-      [row.id],
-    );
-
-    const [giftRows] = await conn.query<GiftRow[]>(
-      `SELECT id, item
-         FROM product_gift_included
-        WHERE product_id = ?
-        ORDER BY created_at ASC, id ASC`,
-      [row.id],
-    );
-
-    const [reviewRows] = await conn.query<ReviewRow[]>(
-      `SELECT COUNT(*) AS review_count, ROUND(AVG(rating), 2) AS review_average
-         FROM product_reviews
-        WHERE product_id = ? AND is_hidden = 0`,
-      [row.id],
-    );
-
-    const [linkRows] = await conn.query<CategoryLinkRow[]>(
-      `SELECT c.id, c.name, c.slug, c.parent_id,
-              par.name AS parent_name, par.slug AS parent_slug
-         FROM product_categories pc
-         JOIN categories c ON c.id = pc.category_id
-         LEFT JOIN categories par ON par.id = c.parent_id
-        WHERE pc.product_id = ?
-        ORDER BY c.name ASC`,
       [row.id],
     );
 
@@ -384,11 +346,13 @@ async function loadProductDetailUncached(
       availabilityByVariant.get(id)?.isDefaultPack ?? false;
 
     /* ---------------- which variant? ---------------- */
+    /* A `?variant=` query wins; otherwise a path segment that is a variant SKU
+       selects that exact variant. */
     const requestedMatch = variantRef
       ? (variantRefRows.find((item) => item.sku === variantRef) ??
         variantRefRows.find((item) => item.id === variantRef) ??
         null)
-      : null;
+      : (variantRefRows.find((item) => item.sku === codeRef) ?? null);
 
     /* A switched-off version is not storefront material: no copy, price or
        photo of it leaves the server. A link that still names one silently
@@ -399,33 +363,94 @@ async function loadProductDetailUncached(
         ? requestedMatch
         : null;
 
-    /* The featured variant is the one the storefront advertised, so it wins
-       over the plainest-pack default even when another variant is cheaper. */
-    const defaultCandidates = variantRefRows.filter(
-      (item) => item.status === "active" && unitsOf(item.id) > 0,
+    /* Default pick: featured active variant first, then the first active
+       variant (oldest first). `variantRefRows` arrives featured-first, then
+       oldest-first, so the first active entry is the first active variant. */
+    const activeVariants = variantRefRows.filter(
+      (item) => item.status === "active",
     );
+    const featuredVariant =
+      activeVariants.find((item) => Boolean(item.is_featured)) ?? null;
+    const firstActive = activeVariants[0] ?? null;
 
-    /* Home is the plain pack ("Only 1"), never the upgraded one the shop
-       happens to have created first. `variantRefRows` already arrives
-       featured-first, and `sort` is stable, so equal ranks keep that order. */
+    /* `buyable` is only for `buyableOnly` (add-to-cart): a version that can be
+       bought now, plainest pack first. */
     const plainFirst = (a: VariantRefRow, b: VariantRefRow) =>
       Number(isDefaultPack(b.id)) - Number(isDefaultPack(a.id));
-
-    const featuredVariant = defaultCandidates
-      .filter((item) => Boolean(item.is_featured))
-      .sort(plainFirst)[0];
-
-    const buyable = [...defaultCandidates].sort(plainFirst);
+    const buyable = variantRefRows
+      .filter((item) => item.status === "active" && unitsOf(item.id) > 0)
+      .sort(plainFirst);
 
     const chosen = buyableOnly
       ? (buyable.find((item) => item.id === requested?.id) ??
         buyable[0] ??
         null)
-      : (requested ??
-        featuredVariant ??
-        buyable[0] ??
-        variantRefRows.find((item) => item.status === "active") ??
-        null);
+      : (requested ?? featuredVariant ?? firstActive ?? null);
+
+    /* Each chosen variant owns one cached payload, so editing or deleting it
+       can drop exactly that key. A product with no sellable variant is not
+       cached. */
+    const cacheKey = chosen
+      ? RedisKeyService.productVariant(chosen.id)
+      : null;
+    if (cacheKey) {
+      const cached = await readCachedJson<LoadedProductDetail>(
+        cacheKey.redis_key,
+        LOG_LABEL,
+      );
+      if (cached) return cached;
+    }
+
+    /* Product-level photos — the fallback gallery when a variant has none. */
+    const [productImages] = await conn.query<ImageRow[]>(
+      `SELECT f.id, f.url, f.alt_text
+         FROM imagekit_files f
+        WHERE f.entity_type = 'product' AND f.entity_id = ?
+        ORDER BY f.sort_order ASC, f.created_at ASC, f.id ASC`,
+      [row.id],
+    );
+
+    const [featureRows] = await conn.query<FeatureRow[]>(
+      `SELECT id, feature
+         FROM product_features
+        WHERE product_id = ?
+        ORDER BY sort_order ASC, created_at ASC, id ASC`,
+      [row.id],
+    );
+
+    const [careRows] = await conn.query<CareRow[]>(
+      `SELECT id, instruction
+         FROM product_care_instructions
+        WHERE product_id = ?
+        ORDER BY sort_order ASC, created_at ASC, id ASC`,
+      [row.id],
+    );
+
+    const [giftRows] = await conn.query<GiftRow[]>(
+      `SELECT id, item
+         FROM product_gift_included
+        WHERE product_id = ?
+        ORDER BY created_at ASC, id ASC`,
+      [row.id],
+    );
+
+    const [reviewRows] = await conn.query<ReviewRow[]>(
+      `SELECT COUNT(*) AS review_count, ROUND(AVG(rating), 2) AS review_average
+         FROM product_reviews
+        WHERE product_id = ? AND is_hidden = 0`,
+      [row.id],
+    );
+
+    const [linkRows] = await conn.query<CategoryLinkRow[]>(
+      `SELECT c.id, c.name, c.slug, c.parent_id,
+              par.name AS parent_name, par.slug AS parent_slug
+         FROM product_categories pc
+         JOIN categories c ON c.id = pc.category_id
+         LEFT JOIN categories par ON par.id = c.parent_id
+        WHERE pc.product_id = ?
+        ORDER BY c.name ASC`,
+      [row.id],
+    );
 
     /* ---------------- one variant, in full ---------------- */
     let variant: CollectionVariant | null = null;
@@ -434,7 +459,7 @@ async function loadProductDetailUncached(
       const [fullRows] = await conn.query<VariantRow[]>(
         `SELECT v.id, v.sku, v.name, v.brief_description, v.description,
                 v.processing_time, v.min_order_qty, v.max_order_qty,
-                v.price, v.compare_at_price, v.delivery_charges,
+                v.price, v.compare_at_price,                 v.delivery_charges,
                 v.stock, v.hide_stock, v.weight,
                 v.length, v.width, v.height, v.dimension_unit,
                 v.status, v.is_featured
@@ -548,6 +573,7 @@ async function loadProductDetailUncached(
     const variants: CollectionVariantRef[] = variantRefRows.map((item) => ({
       id: item.id,
       sku: item.sku,
+      price: Number(item.price ?? 0),
       status: item.status === "inactive" ? "inactive" : "active",
       optionValueIds: valuesByVariant.get(item.id) ?? [],
       available: unitsOf(item.id),
@@ -619,7 +645,7 @@ async function loadProductDetailUncached(
       })),
       category,
       subcategory,
-      href: buildProductHref(row.code, category, subcategory),
+      href: buildProductHref(row.slug, category, subcategory, variant?.sku),
       wishlistCount,
     };
 
@@ -645,7 +671,18 @@ async function loadProductDetailUncached(
       subcategorySlug: subcategory?.slug ?? null,
     };
 
-    return { response, seo };
+    const result: LoadedProductDetail = { response, seo };
+
+    if (cacheKey) {
+      await writeCachedJson(
+        cacheKey.redis_key,
+        cacheKey.redis_ttl,
+        result,
+        LOG_LABEL,
+      );
+    }
+
+    return result;
   } finally {
     conn.release();
   }

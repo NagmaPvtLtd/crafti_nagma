@@ -31,12 +31,6 @@ export type CollectionProduct = {
   subcategory: CollectionCategoryRef | null;
   /** `/collections/{category}/{subcategory}/{code}` */
   href: string;
-  /**
-   * `href` with the card's display variant preselected
-   * (`?variant=<sku>`), so opening a card starts on the version whose photo
-   * and price it quoted. Falls back to `href` when no active variant exists.
-   */
-  variantHref: string;
 };
 
 /**
@@ -56,8 +50,6 @@ export type LandingProduct = {
   reviews: { average: number; count: number };
   /** `/collections/{category}/{subcategory}/{code}` */
   href: string;
-  /** `href` with the card's display variant preselected. */
-  variantHref: string;
 };
 
 export type LandingCollectionsResponse = {
@@ -191,6 +183,7 @@ export type CollectionGiftItem = {
 export type CollectionVariantRef = {
   id: string;
   sku: string;
+  price: number;
   status: "active" | "inactive";
   /** Units that may still be sold — 0 means sold out right now. */
   available: number;

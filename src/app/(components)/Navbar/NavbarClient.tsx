@@ -247,10 +247,9 @@ export default function NavbarClient({ user }: Props) {
               href="/collections"
               label={nav("collections")}
               active={pathname.startsWith("/collections")}
-              className="hidden sm:flex"
             >
               <ShoppingBag size={16} />
-              <span>{nav("collections")}</span>
+              <span className="hidden sm:inline">{nav("collections")}</span>
             </RightLink>
 
             {/* One-tap language toggle, sat just left of the bell. The label

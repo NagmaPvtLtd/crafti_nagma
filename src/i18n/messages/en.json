@@ -1294,7 +1294,22 @@
       "refundChoiceBody": "Order {orderNumber} was paid. Choose how to close it.",
       "refundChoiceNote": "Refund the user marks the order for the cancellation refund page and uses the saved UPI ID. Cancel without refunding closes the order with no money returned.",
       "cancelWithoutRefund": "Cancel without refunding",
-      "refundUser": "Refund the user"
+      "refundUser": "Refund the user",
+      "editQuantity": "Edit quantity",
+      "saveQuantity": "Save quantity",
+      "cancelEdit": "Cancel",
+      "quantityInvalid": "Enter a whole number from 1 to 9999",
+      "removeItem": "Remove",
+      "itemUpdated": "Order updated",
+      "itemUpdateFailed": "Could not update the order",
+      "removeItemTitle": "Remove {product}?",
+      "removeItemBody": "The order total will be recalculated.",
+      "removeLastItemBody": "This is the last item. Order {orderNumber} will be deleted completely.",
+      "confirmRemove": "Remove item",
+      "confirmRemoveOrder": "Delete order",
+      "keepItem": "Keep item",
+      "orderDeleted": "Order deleted",
+      "orderDeleteFailed": "Could not delete the order"
     },
     "cancellationRefunds": {
       "eyebrow": "Store Manager",

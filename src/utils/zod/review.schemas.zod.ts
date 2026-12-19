@@ -263,6 +263,7 @@ export const spotlightReviewsResponseSchema = z.object({
       reviewerName: z.string(),
       reviewerImage: z.string().nullable(),
       productCode: z.string().nullable(),
+      productSlug: z.string().nullable(),
       productName: z.string().nullable(),
       variantId: z.string().nullable(),
       variantName: z.string().nullable(),

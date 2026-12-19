@@ -16,15 +16,18 @@ import {
   ImageOff,
   MapPin,
   Package,
+  Pencil,
   Phone,
   RefreshCw,
   Search,
+  Trash2,
   X,
 } from "lucide-react";
 import toast from "react-hot-toast";
 
 import StudioModal from "./StudioModal";
 import ConfirmDialog from "../../utils/ConfirmDialog";
+import PhoneContactButton from "../../utils/PhoneContactButton";
 import OrderInvoiceButton from "../../utils/OrderInvoiceButton";
 import SearchCountdownButton from "../../utils/SearchCountdownButton";
 import { useDebouncedValue } from "../../utils/Hooks/useDebouncedValue";
@@ -112,8 +115,62 @@ export function matchesOrderContact(order: OrderView, query: string): boolean {
 /*  One line                                                           */
 /* ------------------------------------------------------------------ */
 
-function OrderItemRow({ item }: { item: OrderItemView }) {
+type OrderItemUpdateResponse = {
+  ok: true;
+  orderDeleted?: boolean;
+  item?: { id: string; quantity: number; total: number };
+  removedItemId?: string;
+  order?: {
+    itemsSubTotal: number;
+    totalBeforeFee: number;
+    grandTotalFeeIncluded: number;
+    invoice: OrderView["invoice"];
+    itemCount: number;
+    quantity: number;
+  };
+};
+
+function OrderItemRow({
+  item,
+  editable = false,
+  busy = false,
+  onSaveQuantity,
+  onRemove,
+}: {
+  item: OrderItemView;
+  editable?: boolean;
+  busy?: boolean;
+  onSaveQuantity?: (
+    item: OrderItemView,
+    quantity: number,
+  ) => Promise<boolean>;
+  onRemove?: (item: OrderItemView) => void;
+}) {
   const t = useTranslations("dashboard.orders");
+  const tm = useTranslations("manager.orders");
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(String(item.quantity));
+  const [saving, setSaving] = useState(false);
+  const [quantityError, setQuantityError] = useState<string | null>(null);
+  const locked = busy || saving;
+
+  async function saveQuantity() {
+    const quantity = Number(draft);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 9999) {
+      setQuantityError(tm("quantityInvalid"));
+      return;
+    }
+    if (quantity === item.quantity) {
+      setEditing(false);
+      setQuantityError(null);
+      return;
+    }
+    setSaving(true);
+    setQuantityError(null);
+    const saved = await onSaveQuantity?.(item, quantity);
+    setSaving(false);
+    if (saved) setEditing(false);
+  }
 
   const body = (
     <>
@@ -136,9 +193,18 @@ function OrderItemRow({ item }: { item: OrderItemView }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-sm leading-snug font-semibold wrap-break-word text-stone-900">
-              {item.productName}
-            </p>
+            {editable && item.href ? (
+              <Link
+                href={item.href}
+                className="text-sm leading-snug font-semibold wrap-break-word text-stone-900 transition-colors hover:text-rose-600"
+              >
+                {item.productName}
+              </Link>
+            ) : (
+              <p className="text-sm leading-snug font-semibold wrap-break-word text-stone-900">
+                {item.productName}
+              </p>
+            )}
             {item.variantName?.trim() && (
               <p className="text-[11px] wrap-break-word text-stone-500">
                 {item.variantName}
@@ -159,14 +225,91 @@ function OrderItemRow({ item }: { item: OrderItemView }) {
             )}
           </div>
 
-          <div className="shrink-0 text-right">
+          <div className="flex shrink-0 flex-col items-end gap-1 text-right">
             <p className="text-sm font-semibold tabular-nums text-stone-900">
               {formatCurrency(item.total)}
             </p>
-            <p className="text-[11px] tabular-nums text-stone-400">
-              {t("qty", { count: item.quantity })} ×{" "}
-              {formatCurrency(item.price)}
-            </p>
+            {editable && editing ? (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void saveQuantity();
+                }}
+                className="flex items-center justify-end gap-1"
+              >
+                <input
+                  type="number"
+                  min={1}
+                  max={9999}
+                  step={1}
+                  autoFocus
+                  value={draft}
+                  disabled={locked}
+                  onChange={(event) => setDraft(event.target.value)}
+                  aria-label={tm("editQuantity")}
+                  className="w-16 rounded-lg border border-rose-200 bg-white px-1.5 py-0.5 text-center text-[11px] font-semibold tabular-nums text-stone-800 focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300 disabled:opacity-60"
+                />
+                <button
+                  type="submit"
+                  disabled={locked}
+                  aria-label={tm("saveQuantity")}
+                  className="inline-flex cursor-pointer items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 p-1 text-emerald-700 transition-colors hover:border-emerald-300 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <Check className="h-3 w-3" aria-hidden />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditing(false);
+                    setDraft(String(item.quantity));
+                    setQuantityError(null);
+                  }}
+                  disabled={locked}
+                  aria-label={tm("cancelEdit")}
+                  className="inline-flex cursor-pointer items-center justify-center rounded-full border border-stone-200 bg-white p-1 text-stone-500 transition-colors hover:border-rose-200 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <X className="h-3 w-3" aria-hidden />
+                </button>
+              </form>
+            ) : editable ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setDraft(String(item.quantity));
+                  setQuantityError(null);
+                  setEditing(true);
+                }}
+                disabled={locked}
+                title={tm("editQuantity")}
+                aria-label={tm("editQuantity")}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-stone-200 bg-white px-2 py-0.5 text-[11px] tabular-nums text-stone-500 transition-colors hover:border-rose-200 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {t("qty", { count: item.quantity })} ×{" "}
+                {formatCurrency(item.price)}
+                <Pencil className="h-3 w-3" aria-hidden />
+              </button>
+            ) : (
+              <p className="text-[11px] tabular-nums text-stone-400">
+                {t("qty", { count: item.quantity })} ×{" "}
+                {formatCurrency(item.price)}
+              </p>
+            )}
+            {editable && onRemove && (
+              <button
+                type="button"
+                onClick={() => onRemove(item)}
+                disabled={locked}
+                className="inline-flex cursor-pointer items-center gap-1 text-[10px] font-medium text-stone-400 transition-colors hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <Trash2 className="h-3 w-3" aria-hidden />
+                {tm("removeItem")}
+              </button>
+            )}
+            {quantityError && (
+              <p className="max-w-44 text-[10px] leading-tight text-rose-600">
+                {quantityError}
+              </p>
+            )}
           </div>
         </div>
       </div>
@@ -175,7 +318,7 @@ function OrderItemRow({ item }: { item: OrderItemView }) {
 
   return (
     <li>
-      {item.href ? (
+      {!editable && item.href ? (
         <Link
           href={item.href}
           className="flex gap-3 px-4 py-3.5 transition-colors hover:bg-rose-50/50 sm:gap-4 sm:px-5"
@@ -199,6 +342,9 @@ export function ManagerOrderCard({
   onOpenStatus,
   onDecideCancel,
   onMarkRefunded,
+  onSaveItemQuantity,
+  onRemoveItem,
+  itemBusy = false,
   refunding = false,
 }: {
   order: OrderView;
@@ -209,6 +355,13 @@ export function ManagerOrderCard({
     decision: "approved" | "rejected",
   ) => void;
   onMarkRefunded?: (order: OrderView) => void;
+  onSaveItemQuantity?: (
+    order: OrderView,
+    item: OrderItemView,
+    quantity: number,
+  ) => Promise<boolean>;
+  onRemoveItem?: (order: OrderView, item: OrderItemView) => void;
+  itemBusy?: boolean;
   refunding?: boolean;
 }) {
   const t = useTranslations("dashboard.orders");
@@ -217,6 +370,11 @@ export function ManagerOrderCard({
   const isRefundMode = mode === "refunds";
   const { shipping } = order;
   const payable = order.grandTotalFeeIncluded;
+  const itemsEditable =
+    !isRefundMode &&
+    order.orderStatus === "pending" &&
+    Boolean(onSaveItemQuantity) &&
+    Boolean(onRemoveItem);
 
   /* A request can only be decided while the order is still in a requestable
      status. */
@@ -301,7 +459,13 @@ export function ManagerOrderCard({
                 className="h-3.5 w-3.5 shrink-0 text-stone-400"
                 aria-hidden
               />
-              {shipping.phone}
+              <PhoneContactButton
+                phone={shipping.phone}
+                contactName={shipping.name}
+                className="cursor-pointer text-left transition-colors hover:text-rose-600"
+              >
+                {shipping.phone}
+              </PhoneContactButton>
             </p>
           )}
 
@@ -465,7 +629,18 @@ export function ManagerOrderCard({
 
       <ul className="divide-y divide-stone-100 border-t border-stone-100">
         {order.items.map((item) => (
-          <OrderItemRow key={item.id} item={item} />
+          <OrderItemRow
+            key={item.id}
+            item={item}
+            editable={itemsEditable}
+            busy={itemBusy}
+            onSaveQuantity={(picked, quantity) =>
+              onSaveItemQuantity
+                ? onSaveItemQuantity(order, picked, quantity)
+                : Promise.resolve(false)
+            }
+            onRemove={(picked) => onRemoveItem?.(order, picked)}
+          />
         ))}
       </ul>
     </article>
@@ -706,6 +881,13 @@ export default function ManagerOrdersClient() {
   const [deciding, setDeciding] = useState(false);
   const [decisionError, setDecisionError] = useState<string | null>(null);
 
+  const [itemBusyOrderId, setItemBusyOrderId] = useState<string | null>(null);
+  const [removeTarget, setRemoveTarget] = useState<{
+    order: OrderView;
+    item: OrderItemView;
+  } | null>(null);
+  const [removingItem, setRemovingItem] = useState(false);
+
   /* Apply the picked status to the one card, so the list keeps its place. */
   async function changeStatus(order: OrderView, nextStatus: OrderStatus) {
     if (nextStatus === order.orderStatus) {
@@ -736,6 +918,97 @@ export default function ManagerOrdersClient() {
       toast.error(message);
     } finally {
       setSavingStatus(null);
+    }
+  }
+
+  function applyOrderItemUpdate(
+    orderId: string,
+    summary: NonNullable<OrderItemUpdateResponse["order"]>,
+    updated?: { id: string; quantity: number; total: number },
+    removedItemId?: string,
+  ) {
+    setOrders((prev) =>
+      prev.map((order) => {
+        if (order.id !== orderId) return order;
+        const items = order.items
+          .filter((item) => item.id !== removedItemId)
+          .map((item) =>
+            updated && item.id === updated.id
+              ? {
+                  ...item,
+                  quantity: updated.quantity,
+                  total: updated.total,
+                }
+              : item,
+          );
+        return {
+          ...order,
+          items,
+          itemsSubTotal: summary.itemsSubTotal,
+          totalBeforeFee: summary.totalBeforeFee,
+          grandTotalFeeIncluded: summary.grandTotalFeeIncluded,
+          invoice: summary.invoice,
+          itemCount: summary.itemCount,
+          quantity: summary.quantity,
+        };
+      }),
+    );
+  }
+
+  async function updateItemQuantity(
+    order: OrderView,
+    item: OrderItemView,
+    quantity: number,
+  ): Promise<boolean> {
+    setItemBusyOrderId(order.id);
+
+    try {
+      const { data } = await axios.patch<OrderItemUpdateResponse>(
+        `/api/manager/orders/${order.id}/items/${item.id}`,
+        { quantity },
+      );
+      if (data.order) applyOrderItemUpdate(order.id, data.order, data.item);
+      toast.success(tm("itemUpdated"));
+      return true;
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, tm("itemUpdateFailed")));
+      return false;
+    } finally {
+      setItemBusyOrderId(null);
+    }
+  }
+
+  async function confirmRemoveItem() {
+    if (!removeTarget) return;
+
+    const { order, item } = removeTarget;
+    const isLastItem = order.items.length <= 1;
+    setRemovingItem(true);
+    setItemBusyOrderId(order.id);
+
+    try {
+      const { data } = await axios.delete<OrderItemUpdateResponse>(
+        `/api/manager/orders/${order.id}/items/${item.id}`,
+      );
+
+      if (data.orderDeleted) {
+        setOrders((prev) => prev.filter((entry) => entry.id !== order.id));
+        toast.success(tm("orderDeleted"));
+      } else if (data.order) {
+        applyOrderItemUpdate(order.id, data.order, undefined, item.id);
+        toast.success(tm("itemUpdated"));
+      }
+      setRemoveTarget(null);
+    } catch (err) {
+      toast.error(
+        getApiErrorMessage(
+          err,
+          isLastItem ? tm("orderDeleteFailed") : tm("itemUpdateFailed"),
+        ),
+      );
+    } finally {
+      setRemovingItem(false);
+      setItemBusyOrderId(null);
     }
   }
 
@@ -874,6 +1147,13 @@ export default function ManagerOrdersClient() {
           setDecision(answer);
           setDecisionOrder(picked);
         }
+      }}
+      itemBusy={itemBusyOrderId === order.id}
+      onSaveItemQuantity={(pickedOrder, pickedItem, quantity) =>
+        updateItemQuantity(pickedOrder, pickedItem, quantity)
+      }
+      onRemoveItem={(pickedOrder, pickedItem) => {
+        setRemoveTarget({ order: pickedOrder, item: pickedItem });
       }}
     />
   );
@@ -1057,6 +1337,41 @@ export default function ManagerOrdersClient() {
             if (deciding) return;
             setDecisionOrder(null);
             setDecision(null);
+          }}
+        />
+
+        <ConfirmDialog
+          open={removeTarget !== null}
+          title={
+            removeTarget
+              ? tm("removeItemTitle", {
+                  product: removeTarget.item.productName,
+                })
+              : ""
+          }
+          description={
+            removeTarget
+              ? removeTarget.order.items.length <= 1
+                ? tm("removeLastItemBody", {
+                    orderNumber: removeTarget.order.orderNumber,
+                  })
+                : tm("removeItemBody")
+              : undefined
+          }
+          confirmLabel={
+            removeTarget && removeTarget.order.items.length <= 1
+              ? tm("confirmRemoveOrder")
+              : tm("confirmRemove")
+          }
+          cancelLabel={tm("keepItem")}
+          tone="danger"
+          loading={removingItem}
+          onConfirm={() => {
+            void confirmRemoveItem();
+          }}
+          onClose={() => {
+            if (removingItem) return;
+            setRemoveTarget(null);
           }}
         />
 

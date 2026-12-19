@@ -12,7 +12,7 @@ import type {
   PaymentStatus,
 } from "../../types/Order/Order.types";
 import { toNumber } from "../Formator/toNumber.util";
-import { buildVariantHref } from "../Product/productHref.util";
+import { buildProductHref } from "../Product/productHref.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row shape                                                                 */
@@ -60,6 +60,7 @@ interface OrderRow extends RowDataPacket {
   live_product_name: string | null;
   live_variant_name: string | null;
   live_product_code: string | null;
+  live_product_slug: string | null;
   image_url: string | null;
   has_invoice: number | boolean;
 }
@@ -85,9 +86,10 @@ interface CancelRequestRow extends RowDataPacket {
   created_at: string;
 }
 
-/** What `buildVariantHref` needs for one live product. */
+/** What `buildProductHref` needs for one live product. */
 interface HrefBase {
   code: string;
+  slug: string;
   category: CollectionCategoryRef | null;
   subcategory: CollectionCategoryRef | null;
 }
@@ -239,6 +241,7 @@ async function loadOrders(
             p.name           AS live_product_name,
             v.name           AS live_variant_name,
             p.code           AS live_product_code,
+            p.slug           AS live_product_slug,
             EXISTS(
               SELECT 1
                 FROM imagekit_files inv
@@ -439,7 +442,7 @@ function mapItem(row: OrderRow, base: HrefBase | undefined): OrderItemView {
     imageUrl: live ? row.image_url : null,
     href:
       live && base
-        ? buildVariantHref(base.code, base.category, base.subcategory, row.sku)
+        ? buildProductHref(base.slug, base.category, base.subcategory, row.sku)
         : null,
     price: toNumber(row.price) ?? 0,
     quantity: Number(row.quantity ?? 0),
@@ -473,15 +476,18 @@ async function loadHrefBases(
   rows: OrderRow[],
 ): Promise<Map<string, HrefBase>> {
   const codes = new Map<string, string>();
+  const slugs = new Map<string, string>();
 
   for (const row of rows) {
     if (
       row.product_id &&
       row.live_product_code &&
+      row.live_product_slug &&
       row.product_status === "active" &&
       row.variant_status === "active"
     ) {
       codes.set(row.product_id, row.live_product_code);
+      slugs.set(row.product_id, row.live_product_slug);
     }
   }
 
@@ -525,7 +531,12 @@ async function loadHrefBases(
       category = { id: rootLink.id, name: rootLink.name, slug: rootLink.slug };
     }
 
-    bases.set(productId, { code, category, subcategory });
+    bases.set(productId, {
+      code,
+      slug: slugs.get(productId) ?? code,
+      category,
+      subcategory,
+    });
   }
 
   return bases;

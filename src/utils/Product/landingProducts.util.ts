@@ -13,7 +13,7 @@ import type { RowDataPacket } from "mysql2/promise";
 
 import { getPool } from "../../lib/Database/main.db";
 import { toNumber } from "../Formator/toNumber.util";
-import { buildProductHref, buildVariantHref } from "./productHref.util";
+import { buildProductHref } from "./productHref.util";
 import { LANDING_STRIP_SLOTS } from "./landingProducts.constants";
 import type {
   CollectionCategoryRef,
@@ -23,6 +23,7 @@ import type {
 interface LandingRow extends RowDataPacket {
   id: string;
   code: string;
+  slug: string;
   name: string;
   brief_description: string | null;
 }
@@ -32,7 +33,6 @@ interface DisplayVariantRow extends RowDataPacket {
   id: string;
   sku: string;
   is_featured: number | boolean;
-  non_default_values: number | string;
 }
 
 interface ReviewAggregateRow extends RowDataPacket {
@@ -57,11 +57,40 @@ interface ProductCategoryRow extends RowDataPacket {
   parent_slug: string | null;
 }
 
+/*
+ * SQL twin of `isCompleteVariant`: a variant is sellable only when it fills
+ * exactly one ACTIVE value of every ACTIVE option of its product. Same rule as
+ * COMPLETE_VARIANT in /api/public/collections/route.ts, so the strip and the
+ * collections card quote the same version the product page opens on.
+ */
+const COMPLETE_VARIANT = (variant: string) => `(
+  (SELECT COUNT(*) FROM variant_option_values cv
+    WHERE cv.variant_id = ${variant}.id) =
+  (SELECT COUNT(DISTINCT cpov.option_id)
+     FROM variant_option_values cv
+     JOIN product_option_values cpov ON cpov.id = cv.option_value_id
+     JOIN product_options cpo ON cpo.id = cpov.option_id
+    WHERE cv.variant_id = ${variant}.id
+      AND cpo.product_id = ${variant}.product_id
+      AND cpo.status = 'active' AND cpov.status = 'active')
+  AND (SELECT COUNT(DISTINCT cpov.option_id)
+     FROM variant_option_values cv
+     JOIN product_option_values cpov ON cpov.id = cv.option_value_id
+     JOIN product_options cpo ON cpo.id = cpov.option_id
+    WHERE cv.variant_id = ${variant}.id
+      AND cpo.product_id = ${variant}.product_id
+      AND cpo.status = 'active' AND cpov.status = 'active') =
+  (SELECT COUNT(*) FROM product_options apo
+    WHERE apo.product_id = ${variant}.product_id
+      AND apo.status = 'active')
+)`;
+
 const ACTIVE_VARIANT_EXISTS = `
   EXISTS (SELECT 1
             FROM product_variants v
            WHERE v.product_id = p.id
-             AND v.status = 'active')`;
+             AND v.status = 'active'
+             AND ${COMPLETE_VARIANT("v")})`;
 
 /*
  * A product with no active variant has no card version to show, so it is
@@ -69,7 +98,7 @@ const ACTIVE_VARIANT_EXISTS = `
  * COALESCE keeps those rows in the random pool instead of dropping them.
  */
 const BASE_SELECT = `
-  SELECT p.id, p.code, p.name, p.brief_description
+  SELECT p.id, p.code, p.slug, p.name, p.brief_description
     FROM products p
    WHERE p.status = 'active'
      AND ${ACTIVE_VARIANT_EXISTS}`;
@@ -89,26 +118,17 @@ const FILLER_SELECT = `
    LIMIT ?`;
 
 /*
- * Same rule as the collections route: the card quotes the version the product
- * page will open — featured variant first, then the plain pack (the one whose
- * option values are all the first value of their option). Keep this in sync
- * with DISPLAY_VARIANT_SELECT in /api/public/collections/route.ts.
+ * Same rule as the collections route and the product page: the card shows the
+ * version the product URL opens — featured variant first, then the first active
+ * variant (oldest first). Keep this in sync with DISPLAY_VARIANT_SELECT in
+ * /api/public/collections/route.ts.
  */
 const DISPLAY_VARIANT_SELECT = `
-  SELECT v.product_id, v.id, v.sku, v.is_featured,
-    (SELECT COUNT(*)
-       FROM variant_option_values vov
-       JOIN product_option_values pov ON pov.id = vov.option_value_id
-      WHERE vov.variant_id = v.id
-        AND pov.id <> (SELECT plain_value.id
-                         FROM product_option_values plain_value
-                        WHERE plain_value.option_id = pov.option_id
-                        ORDER BY plain_value.created_at ASC, plain_value.id ASC
-                        LIMIT 1)) AS non_default_values
+  SELECT v.product_id, v.id, v.sku, v.is_featured
   FROM product_variants v
   WHERE v.product_id IN (?) AND v.status = 'active'
-  ORDER BY v.product_id ASC, v.is_featured DESC, non_default_values ASC,
-           v.created_at ASC, v.id ASC`;
+    AND ${COMPLETE_VARIANT("v")}
+  ORDER BY v.product_id ASC, v.is_featured DESC, v.created_at ASC, v.id ASC`;
 
 const VARIANT_IMAGE_SELECT = `
   SELECT v.product_id, f.entity_id, f.url
@@ -117,6 +137,7 @@ const VARIANT_IMAGE_SELECT = `
   WHERE f.entity_type = 'product_variant'
     AND f.file_purpose = 'product_variant_image'
     AND v.product_id IN (?)
+    AND ${COMPLETE_VARIANT("v")}
   ORDER BY v.product_id ASC, f.sort_order ASC, f.created_at ASC, f.id ASC`;
 
 /*
@@ -284,7 +305,12 @@ export async function getLandingProducts(
       const { category, subcategory } = categoryRefs(
         linksByProduct.get(row.id) ?? [],
       );
-      const href = buildProductHref(row.code, category, subcategory);
+      const href = buildProductHref(
+        row.slug,
+        category,
+        subcategory,
+        display?.sku,
+      );
 
       return {
         id: row.id,
@@ -297,9 +323,6 @@ export async function getLandingProducts(
           count: Number.isFinite(reviewCount) ? reviewCount : 0,
         },
         href,
-        variantHref: display
-          ? buildVariantHref(row.code, category, subcategory, display.sku)
-          : href,
       };
     });
   } finally {

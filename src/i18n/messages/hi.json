@@ -1294,7 +1294,22 @@
       "refundChoiceBody": "ऑर्डर {orderNumber} का भुगतान हो चुका है। इसे बंद करने का तरीका चुनें।",
       "refundChoiceNote": "ग्राहक को रिफंड करने पर ऑर्डर कैंसलेशन रिफंड पेज पर चला जाता है और सेव किया हुआ UPI ID इस्तेमाल होता है। बिना रिफंड रद्द करने पर ऑर्डर बिना पैसे लौटाए बंद हो जाता है।",
       "cancelWithoutRefund": "बिना रिफंड रद्द करें",
-      "refundUser": "ग्राहक को रिफंड करें"
+      "refundUser": "ग्राहक को रिफंड करें",
+      "editQuantity": "मात्रा बदलें",
+      "saveQuantity": "मात्रा सेव करें",
+      "cancelEdit": "रद्द करें",
+      "quantityInvalid": "1 से 9999 के बीच पूरा नंबर भरें",
+      "removeItem": "हटाओ",
+      "itemUpdated": "ऑर्डर अपडेट हो गया",
+      "itemUpdateFailed": "ऑर्डर अपडेट नहीं हो सका",
+      "removeItemTitle": "{product} हटाएँ?",
+      "removeItemBody": "ऑर्डर का कुल फिर से जोड़ा जाएगा।",
+      "removeLastItemBody": "यह आख़िरी आइटम है। ऑर्डर {orderNumber} पूरी तरह हट जाएगा।",
+      "confirmRemove": "आइटम हटाओ",
+      "confirmRemoveOrder": "ऑर्डर हटाओ",
+      "keepItem": "आइटम रखो",
+      "orderDeleted": "ऑर्डर हट गया",
+      "orderDeleteFailed": "ऑर्डर हटाया नहीं जा सका"
     },
     "cancellationRefunds": {
       "eyebrow": "स्टोर प्रबंधक",
