@@ -120,7 +120,7 @@ The payload is deliberately flat and smaller than the collections payload:
   "imageUrl": "https://ik.imagekit.io/.../clips.webp",
   "imageUrls": ["https://ik.imagekit.io/.../clips.webp", "https://ik.imagekit.io/.../clips-2.webp"],
   "reviews": { "average": 4.5, "count": 2 },
-  "href": "/collections/embroidered-floral-clip/all/LISD-P2600-8BY3"
+  "href": "/collections/all/made-to-order/hand-embroidered-floral-hair-clips/LISD-P2601-8BY3-SET-OF-3"
 }
 ```
 
@@ -128,12 +128,17 @@ No price, code, stock, description HTML, category tree, search metadata, or
 review list is sent: the card renders no price, so the payload carries no
 `priceFrom`.
 
-The display variant follows the same rule as the collections page: featured
-variant first, then the variant with the fewest non-default option values
-(the plain pack), then oldest / id. The image is the first image of that
-variant, falling back to any variant image. `href` is the clean product URL
-(no `?variant=`), like the collections cards: the product page picks the same
-display variant on its own, so a card click opens the exact version shown.
+The display variant follows the same rule as the collections page
+(`collectionsCatalogue.util.ts`): featured active variant first, then the oldest
+active complete variant (`v.is_featured DESC, v.created_at ASC, v.id ASC`,
+filtered by `COMPLETE_VARIANT`); the plainest-pack (fewest non-default option
+values) ordering is no longer used here. The image is the first image of that
+variant, falling back to the photos of the product's other complete variants
+(never product-level photos). `href` is built with
+`buildProductHref(slug, category, subcategory, display.sku)`, so it is the
+canonical **variant** URL `/collections/{category}/{subcategory}/{productSlug}/{variantSku}`
+(`all` when there is no category/subcategory; no `?variant=`), and a card click
+opens the exact version shown.
 
 ### 4.3 Card UI and Embla
 
@@ -165,7 +170,9 @@ display variant on its own, so a card click opens the exact version shown.
   the strip (see §2).
 
 > Keep `DISPLAY_VARIANT_SELECT` in this module in sync with the one in
-> `/api/public/collections/route.ts`. They intentionally quote the same version.
+> `src/utils/Product/collectionsCatalogue.util.ts` (the loader behind
+> `/api/public/collections`) and the default pick in `loadProductDetail()`. They
+> intentionally quote the same version.
 
 ## 5. Review strip
 

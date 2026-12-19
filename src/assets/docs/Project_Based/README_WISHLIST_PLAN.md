@@ -18,7 +18,7 @@ Two invariants frame everything below:
 | D2 | No `wishlists` parent table. | Rows have no lifecycle, so a parent adds a join and a resolve-or-create race for nothing. |
 | D3 | Hard delete. A stale tab gets **409 `ALREADY_SAVED`** on `POST` and **404 `NOT_SAVED`** on `DELETE`, each carrying a `code`. | Two tabs can disagree; the code is how the stale one learns the truth without a message-text guess. |
 | D4 | Guests are sent to `/login?callbackUrl=<path + query>` and tap again after signing in. Nothing is written on their behalf and no auto-save exists. | The server never guesses whose wishlist a guest tap belongs to, and no component has to strip a parameter afterwards. |
-| D5 | Every response is `{ ok, items, summary, variantIds }` with `Cache-Control: no-store`. | The page never needs a second fetch, and the heart gets the id list for free. |
+| D5 | List and mutation responses are `{ ok, items, summary, variantIds }` with `Cache-Control: no-store` (move-to-cart adds `alreadyInCart` when nothing was added); the ids call returns only `{ ok, variantIds }`. | The page never needs a second fetch, and the heart gets the id list for free. |
 | D6 | **No heart on collection cards.** The only heart is on the product page, where a variant is selected. The page fetches `GET /api/user/wishlist/ids` once. | A card shows one version, so a card heart silently picks a variant for the shopper. Without it, `/api/public/collections` needs no change and the busiest page makes zero wishlist requests. |
 | D7 | Move to cart is one server transaction that uses the **saved variant** and reuses the cart's add core (`addVariantToCart`). | The variant choice is already made, so there is no guessing and no two-call rollback. |
 | D8 | An unavailable saved variant is **not** a card. It moves into a notice naming `Product - Version` with an X to remove it; availability is computed on every read. | Re-enabling the variant or product brings the card back with no backfill and no extra code. |
@@ -31,8 +31,8 @@ Two invariants frame everything below:
 
 ## 2. Why the heart sits on the product page
 
-Opening the product is where the version choice lives: the page already tracks the
-selected variant through `?variant=<sku>` and rewrites the URL on selection. A card
+Opening the product is where the version choice lives: the page tracks the
+selected variant in the URL path and rewrites it on selection (dropping any `?variant=`). A card
 has no such choice, so any heart there would have to guess — and a guessed variant is
 a wrong row in the database.
 
@@ -49,16 +49,17 @@ Two consequences follow:
    One request per product page, deduped, at most 25 ids.
 2. A 401 is cached as `guest` with an empty set — no `/api/auth/profile` probe and no
    console noise.
-3. The heart renders in the main panel and, when the piece is sold out, in the sticky
-   bar in place of the stepper, so state lives in one module store read through
-   `useSyncExternalStore`; switching variant re-renders both instantly.
-4. Three states: `unknown` → `ready` | `guest`. The button is **locked** (muted,
-   `aria-busy`, no pointer events) while `unknown`, while a toggle is in flight, and
-   while the product itself is resolving, so a saved heart never flashes empty and no
-   tap can race the fetch. A stable `getServerSnapshot` is mandatory or hydration
-   mismatches.
-5. An out-of-stock active variant can be saved — that is the point of a wishlist. An
-   inactive variant gets a disabled heart, because the API answers `PRODUCT_UNAVAILABLE`.
+3. The heart renders in the detail header, or in the buy row in place of the quantity
+   stepper when the piece is sold out (never both), so state lives in one module store
+   read through `useSyncExternalStore`; switching variant re-renders it instantly.
+4. Three states: `unknown` → `ready` | `guest`. The button is **locked** (a `disabled`
+   button, dimmed with `cursor-wait` and `opacity-40`) while `unknown`, while a toggle
+   is in flight, and while the product itself is resolving, so a saved heart never
+   flashes empty and no tap can race the fetch. A stable `getServerSnapshot` is
+   mandatory or hydration mismatches.
+5. An out-of-stock active variant can be saved — that is the point of a wishlist.
+   Inactive variants are not selectable on the product page; the API also rejects one
+   with `PRODUCT_UNAVAILABLE` if posted directly.
 6. The toggle verb follows this tab's state: unsaved → `POST`, saved → `DELETE`. The
    server breaks the tie: `409 ALREADY_SAVED` keeps the heart filled and `404
    NOT_SAVED` keeps it empty, both **without a toast** — the optimistic state was
@@ -126,8 +127,8 @@ Implementation notes:
 
 ## 3. Data model
 
-The table is `wishlist_items` (`20261129094512000_wishlist_items.sql`, mirrored at the
-end of `LATEST_SCHEMA.sql`).
+The table is `wishlist_items` (`20261129094512000_wishlist_items.sql`, mirrored in
+`LATEST_SCHEMA.sql`).
 
 ```sql
 CREATE TABLE wishlist_items (
@@ -218,7 +219,7 @@ CREATE TABLE wishlist_items (
 - The list query must not filter `status = 'active'`; the notice needs those names.
 - Availability is read-time, or reactivation needs a backfill.
 - Two rows of one product are correct; keying cards by `productId` merges them silently.
-- `href` is the clean product URL (`/collections/{category}/{subcategory}/{code}`), built with `buildProductHref()`. No `?variant=` is added.
+- `href` is the canonical variant URL (`/collections/{category}/{subcategory}/{productSlug}/{variantSku}`), built with `buildProductHref()`. No `?variant=` is added.
 - `useSyncExternalStore` needs a stable `getServerSnapshot` or hydration mismatches.
 - Module store state outlives client navigation: reset it on sign-out.
 - `/api/user` is rate-limited in `src/proxy.ts`; a heart storm returns 429 and the client

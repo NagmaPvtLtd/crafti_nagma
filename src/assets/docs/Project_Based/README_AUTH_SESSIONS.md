@@ -17,7 +17,7 @@ Migration: `src/lib/Database/Migrations/20261127200835897_user_sessions.sql`
 
 The migration creates `user_sessions`, then drops the old shared
 `users.session_id` column. `LATEST_SCHEMA.sql`, `UserRow.types.ts` and
-`UserSession.types.ts` reflect the new shape.
+`JWT.types.ts` (`session_id`) reflect the new shape.
 
 ## Lifetime policy
 
@@ -117,8 +117,7 @@ say which one happened.
 
 Files: `src/app/api/auth/[...nextauth]/route.ts`,
 `src/utils/Auth/Auth.requireRole.util.ts`,
-`src/app/api/auth/profile/update-profile/route.ts`, `src/types/User/JWT.types.ts`,
-`src/types/User/UserSession.types.ts`.
+`src/app/api/auth/profile/update-profile/route.ts`, `src/types/User/JWT.types.ts`.
 
 ## Google One Tap
 

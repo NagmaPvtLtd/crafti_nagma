@@ -25,7 +25,3 @@ export const adminPaymentsListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).max(10_000).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });
-
-export type AdminPaymentsListQuery = z.infer<
-  typeof adminPaymentsListQuerySchema
->;

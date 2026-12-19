@@ -10,9 +10,6 @@ import { websiteLink } from "../main.util";
 
 export const SITE_NAME = "Crafti Nagma";
 export const SITE_URL = websiteLink;
-export const SITE_TAGLINE = "Handmade Crochet & Embroidery";
-export const SITE_DESCRIPTION =
-  "Shop handmade crochet gifts, embroidery hoops, and custom decor. Made with love by Crafti Nagma";
 
 /**
  * @brief The canonical path of one page in one locale.

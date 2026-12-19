@@ -152,16 +152,20 @@ cart all call it, so they can never disagree. The count they hand in is the
 **effective** count: the variant's own `stock`, or the total of the variants it
 syncs from (see below).
 
-- **`Only 1` should stay the first value of the Sets option.** The storefront
-  opens a product on the plain pack — the variant whose values are all the first
-  value of their option — so reordering throws the page onto the upgraded pack.
+- **`Only 1` should stay the first value of the Sets option.** The storefront's
+  card add-to-cart (`?buyable=1`) picks the plain pack — the variant whose values
+  are all the first value of their option — so reordering moves the direct buy
+  onto the upgraded pack. The product page itself opens on the featured active
+  variant, else the oldest active variant.
 - The **Edit product** page only picks the options and their values; the
   **variant page** edits the stock number.
-- **Nothing decrements stock yet** — there is no checkout route. Checkout must
-  decrement `product_variants.stock` inside the same `FOR UPDATE` transaction that
-  reserves the variant, then recalculate every variant that syncs from it;
-  `syncedVariantsAffectedBy()` in
-  `src/utils/Product/ProductStudio/productStudio.stock.util.ts` lists those dependants.
+- **Order placement does not decrement stock.** Checkout exists
+  (`POST /api/user/orders`), but stock is not a ceiling: the maker reviews every
+  order before payment, so placing an order leaves `product_variants.stock`
+  untouched. Anything that does reserve units in the future must recalculate
+  every variant that syncs from it; `syncedVariantsAffectedBy()` in
+  `src/utils/Product/ProductStudio/productStudio.stock.util.ts` lists those
+  dependants.
 - Counts exist on the version only. Option values carry no stock columns:
   `20261206100049032_drop_option_stock_tracking.sql` drops `tracks_stock`, `stock`
   and `hide_stock` from the option-value tables, so no query, schema or editor
@@ -392,103 +396,6 @@ colourways, so its count is whatever RED + BLUE can still ship.
 - Product lists are split into **active products** and **disabled products**
   (each with its own pagination); the product page splits variants into
   **outdated**, **active** and **disabled** groups the same way.
-
-## Version
-
-- **1.100.127** — Six findings from the security sweep close at once. Demoted
-  staff lose their powers on the next request (`users.role_version`, bumped on
-  every role and status change, is compared with the token's copy), the site
-  sends a CSP plus HSTS, nosniff, referrer and frame-ancestor rules, profile and
-  password changes commit together, a slug race retries through
-  `insertWithUniqueSlug` instead of surfacing as a 500, and every cart and
-  wishlist mutation answers `no-store`. `/sitemap.xml` reads the catalogue once
-  a day and lets the edge hold the XML, and a deleted ImageKit file leaves
-  exactly one audit row: started, then the outcome.
-- **1.100.126** — Sessions slide, then stop. `user_sessions` carries
-  `last_seen_at`, so a device in use keeps its row while an idle one is pruned;
-  the guard enforces the same idle (180 days) and absolute (365 days) windows
-  the sign-in prune removes, and answers expired tokens with their own sentence
-  instead of "no longer active". Both windows live in
-  `Auth.sessionPolicy.util.ts` and are compared in SQL, so the table and the
-  guard cannot drift apart.
-- **1.100.125** — The admin user manager works on a phone. Rows become one card
-  per account (tidier chips, a two-column action grid), the filter bar is a
-  two-column grid, the pager is desktop-only, and refresh is a labelled button
-  at every width instead of a lone icon hiding its own label below `sm`.
-- **1.100.124** — Moving a saved piece to the cart stops being one-shot.
-  `moved_to_cart_at` is rewritten on every move (it means *last moved*), the wishlist
-  payload carries the quantity already in the cart, and the card swaps the move button
-  for an "In your cart" link instead of offering a no-op. A request for a version that
-  is already there changes nothing and answers `alreadyInCart`.
-- **1.100.123** — A failed audit write is a visible gap, not silence. Routes keep
-  swallowing `auditLog.log` failures so the admin's action still succeeds, but the
-  service now counts each lost row (`AuditGap`), and `/admin/audit-logs` shows an
-  "N actions succeeded without an audit row" banner — last failure time, plus the
-  recent events — above the entries; the super-admin dashboard carries the same
-  snapshot as `analytics.auditGap`. Pinned by `npm run test:audit`.
-- **1.100.122** — A Redis outage is a degraded mode, not an off switch. One Lua
-  script keeps every counter TTL in milliseconds (`PX`/`PEXPIRE`/`PTTL`, via
-  `RateLimiter.windowTtlMs()`), and a rule with no Redis counts in a capped
-  per-process bucket; `/api/auth/callback/credentials`,
-  `/api/auth/profile/update-profile` and `/api/user/review-submit` are `closed` on
-  purpose. Pinned by `npm run test:ratelimit`.
-- **1.100.121** — No hours, no rate, no price: `hourlyLabourRate` returns `null`
-  instead of 0 when the salary or productive hours are empty, so a missing answer
-  can no longer make labour free and the suggestion can no longer be silently too
-  low. `quizCost` follows with `NaN`, and the quiz names the missing input
-  instead of pricing.
-- **1.100.120** — Pricing is never guessed. `suggestPrice()` returns ₹0 instead
-  of a flat ₹100, the schema stops defaulting a new variant to 100, the
-  generate form starts empty and refuses a price-less submit, and the API
-  answers 400 rather than creating a variant at a placeholder rate. The quiz
-  (labour answers → hourly rate → piece cost → margin) is the only real source.
-- **1.100.120** — A product's code prefix is drawn once, at creation, and stored
-  inside the code; every variant SKU reads it back from there, so renaming the
-  product or regenerating its variants can no longer move a SKU a customer is
-  already quoting. The code itself is read-only: the API answers 400 for a
-  different one and **Edit product** shows it greyed out.
-- **1.100.119** — The pricing quiz can no longer hand back a loss-making
-  price: the margin keeps its sign and is clamped to `-100` … `1000`
-  (`QUIZ_MARGIN_PERCENT`), `quizPriceBreakdown` reports the cost, the price,
-  the clamped margin and `isLoss`, a below-cost suggestion is flagged on the
-  summary and on every rounding mode that lands under cost, and **Use** stays
-  disabled until the inputs are fixed. The making-time unit select now
-  matches the height of the field beside it.
-- **1.100.118** — Four dashboards, one per role. The profile menu gains a
-  **Dashboard** entry for the customer account hub at `/dashboard`; **Admin
-  Dashboard** moves to `/admin/dashboard` under the Admin section (it was
-  listed under Super Admin), and `/admin` becomes the **Super Admin
-  Dashboard**. Both admin routes share one client and one endpoint —
-  `GET /api/admin/dashboard` reads the caller's role and returns the analytics
-  block only for `super_admin` — so nothing is duplicated; the eyebrow now
-  follows the scope instead of always reading “SUPER ADMIN”.
-- **1.100.118** — Synced orphan disabling: disabling a variant that feeds
-  others no longer deletes the links. A dependant is switched off only when
-  every source it syncs to is inactive, so a variant still fed by a live
-  sibling keeps selling; product disable inherits the same rule because it
-  retires every variant. Links survive a disable, so re-enabling a source
-  restores the graph instead of silently leaving the dependant on its own
-  stock. An inactive variant can no longer be picked as a stock source; it
-  must be reactivated first.
-- **1.100.118** — Catalogue deletes are atomic: ImageKit files are removed
-  first and the transaction commits only if that succeeded, with the file IDs
-  logged as `orphanedFileIds` when a rollback leaves them behind. Google
-  sign-in races return `signin_race_retry` / `google_identity_conflict`
-  instead of a generic failure, and the landing-page order count documents
-  that `baseHappyCustomers` is a base offset, not a real order count.
-- **1.100.114** — Variant stock sync: a variant can draw its stock from sibling
-  variants instead of holding its own — the stock box gains a **Sync stock**
-  dialog, the shown count is derived on read (the saved stock stays as the
-  fallback, only a flat graph is allowed, inactive/hidden sources contribute
-  zero), product totals and low-stock alerts count each unit once, and the
-  manager's variant row shows a **Stock synced** badge. The flag stays internal:
-  the storefront only receives the resulting count, never which variants sync.
-- **1.100.111** — Product Studio option changes are explicit: adding an option
-  or value no longer touches `product_variants`, removing one hard-deletes its
-  variants (refused while a linked order is in progress instead of downgraded to
-  “disable”), Regenerate replaces the whole set behind a confirmation when a
-  variant predates the options, and `/collections` now hides products whose
-  every variant is still outdated.
 
 ## Before you finish
 

@@ -15,5 +15,3 @@ export const REVIEW_TITLE_MAX = 120;
 /** Longest review comment, in characters. */
 export const REVIEW_COMMENT_MAX = 2000;
 
-/** One photo per review — enforced in the form, the API and this constant. */
-export const REVIEW_MAX_PHOTOS = 1;

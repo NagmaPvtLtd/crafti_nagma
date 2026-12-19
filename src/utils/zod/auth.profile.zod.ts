@@ -213,5 +213,3 @@ export const profileUpdateSchema = z
     }
   });
 
-export type ProfileUpdateInput = z.input<typeof profileUpdateSchema>;
-export type ProfileUpdateData = z.output<typeof profileUpdateSchema>;
