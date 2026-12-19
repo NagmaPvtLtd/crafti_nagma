@@ -3,6 +3,10 @@ import { getTranslations } from "next-intl/server";
 
 import Collections from "../../(components)/Pages/Collections";
 import { buildPageMetadata } from "../../../utils/Seo/seo.util";
+import { loadCollectionsCatalogue } from "../../../utils/Product/collectionsCatalogue.util";
+import type { CollectionsResponse } from "../../../types/Collection.types";
+
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,
@@ -20,6 +24,13 @@ export async function generateMetadata({
   });
 }
 
-export default function CollectionsPage() {
-  return <Collections />;
+export default async function CollectionsPage() {
+  let initialData: CollectionsResponse | null = null;
+  try {
+    initialData = await loadCollectionsCatalogue();
+  } catch (err) {
+    console.error("[COLLECTIONS PAGE]", err);
+  }
+
+  return <Collections initialData={initialData} />;
 }

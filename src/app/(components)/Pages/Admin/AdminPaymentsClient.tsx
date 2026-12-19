@@ -29,6 +29,7 @@ import { formatDateTime } from "../../../../utils/Formator/formatDateTime.util";
 import CustomLoader from "../../CustomLoader";
 import { useDebouncedValue } from "../../utils/Hooks/useDebouncedValue";
 import ErrorState from "../../utils/ErrorState";
+import PhoneContactButton from "../../utils/PhoneContactButton";
 import PageWrapper from "../../utils/PageWrapper";
 import SearchCountdownButton from "../../utils/SearchCountdownButton";
 import { downloadInvoicePdf } from "../../utils/invoiceDownload.client";
@@ -454,7 +455,13 @@ function PaymentCard({
             )}
             {payment.buyer.phone && (
               <p className="text-[11px] text-stone-500">
-                {payment.buyer.phone}
+                <PhoneContactButton
+                  phone={payment.buyer.phone}
+                  contactName={payment.buyer.name}
+                  className="cursor-pointer transition-colors hover:text-rose-600"
+                >
+                  {payment.buyer.phone}
+                </PhoneContactButton>
               </p>
             )}
           </dd>
@@ -713,7 +720,13 @@ function PaymentDetailDialog({
             )}
             {payment.buyer.phone && (
               <p className="mt-0.5 text-xs text-stone-600">
-                {payment.buyer.phone}
+                <PhoneContactButton
+                  phone={payment.buyer.phone}
+                  contactName={payment.buyer.name}
+                  className="cursor-pointer transition-colors hover:text-rose-600"
+                >
+                  {payment.buyer.phone}
+                </PhoneContactButton>
               </p>
             )}
           </section>
@@ -730,7 +743,13 @@ function PaymentDetailDialog({
             </p>
             {payment.shipping.phone && (
               <p className="mt-0.5 text-xs text-stone-600">
-                {payment.shipping.phone}
+                <PhoneContactButton
+                  phone={payment.shipping.phone}
+                  contactName={payment.shipping.name}
+                  className="cursor-pointer transition-colors hover:text-rose-600"
+                >
+                  {payment.shipping.phone}
+                </PhoneContactButton>
               </p>
             )}
           </section>

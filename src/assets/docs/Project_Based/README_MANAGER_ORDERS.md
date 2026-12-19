@@ -55,6 +55,7 @@ page was removed; the navbar's **Enquiries / Orders** link now opens this page.
 | `src/app/(components)/Pages/Manager/CancellationRefundsClient.tsx` | The cancellation refund page; reuses `ManagerOrderCard` in refund mode                 |
 | `src/app/api/manager/orders/route.ts`                        | `GET` — every order with `order_refunded = FALSE`, behind `requireManager()`           |
 | `src/app/api/manager/orders/[orderId]/route.ts`              | `PATCH` — change one order's status, behind `requireManager()`                          |
+| `src/app/api/manager/orders/[orderId]/items/[itemId]/route.ts` | `PATCH` — change a pending order item's quantity; `DELETE` — remove the item or the whole order, behind `requireManager()` |
 | `src/app/api/manager/orders/[orderId]/cancel-request/route.ts` | `PATCH` — approve (with refund true/false) or reject the shopper's cancellation request |
 | `src/app/api/manager/cancellation-refunds/route.ts`          | `GET` — refund-marked orders, behind `requireManager()`                                  |
 | `src/app/api/manager/cancellation-refunds/[orderId]/route.ts` | `PATCH` — mark a manual UPI refund complete, behind `requireManager()`                  |
@@ -117,6 +118,32 @@ any open cancellation request for that order: the request becomes `approved`, so
 the shopper stops seeing "waiting for the studio" on a closed order. The status
 rules above are checked before any write; a blocked move returns `409` and leaves
 the order unchanged.
+
+## Editing items on a pending order
+
+Only a `pending` order can be edited. On each line the quantity is a button:
+tap it, enter a whole number from 1 to 9999, and save. A **Remove** button sits
+under the quantity. Both controls appear only while `order_status = 'pending'`.
+
+- `PATCH /api/manager/orders/[orderId]/items/[itemId]` with `{ quantity }`
+  updates `order_items.quantity` and `order_items.total`.
+- `DELETE /api/manager/orders/[orderId]/items/[itemId]` removes that line and
+  its `order_item_categories` rows.
+- Both calls lock the order row, refuse a non-pending order with 409
+  `ORDER_NOT_PENDING`, and recalculate the invoice summary:
+  `items_sub_total` is the sum of the remaining line totals,
+  `razorpay_fee = calculateRazorpayFee(items_sub_total)`,
+  `total_before_fee = items_sub_total + delivery_charges - discount`, and
+  `grand_total_fee_included = total_before_fee + razorpay_fee`. The stored
+  delivery charge and discount stay as they are. The updated summary is returned
+  so the card and its invoice popup change at once.
+- Removing the last line deletes the whole order completely (`orders` and its
+  cascaded rows); the endpoint answers `{ ok: true, orderDeleted: true }` and the
+  card leaves the list.
+- Each change writes an `UPDATE` audit row on the order; deleting the order
+  writes a `DELETE` audit row.
+- A removed or switched-off product line can still be edited or removed while
+  the order is pending, because the edit only uses the stored price and totals.
 
 ## Cancellation requests
 

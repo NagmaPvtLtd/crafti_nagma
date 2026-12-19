@@ -46,9 +46,11 @@ function loadCompletedOrders(): Promise<number | null> {
  * The number comes from `/api/public/landing-page/total-orders-completed`,
  * which is delivered orders plus the manager's `OFFLINE_ORDERS_COUNT` value.
  * There is no hard-coded base any more, so until the request lands the figure
- * is `0` and `ready` is `false` — that is what makes the counter tick its own
- * placeholder (0 → 1 → 2). The count-up only starts once `ready` is true, so the
- * placeholder's last digit flows straight into the real number.
+ * is `0` and `ready` is `false` — that is what makes the counter run its own
+ * slow placeholder roll (0 → 100, painted and driven by CSS from the first
+ * paint regardless of when this effect fires). The count-up only starts once
+ * `ready` is true, so the placeholder's current digit flows straight into the
+ * real number.
  *
  * A failed request still settles (`ready` becomes true) with `0`: a shopper must
  * never be left looking at a spinner that will not finish.

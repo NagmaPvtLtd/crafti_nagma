@@ -51,6 +51,7 @@ import {
   replaceTagMappings,
   uniqueTagIds,
 } from "../../../../../../../utils/Tags/tag.util";
+import { invalidateProductVariantsCache } from "../../../../../../../utils/Product/productCache.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row types — must extend RowDataPacket for mysql2's generic query()        */
@@ -816,6 +817,8 @@ export async function GET(
  *              with 409 once the variant appears in `order_items`; otherwise its ImageKit files
  *              are deleted first, borrowers of those files are unlinked, empty sibling variants
  *              are disabled, and the variant's own media rows are removed in the transaction.
+ *              After the commit, every cached public variant page of the product in Redis is
+ *              invalidated, covering this variant and any auto-disabled siblings (best effort).
  *
  * @param {NextRequest} req - The incoming HTTP request with a JSON body
  * @param {Object} context - Next.js route context
@@ -884,12 +887,15 @@ export async function GET(
  *       `updated_by`, `updated_at`); a synced variant keeps its own stock
  *   18. Replace the sync links when `stockSourceIds` was sent
  *   19. Touch `products.updated_by` and `updated_at`, then commit (rollback on error)
- *   20. Resolve the effective stock and write the UPDATE / VARIANT audit entry with price,
- *       stock, sync sources, hidden flag, order limits, status and media effects
- *   21. Return 200 response with the new price, effective stock, `stockSynced`, `hideStock`,
+ *   20. Invalidate every cached public variant page of the product in Redis with
+ *       `invalidateProductVariantsCache(productId, [variantId, ...autoDisabledVariantIds])`
+ *   21. Resolve the effective stock, best-effort prune unused tags, and write the
+ *       UPDATE / VARIANT audit entry with price, stock, sync sources, hidden flag, order
+ *       limits, status and media effects
+ *   22. Return 200 response with the new price, effective stock, `stockSynced`, `hideStock`,
  *       status and media effects
- *   22. Map `ER_DUP_ENTRY` to a field error; otherwise return 500
- *   23. Release the connection in `finally`
+ *   23. Map `ER_DUP_ENTRY` to a field error; otherwise return 500
+ *   24. Release the connection in `finally`
  */
 export async function PUT(
   req: NextRequest,
@@ -1297,6 +1303,13 @@ export async function PUT(
       throw err;
     }
 
+    /* Any cached variant page of this product is stale now: the edited variant
+       itself, featured/stock-sync siblings and the shared variant skeleton. */
+    await invalidateProductVariantsCache(productId, [
+      variantId,
+      ...autoDisabledVariantIds,
+    ]);
+
     /* The saved variant's effective count, after the links were replaced. */
     const effectiveStock =
       (await loadEffectiveStocks(conn, [variantId])).get(variantId) ??
@@ -1373,7 +1386,9 @@ interface OwnedFileRow extends RowDataPacket {
  *              deleted before any database work, so a failed deletion leaves nothing orphaned
  *              and returns 502. Inside a transaction it unlinks and hides sibling variants left
  *              without photos, deletes the variant's media rows, deletes the variant row and
- *              touches the product.
+ *              touches the product. After the commit, every cached public variant page of the
+ *              product in Redis is invalidated, including the deleted variant and any
+ *              auto-disabled siblings (best effort).
  *
  * @param {NextRequest} _req - The incoming HTTP request (unused)
  * @param {Object} context - Next.js route context
@@ -1411,10 +1426,12 @@ interface OwnedFileRow extends RowDataPacket {
  *      media, links, tag/feature/care rows and the variant itself
  *   10. Unlink and hide sibling variants that the deleted photos left empty
  *   11. Touch `products.updated_by` and `updated_at`, then commit (rollback on error)
- *   12. Best-effort delete the variant's empty ImageKit folder
- *   13. Write a DELETE / VARIANT audit entry with the SKU and image count, swallowing audit errors
- *   14. Return 200 response with the deleted id, counters and auto-disabled variants
- *   15. Release the connection in `finally`
+ *   12. Invalidate every cached public variant page of the product in Redis with
+ *       `invalidateProductVariantsCache(productId, [variantId, ...autoDisabledVariantIds])`
+ *   13. Best-effort delete the variant's empty ImageKit folder
+ *   14. Write a DELETE / VARIANT audit entry with the SKU and image count, swallowing audit errors
+ *   15. Return 200 response with the deleted id, counters and auto-disabled variants
+ *   16. Release the connection in `finally`
  */
 export async function DELETE(
   _req: NextRequest,
@@ -1520,6 +1537,13 @@ export async function DELETE(
         );
       },
     );
+
+    /* Drop the deleted variant's cache and every sibling page whose variant
+       skeleton referenced it. */
+    await invalidateProductVariantsCache(productId, [
+      variantId,
+      ...autoDisabledVariantIds,
+    ]);
 
     /* Folder cleanup is best-effort: every file is already gone and an empty
        folder must never turn a successful variant delete into an error. */

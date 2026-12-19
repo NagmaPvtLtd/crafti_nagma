@@ -109,7 +109,10 @@ const PRODUCT_SQL = `
          p.brief_description, p.description
     FROM products p
    WHERE p.status = 'active'
-     AND (p.code = ? OR p.slug = ? OR p.id = ?)
+     AND (p.code = ? OR p.slug = ? OR p.id = ?
+          OR p.id IN (SELECT pv.product_id
+                        FROM product_variants pv
+                       WHERE pv.sku = ?))
    LIMIT 1`;
 
 /* The version the page opens on: the one named in `?variant=` when it is still
@@ -298,13 +301,15 @@ export async function getProductSeo(
         ref,
         ref,
         ref,
+        ref,
       ]);
       const product = productRows[0];
       if (!product) return null;
 
+      /* A variant SKU in the path is the version the page opens on too. */
       const [variantRows] = await conn.query<VariantSeoRow[]>(VARIANT_SQL, [
         product.id,
-        variantSku ?? "",
+        variantSku || ref,
       ]);
       const variant = variantRows[0] ?? null;
 

@@ -34,7 +34,7 @@ export type WishlistItemView = {
   price: number;
   compareAtPrice: number | null;
   stock: number;
-  /** Product page with this exact version preselected. */
+  /** Clean product page URL (no `?variant=`). */
   href: string;
   availability: WishlistAvailability;
   /** Shopper-facing reason for the notice, null when available. */

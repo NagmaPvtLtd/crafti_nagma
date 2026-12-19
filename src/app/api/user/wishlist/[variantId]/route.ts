@@ -5,6 +5,7 @@ import { getPool } from "../../../../../lib/Database/main.db";
 import { apiError } from "../../../../../utils/Api/apiResponse.util";
 import { requireAuth } from "../../../../../utils/Auth/Auth.requireRole.util";
 import { loadWishlist } from "../../../../../utils/Wishlist/wishlist.util";
+import { invalidateVariantCache } from "../../../../../utils/Product/productCache.util";
 
 type VariantRouteContext = {
   params: Promise<{ variantId: string }>;
@@ -23,7 +24,8 @@ type VariantRouteContext = {
  *              deliberate `404 NOT_SAVED`, not a silent success: another tab or device
  *              already removed it, and the client settles its optimistic state from the code
  *              instead of rolling back into a lie. The whole wishlist comes back so the page
- *              never needs a refetch. Never cached (`no-store`).
+ *              never needs a refetch. After the row is removed the variant's cached public
+ *              product page in Redis is invalidated (best effort). Never cached (`no-store`).
  *
  * @param {NextRequest} _req - Unused; the version is in the path
  * @param {Object} context - Next.js route context
@@ -48,8 +50,9 @@ type VariantRouteContext = {
  *   3. Initialize the pool and take a connection
  *   4. `DELETE FROM wishlist_items WHERE user_id = ? AND variant_id = ?`
  *   5. `affectedRows === 0` -> 404 `NOT_SAVED`
- *   6. Reload the whole wishlist, return 200 with `no-store`
- *   7. Release the connection in `finally`
+ *   6. Invalidate the variant's cached public product page with `invalidateVariantCache`
+ *   7. Reload the whole wishlist, return 200 with `no-store`
+ *   8. Release the connection in `finally`
  */
 export async function DELETE(_req: NextRequest, context: VariantRouteContext) {
   const guard = await requireAuth({
@@ -77,6 +80,8 @@ export async function DELETE(_req: NextRequest, context: VariantRouteContext) {
     if (result.affectedRows === 0) {
       return apiError(404, "NOT_SAVED", "This piece is not in your wishlist");
     }
+
+    await invalidateVariantCache(variantId);
 
     const payload = await loadWishlist(conn, userId);
     return NextResponse.json(payload, {

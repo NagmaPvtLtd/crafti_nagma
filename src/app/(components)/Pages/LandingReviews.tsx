@@ -17,10 +17,7 @@ import UserAvatar from "../utils/UserAvatar";
 import { Stars } from "../utils/ReviewBits";
 import { Link } from "../../../i18n/routing";
 import { formatDateTime } from "../../../utils/Formator/formatDateTime.util";
-import {
-  buildProductHref,
-  buildVariantHref,
-} from "../../../utils/Product/productHref.util";
+import { buildProductHref } from "../../../utils/Product/productHref.util";
 import { spotlightReviewsResponseSchema } from "../../../utils/zod/review.schemas.zod";
 import type {
   PublicSpotlightReview,
@@ -37,13 +34,11 @@ function productLine(review: PublicSpotlightReview): string | null {
   return review.variantName ?? review.productName ?? null;
 }
 
-/** The product URL behind `Open product`, version preselected when we can. */
+/** The clean product URL behind `Open product` (variant SKU path, no query). */
 function reviewHref(review: PublicSpotlightReview): string | null {
-  if (!review.productCode) return null;
-  if (review.variantSku) {
-    return buildVariantHref(review.productCode, null, null, review.variantSku);
-  }
-  return buildProductHref(review.productCode, null, null);
+  const slug = review.productSlug;
+  if (!slug) return null;
+  return buildProductHref(slug, null, null, review.variantSku);
 }
 
 export default function LandingReviews() {

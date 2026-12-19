@@ -21,6 +21,7 @@ import {
   YouTubeIcon,
 } from "../../(components)/utils/SocialIcons";
 import { SectionEyebrow } from "../../(components)/utils/SectionDiv";
+import PhoneContactButton from "../../(components)/utils/PhoneContactButton";
 import { Link } from "../../../i18n/routing";
 import {
   instagramLink,
@@ -267,12 +268,12 @@ export default async function ContactPage({
                   {t("details.phoneLabel")}
                 </dt>
                 <dd>
-                  <a
-                    href={`tel:${SUPPORT_PHONE}`}
-                    className="font-medium text-stone-700 transition-colors hover:text-rose-600"
+                  <PhoneContactButton
+                    phone={SUPPORT_PHONE}
+                    className="cursor-pointer text-left font-medium text-stone-700 transition-colors hover:text-rose-600"
                   >
                     {prettyPhone(SUPPORT_PHONE)}
-                  </a>
+                  </PhoneContactButton>
                 </dd>
               </div>
 

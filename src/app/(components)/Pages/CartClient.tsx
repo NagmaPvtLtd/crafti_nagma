@@ -554,7 +554,7 @@ function CartRow({
             <p className="mt-0.5 text-[10px] text-stone-400">
               {cartT("productId")}:{" "}
               <span className="font-medium text-stone-500">
-                {item.productCode}
+                {item.sku}
               </span>
             </p>
 

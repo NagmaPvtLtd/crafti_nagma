@@ -33,6 +33,7 @@ interface SpotlightRow extends RowDataPacket {
   variant_sku: string | null;
   variant_name: string | null;
   product_code: string | null;
+  product_slug: string | null;
   product_name: string | null;
 }
 
@@ -56,8 +57,8 @@ interface SpotlightRow extends RowDataPacket {
  * nothing to spread out, so all of them are returned and a name may repeat.
  *
  * Each row carries the reviewer, their Google profile picture, the stars and the
- * words, plus the product code and version SKU behind `Open product` — that is the
- * exact URL the product page reads its preselected version from. Avatars come from
+ * words, plus the product code, product slug and version SKU behind `Open product` —
+ * that is the exact URL the product page reads its preselected version from. Avatars come from
  * `users.google_profile_picture`; a shopper without one maps to `null` and the UI
  * falls back to initials. No auth is required — this is public storefront copy.
  * Read-only: no writes, no transaction. The draw is cached in Redis for five
@@ -67,7 +68,7 @@ interface SpotlightRow extends RowDataPacket {
  * - ok: always `true`
  * - reviews: at most ten random reviews, one per shopper when there are more than
  *   ten, each with `id`, `rating`, `title`, `comment`, `reviewerName`,
- *   `reviewerImage`, `productCode`, `productName`, `variantId`,
+ *   `reviewerImage`, `productCode`, `productSlug`, `productName`, `variantId`,
  *   `variantName` (name, else SKU), `variantSku` and `createdAt`
  *
  * @throws {500} Could not load the reviews - a database query failed
@@ -80,7 +81,8 @@ interface SpotlightRow extends RowDataPacket {
  * 5. Keep every rank-1 row when there are more than ten reviews; keep all rows
  *    when there are ten or fewer
  * 6. Read the reviewers' Google profile pictures in one query
- * 7. Map the rows to reviews, normalising `rating`, the version label and `createdAt`
+ * 7. Map the rows to reviews, carrying `productCode`, `productSlug`, `productName`,
+ *    normalising `rating`, the version label and `createdAt`
  * 8. Write the payload to Redis and return `200` with `Cache-Control: no-store`
  */
 export async function GET() {
@@ -110,7 +112,7 @@ export async function GET() {
       `SELECT r.id, r.rating, r.title, r.comment, r.reviewer_name,
               r.user_id, r.created_at,
               v.id AS variant_id, v.sku AS variant_sku, v.name AS variant_name,
-              p.code AS product_code, p.name AS product_name
+              p.code AS product_code, p.slug AS product_slug, p.name AS product_name
        FROM (
          SELECT id,
                 ROW_NUMBER() OVER (
@@ -143,6 +145,7 @@ export async function GET() {
       reviewerName: row.reviewer_name,
       reviewerImage: row.user_id ? (avatars.get(row.user_id) ?? null) : null,
       productCode: row.product_code,
+      productSlug: row.product_slug,
       productName: row.product_name,
       variantId: row.variant_id,
       variantName: row.variant_name?.trim() || row.variant_sku,

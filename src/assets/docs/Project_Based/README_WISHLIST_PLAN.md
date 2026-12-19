@@ -218,7 +218,7 @@ CREATE TABLE wishlist_items (
 - The list query must not filter `status = 'active'`; the notice needs those names.
 - Availability is read-time, or reactivation needs a backfill.
 - Two rows of one product are correct; keying cards by `productId` merges them silently.
-- `href` uses the SKU (`?variant=<sku>`), not the variant id.
+- `href` is the clean product URL (`/collections/{category}/{subcategory}/{code}`), built with `buildProductHref()`. No `?variant=` is added.
 - `useSyncExternalStore` needs a stable `getServerSnapshot` or hydration mismatches.
 - Module store state outlives client navigation: reset it on sign-out.
 - `/api/user` is rate-limited in `src/proxy.ts`; a heart storm returns 429 and the client

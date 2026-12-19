@@ -1,30 +1,23 @@
 /**
- * The storefront URL of a product - the single place that knows its shape.
+ * The storefront URL of a product (base product page) or one of its variants.
  *
- * Used by the catalogue, the product page and the wishlist, so a saved card can
- * never drift from the URL its own card links to.
+ * The base product page is the main ranking page. A variant is its child, and
+ * every URL is built by the shared helpers in `utils/Url/url.util.ts`.
  */
 
 import type { CollectionCategoryRef } from "../../types/Collection.types";
-
-const ALL_SEGMENT = "all";
+import { getProductPath, getVariantPath } from "../Url/url.util";
 
 export function buildProductHref(
-  code: string,
+  productSlug: string,
   category: CollectionCategoryRef | null,
   subcategory: CollectionCategoryRef | null,
+  variantCode?: string | null,
 ): string {
-  const rootSlug = category?.slug ?? ALL_SEGMENT;
-  const subSlug = subcategory?.slug ?? ALL_SEGMENT;
-  return `/collections/${rootSlug}/${subSlug}/${encodeURIComponent(code)}`;
-}
-
-/** The same URL with one version preselected (`?variant=<sku>`). */
-export function buildVariantHref(
-  code: string,
-  category: CollectionCategoryRef | null,
-  subcategory: CollectionCategoryRef | null,
-  sku: string,
-): string {
-  return `${buildProductHref(code, category, subcategory)}?variant=${encodeURIComponent(sku)}`;
+  const rootSlug = category?.slug ?? "all";
+  const subSlug = subcategory?.slug ?? "all";
+  if (variantCode) {
+    return getVariantPath(rootSlug, subSlug, productSlug, variantCode);
+  }
+  return getProductPath(rootSlug, subSlug, productSlug);
 }
