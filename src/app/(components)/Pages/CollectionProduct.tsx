@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import axios from "axios";
 import useEmblaCarousel, {
   type UseEmblaCarouselType,
@@ -32,7 +32,14 @@ import PhotoViewer from "../utils/PhotoViewer";
 import PageWrapper from "../utils/PageWrapper";
 import { SectionDivider } from "../utils/SectionDiv";
 import { WhatsAppIcon } from "../utils/SocialIcons";
-import { whatsappNumberLink } from "../../../utils/main.util";
+import { websiteLink, whatsappNumberLink } from "../../../utils/main.util";
+import { localePath } from "../../../utils/Seo/seo.util";
+import {
+  getCategoryPath,
+  getProductPath,
+  getSubCategoryPath,
+  getVariantPath,
+} from "../../../utils/Url/url.util";
 import getApiErrorMessage from "../../../utils/Auth/Auth.axiosErrorHelper.util";
 import { formatCurrency } from "../../../utils/Formator/formatCurrency.util";
 import { formatCompactCount } from "../../../utils/Formator/formatCompactCount.util";
@@ -271,14 +278,30 @@ function selectionForVariant(
   return next;
 }
 
-/** Rewrites the variant query without a server round-trip; Next syncs the hooks. */
-function replaceVariantQuery(sku: string) {
+/**
+ * Rewrites the URL to the canonical product or variant path without a server
+ * round-trip, keeping any locale prefix and dropping `?variant=`.
+ */
+function replaceVariantPath(
+  productSlug: string,
+  categorySlug: string,
+  subcategorySlug: string,
+  sku: string,
+  includeVariant: boolean,
+) {
   const url = new URL(window.location.href);
-  url.searchParams.set("variant", sku);
+  url.searchParams.delete("variant");
+  const segments = url.pathname.split("/");
+  const collectionsIndex = segments.indexOf("collections");
+  const prefix =
+    collectionsIndex > 0 ? segments.slice(0, collectionsIndex).join("/") : "";
+  const path = includeVariant
+    ? getVariantPath(categorySlug, subcategorySlug, productSlug, sku)
+    : getProductPath(categorySlug, subcategorySlug, productSlug);
   window.history.replaceState(
     null,
     "",
-    `${url.pathname}${url.search}${url.hash}`,
+    `${prefix}${path}${url.search}${url.hash}`,
   );
 }
 
@@ -421,10 +444,9 @@ export default function CollectionProduct({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const locale = useLocale();
   const t = useTranslations("product");
-  const requestedSku = searchParams.get("variant") ?? "";
-  const initialVariantSku = initialData.variant?.sku ?? null;
-
+  const productCode = initialData.product.code;
   const [product, setProduct] = useState<CollectionProductDetail | null>(
     initialData.product,
   );
@@ -451,40 +473,29 @@ export default function CollectionProduct({
   /** Saved ids for this tab; `unknown` keeps every heart locked until they land. */
   const { status: wishlistStatus, isSaved } = useWishlist();
 
-  /** `code|sku` already on screen — keeps the URL normalisation from refetching. */
-  const loadedKeyRef = useRef<string | null>(`${code}|${requestedSku}`);
+  /** SKU on screen; changing it asks the API for that variant's data. */
+  const [activeSku, setActiveSku] = useState(initialData.variant?.sku ?? "");
+  /** `productCode|sku` already on screen — keeps a settled load from refetching. */
+  const loadedKeyRef = useRef(
+    `${productCode}|${initialData.variant?.sku ?? ""}`,
+  );
   const initialRouteSyncedRef = useRef(false);
 
   useEffect(() => {
-    const key = `${code}|${requestedSku}`;
+    if (!activeSku) return;
+    const key = `${productCode}|${activeSku}`;
     if (loadedKeyRef.current === key) return;
 
     let cancelled = false;
 
     async function load() {
-      const sameProduct =
-        loadedKeyRef.current !== null &&
-        loadedKeyRef.current.split("|")[0] === code;
-
-      if (sameProduct) {
-        setSwitching(true);
-      } else {
-        setProduct(null);
-        setVariant(null);
-        setVariantRefs([]);
-        setLoading(true);
-      }
+      setSwitching(true);
       setError(null);
 
       try {
         const res = await axios.get<CollectionProductResponse>(
           "/api/public/collections/product",
-          {
-            params: {
-              code,
-              ...(requestedSku ? { variant: requestedSku } : {}),
-            },
-          },
+          { params: { code: productCode, variant: activeSku } },
         );
         if (cancelled) return;
 
@@ -498,21 +509,24 @@ export default function CollectionProduct({
         setImageIndex(0);
 
         loadedKeyRef.current = loaded.variant
-          ? `${code}|${loaded.variant.sku}`
+          ? `${productCode}|${loaded.variant.sku}`
           : key;
 
-        /* Keep the address bar on the actual variant, so copy-link shares it.
-           A clean URL stays clean; only an explicit stale `?variant=` is fixed. */
-        if (
-          loaded.variant &&
-          requestedSku &&
-          loaded.variant.sku !== requestedSku
-        ) {
-          replaceVariantQuery(loaded.variant.sku);
+        if (loaded.variant) {
+          if (loaded.variant.sku !== activeSku) {
+            setActiveSku(loaded.variant.sku);
+          }
+          replaceVariantPath(
+            loaded.product.slug,
+            loaded.product.category?.slug ?? "all",
+            loaded.product.subcategory?.slug ?? "all",
+            loaded.variant.sku,
+            true,
+          );
         }
       } catch (err) {
         if (cancelled) return;
-        loadedKeyRef.current = null;
+        loadedKeyRef.current = `${productCode}|${variant?.sku ?? activeSku}`;
         const status = axios.isAxiosError(err) ? err.response?.status : null;
         setError(status === 404 ? t("notFoundError") : t("loadError"));
       } finally {
@@ -527,24 +541,26 @@ export default function CollectionProduct({
     return () => {
       cancelled = true;
     };
-  }, [code, requestedSku, t]);
+  }, [activeSku, productCode, t, variant?.sku]);
 
-  /* The server already rendered the requested variant, so no fetch is needed
-     on mount. If the URL named an inactive variant and the server fell back,
-     normalise the address bar to the active SKU once. */
+  /* The server already rendered the variant, so no fetch is needed on mount.
+     Always put the shown variant's SKU in the address bar, so a shared link
+     reopens this exact variant even if the featured variant changes later. */
   useEffect(() => {
     if (initialRouteSyncedRef.current) return;
     initialRouteSyncedRef.current = true;
 
-    if (
-      requestedSku &&
-      initialVariantSku &&
-      initialVariantSku !== requestedSku
-    ) {
-      loadedKeyRef.current = `${code}|${initialVariantSku}`;
-      replaceVariantQuery(initialVariantSku);
-    }
-  }, [code, initialVariantSku, requestedSku]);
+    const sku = initialData.variant?.sku;
+    if (!sku) return;
+
+    replaceVariantPath(
+      initialData.product.slug,
+      initialData.product.category?.slug ?? "all",
+      initialData.product.subcategory?.slug ?? "all",
+      sku,
+      true,
+    );
+  }, [initialData.product, initialData.variant]);
 
   /** `addCart`/`qty` are written by the login round-trip — used once, then cleaned. */
   const autoAddRef = useRef<string | null>(null);
@@ -979,7 +995,14 @@ export default function CollectionProduct({
     if (chosen.id === variant?.id) return;
 
     setSwitching(true);
-    replaceVariantQuery(chosen.sku);
+    setActiveSku(chosen.sku);
+    replaceVariantPath(
+      product.slug,
+      product.category?.slug ?? "all",
+      product.subcategory?.slug ?? "all",
+      chosen.sku,
+      true,
+    );
   }
 
   const discount =
@@ -989,12 +1012,34 @@ export default function CollectionProduct({
 
   const displayName = variant?.name?.trim() || product?.name || code;
 
+  const whatsappCategorySlug =
+    product?.category?.slug ?? initialData.product.category?.slug ?? "all";
+  const whatsappSubcategorySlug =
+    product?.subcategory?.slug ??
+    initialData.product.subcategory?.slug ??
+    "all";
+  const whatsappProductSlug = product?.slug ?? initialData.product.slug;
+  const whatsappPath = variant
+    ? getVariantPath(
+        whatsappCategorySlug,
+        whatsappSubcategorySlug,
+        whatsappProductSlug,
+        variant.sku,
+      )
+    : getProductPath(
+        whatsappCategorySlug,
+        whatsappSubcategorySlug,
+        whatsappProductSlug,
+      );
+  const whatsappProductUrl = `${websiteLink}${localePath(locale, whatsappPath)}`;
+
   /* The WhatsApp opener gets the locale's greeting; the product name and id
      stay as the manager wrote them. */
   const whatsappMessage = `${t("whatsappIntro")}
 
 ${t("whatsappName")}: ${displayName}
-${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
+${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}
+${whatsappProductUrl}`;
 
   const whatsappUrl = `${whatsappNumberLink}?text=${encodeURIComponent(
     whatsappMessage,
@@ -1064,7 +1109,14 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
 
   /* After signing in from the review CTA, come back to the variant on screen. */
   const reviewLoginCallbackUrl = variant
-    ? `${pathname}?variant=${encodeURIComponent(variant.sku)}`
+    ? getVariantPath(
+        product?.category?.slug ?? initialData.product.category?.slug ?? "all",
+        product?.subcategory?.slug ??
+          initialData.product.subcategory?.slug ??
+          "all",
+        product?.slug ?? initialData.product.slug,
+        variant.sku,
+      )
     : pathname;
 
   return (
@@ -1082,7 +1134,7 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
             <>
               <ChevronRight className="h-3 w-3 text-stone-300" />
               <Link
-                href={`/collections/${product.category.slug}`}
+                href={getCategoryPath(product.category.slug)}
                 className="hover:text-rose-600"
               >
                 {product.category.name}
@@ -1093,7 +1145,10 @@ ${t("whatsappId")}: ${variant?.sku ?? product?.code ?? code}`;
             <>
               <ChevronRight className="h-3 w-3 text-stone-300" />
               <Link
-                href={`/collections/${product.category?.slug ?? "all"}/${product.subcategory.slug}`}
+                href={getSubCategoryPath(
+                  product.category?.slug ?? "all",
+                  product.subcategory.slug,
+                )}
                 className="hover:text-rose-600"
               >
                 {product.subcategory.name}
@@ -1718,7 +1773,7 @@ composer, all swapped together when the shopper picks another piece. */}
               <Link
                 href={
                   product.category
-                    ? `/collections/${product.category.slug}`
+                    ? getCategoryPath(product.category.slug)
                     : "/collections"
                 }
                 className="inline-flex items-center gap-1 font-semibold text-rose-600 hover:text-rose-700"

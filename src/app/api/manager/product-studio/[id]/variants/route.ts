@@ -18,6 +18,7 @@ import {
 } from "../../../../../../utils/Product/ProductStudio/productStudio.deletion.util";
 import { deleteImageKitFilesFirst } from "../../../../../../utils/Product/ProductStudio/productStudio.deletionContract.util";
 import { invalidInput } from "../../../../../../utils/Api/apiResponse.util";
+import { invalidateProductVariantsCache } from "../../../../../../utils/Product/productCache.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row types — must extend RowDataPacket for mysql2's generic query()        */
@@ -112,7 +113,9 @@ interface ExistingValueRow extends RowDataPacket {
  *              `var` ULID id, a name of "<product> — <values>", a SKU from `buildVariantSku`
  *              (prefixed with the letters of the stored product code, never with letters
  *              of the product name) with a numeric suffix retry loop, the product's copy,
- *              and is inserted as `inactive`. Capped at 200 new combinations per call.
+ *              and is inserted as `inactive`. Capped at 200 new combinations per call. After the
+ *              commit, every cached public variant page of the product in Redis is invalidated,
+ *              covering the created and the recreated/deleted variant ids (best effort).
  *
  * @param {NextRequest} req - The incoming HTTP request with a JSON body
  * @param {Object} context - Next.js route context
@@ -187,11 +190,14 @@ interface ExistingValueRow extends RowDataPacket {
  *       and both order limits `NULL`
  *   25. Insert the `variant_option_values` rows for the combination
  *   26. Touch `products.updated_at` and commit
- *   27. Write a CREATE / VARIANT audit entry with the generated SKUs and the deleted count,
+ *   27. Invalidate every cached public variant page of the product in Redis with
+ *       `invalidateProductVariantsCache(id, [...created ids, ...deletedVariantIds])`
+ *   28. Best-effort remove the deleted variants' empty ImageKit folders
+ *   29. Write a CREATE / VARIANT audit entry with the generated SKUs and the deleted count,
  *       swallowing audit errors
- *   28. Return 201 response with created, skipped and deleted counts
- *   29. Roll back on error and return 500
- *   30. Release the connection in `finally`
+ *   30. Return 201 response with created, skipped and deleted counts
+ *   31. Roll back on error and return 500
+ *   32. Release the connection in `finally`
  */
 export async function POST(
   req: NextRequest,
@@ -706,6 +712,13 @@ export async function POST(
     );
 
     await conn.commit();
+
+    /* Generated, skipped and recreated variants all change the cached variant
+       pages and their shared skeleton. */
+    await invalidateProductVariantsCache(id, [
+      ...created.map((variant) => variant.id),
+      ...deletedVariantIds,
+    ]);
 
     /* Rows and files are both gone — nothing left to compensate. */
     removedFileIds = [];

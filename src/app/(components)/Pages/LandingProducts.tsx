@@ -34,13 +34,14 @@ type StripItem = {
   imageUrl: string | null;
   imageUrls: string[];
   reviews: { average: number; count: number };
-  /** Product page URL with the card's version already selected. */
+  /** Product page URL. The page opens on the same display variant by itself. */
   href: string;
 };
 
 /**
- * Builds one slide's model from a landing product. The link is `variantHref`
- * so the click lands on the exact version the photo and rating belong to.
+ * Builds one slide's model from a landing product. The link is `href` — the
+ * clean product URL, like the collections cards. The product page picks the
+ * same display variant (featured, then plain pack) on its own.
  */
 function toStripItem(product: LandingProduct): StripItem {
   return {
@@ -50,7 +51,7 @@ function toStripItem(product: LandingProduct): StripItem {
     imageUrl: product.imageUrl,
     imageUrls: product.imageUrls ?? [],
     reviews: product.reviews,
-    href: product.variantHref,
+    href: product.href,
   };
 }
 

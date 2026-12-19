@@ -120,8 +120,7 @@ The payload is deliberately flat and smaller than the collections payload:
   "imageUrl": "https://ik.imagekit.io/.../clips.webp",
   "imageUrls": ["https://ik.imagekit.io/.../clips.webp", "https://ik.imagekit.io/.../clips-2.webp"],
   "reviews": { "average": 4.5, "count": 2 },
-  "href": "/collections/embroidered-floral-clip/all/LISD-P2600-8BY3",
-  "variantHref": "/collections/...?...variant=HLRF-P2601-4XDK"
+  "href": "/collections/embroidered-floral-clip/all/LISD-P2600-8BY3"
 }
 ```
 
@@ -132,8 +131,9 @@ review list is sent: the card renders no price, so the payload carries no
 The display variant follows the same rule as the collections page: featured
 variant first, then the variant with the fewest non-default option values
 (the plain pack), then oldest / id. The image is the first image of that
-variant, falling back to any variant image. `variantHref` carries the SKU as
-`?variant=...`, so a card click opens the exact version shown.
+variant, falling back to any variant image. `href` is the clean product URL
+(no `?variant=`), like the collections cards: the product page picks the same
+display variant on its own, so a card click opens the exact version shown.
 
 ### 4.3 Card UI and Embla
 
@@ -216,24 +216,28 @@ change to `OFFLINE_ORDERS_COUNT` on `/manager/global-values` shows within one
 minute.
 
 `useHappyCustomers` shares one in-flight request across all mounted consumers
-(landing hero, landing stats, About stats, and Strict Mode duplicates). Until it
-settles, `ready` is `false` and there is no spinner: `AnimatedCount` walks its
-own placeholder, 0 → 1 → 2, one digit every `pendingStepMs` (1100 ms), and stops
-at `pendingCap` (9) so it can never overtake the real figure. A failed response
-still settles with `0`, so a shopper is never left waiting on a number that will
-not finish.
+(landing hero, landing stats, About stats, and Strict Mode duplicates). The
+odometer does not wait for that request, hydration or even JS to load:
+`AnimatedCount` renders its slow `0 → 100` creep (`pendingCap`, `pendingDurationMs`
+6000 ms) as a pure-CSS odometer in the server HTML, so the wheels start moving on
+the page's very first paint. It keeps creeping while the request is in flight
+and rests at plain `100` only if the real value is still missing. A failed
+response still settles with `0`, so a shopper is never left waiting on a number
+that will not finish.
 
-When the count arrives, the run continues from the digit on screen to the target
-— one whole step per frame, 2000 ms by default, on an **ease-in-out cubic** curve
-(`easeInOutCubic`): the same slow crawl out of the old number, fastest through
-the middle, then a long crawl into the final digit so it reads as a full stop
-instead of a jump. Because the placeholder's last digit is where the real run
-starts, the two read as one continuous motion. Assistive technology reads the
-final value once, never the intermediate frames, and `prefers-reduced-motion`
-jumps straight to it (the placeholder does not tick either). The same number is
-used in the hero rating line, the four-stat strip, and the About page
-(`HappyCustomersValue`). The number is computed on the client, so
-`about.stats.customers.value` stays out of `en.json` / `hi.json`.
+If the data arrives while the creep is still running, JS reads how far the CSS
+roll has got and hands that exact value to the rolling columns, which speed up
+immediately from the visible digit straight to the final count — no pause or
+checkpoint at `100`. The arrival run takes 2000 ms by default on an **ease-out
+quadratic** curve (`easeOutQuad`): visibly faster than the creep, then easing
+into the final digit so it reads as a full stop instead of a jump. Because the
+creep's current number is where the real run starts, the two read as one
+continuous motion. Assistive technology reads the final value once, never the
+intermediate frames, and `prefers-reduced-motion` jumps straight to it (the
+placeholder does not tick either). The same number is used in the hero rating
+line, the four-stat strip, and the About page (`HappyCustomersValue`). The
+number is computed on the client, so `about.stats.customers.value` stays out of
+`en.json` / `hi.json`.
 
 `completed` currently means `orders.order_status = 'delivered'`. When the
 orders module grows, revisit whether a shopper with several orders should

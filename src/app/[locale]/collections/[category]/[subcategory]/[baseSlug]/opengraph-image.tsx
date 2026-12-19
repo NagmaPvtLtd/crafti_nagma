@@ -18,14 +18,12 @@ export default async function OGImage({
     locale: string;
     category: string;
     subcategory: string;
-    product: string;
+    baseSlug: string;
   }>;
 }) {
-  const { product } = await params;
-  const seo = await getProductSeo(safeDecodePath(product));
+  const { baseSlug } = await params;
+  const seo = await getProductSeo(safeDecodePath(baseSlug));
 
-  /* A manager sometimes repeats the product name in the short description;
-     the card should not print the same sentence twice. */
   const brief = seo?.briefDescription?.trim() ?? "";
 
   return renderOG({
@@ -35,7 +33,6 @@ export default async function OGImage({
       brief && brief !== seo?.name.trim()
         ? brief
         : "Handmade to order — crocheted or embroidered by hand, shipped across India.",
-    /* The first photo of the version the page opens on. */
     imageUrl: await loadImageDataUrl(seo?.imageUrl),
   });
 }

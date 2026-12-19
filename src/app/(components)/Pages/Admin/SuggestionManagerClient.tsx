@@ -9,6 +9,7 @@ import toast from "react-hot-toast";
 
 import getApiErrorMessage from "../../../../utils/Auth/Auth.axiosErrorHelper.util";
 import { formatIndianPhone } from "../../../../utils/Auth/Auth.phone.util";
+import PhoneContactButton from "../../utils/PhoneContactButton";
 import { formatDateTime } from "../../../../utils/Formator/formatDateTime.util";
 import { useDebouncedValue } from "../../utils/Hooks/useDebouncedValue";
 import ConfirmDialog from "../../utils/ConfirmDialog";
@@ -571,12 +572,13 @@ function SuggestionRow({
                   <span aria-hidden className="text-stone-300">
                     ·
                   </span>
-                  <a
-                    href={`tel:${submitter.phone}`}
-                    className="underline-offset-2 transition-colors hover:text-rose-600 hover:underline"
+                  <PhoneContactButton
+                    phone={submitter.phone}
+                    contactName={submitter.name}
+                    className="cursor-pointer transition-colors hover:text-rose-600"
                   >
                     {formatIndianPhone(submitter.phone)}
-                  </a>
+                  </PhoneContactButton>
                 </>
               ) : (
                 <>

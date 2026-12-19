@@ -40,8 +40,8 @@ export type OrderItemView = {
   /** SKU as it was ordered. */
   sku: string;
   imageUrl: string | null;
-  /** Public product page with this version preselected, or `null` when the
-   *  piece is gone or switched off. */
+  /** Clean public product page URL, or `null` when the piece is gone or
+   *  switched off. */
   href: string | null;
   /** Price paid per piece, from the order snapshot. */
   price: number;

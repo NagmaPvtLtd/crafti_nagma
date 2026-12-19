@@ -68,6 +68,68 @@ export class RedisKeyService {
     };
   }
 
+  /**
+   * Cached public storefront payload for one product variant.
+   *
+   * Every variant gets its own key so editing or deleting a single variant
+   * invalidates only that variant's cached page. Five minutes bounds any
+   * other product-level change (for example a new review) until the next
+   * write-through invalidates the key directly.
+   *
+   * @param variantId - The variant id the cached product page belongs to
+   */
+  static productVariant(variantId: string): {
+    redis_key: string;
+    redis_ttl: number;
+  } {
+    const env = getProduction();
+    const dbName = getDBName();
+    return {
+      redis_key: `${dbName}:product_variant:${env}:${variantId}`,
+      redis_ttl: FIVE_MINUTES,
+    };
+  }
+
+  /**
+   * Cached public review list for one product variant page.
+   *
+   * One key per variant + page + page-size combination. The viewer state
+   * (`signedIn`, `hasReview`, `reviewPending`) is per shopper and is never
+   * stored here; only the shared list, summary and pagination are cached.
+   * Every review mutation drops all pages of that variant through
+   * `productReviewsPattern`.
+   *
+   * @param variantId - The variant id the reviews belong to
+   * @param page - 1-based page number
+   * @param limit - Page size
+   */
+  static productReviews(
+    variantId: string,
+    page: number,
+    limit: number,
+  ): { redis_key: string; redis_ttl: number } {
+    const env = getProduction();
+    const dbName = getDBName();
+    return {
+      redis_key: `${dbName}:product_reviews:${env}:${variantId}:${page}:${limit}`,
+      redis_ttl: FIVE_MINUTES,
+    };
+  }
+
+  /**
+   * Match pattern covering every cached page of one variant's reviews.
+   *
+   * Used by invalidation when a review is submitted, approved, hidden or
+   * deleted, so no page of that variant keeps serving a stale list.
+   *
+   * @param variantId - The variant id whose review pages are stale
+   */
+  static productReviewsPattern(variantId: string): string {
+    const env = getProduction();
+    const dbName = getDBName();
+    return `${dbName}:product_reviews:${env}:${variantId}:*`;
+  }
+
   /* ------------------------------------------------------------------ */
   /*  Landing page APIs                                                  */
   /* ------------------------------------------------------------------ */

@@ -8,8 +8,8 @@ import { useHappyCustomers } from "./useHappyCustomers";
  *
  * Shared by the landing page and the About stats, so both read the same
  * completed-orders figure instead of a copy in each locale file. While the count
- * is loading the counter walks 0 → 1 → 2 slowly on its own instead of showing a
- * spinner, then continues into the real figure from there.
+ * is loading the counter slowly creeps up to 100 like an odometer on its own
+ * instead of showing a spinner, then speeds up into the real figure from there.
  */
 export default function HappyCustomersValue({
   className,

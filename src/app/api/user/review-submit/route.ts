@@ -25,6 +25,10 @@ import {
 import { auditLog } from "../../../../services/AuditLog.service";
 import { SubmitReviewResponse } from "../../../../types/Review/review.types";
 import { REVIEW_SUBMIT_MESSAGE } from "../../../../utils/Review/review.util";
+import {
+  invalidateVariantCache,
+  invalidateVariantReviewsCache,
+} from "../../../../utils/Product/productCache.util";
 
 /* -------------------------------------------------------------------------- */
 /* Row shapes */
@@ -146,7 +150,8 @@ async function readSubmission(req: NextRequest): Promise<
  *              transaction, and any failure rolls that back and deletes the upload again.
  *              The same insert records `verified_purchase`: TRUE when this shopper has a
  *              non-cancelled, non-rejected order containing the version, FALSE otherwise. It labels the row in
- *              the admin queue and never refuses a review.
+ *              the admin queue and never refuses a review. After the commit, the variant's cached
+ *              public product page and cached review pages in Redis are invalidated (best effort).
  *
  * @param {NextRequest} req - The incoming HTTP request with multipart form data or a JSON body
  *
@@ -201,9 +206,11 @@ async function readSubmission(req: NextRequest): Promise<
  *   15. Insert the `imagekit_files` row (`file_purpose = 'customer_review_photo'`,
  *       `entity_type = 'product_review'`) when a photo was uploaded
  *   16. Commit the transaction
- *   17. Write the `CREATE`/`PRODUCT_REVIEW` audit row, swallowing any audit failure
- *   18. Return `201` with the fixed message and the stored review id, rating and photo flag
- *   19. On error, roll back, delete the uploaded file when there is one, map a duplicate key to
+ *   17. Invalidate the variant's cached public product page (`invalidateVariantCache`) and
+ *       cached review pages (`invalidateVariantReviewsCache`)
+ *   18. Write the `CREATE`/`PRODUCT_REVIEW` audit row, swallowing any audit failure
+ *   19. Return `201` with the fixed message and the stored review id, rating and photo flag
+ *   20. On error, roll back, delete the uploaded file when there is one, map a duplicate key to
  *       `409 ALREADY_REVIEWED` and an upload error to its own status, and release the connection
  *       in `finally`
  */
@@ -388,6 +395,9 @@ export async function POST(req: NextRequest) {
     }
 
     await conn.commit();
+
+    await invalidateVariantCache(variant.id);
+    await invalidateVariantReviewsCache(variant.id);
 
     /* ---- 7. audit (never fatal) ---- */
     try {

@@ -14,6 +14,7 @@ import {
   LAST_IMAGE_DELETE_ERROR,
   countVariantImages,
 } from "../../../../../utils/Product/ProductStudio/productStudio.media.util";
+import { invalidateVariantCache } from "../../../../../utils/Product/productCache.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row types — must extend RowDataPacket for mysql2's generic query()        */
@@ -39,6 +40,10 @@ interface LinkCountRow extends RowDataPacket {
   total: number | string;
 }
 
+interface EntityIdRow extends RowDataPacket {
+  entity_id: string;
+}
+
 /* -------------------------------------------------------------------------- */
 /*  POST /api/manager/product-studio/media                                    */
 /*  multipart/form-data: file, productId, variantId?, altText?                */
@@ -57,7 +62,9 @@ interface LinkCountRow extends RowDataPacket {
  *              `/<env>/products/<productId>/variants/<variantId>` through
  *              `ImageKitService.upload`. The file is validated by `uploadImageParamsSchema`
  *              (max 15 MB). The row is inserted into `imagekit_files` as
- *              `product_variant_image` with the next `sort_order`, inside a transaction.
+ *              `product_variant_image` with the next `sort_order`, inside a transaction. After
+ *              the commit, the variant's cached public product page in Redis is invalidated
+ *              (best effort).
  *
  * @param {NextRequest} req - The incoming HTTP request with multipart form data
  * @formdata {File} file - Image file (max 15 MB)
@@ -94,10 +101,11 @@ interface LinkCountRow extends RowDataPacket {
  *   12. Begin a transaction and insert into `imagekit_files` (`entity_type`
  *       `product_variant`, purpose `product_variant_image`)
  *   13. Commit the transaction
- *   14. Write a FILE_UPLOADED / IMAGEKIT_FILE audit entry, swallowing audit errors
- *   15. Return 201 response with the created media item
- *   16. Roll back on error, re-throw `ImageKitUploadError` with its status, else 500
- *   17. Release the connection in `finally`
+ *   14. Invalidate the variant's cached public product page with `invalidateVariantCache`
+ *   15. Write a FILE_UPLOADED / IMAGEKIT_FILE audit entry, swallowing audit errors
+ *   16. Return 201 response with the created media item
+ *   17. Roll back on error, re-throw `ImageKitUploadError` with its status, else 500
+ *   18. Release the connection in `finally`
  */
 export async function POST(req: NextRequest) {
   const guard = await requireManager({
@@ -239,6 +247,8 @@ export async function POST(req: NextRequest) {
 
     await conn.commit();
 
+    await invalidateVariantCache(variantId);
+
     try {
       await auditLog.log(pool, {
         userId: managerId,
@@ -296,8 +306,9 @@ export async function POST(req: NextRequest) {
  * @description Resolves the product and variant, reads the variant's own photo ids in their
  *              current order (the server owns that list, so a stale client cannot send a
  *              mismatched one), swaps the target photo with its neighbour, then rewrites every
- *              `sort_order` in a transaction and touches `products.updated_at`. A photo already
- *              at the requested edge returns 200 with the unchanged order.
+ *              `sort_order` in a transaction and touches `products.updated_at`. After the commit
+ *              the variant's cached public product page in Redis is invalidated (best effort). A
+ *              photo already at the requested edge returns 200 with the unchanged order.
  *
  * @param {NextRequest} req - The incoming HTTP request with a JSON body
  * @body {string} productId - Product id or product code (2-50 chars)
@@ -330,10 +341,11 @@ export async function POST(req: NextRequest) {
  *   10. Swap the two entries
  *   11. Begin a transaction and rewrite `sort_order` for every photo from 0
  *   12. Touch `products.updated_by` and `updated_at`, then commit (rollback on error)
- *   13. Re-read the persisted order so the response cannot claim an unpersisted order
- *   14. Write an UPDATE / VARIANT audit entry with the final ids, swallowing audit errors
- *   15. Return 200 response with the final `imageIds`
- *   16. Release the connection in `finally`
+ *   13. Invalidate the variant's cached public product page with `invalidateVariantCache`
+ *   14. Re-read the persisted order so the response cannot claim an unpersisted order
+ *   15. Write an UPDATE / VARIANT audit entry with the final ids, swallowing audit errors
+ *   16. Return 200 response with the final `imageIds`
+ *   17. Release the connection in `finally`
  */
 export async function PUT(req: NextRequest) {
   const guard = await requireManager({
@@ -466,6 +478,8 @@ export async function PUT(req: NextRequest) {
       throw err;
     }
 
+    await invalidateVariantCache(variantId);
+
     /* Re-read what the database actually holds, so the response can never
        claim an order that was not persisted. */
     const [finalRows] = await conn.query<IdRow[]>(
@@ -521,7 +535,10 @@ export async function PUT(req: NextRequest) {
  *              ImageKit file. For an original upload the ImageKit file is deleted first (a 404
  *              counts as success); if that fails the request returns 502 and nothing is removed.
  *              Then every link row that borrowed the file is deleted, followed by the original
- *              row, inside a transaction.
+ *              row, inside a transaction. In both branches the affected variants' cached public
+ *              product pages in Redis are invalidated after the database change (best effort):
+ *              the owner variant for a link, and the owner plus every linked variant for an
+ *              original upload.
  *
  * @param {NextRequest} req - The incoming HTTP request
  * @query {string} id - `imagekit_files.id` (10-40 chars)
@@ -547,13 +564,16 @@ export async function PUT(req: NextRequest) {
  *   3. Initialize the database pool and take a connection
  *   4. Load the image row scoped to `product_variant_image` / `product_variant`
  *   5. Count the owning variant's photos and return 409 when this row is its only one
- *   6. For a link row (`source_image_id` set) delete only that row, audit it and return 200
- *   7. Count the link rows that reference the original
+ *   6. For a link row (`source_image_id` set) delete only that row, invalidate the owner
+ *      variant's cached public product page, audit it and return 200
+ *   7. Count the link rows that reference the original and collect the linked variant ids
  *   8. Delete the ImageKit file with `deleteFileStrict` — which records the
  *      intent and then the outcome — returning 502 on failure
  *   9. Begin a transaction, delete the link rows then the original row, and commit
- *   10. Return 200 response with the deleted id and link counts
- *   11. Release the connection in `finally`
+ *   10. Invalidate the cached public product pages of the owner variant and every linked variant
+ *       with `invalidateVariantCache`
+ *   11. Return 200 response with the deleted id and link counts
+ *   12. Release the connection in `finally`
  */
 export async function DELETE(req: NextRequest) {
   const guard = await requireManager({
@@ -607,6 +627,8 @@ export async function DELETE(req: NextRequest) {
         media.image_id,
       ]);
 
+      await invalidateVariantCache(media.entity_id);
+
       try {
         await auditLog.log(pool, {
           userId: managerId,
@@ -634,6 +656,13 @@ export async function DELETE(req: NextRequest) {
       [media.image_id],
     );
     const linkedVariantCount = Number(linkRows[0]?.total ?? 0);
+
+    /* Sibling variants keep shallow links to this original; deleting it
+       removes those rows, so their cached pages are stale too. */
+    const [linkedVariantRows] = await conn.query<EntityIdRow[]>(
+      `SELECT DISTINCT entity_id FROM imagekit_files WHERE source_image_id = ?`,
+      [media.image_id],
+    );
 
     /* ImageKit first: if the file cannot be deleted we abort before touching
        the database, so a failed delete never leaves an orphan file behind.
@@ -678,6 +707,11 @@ export async function DELETE(req: NextRequest) {
       await conn.rollback().catch(() => {});
       throw err;
     }
+
+    await invalidateVariantCache([
+      media.entity_id,
+      ...linkedVariantRows.map((row) => row.entity_id),
+    ]);
 
     /* No FILE_DELETED row here: `deleteFileStrict` already wrote the
        deletion's own outcome, with this media's ids, before it returned. */
