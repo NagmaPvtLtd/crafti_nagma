@@ -19,5 +19,3 @@ export const cartUpdateSchema = z.object({
   quantity: z.number().int().min(0).max(MAX_CART_QUANTITY),
 });
 
-export type CartAddInput = z.infer<typeof cartAddSchema>;
-export type CartUpdateInput = z.infer<typeof cartUpdateSchema>;

@@ -210,24 +210,6 @@ export function activeCooldown(
 }
 
 /**
- * Turns an active cooldown into the prefixed error the login page understands.
- *
- * @function cooldownError
- * @description Returns `${LOGIN_COOLDOWN_PREFIX}<sentence>`, or null when there is
- *              no active cooldown.
- *
- * @param {string | Date | null | undefined} value - Raw `cooldown_till` value
- *
- * @returns {string | null} Prefixed error message or null
- */
-export function cooldownError(
-  value: string | Date | null | undefined,
-): string | null {
-  const till = activeCooldown(value);
-  return till ? `${LOGIN_COOLDOWN_PREFIX}${loginCooldownMessage(till)}` : null;
-}
-
-/**
  * Extracts the user-facing sentence from a prefixed cooldown error.
  *
  * @function parseCooldownError

@@ -9,4 +9,3 @@ const variantId = z
 /** `POST /api/user/wishlist` - the one version to save. */
 export const wishlistAddSchema = z.object({ variantId });
 
-export type WishlistAddInput = z.infer<typeof wishlistAddSchema>;

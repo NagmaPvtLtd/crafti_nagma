@@ -50,9 +50,6 @@ export const optionValueUpdateSchema = z.object({
 
 export const optionValueDeleteSchema = z.object({ id: optionIdSchema });
 
-export type OptionCreateInput = z.infer<typeof optionCreateSchema>;
-export type OptionUpdateInput = z.infer<typeof optionUpdateSchema>;
-export type OptionValueCreateInput = z.infer<typeof optionValueCreateSchema>;
 
 /** Shape returned by GET /api/manager/product-studio/options. */
 export type GlobalOptionValue = {

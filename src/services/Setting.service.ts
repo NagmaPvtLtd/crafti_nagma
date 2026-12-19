@@ -127,9 +127,6 @@ export const BACKEND_SETTING_KEYS = {
   },
 } as const satisfies Record<string, BackendSettingKey>;
 
-export type BackendSettingKeyName =
-  (typeof BACKEND_SETTING_KEYS)[keyof typeof BACKEND_SETTING_KEYS]["name"];
-
 export class SettingService {
   /* ------------------------------------------------------------------ */
   /*  Read                                                              */

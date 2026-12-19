@@ -76,7 +76,3 @@ export function stripLocalePath(pathname: string): string {
   return pathname;
 }
 
-/** Inverse of `stripLocalePath` — is this URL carrying a locale segment? */
-export function hasLocalePath(pathname: string): boolean {
-  return pathname !== stripLocalePath(pathname);
-}

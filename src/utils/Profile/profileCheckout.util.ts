@@ -48,13 +48,3 @@ export function missingCheckoutProfileFields(
     (field) => (profile[field] ?? "").trim() === "",
   );
 }
-
-/**
- * @param {CheckoutProfileSource} profile - Name, phone and address values
- * @returns {boolean} `true` when every checkout field is filled
- */
-export function isCheckoutProfileComplete(
-  profile: CheckoutProfileSource,
-): boolean {
-  return missingCheckoutProfileFields(profile).length === 0;
-}

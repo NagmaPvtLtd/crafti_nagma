@@ -37,4 +37,3 @@ export const googleProfileSchema = z.object({
     .transform((v) => (v && v.length > 0 ? v : null)),
 });
 
-export type GoogleProfileInput = z.infer<typeof googleProfileSchema>;

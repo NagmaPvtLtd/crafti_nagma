@@ -100,11 +100,3 @@ export const ORDER_STATUSES: readonly OrderStatusInfo[] = [
   { status: "rejected", step: 8, image: cancelledImage },
 ];
 
-/** The picture for one status, looked up in `ORDER_STATUSES`. */
-export function orderStatusImage(
-  status: OrderLifecycleStatus,
-): StaticImageData {
-  const found = ORDER_STATUSES.find((info) => info.status === status);
-  // Every OrderLifecycleStatus is in the array, so this always finds a row.
-  return found?.image ?? cancelledImage;
-}

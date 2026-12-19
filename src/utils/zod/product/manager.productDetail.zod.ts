@@ -174,7 +174,6 @@ export const generateVariantsSchema = z.object({
   confirmRecreate: z.boolean().optional(),
 });
 
-export type GenerateVariantsInput = z.infer<typeof generateVariantsSchema>;
 
 /* ------------------------------------------------------------------ */
 /*  Edit a variant                                                     */
@@ -286,7 +285,6 @@ export const variantUpdateSchema = z
     },
   );
 
-export type VariantUpdateInput = z.infer<typeof variantUpdateSchema>;
 
 /* ------------------------------------------------------------------ */
 /*  Shallow image linking                                              */
@@ -297,7 +295,6 @@ export const linkExistingImagesSchema = z.object({
   imageIds: z.array(id).min(1, "Pick at least one photo").max(60),
 });
 
-export type LinkExistingImagesInput = z.infer<typeof linkExistingImagesSchema>;
 
 /* ------------------------------------------------------------------ */
 /*  Response types                                                     */
