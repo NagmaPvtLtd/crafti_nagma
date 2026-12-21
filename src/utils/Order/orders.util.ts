@@ -12,6 +12,10 @@ import type {
   PaymentStatus,
 } from "../../types/Order/Order.types";
 import { toNumber } from "../Formator/toNumber.util";
+import {
+  normalizePersonalizationData,
+  normalizePersonalizationStatus,
+} from "./personalization.util";
 import { buildProductHref } from "../Product/productHref.util";
 
 /* -------------------------------------------------------------------------- */
@@ -35,6 +39,7 @@ interface OrderRow extends RowDataPacket {
   razorpay_fee: number | string;
   total_before_fee: number | string;
   grand_total_fee_included: number | string;
+  order_extra_charges: number | string;
   shipping_first_name: string;
   shipping_last_name: string | null;
   shipping_phone: string;
@@ -55,6 +60,9 @@ interface OrderRow extends RowDataPacket {
   price: number | string;
   quantity: number | string;
   item_total: number | string;
+  extra_charges: number | string;
+  personalization_data: unknown;
+  personalization_status: unknown;
   variant_status: "active" | "inactive" | null;
   product_status: "active" | "inactive" | null;
   live_product_name: string | null;
@@ -224,6 +232,9 @@ async function loadOrders(
             o.razorpay_fee,
             o.total_before_fee,
             o.grand_total_fee_included,
+            (SELECT COALESCE(SUM(oi2.extra_charges), 0)
+               FROM order_items oi2
+              WHERE oi2.order_id = o.id) AS order_extra_charges,
             o.shipping_first_name,
             o.shipping_last_name,
             o.shipping_phone,
@@ -243,6 +254,9 @@ async function loadOrders(
             oi.price,
             oi.quantity,
             oi.total         AS item_total,
+            oi.extra_charges,
+            oi.personalization_data,
+            oi.personalization_status,
             v.status         AS variant_status,
             p.status         AS product_status,
             p.name           AS live_product_name,
@@ -315,6 +329,7 @@ async function loadOrders(
           itemsSubTotal: toNumber(row.items_sub_total) ?? 0,
           deliveryCharges: toNumber(row.delivery_charges) ?? 0,
           discount: toNumber(row.discount) ?? 0,
+          extraCharges: toNumber(row.order_extra_charges) ?? 0,
           razorpayFee: toNumber(row.razorpay_fee) ?? 0,
           totalBeforeFee: toNumber(row.total_before_fee) ?? 0,
           grandTotalFeeIncluded:
@@ -397,11 +412,12 @@ async function loadReviewedVariantIds(
   ];
   if (variantIds.length === 0) return reviewed;
 
+  const placeholders = variantIds.map(() => "?").join(", ");
   const [reviewRows] = await conn.query<OwnReviewRow[]>(
     `SELECT variant_id
        FROM product_reviews
-      WHERE user_id = ? AND variant_id IN (?)`,
-    [userId, [variantIds]],
+      WHERE user_id = ? AND variant_id IN (${placeholders})`,
+    [userId, ...variantIds],
   );
   for (const row of reviewRows) reviewed.add(row.variant_id);
   return reviewed;
@@ -509,6 +525,9 @@ function mapItem(
     price: toNumber(row.price) ?? 0,
     quantity: Number(row.quantity ?? 0),
     total: toNumber(row.item_total) ?? 0,
+    extraCharges: toNumber(row.extra_charges) ?? 0,
+    personalizationData: normalizePersonalizationData(row.personalization_data),
+    personalizationStatus: normalizePersonalizationStatus(row.personalization_status),
     state,
     reason,
   };

@@ -22,6 +22,7 @@ import CustomLoader from "../CustomLoader";
 import CheckoutProfileModal from "./CheckoutProfileModal";
 import ConfirmAddressModal from "./ConfirmAddressModal";
 import ErrorState from "../utils/ErrorState";
+import OrderPersonalization from "../utils/OrderPersonalization";
 import PageWrapper from "../utils/PageWrapper";
 import { SectionDivider, SectionEyebrow } from "../utils/SectionDiv";
 import getApiErrorMessage from "../../../utils/Auth/Auth.axiosErrorHelper.util";
@@ -74,12 +75,13 @@ export default function CartClient() {
   /* Set when the saved profile already carries a complete checkout address:
      the confirmation popup reads it back, and only "Yes, it is correct"
      places the order. */
-  const [confirmAddress, setConfirmAddress] =
-    useState<ProfileResponse | null>(null);
+  const [confirmAddress, setConfirmAddress] = useState<ProfileResponse | null>(
+    null,
+  );
   /** Gateway fee for the summary, from `/api/user/checkout/razorpay-fee`, kept
-   *  with the subtotal it belongs to so a stale quote is never shown. */
+   *  with the pre-fee total it belongs to so a stale quote is never shown. */
   const [feeQuote, setFeeQuote] = useState<{
-    subtotal: number;
+    totalBeforeFee: number;
     fee: number;
   } | null>(null);
   /* Coupons are not live yet: the code box only answers with a notice. */
@@ -256,9 +258,7 @@ export default function CartClient() {
 
       setConfirmAddress(data);
     } catch (err) {
-      toast.error(
-        getApiErrorMessage(err, t("checkout.profileLoadFailed")),
-      );
+      toast.error(getApiErrorMessage(err, t("checkout.profileLoadFailed")));
     } finally {
       setPlacing(false);
     }
@@ -267,16 +267,23 @@ export default function CartClient() {
   const items = cart?.items ?? [];
   const summary = cart?.summary ?? { itemCount: 0, quantity: 0, subtotal: 0 };
 
-  /* The order charges delivery once, at the highest variant rate in the cart. */
+  /* The order charges delivery once, at the highest variant rate among the
+     buyable lines — unavailable lines are excluded from the subtotal too. */
   const deliveryCharges = Number(
-    Math.max(0, ...items.map((item) => item.deliveryCharges)).toFixed(2),
+    Math.max(
+      0,
+      ...items
+        .filter((item) => item.available)
+        .map((item) => item.deliveryCharges),
+    ).toFixed(2),
   );
   const goodsTotal = Number((summary.subtotal + deliveryCharges).toFixed(2));
 
   /* The summary fee is display-only. Placing the order recalculates it on the
-     server from the order lines. */
+     server from the order lines. The fee base is goods + delivery, before the
+     fee itself is added. */
   useEffect(() => {
-    if (summary.subtotal <= 0) return;
+    if (goodsTotal <= 0) return;
 
     let cancelled = false;
 
@@ -284,10 +291,10 @@ export default function CartClient() {
       try {
         const { data } = await axios.post<RazorpayFeeResponse>(
           "/api/user/checkout/razorpay-fee",
-          { subtotal: summary.subtotal },
+          { totalBeforeFee: goodsTotal },
         );
         if (!cancelled) {
-          setFeeQuote({ subtotal: summary.subtotal, fee: data.razorpay_fee });
+          setFeeQuote({ totalBeforeFee: goodsTotal, fee: data.razorpay_fee });
         }
       } catch {
         /* The summary still adds up without the fee; it just shows 0. */
@@ -298,10 +305,10 @@ export default function CartClient() {
     return () => {
       cancelled = true;
     };
-  }, [summary.subtotal]);
+  }, [goodsTotal]);
 
   const razorpayFee =
-    feeQuote && feeQuote.subtotal === summary.subtotal ? feeQuote.fee : 0;
+    feeQuote && feeQuote.totalBeforeFee === goodsTotal ? feeQuote.fee : 0;
   const grandTotal = Number((goodsTotal + razorpayFee).toFixed(2));
   /** A line large enough that Crafti Nagma has to confirm it can be made. */
   const availabilityNotice = needsAvailabilityNotice(items);
@@ -601,9 +608,7 @@ function CartRow({
             )}
             <p className="mt-0.5 text-[10px] text-stone-400">
               {cartT("productId")}:{" "}
-              <span className="font-medium text-stone-500">
-                {item.sku}
-              </span>
+              <span className="font-medium text-stone-500">{item.sku}</span>
             </p>
 
             {reason && (
@@ -696,6 +701,10 @@ function CartRow({
             </p>
           </div>
         </div>
+
+        {item.personalizationData && (
+          <OrderPersonalization data={item.personalizationData} />
+        )}
       </div>
     </li>
   );

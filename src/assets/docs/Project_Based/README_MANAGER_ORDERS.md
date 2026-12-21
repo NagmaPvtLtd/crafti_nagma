@@ -38,6 +38,14 @@ Current rules:
    `An unpaid order can only be set to pending, accepted, or rejected`.
    Only after the order is paid can it move further along the lifecycle. Status
    changes and cancellation decisions that fail also show an error toast.
+5. **An order cannot be accepted while a personalized item is still `pending`.**
+   When the manager picks `accepted`, the API answers `409` with code
+   `PENDING_PERSONALIZATION_EXISTS` and message `This order has pending
+personalization. Accept or reject the personalization on every order item
+before accepting this order.` if any personalized line has
+   `personalization_status = 'pending'`. The picker keeps the order in its
+   current status and shows the error. Non-personalized lines are ignored. After
+   every personalized line is accepted or rejected, the order can be accepted.
 
 ## Overview
 
@@ -48,22 +56,24 @@ link opens this page; there is no `/admin/orders` page.
 
 ## Files
 
-| File                                                        | Purpose                                                                                 |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `src/app/[locale]/manager/orders/page.tsx`                   | Route shell and page metadata                                                           |
-| `src/app/(components)/Pages/Manager/ManagerOrdersClient.tsx` | The list UI: page header, refresh, loading, error, empty state and one card per order   |
-| `src/app/(components)/Pages/Manager/CancellationRefundsClient.tsx` | The cancellation refund page; reuses `ManagerOrderCard` in refund mode                 |
-| `src/app/api/manager/orders/route.ts`                        | `GET` — every order with `order_refunded = FALSE`, behind `requireManager()`           |
-| `src/app/api/manager/orders/[orderId]/route.ts`              | `PATCH` — change one order's status, behind `requireManager()`                          |
-| `src/app/api/manager/orders/[orderId]/items/[itemId]/route.ts` | `PATCH` — change a pending order item's quantity; `DELETE` — remove the item or the whole order, behind `requireManager()` |
-| `src/app/api/manager/orders/[orderId]/cancel-request/route.ts` | `PATCH` — approve (with refund true/false) or reject the shopper's cancellation request |
-| `src/app/api/manager/cancellation-refunds/route.ts`          | `GET` — refund-marked orders, behind `requireManager()`                                  |
-| `src/app/api/manager/cancellation-refunds/[orderId]/route.ts` | `PATCH` — mark a manual UPI refund complete, behind `requireManager()`                  |
-| `src/app/api/user/orders/[orderId]/cancel/route.ts`          | `POST` — the shopper cancels a pending order directly, or asks to cancel an accepted one |
-| `src/utils/Order/orders.util.ts`                             | `loadStoreOrders(conn)` — the same loader as `loadUserOrders`, without the user filter  |
-| `src/utils/Order/orderStatusRules.util.ts`                    | Shared status-change rules read by the picker and the `PATCH` route                    |
-| `src/services/Notification.service.ts`                       | Writes in-app notifications for status changes and cancellation decisions      |
-| `src/i18n/messages/en.json`, `hi.json`                       | `manager.orders` copy; the card labels stay in `dashboard.orders`                       |
+| File                                                                        | Purpose                                                                                                                    |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `src/app/[locale]/manager/orders/page.tsx`                                  | Route shell and page metadata                                                                                              |
+| `src/app/(components)/Pages/Manager/ManagerOrdersClient.tsx`                | The list UI: page header, refresh, loading, error, empty state and one card per order                                      |
+| `src/app/(components)/Pages/Manager/CancellationRefundsClient.tsx`          | The cancellation refund page; reuses `ManagerOrderCard` in refund mode                                                     |
+| `src/app/api/manager/orders/route.ts`                                       | `GET` — every order with `order_refunded = FALSE`, behind `requireManager()`                                               |
+| `src/app/api/manager/orders/[orderId]/route.ts`                             | `PATCH` — change one order's status, behind `requireManager()`                                                             |
+| `src/app/api/manager/orders/[orderId]/items/[itemId]/route.ts`              | `PATCH` — change a pending order item's quantity; `DELETE` — remove the item or the whole order, behind `requireManager()` |
+| `src/app/api/manager/orders/[orderId]/items/[itemId]/extra-charge/route.ts` | `PATCH` — set a personalized line's one-time extra charge on a pending order, behind `requireManager()`                    |
+| `src/utils/Order/orderRecalculate.util.ts`                                  | Shared order totals recalculation and order lock/audit helpers used by the item routes and the extra-charge route          |
+| `src/app/api/manager/orders/[orderId]/cancel-request/route.ts`              | `PATCH` — approve (with refund true/false) or reject the shopper's cancellation request                                    |
+| `src/app/api/manager/cancellation-refunds/route.ts`                         | `GET` — refund-marked orders, behind `requireManager()`                                                                    |
+| `src/app/api/manager/cancellation-refunds/[orderId]/route.ts`               | `PATCH` — mark a manual UPI refund complete, behind `requireManager()`                                                     |
+| `src/app/api/user/orders/[orderId]/cancel/route.ts`                         | `POST` — the shopper cancels a pending order directly, or asks to cancel an accepted one                                   |
+| `src/utils/Order/orders.util.ts`                                            | `loadStoreOrders(conn)` — the same loader as `loadUserOrders`, without the user filter                                     |
+| `src/utils/Order/orderStatusRules.util.ts`                                  | Shared status-change rules read by the picker and the `PATCH` route                                                        |
+| `src/services/Notification.service.ts`                                      | Writes in-app notifications for status changes and cancellation decisions                                                  |
+| `src/i18n/messages/en.json`, `hi.json`                                      | `manager.orders` copy; the card labels stay in `dashboard.orders`                                                          |
 
 ## Access
 
@@ -78,10 +88,15 @@ a customer gets a redirect to sign in.
 - Ship-to name, full address and phone, taken from the order's shipping snapshot.
 - Order status (coloured text), payment status and total. The total is
   `grand_total_fee_included`, the amount the shopper pays.
-- The order lines: photo, product and version name, SKU, quantity, unit price and
+- The order lines: photo, product and version name, **Product ID** (the variant
+  SKU, labelled the same as the shopper order card), quantity, unit price and
   line total. A live product links to its product page; a deleted or switched-off
   one stays plain, shows a "Not available" badge and renders an `ImageOff` icon
-  in place of the photo (the same as the shopper order card).
+  in place of the photo (the same as the shopper order card). A line with saved
+  personalization shows the shared personalization card (text and/or date-time)
+  and its manager decision badge (`Pending`, `Accepted` or `Rejected`) below its
+  details. When `extra_charges > 0`, `+₹XX.XX` appears in green below the line
+  price on both the shopper and manager cards.
 - The status picture sits top-right as a watermark, the same as the shopper page.
 - Refresh button, loading state, error state with retry, and an empty state.
 - The search box matches only the shopper's name, email or phone. It uses the
@@ -126,17 +141,48 @@ tap it, enter a whole number from 1 to 9999, and save. A **Remove** button sits
 under the quantity. Both controls appear only while `order_status = 'pending'`.
 
 - `PATCH /api/manager/orders/[orderId]/items/[itemId]` with `{ quantity }`
-  updates `order_items.quantity` and `order_items.total`.
+  updates `order_items.quantity` and `order_items.total`. The line's
+  `extra_charges` stay fixed because the charge is one-time, never per piece.
 - `DELETE /api/manager/orders/[orderId]/items/[itemId]` removes that line and
   its `order_item_categories` rows.
-- Both calls lock the order row, refuse a non-pending order with 409
-  `ORDER_NOT_PENDING`, and recalculate the invoice summary:
-  `items_sub_total` is the sum of the remaining line totals,
-  `razorpay_fee = calculateRazorpayFee(items_sub_total)`,
-  `total_before_fee = items_sub_total + delivery_charges - discount`, and
-  `grand_total_fee_included = total_before_fee + razorpay_fee`. The stored
-  delivery charge and discount stay as they are. The updated summary is returned
-  so the card and its invoice popup change at once.
+- `PATCH /api/manager/orders/[orderId]/items/[itemId]/extra-charge` with
+  `{ extraCharge }` sets a personalized line's one-time charge (₹0 to ₹1,00,000,
+  at most 2 decimals; `0` removes it) and also sets `personalization_status`:
+  an amount above `0` marks the line `accepted`; `0` removes the charge and
+  returns it to `pending`. Only `pending` orders and lines with
+  `personalization_data` qualify: other orders answer 409 `ORDER_NOT_PENDING`
+  and non-personalized lines answer 409 `ITEM_NOT_PERSONALIZED`. Invalid values
+  return 400 validation details.
+- `PATCH /api/manager/orders/[orderId]/items/[itemId]/personalization-status`
+  with `{ status: "accepted" | "rejected" }` records the manager's decision on a
+  personalized line of a pending order. `accepted` keeps the line's current
+  extra charge (which may be 0). `rejected` resets `extra_charges` to `0` and
+  recalculates the order so a rejected personalization is never charged. It has
+  the same order/item guards as the extra-charge route.
+- All four item calls lock the order row, refuse a non-pending order with 409
+  `ORDER_NOT_PENDING`, and recalculate through the shared helper
+  `recalculateOrderTotals()` (`src/utils/Order/orderRecalculate.util.ts`):
+  `items_sub_total = SUM(oi.total)` (goods only),
+  `extra_charges = SUM(oi.extra_charges)`,
+  `total_before_fee = items_sub_total + delivery_charges - discount + extra_charges`,
+  `razorpay_fee = calculateRazorpayFee(total_before_fee)`, and
+  `grand_total_fee_included = total_before_fee + razorpay_fee`.
+  `delivery_charges` is the highest live variant delivery charge among the
+  remaining lines, and the stored discount stays as it is. The updated summary
+  (including `invoice.extraCharges`) is returned so the card and its invoice
+  popup change at once.
+- **Personalization decision UI:** on a personalized line of a pending order,
+  the personalization card carries three action buttons on the right: a tick,
+  a cross and a rupee icon (tick and cross sit to the left of the rupee icon).
+  The tick calls the status route with `accepted`; the cross calls it with
+  `rejected` (which also clears the extra charge and recalculates totals). The
+  current state is highlighted and shown as a badge on the card; the same badge
+  appears on the shopper order card and the read-only cancellation-refund card.
+  New order items start as `pending`. Entering an amount above `0` in the
+  rupee modal automatically accepts the personalization; entering `0` removes
+  the charge everywhere (green line, invoice popup row, PDF row, admin payments
+  row) and returns the status to `pending`. The action buttons are hidden on
+  non-pending orders, non-personalized lines and the cancellation-refund page.
 - Removing the last line deletes the whole order completely (`orders` and its
   cascaded rows); the endpoint answers `{ ok: true, orderDeleted: true }` and the
   card leaves the list.
@@ -218,6 +264,8 @@ The manager navbar link **Cancellation Refund** shows orders with
   `refunded`.
 - The card shows the refund amount as `orders.total_before_fee` (the Razorpay
   fee is not refunded) and the shopper's saved `users.upi_id` with a copy button.
+  Because `total_before_fee` includes `SUM(order_items.extra_charges)`, added
+  personalization extra charges are included in the refund automatically.
 - On both manager order pages, the invoice dialog has a **Show raw** button beside
   **Download invoice**. When a captured payment has `payments.raw_response`, the
   button toggles a pretty-printed JSON block below the buttons. Shopper order APIs

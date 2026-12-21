@@ -4,6 +4,8 @@
  * Shapes shared by `/api/user/cart` and the cart UI.
  */
 
+import type { PersonalizationData } from "./Order/Order.types";
+
 export type CartItemView = {
   variantId: string;
   sku: string;
@@ -20,6 +22,8 @@ export type CartItemView = {
   deliveryCharges: number;
   quantity: number;
   lineTotal: number;
+  /** Shopper's saved personalization for this line, or `null` when none. */
+  personalizationData: PersonalizationData | null;
   stock: number;
   /** Smallest order the variant allows (null = 1). */
   minOrderQty: number | null;

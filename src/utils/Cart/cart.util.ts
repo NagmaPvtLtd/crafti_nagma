@@ -6,6 +6,7 @@ import type {
   CartResponse,
   CartSummary,
 } from "../../types/Cart.types";
+import type { PersonalizationData } from "../../types/Order/Order.types";
 import { isDuplicateEntry } from "../Api/apiResponse.util";
 import { buildProductHref } from "../Product/productHref.util";
 import { MAX_CART_QUANTITY } from "./cartLimit.util";
@@ -14,6 +15,7 @@ import { getCurrentDateTime } from "../ValueFetcher/getDateTime.util";
 import { generateULID } from "../generateULID.util";
 import { effectiveStockSql } from "../Product/ProductStudio/productStudio.stock.util";
 import { availableUnits } from "./stockAvailability.util";
+import { normalizePersonalizationData } from "../Order/personalization.util";
 
 interface CartRow extends RowDataPacket {
   id: string;
@@ -28,6 +30,10 @@ export interface CartVariantRow extends RowDataPacket {
   min_order_qty: number | string | null;
   max_order_qty: number | string | null;
   status: "active" | "inactive";
+  personalization_enabled: number | boolean;
+  personalization_text_enabled: number | boolean;
+  personalization_date_enabled: number | boolean;
+  personalization_required: number | boolean;
 }
 
 export interface CartQuantityRow extends RowDataPacket {
@@ -42,6 +48,7 @@ interface CartItemRow extends RowDataPacket {
   variant_id: string;
   product_id: string;
   quantity: number | string;
+  personalization_data: unknown;
   sku: string;
   variant_name: string | null;
   product_name: string;
@@ -160,6 +167,7 @@ export async function loadCart(
     `SELECT ci.variant_id,
             v.product_id,
             ci.quantity,
+            ci.personalization_data,
             v.sku,
             v.name AS variant_name,
             v.price,
@@ -263,6 +271,7 @@ export async function loadCart(
       deliveryCharges: toNumber(row.delivery_charges) ?? 0,
       quantity,
       lineTotal: Number((price * quantity).toFixed(2)),
+      personalizationData: normalizePersonalizationData(row.personalization_data),
       stock,
       minOrderQty: toNumber(row.min_order_qty),
       maxOrderQty: toNumber(row.max_order_qty),
@@ -322,6 +331,7 @@ export type AddVariantResult =
  * @param {string} userId - The trusted session user id
  * @param {Object} variant - The already-validated variant row (`id`, order limits)
  * @param {number} quantity - Units to add (the caller validates stock/status first)
+ * @param {PersonalizationData | null} [personalizationData] - Validated personalization; replaces the existing line's value on re-add
  * @returns {Promise<AddVariantResult>} The cart id, or the failure to report
  *
  * @description The only place that writes `cart_items`. Both the cart API and
@@ -335,6 +345,7 @@ export async function addVariantToCart(
   userId: string,
   variant: Pick<CartVariantRow, "id" | "min_order_qty" | "max_order_qty">,
   quantity: number,
+  personalizationData: PersonalizationData | null = null,
 ): Promise<AddVariantResult> {
   const cartId = await resolveUserCart(conn, userId, true);
   if (!cartId) {
@@ -383,20 +394,33 @@ export async function addVariantToCart(
   }
 
   const now = getCurrentDateTime();
+  const personalizationJson = personalizationData
+    ? JSON.stringify(personalizationData)
+    : null;
 
   if (lineRows[0]) {
+    /* One line per variant: adding the same variant again bumps the quantity and
+       replaces the line's personalization with the newly validated value. */
     await conn.execute(
       `UPDATE cart_items
-          SET quantity = ?, updated_at = ?
+          SET quantity = ?, personalization_data = ?, updated_at = ?
         WHERE cart_id = ? AND variant_id = ?`,
-      [nextQuantity, now, cartId, variant.id],
+      [nextQuantity, personalizationJson, now, cartId, variant.id],
     );
   } else {
     await conn.execute(
       `INSERT INTO cart_items
-              (id, cart_id, variant_id, quantity, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [generateULID("cit"), cartId, variant.id, nextQuantity, now, now],
+              (id, cart_id, variant_id, quantity, personalization_data, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        generateULID("cit"),
+        cartId,
+        variant.id,
+        nextQuantity,
+        personalizationJson,
+        now,
+        now,
+      ],
     );
   }
 

@@ -618,6 +618,15 @@ function PaymentDetailDialog({
       value: payment.invoice.discount,
       decimals: 2,
     },
+    ...(payment.invoice.extraCharges > 0
+      ? [
+          {
+            label: t("invoiceExtraCharges"),
+            value: payment.invoice.extraCharges,
+            decimals: 2,
+          },
+        ]
+      : []),
     {
       label: t("invoiceRazorpayFee"),
       value: payment.invoice.razorpayFee,

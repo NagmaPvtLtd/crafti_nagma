@@ -75,6 +75,10 @@ const VARIANT_FIELD_KEYS: Record<string, string> = {
   processingTime: "fieldProcessing",
   deliveryCharges: "fieldDelivery",
   hideStock: "fieldHideStock",
+  personalizationEnabled: "fieldPersonalizationEnabled",
+  personalizationTextEnabled: "fieldPersonalizationText",
+  personalizationDateEnabled: "fieldPersonalizationDate",
+  personalizationRequired: "fieldPersonalizationRequired",
   minOrderQty: "fieldMinOrder",
   maxOrderQty: "fieldMaxOrder",
   length: "fieldLength",
@@ -124,6 +128,10 @@ type FormState = {
   deliveryCharges: string;
   /** Shown as out of stock on the storefront; the stock count stays as entered. */
   hideStock: boolean;
+  personalizationEnabled: boolean;
+  personalizationTextEnabled: boolean;
+  personalizationDateEnabled: boolean;
+  personalizationRequired: boolean;
   minOrderQty: string;
   maxOrderQty: string;
   status: "active" | "inactive";
@@ -236,6 +244,10 @@ export default function VariantDetailClient({
         processingTime: res.data.variant.processingTime,
         deliveryCharges: String(res.data.variant.deliveryCharges),
         hideStock: res.data.variant.hideStock,
+        personalizationEnabled: res.data.variant.personalizationEnabled,
+        personalizationTextEnabled: res.data.variant.personalizationTextEnabled,
+        personalizationDateEnabled: res.data.variant.personalizationDateEnabled,
+        personalizationRequired: res.data.variant.personalizationRequired,
         minOrderQty:
           res.data.variant.minOrderQty === null
             ? ""
@@ -310,6 +322,15 @@ export default function VariantDetailClient({
       return;
     }
 
+    if (
+      form.personalizationEnabled &&
+      !form.personalizationTextEnabled &&
+      !form.personalizationDateEnabled
+    ) {
+      setFormError(t("personalizationStyleError"));
+      return;
+    }
+
     setSaving(true);
     setFormError(null);
     try {
@@ -327,6 +348,13 @@ export default function VariantDetailClient({
           stock: Number(form.stock || 0),
           stockSourceIds: form.stockSourceIds,
           hideStock: form.hideStock,
+          personalizationEnabled: form.personalizationEnabled,
+          personalizationTextEnabled:
+            form.personalizationEnabled && form.personalizationTextEnabled,
+          personalizationDateEnabled:
+            form.personalizationEnabled && form.personalizationDateEnabled,
+          personalizationRequired:
+            form.personalizationEnabled && form.personalizationRequired,
           processingTime: form.processingTime.trim(),
           deliveryCharges: Number(form.deliveryCharges || 0),
           minOrderQty,
@@ -1038,6 +1066,130 @@ export default function VariantDetailClient({
                         />
                         {t("mainShowcase")}
                       </label>
+                    </div>
+
+                    <div className="rounded-2xl border border-stone-200 bg-white/80 p-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-stone-800">
+                            {t("personalization")}
+                          </p>
+                          <p className="mt-0.5 text-[11px] leading-relaxed text-stone-500">
+                            {t("personalizationHint")}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={form.personalizationEnabled}
+                          aria-label={t("personalization")}
+                          onClick={() => {
+                            const next = !form.personalizationEnabled;
+                            setForm((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    personalizationEnabled: next,
+                                    personalizationTextEnabled: next
+                                      ? prev.personalizationTextEnabled
+                                      : false,
+                                    personalizationDateEnabled: next
+                                      ? prev.personalizationDateEnabled
+                                      : false,
+                                    personalizationRequired: next
+                                      ? prev.personalizationRequired
+                                      : false,
+                                  }
+                                : prev,
+                            );
+                          }}
+                          className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                            form.personalizationEnabled
+                              ? "bg-rose-500"
+                              : "bg-stone-300"
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-sm transition-transform ${
+                              form.personalizationEnabled
+                                ? "translate-x-[18px]"
+                                : "translate-x-[3px]"
+                            }`}
+                          />
+                        </button>
+                      </div>
+
+                      {form.personalizationEnabled && (
+                        <div className="mt-3 space-y-3 border-t border-stone-100 pt-3">
+                          <div>
+                            <p className="text-[10px] font-semibold tracking-wider text-stone-500 uppercase">
+                              {t("personalizationStyles")}
+                            </p>
+                            <div className="mt-1.5 flex flex-wrap gap-2">
+                              <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-700">
+                                <input
+                                  type="checkbox"
+                                  checked={form.personalizationTextEnabled}
+                                  onChange={(e) =>
+                                    setField(
+                                      "personalizationTextEnabled",
+                                      e.target.checked,
+                                    )
+                                  }
+                                  className="h-3.5 w-3.5 cursor-pointer accent-rose-500"
+                                />
+                                {t("personalizationText")}
+                              </label>
+                              <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-700">
+                                <input
+                                  type="checkbox"
+                                  checked={form.personalizationDateEnabled}
+                                  onChange={(e) =>
+                                    setField(
+                                      "personalizationDateEnabled",
+                                      e.target.checked,
+                                    )
+                                  }
+                                  className="h-3.5 w-3.5 cursor-pointer accent-rose-500"
+                                />
+                                {t("personalizationDate")}
+                              </label>
+                            </div>
+                          </div>
+
+                          <div>
+                            <p className="text-[10px] font-semibold tracking-wider text-stone-500 uppercase">
+                              {t("personalizationRequired")}
+                            </p>
+                            <div className="mt-1.5 flex flex-wrap gap-2">
+                              <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-700">
+                                <input
+                                  type="radio"
+                                  name="personalizationRequired"
+                                  checked={form.personalizationRequired}
+                                  onChange={() =>
+                                    setField("personalizationRequired", true)
+                                  }
+                                  className="h-3.5 w-3.5 cursor-pointer accent-rose-500"
+                                />
+                                {t("personalizationYes")}
+                              </label>
+                              <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-700">
+                                <input
+                                  type="radio"
+                                  name="personalizationRequired"
+                                  checked={!form.personalizationRequired}
+                                  onChange={() =>
+                                    setField("personalizationRequired", false)
+                                  }
+                                  className="h-3.5 w-3.5 cursor-pointer accent-rose-500"
+                                />
+                                {t("personalizationNo")}
+                              </label>
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     {formError && (

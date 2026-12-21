@@ -50,6 +50,7 @@ interface PaymentListRow extends RowDataPacket {
   razorpay_fee: number | string;
   total_before_fee: number | string;
   grand_total_fee_included: number | string;
+  order_extra_charges: number | string;
   shipping_first_name: string;
   shipping_last_name: string | null;
   shipping_phone: string;
@@ -248,6 +249,9 @@ export async function GET(req: NextRequest) {
               o.razorpay_fee,
               o.total_before_fee,
               o.grand_total_fee_included,
+              (SELECT COALESCE(SUM(oi.extra_charges), 0)
+                 FROM order_items oi
+                WHERE oi.order_id = o.id) AS order_extra_charges,
               o.shipping_first_name,
               o.shipping_last_name,
               o.shipping_phone,
@@ -355,6 +359,7 @@ export async function GET(req: NextRequest) {
         itemsSubTotal: toNumber(row.items_sub_total) ?? 0,
         deliveryCharges: toNumber(row.delivery_charges) ?? 0,
         discount: toNumber(row.discount) ?? 0,
+        extraCharges: toNumber(row.order_extra_charges) ?? 0,
         razorpayFee: toNumber(row.razorpay_fee) ?? 0,
         totalBeforeFee: toNumber(row.total_before_fee) ?? 0,
         grandTotalFeeIncluded: toNumber(row.grand_total_fee_included) ?? 0,

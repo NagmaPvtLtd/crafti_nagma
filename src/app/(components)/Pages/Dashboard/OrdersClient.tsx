@@ -22,6 +22,7 @@ import {
 
 import ConfirmDialog from "../../utils/ConfirmDialog";
 import OrderInvoiceButton from "../../utils/OrderInvoiceButton";
+import OrderPersonalization from "../../utils/OrderPersonalization";
 import UpiIdModal from "../../utils/UpiIdModal";
 import CustomLoader from "../../CustomLoader";
 import PageWrapper from "../../utils/PageWrapper";
@@ -197,8 +198,20 @@ function OrderItemRow({
                 {t("qty", { count: item.quantity })} ×{" "}
                 {formatCurrency(item.price)}
               </p>
+              {item.extraCharges > 0 && (
+                <p className="text-[11px] font-semibold tabular-nums text-emerald-600">
+                  +{formatCurrency(item.extraCharges)}
+                </p>
+              )}
             </div>
           </div>
+
+          {item.personalizationData && (
+            <OrderPersonalization
+              data={item.personalizationData}
+              status={item.personalizationStatus}
+            />
+          )}
         </div>
       </div>
     </li>
@@ -237,8 +250,7 @@ function OrderCard({
   const payable = order.grandTotalFeeIncluded;
   const showPaymentLine =
     order.orderRefunded ||
-    (order.orderStatus !== "cancelled" &&
-      order.orderStatus !== "rejected") ||
+    (order.orderStatus !== "cancelled" && order.orderStatus !== "rejected") ||
     order.paymentStatus === "paid";
 
   const request = order.cancelRequest;
@@ -404,11 +416,8 @@ function OrderCard({
 
       if (code === "PAYMENT_IN_PROGRESS") {
         const rawMinutes = axios.isAxiosError(err)
-          ? (
-              err.response?.data as
-                | { retryAfterMinutes?: unknown }
-                | undefined
-            )?.retryAfterMinutes
+          ? (err.response?.data as { retryAfterMinutes?: unknown } | undefined)
+              ?.retryAfterMinutes
           : undefined;
         const minutesNumber = Number(rawMinutes);
         const minutes =
@@ -571,7 +580,8 @@ function OrderCard({
             {showPaymentLine && (
               <p className="flex flex-wrap items-center gap-2">
                 <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
-                  {order.orderRefunded ? t("refundStatus") : t("orderPayment")}:{" "}
+                  {order.orderRefunded ? t("refundStatus") : t("orderPayment")}
+                  :{" "}
                 </span>
                 {order.orderRefunded ? (
                   <span
@@ -645,7 +655,6 @@ function OrderCard({
               )}
             </p>
 
-
             {/* The invoice chip sits first; the cancel actions join it when
                 they apply. */}
             <div className="mt-4 flex flex-wrap items-center justify-start gap-2">
@@ -717,7 +726,11 @@ function OrderCard({
       {/* The pieces, exactly as they were bought. */}
       <ul className="divide-y divide-stone-100 border-t border-stone-100">
         {order.items.map((item) => (
-          <OrderItemRow key={item.id} item={item} orderStatus={order.orderStatus} />
+          <OrderItemRow
+            key={item.id}
+            item={item}
+            orderStatus={order.orderStatus}
+          />
         ))}
       </ul>
 

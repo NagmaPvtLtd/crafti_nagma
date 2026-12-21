@@ -364,7 +364,6 @@ export default function DeletionImpactDialog({
                     features: impact.catalog.features,
                     care: impact.catalog.careInstructions,
                     gifts: impact.catalog.gifts,
-                    personalizations: impact.catalog.personalizations,
                   })}
                 </p>
               </section>

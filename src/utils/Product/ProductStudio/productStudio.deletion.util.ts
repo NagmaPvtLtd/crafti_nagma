@@ -50,7 +50,6 @@ interface CatalogRow extends RowDataPacket {
   features: number | string;
   care_instructions: number | string;
   gifts: number | string;
-  personalizations: number | string;
 }
 
 interface ImageRow extends RowDataPacket {
@@ -370,9 +369,8 @@ export async function planProductDelete(
        (SELECT COUNT(*) FROM product_tag_mappings WHERE product_id = ?) AS tags,
        (SELECT COUNT(*) FROM product_features WHERE product_id = ?) AS features,
        (SELECT COUNT(*) FROM product_care_instructions WHERE product_id = ?) AS care_instructions,
-       (SELECT COUNT(*) FROM product_gift_included WHERE product_id = ?) AS gifts,
-       (SELECT COUNT(*) FROM product_personalizations WHERE product_id = ?) AS personalizations`,
-    [productId, productId, productId, productId, productId, productId],
+       (SELECT COUNT(*) FROM product_gift_included WHERE product_id = ?) AS gifts`,
+    [productId, productId, productId, productId, productId],
   );
   const catalogCounts = catalogRows[0];
 
@@ -425,7 +423,6 @@ export async function planProductDelete(
       features: Number(catalogCounts?.features ?? 0),
       careInstructions: Number(catalogCounts?.care_instructions ?? 0),
       gifts: Number(catalogCounts?.gifts ?? 0),
-      personalizations: Number(catalogCounts?.personalizations ?? 0),
     },
     totals: { ...totals, reviews: reviewCount },
     autoDisableVariantIds: [],
@@ -853,10 +850,6 @@ export async function applyProductDelete(
   await conn.query(`DELETE FROM product_gift_included WHERE product_id = ?`, [
     productId,
   ]);
-  await conn.query(
-    `DELETE FROM product_personalizations WHERE product_id = ?`,
-    [productId],
-  );
   await conn.query(
     `DELETE FROM product_option_values
       WHERE option_id IN (SELECT id FROM product_options WHERE product_id = ?)`,

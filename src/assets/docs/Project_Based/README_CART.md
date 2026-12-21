@@ -6,17 +6,19 @@ shopper puts in a cart is written to MySQL under their `users.id`, so it follows
 them across devices.
 
 Scope here: the cart only. Orders and payments live in `README_PAYMENTS.md`;
-per-item personalization and wishlist sync live outside this document.
+variant personalization is stored on cart lines (see below), and wishlist sync
+lives outside this document.
 
 ## Cart summary and Razorpay fee
 
 The cart summary shows Subtotal, Delivery charges, Razorpay fee (incl. GST) and
-Grand Total. `goodsTotal = subtotal + deliveryCharges`. The fee comes from
-`POST /api/user/checkout/razorpay-fee` with `{ subtotal }`, and the fee is 2% of
-the **goods subtotal** plus 18% GST on that fee. Grand Total is
-`goodsTotal + razorpayFee`. The quote is display-only; `POST /api/user/orders`
-recalculates the fee from the order lines. See `README_PAYMENTS.md` for the full
-money model.
+Grand Total. `goodsTotal = subtotal + deliveryCharges` is the pre-fee total. The
+fee comes from `POST /api/user/checkout/razorpay-fee` with
+`{ totalBeforeFee: goodsTotal }`, and the fee is 2% of that **pre-fee total**
+plus 18% GST on that fee. Grand Total is `goodsTotal + razorpayFee`. The quote
+is display-only; `POST /api/user/orders` recalculates the fee from the placed
+order totals (and the extras added later as manager extra charges). See
+`README_PAYMENTS.md` for the full money model.
 
 ## Tables (no migration of their own)
 
@@ -32,11 +34,15 @@ cart_items (id, cart_id, variant_id, quantity, personalization_data, …)
 - **`carts.session_id` is reserved and unused.** It exists for a possible guest
   cart before login, which this feature deliberately does not build. Do not read
   or write it from cart code.
-- `cart_items.personalization_data` is unused; checkout/personalization owns it.
+- `cart_items.personalization_data` stores the shopper's validated personalization
+  for that line as JSON `{ "text": string | null, "date": string | null }`
+  (`date` is ISO UTC), or `NULL` when none. `POST /api/user/cart/items` validates
+  it against the variant's current personalization settings before writing.
 - `uq_cart_variant (cart_id, variant_id)` means one line per variant; adding the
-  same variant again increments the line's `quantity`. Different variants of the
-  same base product are independent lines, so one product page can fill several
-  lines (e.g. Red / M and Red / L) and each keeps its own quantity.
+  same variant again increments the line's `quantity` **and replaces the line's
+  `personalization_data` with the newly submitted value**. Different variants of
+  the same base product are independent lines, so one product page can fill
+  several lines (e.g. Red / M and Red / L) and each keeps its own quantity.
 
 ## The login-first rule
 
@@ -86,13 +92,13 @@ instead of a 401, so storefront widgets that poll the cart never hit a bad
 request. Mutations (`POST` / `PATCH` / `DELETE`) stay 401 for guests. Responses
 are `Cache-Control: no-store`.
 
-| Endpoint                                  | Behaviour                                                                                                                             | Errors                                                                                                                                |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/user/cart`                      | Creates the active cart lazily; returns items + summary. A brand-new user gets an empty cart, never a 404. A guest gets the same empty cart with 200, not a 401. | 403, 500 (guest: none — 200 empty)                                                                                                     |
-| `POST /api/user/cart/items`               | Body `{ variantId, quantity? }`. Adds a new line or increments the existing one.                                                      | 400 validation, 400 `"Out of stock"`, 400 min/max order messages, 409 missing/inactive/hidden variant, 401, 500                       |
-| `PATCH /api/user/cart/items/[variantId]`  | Body `{ quantity }` 0–100. `0` deletes the line. Setting 1–100 is **not** stock-capped, but must respect the variant's min/max order. | 400 validation, 404 line not in cart, 409 missing/inactive/hidden variant, 400 `"Out of stock"`, 400 min/max order messages, 401, 500 |
-| `DELETE /api/user/cart/items/[variantId]` | Removes one line. Idempotent.                                                                                                         | 400 bad id, 401, 500                                                                                                                  |
-| `DELETE /api/user/cart`                   | Empties the cart, keeps the cart row. Idempotent.                                                                                     | 401, 500                                                                                                                              |
+| Endpoint                                  | Behaviour                                                                                                                                                        | Errors                                                                                                                                |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/user/cart`                      | Creates the active cart lazily; returns items + summary. A brand-new user gets an empty cart, never a 404. A guest gets the same empty cart with 200, not a 401. | 403, 500 (guest: none — 200 empty)                                                                                                    |
+| `POST /api/user/cart/items`               | Body `{ variantId, quantity? }`. Adds a new line or increments the existing one.                                                                                 | 400 validation, 400 `"Out of stock"`, 400 min/max order messages, 409 missing/inactive/hidden variant, 401, 500                       |
+| `PATCH /api/user/cart/items/[variantId]`  | Body `{ quantity }` 0–100. `0` deletes the line. Setting 1–100 is **not** stock-capped, but must respect the variant's min/max order.                            | 400 validation, 404 line not in cart, 409 missing/inactive/hidden variant, 400 `"Out of stock"`, 400 min/max order messages, 401, 500 |
+| `DELETE /api/user/cart/items/[variantId]` | Removes one line. Idempotent.                                                                                                                                    | 400 bad id, 401, 500                                                                                                                  |
+| `DELETE /api/user/cart`                   | Empties the cart, keeps the cart row. Idempotent.                                                                                                                | 401, 500                                                                                                                              |
 
 Every mutation returns the **whole** cart (`{ ok, items, summary }`), so the UI
 never needs a second fetch. Every mutation also bumps `carts.updated_at` through
@@ -188,8 +194,45 @@ window.dispatchEvent(new CustomEvent("cart:updated"));
 gets a 200 empty cart (quantity 0), which just hides the bubble — the `/cart`
 link itself stays.
 
+## Personalization on a cart line
+
+Personalization settings live on each variant (`product_variants`):
+`personalization_enabled`, `personalization_text_enabled`,
+`personalization_date_enabled` and `personalization_required`. The manager edits
+them at the end of the variant page. Enabled + `required` means at least one
+filled value (text or date) is required before add to cart; with both styles on,
+either one value or both is accepted.
+
+- **Product page:** an active variant with personalization on shows a
+  **Personalize your Product!** block directly above the Add to Cart row. The
+  modal offers text (max 500 characters, trimmed) and/or a date-time picker (any
+  date, browser-local pick, sent as ISO UTC). The draft is kept only in page
+  memory per variant and is lost on refresh; a green tick marks a saved draft.
+  Saving does not auto-submit Add to Cart.
+- **Required variants:** clicking Add to Cart with no saved draft opens the modal
+  automatically. The API (`POST /api/user/cart/items`) also validates every
+  payload and answers 400 `PERSONALIZATION_REQUIRED` or
+  `PERSONALIZATION_INVALID` when it is missing or does not satisfy the variant.
+  After a successful add, that variant's draft and tick clear.
+- **Collection card quick add:** a required-personalization variant redirects to
+  its product page (with the variant selected) instead of adding from the card.
+  Optional variants can still quick-add with no personalization.
+- **Wishlist move-to-cart:** required-personalization variants answer 400
+  `PERSONALIZATION_REQUIRED`; optional ones move with no personalization.
+- **Cart page:** each personalized line shows the saved personalization card
+  (text and/or formatted date-time) under the item details. Quantity edits keep
+  it unchanged. Subtotal stays goods only; extra charges are added later by the
+  manager on the order, never in the cart.
+- **Place order:** `POST /api/user/orders` re-validates every line against the
+  variant's current settings (409 `PERSONALIZATION_REQUIRED` /
+  `PERSONALIZATION_INVALID` if a manager changed the rules after add) and copies
+  the value into `order_items.personalization_data`. New order lines start with
+  `order_items.personalization_status = 'pending'`; the personalization card on
+  order cards shows the manager's decision (Pending, Accepted or Rejected), while
+  cart lines have no status badge yet. See `README_MANAGER_ORDERS.md`.
+
 ## Out of scope
 
-Guest carts (`session_id`), per-item personalization, and cart → wishlist sync.
+Guest carts (`session_id`) and cart → wishlist sync.
 Orders and payments are covered in `README_PAYMENTS.md`. Wishlist → cart is a
 one-way move in `POST /api/user/wishlist/[variantId]/move-to-cart`.

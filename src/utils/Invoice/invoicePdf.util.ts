@@ -30,6 +30,7 @@ const LOGO_PATH = path.join(process.cwd(), "public", "icons", "icon-192.png");
 const LOGO_SIZE = 36;
 
 const COLORS = {
+  black: rgb(0, 0, 0),
   dark: rgb(0.11, 0.098, 0.09),
   text: rgb(0.2, 0.184, 0.169),
   muted: rgb(0.45, 0.43, 0.41),
@@ -330,7 +331,7 @@ function drawInfoSection(
     drawText(page, label, x, y + 9, {
       font: bold,
       size: 7.5,
-      color: COLORS.muted,
+      color: COLORS.black,
     });
     y += 15;
 
@@ -366,9 +367,9 @@ function drawInfoSection(
   const shippedEntries: InfoEntry[] = [
     {
       text: ship.name,
-      font: bold,
+      font: regular,
       size: 10,
-      color: COLORS.dark,
+      color: COLORS.text,
       lineHeight: 13,
     },
     {
@@ -445,21 +446,26 @@ function drawInfoSection(
   drawText(page, "ORDER SUMMARY", sx, top + 9, {
     font: bold,
     size: 7.5,
-    color: COLORS.muted,
+    color: COLORS.black,
   });
   let sy = top + 15;
 
+  /* Old snapshots predate the extra-charges field, so treat a missing value as 0. */
+  const extraCharges = snapshot.money.extraCharges ?? 0;
   const summaryRows = [
     { label: "Subtotal", value: snapshot.money.itemsSubTotal },
     { label: "Delivery charges", value: snapshot.money.deliveryCharges },
     { label: "Discount", value: -snapshot.money.discount },
+    ...(extraCharges > 0
+      ? [{ label: "Extra charges (personalization)", value: extraCharges }]
+      : []),
     { label: "Razorpay fee (incl. GST)", value: snapshot.money.razorpayFee },
   ];
   for (const row of summaryRows) {
     drawText(page, row.label, sx, sy + 8, {
       font: regular,
       size: 7.5,
-      color: COLORS.muted,
+      color: COLORS.text,
     });
     drawText(page, formatMoney(row.value), sx + sw, sy + 8, {
       font: regular,
@@ -471,19 +477,19 @@ function drawInfoSection(
   }
 
   sy += 3;
-  drawLine(page, sx, sy, sx + sw, sy, COLORS.dark, 0.75);
+  drawLine(page, sx, sy, sx + sw, sy, COLORS.dark, 0.5);
   sy += 5;
 
   drawText(page, "Total paid", sx, sy + 10, {
-    font: bold,
+    font: regular,
     size: 9,
-    color: COLORS.dark,
+    color: COLORS.text,
   });
   const totalValue = formatMoney(snapshot.money.grandTotalFeeIncluded);
   drawText(page, totalValue, sx + sw, sy + 10, {
-    font: bold,
+    font: regular,
     size: 9,
-    color: COLORS.dark,
+    color: COLORS.text,
     align: "right",
   });
   sy += 16;
