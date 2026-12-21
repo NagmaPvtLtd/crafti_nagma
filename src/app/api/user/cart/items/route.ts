@@ -2,7 +2,11 @@ import { NextRequest } from "next/server";
 
 import { getPool } from "../../../../../lib/Database/main.db";
 import type { CartResponse } from "../../../../../types/Cart.types";
-import { invalidInput, noStore } from "../../../../../utils/Api/apiResponse.util";
+import {
+  apiError,
+  invalidInput,
+  noStore,
+} from "../../../../../utils/Api/apiResponse.util";
 import { requireAuth } from "../../../../../utils/Auth/Auth.requireRole.util";
 import {
   addVariantToCart,
@@ -12,6 +16,10 @@ import {
 } from "../../../../../utils/Cart/cart.util";
 import { availableUnits } from "../../../../../utils/Cart/stockAvailability.util";
 import { effectiveStockSql } from "../../../../../utils/Product/ProductStudio/productStudio.stock.util";
+import {
+  validatePersonalizationForVariant,
+  variantPersonalizationConfig,
+} from "../../../../../utils/Order/personalization.util";
 import { cartAddSchema } from "../../../../../utils/zod/cart/cart.zod";
 
 /* -------------------------------------------------------------------------- */
@@ -39,13 +47,15 @@ import { cartAddSchema } from "../../../../../utils/zod/cart/cart.zod";
  *
  * @body {string} variantId - `product_variants.id` to add (trimmed, 2–40 characters)
  * @body {number} [quantity] - Units to add (integer 1–100, default: 1)
+ * @body {Object} [personalization] - `{ text, date }` validated against the variant's
+ *        personalization settings; re-adding the same variant replaces the line's value
  *
  * @returns {Promise<NextResponse>} `no-store` JSON response with:
  *   - ok: always `true`
  *   - items: the whole cart after the write (`variantId`, `sku`, `productName`,
  *            `productCode`, `name`, `imageUrl`, `price`, `compareAtPrice`,
- *            `quantity`, `lineTotal`, `stock`, `minOrderQty`, `maxOrderQty`,
- *            `status`, `available`)
+ *            `quantity`, `lineTotal`, `personalizationData`, `stock`, `minOrderQty`,
+ *            `maxOrderQty`, `status`, `available`)
  *   - summary: `itemCount`, `quantity`, `subtotal` — available lines only
  *
  * @throws {400} Validation failed - malformed body or a `variantId` outside 2–40 chars
@@ -54,6 +64,8 @@ import { cartAddSchema } from "../../../../../utils/zod/cart/cart.zod";
  *               `min_order_qty`
  * @throws {400} `"You can order up to N of this piece at a time"` - the resulting line is above
  *               `max_order_qty`
+ * @throws {400} `PERSONALIZATION_REQUIRED` / `PERSONALIZATION_INVALID` - the personalization
+ *               payload is missing for a required variant or does not satisfy its settings
  * @throws {401} Unauthorized - No session, inactive account, or a session without a user id
  * @throws {409} The variant does not exist ("This variant is no longer available")
  * @throws {409} The variant is inactive or its stock is hidden ("This variant is not available
@@ -98,6 +110,16 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const parsed = cartAddSchema.safeParse(body);
   if (!parsed.success) {
+    const personalizationIssue = parsed.error.issues.find(
+      (issue) => issue.path[0] === "personalization",
+    );
+    if (personalizationIssue) {
+      return apiError(
+        400,
+        "PERSONALIZATION_INVALID",
+        personalizationIssue.message,
+      );
+    }
     return invalidInput(parsed.error.flatten().fieldErrors);
   }
 
@@ -111,7 +133,9 @@ export async function POST(req: NextRequest) {
 
     const [variantRows] = await conn.query<CartVariantRow[]>(
       `SELECT v.id, ${effectiveStockSql("v")} AS stock,
-              v.hide_stock, v.min_order_qty, v.max_order_qty, v.status
+              v.hide_stock, v.min_order_qty, v.max_order_qty, v.status,
+              v.personalization_enabled, v.personalization_text_enabled,
+              v.personalization_date_enabled, v.personalization_required
          FROM product_variants v
         WHERE v.id = ?
         LIMIT 1`,
@@ -149,7 +173,22 @@ export async function POST(req: NextRequest) {
       return noStore({ error: "Out of stock" }, { status: 400 });
     }
 
-    const added = await addVariantToCart(conn, userId, variant, quantity);
+    const personalization = validatePersonalizationForVariant(
+      parsed.data.personalization ?? null,
+      variantPersonalizationConfig(variant),
+    );
+    if (!personalization.ok) {
+      await conn.rollback();
+      return apiError(400, personalization.code, personalization.error);
+    }
+
+    const added = await addVariantToCart(
+      conn,
+      userId,
+      variant,
+      quantity,
+      personalization.value,
+    );
     if (!added.ok) {
       await conn.rollback();
       return noStore(

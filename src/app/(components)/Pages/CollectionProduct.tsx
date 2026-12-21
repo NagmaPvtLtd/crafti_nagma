@@ -1,8 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
+import { createPortal } from "react-dom";
 import { useLocale, useTranslations } from "next-intl";
 import axios from "axios";
 import useEmblaCarousel, {
@@ -11,6 +19,7 @@ import useEmblaCarousel, {
 import {
   AlertCircle,
   ArrowLeft,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -22,7 +31,9 @@ import {
   Plus,
   Share2,
   ShoppingBag,
+  Palette,
   Star,
+  X,
 } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -51,14 +62,17 @@ import {
   addToWishlist,
   removeFromWishlist,
 } from "../../../utils/Wishlist/wishlistStore";
+import { PERSONALIZATION_TEXT_MAX } from "../../../utils/Order/personalization.util";
 import type {
   CollectionOption,
+  CollectionPersonalization,
   CollectionProductDetail,
   CollectionProductImage,
   CollectionProductResponse,
   CollectionVariant,
   CollectionVariantRef,
 } from "../../../types/Collection.types";
+import type { PersonalizationData } from "../../../types/Order/Order.types";
 import { Link, usePathname, useRouter } from "../../../i18n/routing";
 
 /** Renders a currency amount with only the `.XX` part at half size. */
@@ -428,6 +442,25 @@ function GallerySquare({
   );
 }
 
+/** Used when a variant carries no personalization settings (old cached payloads). */
+const NO_PERSONALIZATION: CollectionPersonalization = {
+  enabled: false,
+  textEnabled: false,
+  dateEnabled: false,
+  required: false,
+};
+
+/** `datetime-local` value in the shopper's local time for a saved ISO date-time. */
+function toLocalDateTimeInput(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
+    date.getDate(),
+  )}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 /* -------------------------------------------------------------------------- */
 /*  /collections/[category]/[subcategory]/[product code]?variant=[sku]        */
 /*  One variant per request: the URL's SKU picks what the server sends, so a  */
@@ -469,6 +502,16 @@ export default function CollectionProduct({
   const [quantity, setQuantity] = useState(1);
   const [adding, setAdding] = useState(false);
   const [wishlistBusy, setWishlistBusy] = useState(false);
+  /** In-memory personalization drafts per variant id — lost on refresh by design. */
+  const [personalizationDrafts, setPersonalizationDrafts] = useState<
+    Record<string, PersonalizationData | null>
+  >({});
+  const [personalizationOpen, setPersonalizationOpen] = useState(false);
+  const [personalizationText, setPersonalizationText] = useState("");
+  const [personalizationDate, setPersonalizationDate] = useState("");
+  const [personalizationError, setPersonalizationError] = useState<
+    string | null
+  >(null);
 
   /** Saved ids for this tab; `unknown` keeps every heart locked until they land. */
   const { status: wishlistStatus, isSaved } = useWishlist();
@@ -601,6 +644,19 @@ export default function CollectionProduct({
       }
     })();
   }, [router, searchParams, t]);
+
+  /* Escape closes the personalization dialog, like the other popups. */
+  useEffect(() => {
+    if (!personalizationOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setPersonalizationOpen(false);
+        setPersonalizationError(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [personalizationOpen]);
 
   const options = product?.options ?? [];
 
@@ -994,6 +1050,8 @@ export default function CollectionProduct({
 
     if (chosen.id === variant?.id) return;
 
+    setPersonalizationOpen(false);
+    setPersonalizationError(null);
     setSwitching(true);
     setActiveSku(chosen.sku);
     replaceVariantPath(
@@ -1062,19 +1120,110 @@ ${whatsappProductUrl}`;
     });
   }
 
+  const personalizationConfig = variant?.personalization ?? NO_PERSONALIZATION;
+  const personalizationAvailable = Boolean(
+    variant && variant.status === "active" && personalizationConfig.enabled,
+  );
+  const personalizationDraft = variant
+    ? (personalizationDrafts[variant.id] ?? null)
+    : null;
+  const hasPersonalizationDraft = Boolean(
+    personalizationDraft &&
+    (personalizationDraft.text || personalizationDraft.date),
+  );
+
+  function openPersonalizationModal() {
+    if (!variant) return;
+    const config = variant.personalization ?? NO_PERSONALIZATION;
+    const saved = personalizationDrafts[variant.id] ?? null;
+    setPersonalizationText(config.textEnabled ? (saved?.text ?? "") : "");
+    setPersonalizationDate(
+      config.dateEnabled ? toLocalDateTimeInput(saved?.date) : "",
+    );
+    setPersonalizationError(null);
+    setPersonalizationOpen(true);
+  }
+
+  function closePersonalizationModal() {
+    setPersonalizationOpen(false);
+    setPersonalizationError(null);
+  }
+
+  function savePersonalization() {
+    if (!variant) return;
+    const text = personalizationConfig.textEnabled
+      ? personalizationText.trim()
+      : "";
+    const rawDate = personalizationConfig.dateEnabled
+      ? personalizationDate
+      : "";
+
+    if (text.length > PERSONALIZATION_TEXT_MAX) {
+      setPersonalizationError(t("personalizeTextTooLong"));
+      return;
+    }
+
+    let dateIso: string | null = null;
+    if (rawDate) {
+      const parsed = new Date(rawDate);
+      if (Number.isNaN(parsed.getTime())) {
+        setPersonalizationError(t("personalizeInvalidDate"));
+        return;
+      }
+      dateIso = parsed.toISOString();
+    }
+
+    const next: PersonalizationData | null =
+      text || dateIso ? { text: text || null, date: dateIso } : null;
+
+    if (personalizationConfig.required && !next) {
+      setPersonalizationError(t("personalizeRequiredError"));
+      return;
+    }
+
+    setPersonalizationDrafts((prev) => {
+      const copy = { ...prev };
+      if (next) copy[variant.id] = next;
+      else delete copy[variant.id];
+      return copy;
+    });
+    setPersonalizationOpen(false);
+    setPersonalizationError(null);
+  }
+
   /**
    * Login-first add. A guest gets a 401 from the proxy-backed API; the item is
-   * remembered in the URL and added the moment they return signed in.
+   * remembered in the URL and added the moment they return signed in. When the
+   * variant requires personalization, Add to Cart opens the customization
+   * modal first and the server rejects any add without a valid value.
    */
   async function addToCart() {
     if (!variant || variant.status !== "active" || soldOut || adding) return;
+
+    const currentVariant = variant;
+    const config = currentVariant.personalization ?? NO_PERSONALIZATION;
+    const draft = personalizationDrafts[currentVariant.id] ?? null;
+
+    if (config.enabled && config.required && !draft) {
+      openPersonalizationModal();
+      return;
+    }
 
     setAdding(true);
 
     try {
       await axios.post("/api/user/cart/items", {
-        variantId: variant.id,
+        variantId: currentVariant.id,
         quantity: effectiveQuantity,
+        ...(config.enabled && draft ? { personalization: draft } : {}),
+      });
+
+      /* The draft was used for this add; the next add asks for a new one. */
+      setPersonalizationDrafts((prev) => {
+        if (!(currentVariant.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[currentVariant.id];
+        return next;
       });
       window.dispatchEvent(new CustomEvent("cart:updated"));
 
@@ -1085,13 +1234,25 @@ ${whatsappProductUrl}`;
       });
     } catch (err) {
       const status = axios.isAxiosError(err) ? err.response?.status : null;
+      const code = axios.isAxiosError(err)
+        ? (err.response?.data as { code?: string } | undefined)?.code
+        : undefined;
+
+      if (
+        code === "PERSONALIZATION_REQUIRED" ||
+        code === "PERSONALIZATION_INVALID"
+      ) {
+        openPersonalizationModal();
+        toast.error(getApiErrorMessage(err, t("couldNotAdd")));
+        return;
+      }
 
       if (status === 401) {
         /* Sign in, then land back here with the item still queued. */
         const next = new URLSearchParams(searchParams.toString());
         next.delete("addCart");
         next.delete("qty");
-        next.set("addCart", variant.id);
+        next.set("addCart", currentVariant.id);
         next.set("qty", String(effectiveQuantity));
         const back = `${pathname}?${next.toString()}`;
 
@@ -1533,6 +1694,34 @@ ${whatsappProductUrl}`;
                 <div ref={detailsFillerRef} className="mt-4 flex-1" />
 
                 <div ref={buyRowRef} className="border-t border-stone-100 pt-4">
+                  {personalizationAvailable && variant && (
+                    <button
+                      type="button"
+                      onClick={openPersonalizationModal}
+                      className="mb-3 flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50/60 px-3 py-2.5 text-left transition-colors hover:border-rose-300 hover:bg-rose-50"
+                    >
+                      <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-stone-800">
+                        <Palette
+                          className="h-4 w-4 shrink-0 text-rose-500"
+                          aria-hidden
+                        />
+                        <span className="truncate">
+                          {t("personalizeTitle")}
+                        </span>
+                        {personalizationConfig.required && (
+                          <span className="shrink-0 rounded-full border border-rose-200 bg-white px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-rose-600 uppercase">
+                            {t("personalizeRequired")}
+                          </span>
+                        )}
+                      </span>
+                      {hasPersonalizationDraft && (
+                        <Check
+                          className="h-4 w-4 shrink-0 text-emerald-600"
+                          aria-label={t("personalizeDone")}
+                        />
+                      )}
+                    </button>
+                  )}
                   {/* Narrow: heart (or stepper) and WhatsApp share one line,
                       the buy button runs full width underneath. From md up,
                       where there is a real second column: stepper | buy |
@@ -1804,6 +1993,144 @@ composer, all swapped together when the shopper picks another piece. */}
           }}
           title={product?.name}
         />
+
+        {personalizationOpen &&
+          variant &&
+          personalizationAvailable &&
+          typeof document !== "undefined" &&
+          createPortal(
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="personalization-modal-title"
+              className="fixed inset-0 z-80 flex items-center justify-center bg-white/80 p-4"
+              onMouseDown={(event) => {
+                if (event.target === event.currentTarget) {
+                  closePersonalizationModal();
+                }
+              }}
+            >
+              <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl shadow-stone-900/20 ring-1 ring-stone-200 sm:p-6">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2
+                      id="personalization-modal-title"
+                      className="flex flex-wrap items-center gap-2 text-base font-semibold text-stone-900"
+                    >
+                      {t("personalizeTitle")}
+                      {personalizationConfig.required && (
+                        <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-rose-600 uppercase">
+                          {t("personalizeRequired")}
+                        </span>
+                      )}
+                    </h2>
+                    <p className="mt-1 text-xs leading-relaxed text-stone-500">
+                      {personalizationConfig.required
+                        ? t("personalizeRequiredIntro")
+                        : t("personalizeIntro")}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={closePersonalizationModal}
+                    aria-label={t("personalizeCancel")}
+                    className="shrink-0 cursor-pointer rounded-full p-1.5 text-stone-400 transition-colors hover:bg-stone-100 hover:text-stone-700"
+                  >
+                    <X className="h-4 w-4" aria-hidden />
+                  </button>
+                </div>
+
+                <div className="mt-4 space-y-3">
+                  {personalizationConfig.textEnabled && (
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor="personalization-text"
+                          className="text-xs font-semibold text-stone-700"
+                        >
+                          {t("personalizeTextLabel")}
+                        </label>
+                        <span className="text-[10px] tabular-nums text-stone-400">
+                          {personalizationText.length}/
+                          {PERSONALIZATION_TEXT_MAX}
+                        </span>
+                      </div>
+                      <textarea
+                        id="personalization-text"
+                        rows={4}
+                        maxLength={PERSONALIZATION_TEXT_MAX}
+                        value={personalizationText}
+                        onChange={(event) => {
+                          setPersonalizationText(event.target.value);
+                          if (personalizationError) {
+                            setPersonalizationError(null);
+                          }
+                        }}
+                        placeholder={t("personalizeTextPlaceholder")}
+                        className="mt-1.5 w-full resize-y rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm text-stone-900 transition-colors placeholder:text-stone-400 focus:border-rose-300 focus:ring-2 focus:ring-rose-100 focus:outline-none"
+                      />
+                    </div>
+                  )}
+
+                  {personalizationConfig.dateEnabled && (
+                    <div>
+                      <label
+                        htmlFor="personalization-date"
+                        className="text-xs font-semibold text-stone-700"
+                      >
+                        {t("personalizeDateLabel")}
+                      </label>
+                      <input
+                        id="personalization-date"
+                        type="datetime-local"
+                        value={personalizationDate}
+                        onChange={(event) => {
+                          setPersonalizationDate(event.target.value);
+                          if (personalizationError) {
+                            setPersonalizationError(null);
+                          }
+                        }}
+                        className="mt-1.5 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm text-stone-900 transition-colors focus:border-rose-300 focus:ring-2 focus:ring-rose-100 focus:outline-none"
+                      />
+                    </div>
+                  )}
+
+                  <p className="rounded-xl border border-dashed border-stone-200 bg-stone-50/70 px-3 py-2 text-[11px] leading-relaxed text-stone-500">
+                    {t("personalizeNote")}
+                  </p>
+
+                  {personalizationError && (
+                    <p className="flex items-start gap-1.5 text-xs text-rose-600">
+                      <AlertCircle
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                        aria-hidden
+                      />
+                      <span>{personalizationError}</span>
+                    </p>
+                  )}
+                </div>
+
+                <div className="mt-5 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={closePersonalizationModal}
+                    className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-2 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50"
+                  >
+                    {t("personalizeCancel")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={savePersonalization}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600"
+                  >
+                    <Check className="h-3.5 w-3.5" aria-hidden />
+                    {t("personalizeSave")}
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )}
       </div>
     </PageWrapper>
   );

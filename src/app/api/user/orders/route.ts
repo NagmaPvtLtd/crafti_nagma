@@ -4,7 +4,10 @@ import { getPool } from "../../../../lib/Database/main.db";
 import { auditLog } from "../../../../services/AuditLog.service";
 import { notificationService } from "../../../../services/Notification.service";
 import { setting } from "../../../../services/Setting.service";
-import type { PlaceOrderResponse } from "../../../../types/Order/Order.types";
+import type {
+  PersonalizationData,
+  PlaceOrderResponse,
+} from "../../../../types/Order/Order.types";
 import { apiError, noStore } from "../../../../utils/Api/apiResponse.util";
 import { requireAuth } from "../../../../utils/Auth/Auth.requireRole.util";
 import { resolveUserCart, touchCart } from "../../../../utils/Cart/cart.util";
@@ -12,6 +15,10 @@ import { availableUnits } from "../../../../utils/Cart/stockAvailability.util";
 import { toNumber } from "../../../../utils/Formator/toNumber.util";
 import { generateULID } from "../../../../utils/generateULID.util";
 import { calculateRazorpayFee } from "../../../../utils/Order/orderInvoice.util";
+import {
+  validatePersonalizationForVariant,
+  variantPersonalizationConfig,
+} from "../../../../utils/Order/personalization.util";
 import { snapshotOrderItemCategories } from "../../../../utils/Order/orderSnapshot.util";
 import { loadUserOrders } from "../../../../utils/Order/orders.util";
 import { effectiveStockSql } from "../../../../utils/Product/ProductStudio/productStudio.stock.util";
@@ -42,9 +49,12 @@ import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.u
  *              line, and the cart is emptied once the order is committed.
  *              Stock is not a ceiling (the maker reviews every order before
  *              payment), so placement does not change `product_variants.stock`.
- *              The Razorpay fee is 2% of `items_sub_total` plus 18% GST, stored
- *              on `orders.razorpay_fee`; `grand_total_fee_included` is the
- *              amount the shopper pays. After commit it writes an audit row and
+ *              Each line's saved personalization is validated against its
+ *              variant's current settings and copied into `order_items.personalization_data`.
+ *              `total_before_fee` is `items_sub_total + delivery_charges - discount`
+ *              (extra charges start at 0), and the Razorpay fee is 2% of
+ *              `total_before_fee` plus 18% GST, stored on `orders.razorpay_fee`;
+ *              `grand_total_fee_included` is the amount the shopper pays. After commit it writes an audit row and
  *              counts every `pending` order, then creates an `order_placed`
  *              in-app notification for the manager role (manager, admin and
  *              super_admin) saying how many pending orders the store has; both
@@ -63,6 +73,8 @@ import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.u
  * @throws {400} `CART_EMPTY` - The user has no cart, or no buyable line in it
  * @throws {409} `PROFILE_INCOMPLETE` - A checkout profile field is still empty; `missing` lists them
  * @throws {409} `CART_UNAVAILABLE` - A line's variant is inactive or out of stock
+ * @throws {409} `PERSONALIZATION_REQUIRED` / `PERSONALIZATION_INVALID` - A line's saved
+ *               personalization no longer satisfies its variant's settings
  * @throws {500} Database failure while reading the profile, cart or order tables
  *
  * @description Workflow:
@@ -75,10 +87,11 @@ import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.u
  *   7. Begin the transaction
  *   8. Lock and read the cart lines joined to `product_variants` and `products`
  *   9. Answer 409 `CART_UNAVAILABLE` when a line's variant is inactive, hidden or out of stock
+ *   9b. Validate every line's personalization against its variant settings; an invalid line returns 409
  *   10. Sum the line totals into `items_sub_total`, take the highest variant delivery charge, and set `total_before_fee = items_sub_total + delivery_charges - discount`
- *   11. Store `razorpay_fee` as 2% of `items_sub_total` plus 18% GST and `grand_total_fee_included = total_before_fee + razorpay_fee`
+ *   11. Store `razorpay_fee` as 2% of `total_before_fee` plus 18% GST and `grand_total_fee_included = total_before_fee + razorpay_fee`
  *   12. Insert the `orders` row (`pending` / `pending`, shipping columns from the profile)
- *   13. Insert one `order_items` row per line with the price, name and SKU snapshot
+ *   13. Insert one `order_items` row per line with the price, name, SKU and personalization snapshot
  *   14. Copy each product's categories with `snapshotOrderItemCategories()`
  *   15. Delete the cart lines and bump `carts.updated_at` with `touchCart()`
  *   16. Commit
@@ -161,6 +174,7 @@ export async function POST() {
     const [lineRows] = await conn.query<OrderLineRow[]>(
       `SELECT ci.variant_id,
               ci.quantity,
+              ci.personalization_data,
               v.product_id,
               v.sku,
               v.name AS variant_name,
@@ -168,6 +182,10 @@ export async function POST() {
               ${effectiveStockSql("v")} AS stock,
               v.hide_stock,
               v.status,
+              v.personalization_enabled,
+              v.personalization_text_enabled,
+              v.personalization_date_enabled,
+              v.personalization_required,
               p.name AS product_name,
               v.delivery_charges AS variant_delivery_charges
          FROM cart_items ci
@@ -205,18 +223,40 @@ export async function POST() {
       );
     }
 
+    /* Personalization must still satisfy the variant's current settings when
+       the order is placed (the manager may have changed them after add-to-cart). */
+    const resolvedLines: {
+      row: OrderLineRow;
+      personalizationData: PersonalizationData | null;
+    }[] = [];
+    for (const row of lineRows) {
+      const result = validatePersonalizationForVariant(
+        row.personalization_data,
+        variantPersonalizationConfig(row),
+      );
+      if (!result.ok) {
+        await conn.rollback();
+        return apiError(
+          409,
+          result.code,
+          `${row.product_name}: ${result.error}. Update the item in your cart and try again.`,
+        );
+      }
+      resolvedLines.push({ row, personalizationData: result.value });
+    }
+
     const orderId = generateULID("ord");
     const orderNumber = generateULID({ prefix: "ORD", monotonic: true });
     const now = getCurrentDateTime();
 
     let itemsSubTotal = 0;
-    const snapshots = lineRows.map((row) => {
+    const snapshots = resolvedLines.map(({ row, personalizationData }) => {
       const price = toNumber(row.price) ?? 0;
       const quantity = Number(row.quantity ?? 0);
       const lineTotal = Number((price * quantity).toFixed(2));
       itemsSubTotal += lineTotal;
 
-      return { row, price, quantity, lineTotal };
+      return { row, price, quantity, lineTotal, personalizationData };
     });
 
     /* One delivery charge per order: the highest one among the ordered
@@ -232,9 +272,9 @@ export async function POST() {
       (itemsSubTotal + deliveryCharges - discount).toFixed(2),
     );
 
-    /* The gateway fee is 2% of the goods subtotal plus 18% GST on that fee.
-       Using items_sub_total keeps the fee out of its own base. */
-    const razorpayFee = calculateRazorpayFee(itemsSubTotal);
+    /* The gateway fee is 2% of the pre-fee total plus 18% GST on that fee.
+       Using total_before_fee keeps the fee out of its own base. */
+    const razorpayFee = calculateRazorpayFee(totalBeforeFee);
     const grandTotalFeeIncluded = Number(
       (totalBeforeFee + razorpayFee).toFixed(2),
     );
@@ -273,14 +313,15 @@ export async function POST() {
       ],
     );
 
-    for (const { row, price, quantity, lineTotal } of snapshots) {
+    for (const { row, price, quantity, lineTotal, personalizationData } of snapshots) {
       const orderItemId = generateULID("oit");
 
       await conn.query(
         `INSERT INTO order_items
                 (id, order_id, product_id, variant_id,
-                 product_name, variant_name, sku, price, quantity, total, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                 product_name, variant_name, sku, price, quantity, total,
+                 personalization_data, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           orderItemId,
           orderId,
@@ -292,6 +333,7 @@ export async function POST() {
           price,
           quantity,
           lineTotal,
+          personalizationData ? JSON.stringify(personalizationData) : null,
           now,
         ],
       );
@@ -403,6 +445,11 @@ interface OrderLineRow extends RowDataPacket {
   stock: number | string;
   hide_stock: number | boolean;
   status: "active" | "inactive";
+  personalization_data: unknown;
+  personalization_enabled: number | boolean;
+  personalization_text_enabled: number | boolean;
+  personalization_date_enabled: number | boolean;
+  personalization_required: number | boolean;
   variant_delivery_charges: number | string | null;
 }
 
@@ -425,21 +472,23 @@ interface OrderLineRow extends RowDataPacket {
  *              variant's first photo to the product's first photo, and the whole
  *              response is `no-store` because it is per-shopper history. Each
  *              `invoice` block carries the stored money breakdown:
- *              `totalBeforeFee` is `itemsSubTotal + deliveryCharges - discount`
- *              before the fee, and the shopper pays `grandTotalFeeIncluded`.
+ *              `totalBeforeFee` is `itemsSubTotal + deliveryCharges - discount + extraCharges`
+ *              before the fee, the Razorpay fee is calculated on that pre-fee total,
+ *              and the shopper pays `grandTotalFeeIncluded`. Each item also carries
+ *              `personalizationData` and `extraCharges`.
  *
  * @returns {Promise<NextResponse>} `no-store` JSON response with:
  *   - ok: always `true`
  *   - orders: newest first; each has `id`, `orderNumber`, `placedAt`,
  *             `orderStatus`, `paymentStatus`, `itemsSubTotal`, `totalBeforeFee`,
  *             `grandTotalFeeIncluded`, `invoice` (`itemsSubTotal`,
- *             `deliveryCharges`, `discount`, `razorpayFee`, `totalBeforeFee`,
- *             `grandTotalFeeIncluded`), `itemCount`,
+ *             `deliveryCharges`, `discount`, `extraCharges`, `razorpayFee`,
+ *             `totalBeforeFee`, `grandTotalFeeIncluded`), `itemCount`,
  *             `quantity`, `shipping`, `cancelRequest` (newest
  *             `order_cancel_requests` row as `{ id, status, reason,
  *             requestedAt, decidedAt }`, or `null`) and `items` (`productName`,
  *             `variantName`, `sku`, `imageUrl`, `price`, `quantity`, `total`,
- *             `state`, `reason`)
+ *             `extraCharges`, `personalizationData`, `state`, `reason`)
  *
  * @throws {401} Unauthorized - No session, inactive account, or no session id
  * @throws {500} `SERVER_ERROR` - Database failure while reading the order tables

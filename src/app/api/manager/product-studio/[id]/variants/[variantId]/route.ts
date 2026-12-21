@@ -87,6 +87,10 @@ interface VariantRow extends RowDataPacket {
   /** `1` when this variant draws its stock from other variants. */
   stock_synced: number | boolean;
   hide_stock: number | boolean;
+  personalization_enabled: number | boolean;
+  personalization_text_enabled: number | boolean;
+  personalization_date_enabled: number | boolean;
+  personalization_required: number | boolean;
   min_order_qty: number | string | null;
   max_order_qty: number | string | null;
   weight: number | string | null;
@@ -176,6 +180,8 @@ async function loadVariant(
             ${hasStockSyncSql("v")} AS stock_synced,
             v.weight,
             v.hide_stock, v.min_order_qty, v.max_order_qty,
+            v.personalization_enabled, v.personalization_text_enabled,
+            v.personalization_date_enabled, v.personalization_required,
             v.length, v.width, v.height, v.dimension_unit,
             v.status, v.is_featured, v.main_showcase, v.orders_count,
             v.created_at, v.updated_at
@@ -705,6 +711,14 @@ export async function GET(
         deliveryCharges: Number(variant.delivery_charges ?? 0),
         stock: Number(variant.stock ?? 0),
         hideStock: Boolean(variant.hide_stock),
+        personalizationEnabled: Boolean(variant.personalization_enabled),
+        personalizationTextEnabled: Boolean(
+          variant.personalization_text_enabled,
+        ),
+        personalizationDateEnabled: Boolean(
+          variant.personalization_date_enabled,
+        ),
+        personalizationRequired: Boolean(variant.personalization_required),
         processingTime: variant.processing_time ?? "",
         minOrderQty:
           variant.min_order_qty === null ? null : Number(variant.min_order_qty),
@@ -1170,6 +1184,10 @@ export async function PUT(
                 delivery_charges = ?,
                 stock = ?,
                 hide_stock = ?,
+                personalization_enabled = ?,
+                personalization_text_enabled = ?,
+                personalization_date_enabled = ?,
+                personalization_required = ?,
                 processing_time = ?,
                 min_order_qty = ?,
                 max_order_qty = ?,
@@ -1195,6 +1213,10 @@ export async function PUT(
              variant form can never overwrite it with the derived total. */
           stockSyncedNext ? Number(variant.own_stock ?? 0) : data.stock,
           data.hideStock ? 1 : 0,
+          data.personalizationEnabled ? 1 : 0,
+          data.personalizationEnabled && data.personalizationTextEnabled ? 1 : 0,
+          data.personalizationEnabled && data.personalizationDateEnabled ? 1 : 0,
+          data.personalizationEnabled && data.personalizationRequired ? 1 : 0,
           data.processingTime || null,
           data.minOrderQty ?? null,
           data.maxOrderQty ?? null,

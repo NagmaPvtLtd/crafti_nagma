@@ -58,6 +58,7 @@ interface InvoiceItemRow extends RowDataPacket {
   price: number | string;
   quantity: number | string;
   total: number | string;
+  extra_charges: number | string;
 }
 
 /**
@@ -139,11 +140,19 @@ export async function buildOrderInvoiceSnapshot(
   const payment = paymentRows[0];
 
   const [itemRows] = await pool.query<InvoiceItemRow[]>(
-    `SELECT product_name, variant_name, sku, price, quantity, total
+    `SELECT product_name, variant_name, sku, price, quantity, total, extra_charges
        FROM order_items
       WHERE order_id = ?
       ORDER BY created_at ASC, id ASC`,
     [orderId],
+  );
+
+  /* The invoice prints a single money row for personalization extra charges;
+     the per-line personalization text itself stays out of the PDF. */
+  const extraCharges = Number(
+    itemRows
+      .reduce((sum, row) => sum + (toNumber(row.extra_charges) ?? 0), 0)
+      .toFixed(2),
   );
 
   const buyerName =
@@ -193,6 +202,7 @@ export async function buildOrderInvoiceSnapshot(
       itemsSubTotal: toNumber(order.items_sub_total) ?? 0,
       deliveryCharges: toNumber(order.delivery_charges) ?? 0,
       discount: toNumber(order.discount) ?? 0,
+      extraCharges,
       razorpayFee: toNumber(order.razorpay_fee) ?? 0,
       totalBeforeFee: toNumber(order.total_before_fee) ?? 0,
       grandTotalFeeIncluded: toNumber(order.grand_total_fee_included) ?? 0,

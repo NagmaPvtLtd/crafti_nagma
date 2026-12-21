@@ -152,6 +152,15 @@ export function InvoiceDialog({
     { label: t("invoiceSubtotal"), value: invoice.itemsSubTotal, decimals: 2 },
     { label: t("invoiceDelivery"), value: invoice.deliveryCharges, decimals: 2 },
     { label: t("invoiceDiscount"), value: invoice.discount, decimals: 2 },
+    ...(invoice.extraCharges > 0
+      ? [
+          {
+            label: t("invoiceExtraCharges"),
+            value: invoice.extraCharges,
+            decimals: 2,
+          },
+        ]
+      : []),
     { label: t("invoiceRazorpayFee"), value: invoice.razorpayFee, decimals: 2 },
   ];
   const grandTotal = invoice.grandTotalFeeIncluded;

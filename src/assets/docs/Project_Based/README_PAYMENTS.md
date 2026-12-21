@@ -6,41 +6,46 @@ rules live in `README_MANAGER_ORDERS.md`.
 
 ## Money model (keep in sync)
 
-- Order lines sum into `orders.items_sub_total` (goods only).
+- Order lines sum into `orders.items_sub_total` (goods only: `price × quantity`).
+- Each `order_items.extra_charges` is a one-time personalization extra charge on
+  that line (never multiplied by quantity; default `0.00`).
 - Delivery is charged once per order: the highest variant delivery charge in the
   cart. `orders.discount` is currently `0`.
-- `orders.total_before_fee = items_sub_total + delivery_charges - discount`. This
-  is the goods total **before** the Razorpay fee.
-- `orders.razorpay_fee = calculateRazorpayFee(items_sub_total)`: **2% of the goods
-  subtotal plus 18% GST on that fee**, rounded to 2 decimals.
-- The fee is never calculated on `total_before_fee` or on an amount that already
-  includes the fee. That would create a recursive base.
+- `orders.total_before_fee = items_sub_total + delivery_charges - discount + SUM(order_items.extra_charges)`.
+  This is the order total **before** the Razorpay fee.
+- `orders.razorpay_fee = calculateRazorpayFee(total_before_fee)`: **2% of the
+  pre-fee order total plus 18% GST on that fee**, rounded to 2 decimals. This
+  base is the same for order placement, manager item edits, the extra-charge
+  endpoint and the cart fee quote.
+- The fee is never calculated on `grand_total_fee_included` or on an amount that
+  already includes the fee. That would create a recursive base.
 - `orders.grand_total_fee_included = total_before_fee + razorpay_fee`. This is
   what the shopper pays, the amount sent to Razorpay in paise and stored in
   `payments.amount`.
 - Order cards on `/dashboard/orders` and `/manager/orders` show
   `grand_total_fee_included` as **Total amount**.
 - The shared order invoice popup (shopper and manager pages) lists Subtotal,
-  Delivery, Discount, Razorpay fee (incl. GST), then **Total** with
-  `grand_total_fee_included`. The fee row stays visible.
+  Delivery, Discount, **Extra Charges (Personalization)** (only when the order's
+  total extra charges are greater than 0), Razorpay fee (incl. GST), then
+  **Total** with `grand_total_fee_included`. The fee row stays visible.
 
 ### Cart fee quote
 
 `POST /api/user/checkout/razorpay-fee` is display-only and requires a signed-in
 user.
 
-- Body: `{ subtotal }` (goods subtotal only).
-- Response: `{ ok: true, subtotal, razorpay_fee }`.
-- The cart adds delivery to the goods total and then adds the quoted fee to show
-  its Grand Total.
-- `POST /api/user/orders` recalculates the fee from the order lines when the
-  order is placed, so a changed client value never changes what is stored.
+- Body: `{ totalBeforeFee }` (goods subtotal + delivery charges).
+- Response: `{ ok: true, totalBeforeFee, razorpay_fee }`.
+- The cart sends `goodsTotal = subtotal + deliveryCharges`, receives the fee on
+  that pre-fee total, and adds it to show its Grand Total.
+- `POST /api/user/orders` recalculates the fee from the placed order totals when
+  the order is placed, so a changed client value never changes what is stored.
 
 ## Payment flow
 
 | API | Behaviour |
 | --- | --- |
-| `POST /api/user/orders` | Places the active cart as an order after the profile gate. Stores `items_sub_total`, `delivery_charges`, `discount`, `razorpay_fee` (on `items_sub_total`), `total_before_fee` and `grand_total_fee_included`; order and payment statuses start as `pending`. |
+| `POST /api/user/orders` | Places the active cart as an order after the profile gate. Stores `items_sub_total`, `delivery_charges`, `discount`, `razorpay_fee` (on `total_before_fee`), `total_before_fee`, `grand_total_fee_included` and each line's `personalization_data` (validated against the variant's current settings); extra charges start at 0. Order and payment statuses start as `pending`. |
 | `GET /api/user/orders` | Shopper's orders, newest first, with items, shipping, cancellation request and `invoice` block. |
 | `GET /api/manager/orders` | Every order for staff, same shape, behind `requireManager()`. |
 | `POST /api/user/orders/[orderId]/pay` | Requires an `accepted`, unpaid order. Takes the 5-minute lock, creates a Razorpay order for `grand_total_fee_included`, and stores one `payments` row as `created`. |
@@ -116,9 +121,12 @@ PDF layout:
   invoice date.
 - Three-column info band: "SHIPPED / BILLED TO", "PAYMENT DETAILS" and
   "ORDER SUMMARY". The summary lists subtotal, delivery charges, discount,
-  Razorpay fee (incl. GST) and bold "Total paid".
+  "Extra charges (personalization)" (only when the total is greater than 0),
+  Razorpay fee (incl. GST) and bold "Total paid". Old snapshots without the
+  field are treated as 0.
 - Item table: version name as the title with "Product ID: <sku>" below it,
-  wrapped to fit the column.
+  wrapped to fit the column. Personalization text and date are not printed in
+  the PDF; only the money row shows extra charges.
 - Footer: "Thank you for supporting handmade crafts.",
   `www.craftinagma.com | +91 82991 33912`, and the page number.
 - Dates are stored in UTC as plain `YYYY-MM-DD HH:MM:SS` text; the PDF reads
@@ -145,12 +153,15 @@ new jobs use the current layout. `InvoiceCompany.whatsapp` falls back to
   - `capturedAmount` sums `payments.amount` where status is `captured` or
     `refunded`.
   - `refundedAmount` sums `orders.total_before_fee` for refunded rows (the
-    Razorpay fee is excluded).
+    Razorpay fee is excluded; personalization extra charges are included because
+    they are part of `total_before_fee`).
   - `netEarned = capturedAmount - refundedAmount`.
   - It also returns pending (`created`/`authorized`) and failed counts.
 - Each payment row joins the order, buyer (`users` row with shipping fallback),
   payment/order statuses, Razorpay ids, method, refund/failure data, invoice
-  breakdown, shipping snapshot and order line items.
+  breakdown (including `extraCharges`, summed from `order_items.extra_charges`),
+  shipping snapshot and order line items. The invoice dialog shows the extra
+  charges row only when the total is greater than 0.
 - Payment cards show amount, status, order number, paid date, buyer name and
   contact, Razorpay payment and order ids, method, order payment status and order
   status. **View invoice** opens the full detail dialog.

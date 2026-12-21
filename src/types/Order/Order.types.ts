@@ -28,6 +28,17 @@ export type PaymentStatus = "pending" | "paid" | "failed" | "refunded";
  */
 export type OrderItemState = "available" | "unavailable" | "deleted";
 
+/** Manager decision on one line's personalization. */
+export type PersonalizationStatus = "pending" | "accepted" | "rejected";
+
+/** What the shopper personalized on one line. */
+export type PersonalizationData = {
+  /** Free text, trimmed, or `null` when not requested. */
+  text: string | null;
+  /** ISO date-time, or `null` when not requested. */
+  date: string | null;
+};
+
 /** One ordered line, live where possible and snapshot otherwise. */
 export type OrderItemView = {
   id: string;
@@ -51,6 +62,12 @@ export type OrderItemView = {
   quantity: number;
   /** `price × quantity`, from the order snapshot. */
   total: number;
+  /** One-time extra charge for this line, in rupees. */
+  extraCharges: number;
+  /** Shopper's personalization snapshot, or `null` when none. */
+  personalizationData: PersonalizationData | null;
+  /** Manager decision on the personalization; `pending` for non-personalized lines. */
+  personalizationStatus: PersonalizationStatus;
   state: OrderItemState;
   /** Shopper-facing reason when `state` is not `available`. */
   reason: string | null;
@@ -92,15 +109,17 @@ export type OrderShipping = {
 /**
  * The money breakdown of an order.
  *
- * `itemsSubTotal` is goods only. `totalBeforeFee` is
- * `itemsSubTotal + deliveryCharges - discount`. `razorpayFee` is charged on
- * `itemsSubTotal`, GST included. `grandTotalFeeIncluded` is what the shopper
- * pays.
+ * `itemsSubTotal` is goods only. `extraCharges` is the sum of each line's
+ * one-time personalization extra charge. `totalBeforeFee` is
+ * `itemsSubTotal + deliveryCharges - discount + extraCharges`. `razorpayFee`
+ * is charged on `totalBeforeFee`, GST included. `grandTotalFeeIncluded` is what
+ * the shopper pays.
  */
 export type OrderInvoice = {
   itemsSubTotal: number;
   deliveryCharges: number;
   discount: number;
+  extraCharges: number;
   razorpayFee: number;
   totalBeforeFee: number;
   grandTotalFeeIncluded: number;
@@ -150,9 +169,9 @@ export type OrdersResponse = {
 /** `POST /api/user/checkout/razorpay-fee` — the fee shown in the cart summary. */
 export type RazorpayFeeResponse = {
   ok: true;
-  /** Goods subtotal that was sent, rounded to 2 decimals. */
-  subtotal: number;
-  /** 2% of `itemsSubTotal` plus 18% GST on that fee. */
+  /** Pre-fee total that was sent, rounded to 2 decimals. */
+  totalBeforeFee: number;
+  /** 2% of `totalBeforeFee` plus 18% GST on that fee. */
   razorpay_fee: number;
 };
 

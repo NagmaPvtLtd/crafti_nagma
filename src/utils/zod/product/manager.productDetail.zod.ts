@@ -233,6 +233,15 @@ export const variantUpdateSchema = z
      */
     hideStock: z.boolean().default(false),
 
+    /** Lets shoppers personalize this variant before adding it to the cart. */
+    personalizationEnabled: z.boolean().default(false),
+    /** Text input style (up to 500 characters). */
+    personalizationTextEnabled: z.boolean().default(false),
+    /** Date and time picker style. */
+    personalizationDateEnabled: z.boolean().default(false),
+    /** At least one personalization value must be filled before add to cart. */
+    personalizationRequired: z.boolean().default(false),
+
     /** Smallest order the shopper may place. Empty means 1. */
     minOrderQty: z.coerce
       .number()
@@ -282,6 +291,23 @@ export const variantUpdateSchema = z
     {
       message: "Maximum order must be at least the minimum order",
       path: ["maxOrderQty"],
+    },
+  )
+  .refine(
+    (value) =>
+      !value.personalizationEnabled ||
+      value.personalizationTextEnabled ||
+      value.personalizationDateEnabled,
+    {
+      message: "Pick at least one personalization style",
+      path: ["personalizationTextEnabled"],
+    },
+  )
+  .refine(
+    (value) => !value.personalizationRequired || value.personalizationEnabled,
+    {
+      message: "Turn on personalization before making it required",
+      path: ["personalizationRequired"],
     },
   );
 
@@ -525,6 +551,14 @@ export interface VariantDetail {
   stock: number;
   /** The real count is kept; the storefront reads this flag as "out of stock". */
   hideStock: boolean;
+  /** Lets shoppers personalize this variant before adding it to the cart. */
+  personalizationEnabled: boolean;
+  /** Text personalization input is offered. */
+  personalizationTextEnabled: boolean;
+  /** Date and time personalization input is offered. */
+  personalizationDateEnabled: boolean;
+  /** Personalization is mandatory before add to cart. */
+  personalizationRequired: boolean;
   /** This variant's own processing time (empty until synced from the base). */
   processingTime: string;
   minOrderQty: number | null;

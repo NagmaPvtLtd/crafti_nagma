@@ -25,7 +25,7 @@ export function getContactLinks(
     prefix && !digits.startsWith(prefix) ? `${prefix}${digits}` : digits;
   const display =
     normalized.length === 12 && normalized.startsWith("91")
-      ? `+91 ${normalized.slice(2, 7)} ${normalized.slice(7)}`
+      ? `+91 ${normalized.slice(2)}`
       : `+${normalized}`;
 
   return {
@@ -65,9 +65,7 @@ export default function ContactModal({
   const links = getContactLinks(phone, countryCode);
   if (!links) return null;
 
-  const title = contactName
-    ? t("title", { name: contactName })
-    : t("options");
+  const title = contactName ? t("title", { name: contactName }) : t("options");
 
   return createPortal(
     <div

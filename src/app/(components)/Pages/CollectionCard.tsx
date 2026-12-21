@@ -18,6 +18,7 @@ import type {
 } from "../../../types/Collection.types";
 import { formatCurrency } from "../../../utils/Formator/formatCurrency.util";
 import { formatRating } from "../../../utils/Review/formatRating.util";
+import { getVariantPath } from "../../../utils/Url/url.util";
 import getApiErrorMessage from "../../../utils/Auth/Auth.axiosErrorHelper.util";
 import { showAddedToCartToast } from "../utils/AddedToCartToast";
 import HoverSlideGallery from "../utils/HoverSlideGallery";
@@ -159,6 +160,21 @@ export default function CollectionCard({
       const variant = res.data.variant;
       if (!variant || variant.status !== "active" || variant.stock <= 0) {
         toast.error(t("notAvailableRightNow"));
+        return;
+      }
+
+      /* Required personalization needs the product page's inputs, so quick-add
+         sends the shopper there with this variant already selected. */
+      if (variant.personalization?.enabled && variant.personalization?.required) {
+        toast(t("personalizeOnPage"));
+        router.push(
+          getVariantPath(
+            product.category?.slug ?? "all",
+            product.subcategory?.slug ?? "all",
+            product.slug,
+            variant.sku,
+          ),
+        );
         return;
       }
 

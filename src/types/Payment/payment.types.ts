@@ -77,6 +77,8 @@ export type AdminPaymentRow = {
     itemsSubTotal: number;
     deliveryCharges: number;
     discount: number;
+    /** Sum of each line's one-time personalization extra charge. */
+    extraCharges: number;
     razorpayFee: number;
     totalBeforeFee: number;
     grandTotalFeeIncluded: number;

@@ -127,16 +127,50 @@ Rules enforced in the APIs:
 Every variant snapshots its own copy of the base product's presentational data.
 Three of those fields are set on the variant page (`/manager/product-studio/products/[product_id]/variants/[variant_id]`):
 
-| Field                   | Column                           | Behaviour                                                                                                                                                                                                                                                                                                                    |
-| ----------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Show as out of stock    | `hide_stock`                     | Storefront reads the variant as **0 stock** (badge "Out of stock", cart refuses it, collection cards ignore it in `totalStock`). The real `stock` number is never changed, so unticking restores it instantly.                                                                                                               |
-| Processing time         | `processing_time`                | Copied from `products.processing_time` when variants are generated; the variant page has a **Sync** button plus its own input. The product page shows the variant's value, falling back to the product's.                                                                                                                    |
-| Minimum / maximum order | `min_order_qty`, `max_order_qty` | Optional, both 1–100 (`MAX_CART_QUANTITY`). Blank minimum = 1; blank maximum = no limit other than the shared 100-piece cart ceiling. Max must be ≥ min (zod `refine`). The product page and cart steppers start at the minimum and stop at the maximum; the cart API enforces the same bounds. Stock never caps a quantity. |
-| Sync stock              | `product_variant_stock_syncs`    | The variant's count becomes the total of the variants picked in the dialog, recalculated on every read. Its own `stock` is kept as the fallback and the link rows are the only state. See [Synced stock](#synced-stock).                                                                                                     |
+| Field                   | Column                                                                                                                | Behaviour                                                                                                                                                                                                                                                                                                                    |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Show as out of stock    | `hide_stock`                                                                                                          | Storefront reads the variant as **0 stock** (badge "Out of stock", cart refuses it, collection cards ignore it in `totalStock`). The real `stock` number is never changed, so unticking restores it instantly.                                                                                                               |
+| Processing time         | `processing_time`                                                                                                     | Copied from `products.processing_time` when variants are generated; the variant page has a **Sync** button plus its own input. The product page shows the variant's value, falling back to the product's.                                                                                                                    |
+| Minimum / maximum order | `min_order_qty`, `max_order_qty`                                                                                      | Optional, both 1–100 (`MAX_CART_QUANTITY`). Blank minimum = 1; blank maximum = no limit other than the shared 100-piece cart ceiling. Max must be ≥ min (zod `refine`). The product page and cart steppers start at the minimum and stop at the maximum; the cart API enforces the same bounds. Stock never caps a quantity. |
+| Sync stock              | `product_variant_stock_syncs`                                                                                         | The variant's count becomes the total of the variants picked in the dialog, recalculated on every read. Its own `stock` is kept as the fallback and the link rows are the only state. See [Synced stock](#synced-stock).                                                                                                     |
+| Personalization         | `personalization_enabled`, `personalization_text_enabled`, `personalization_date_enabled`, `personalization_required` | Off by default. Turning it on offers Text (500 characters) and/or Date-time inputs on the public product page, with Required Yes/No. Required means at least one filled value is needed before add to cart. See [Variant personalization](#variant-personalization).                                                         |
 
 - `hideStock` defaults to `false` on every existing and newly generated variant.
 - The product overview list shows a small **Hidden** chip on variants whose stock
   is hidden, so the manager can see the state without opening each one.
+
+### Variant personalization
+
+- The variant edit page has a **Personalization** section at the end of the form:
+  an enable switch; when on, **Text** and **Date** style checkboxes (both can be
+  ticked) and a **Required** Yes/No choice. Saving with the switch on and no style
+  ticked is refused on the client and by the zod schema; disabling clears the
+  other three flags in the API save.
+- Text is capped at 500 characters. Date is a date-time picker with any date
+  allowed; the browser's local pick is sent as an ISO UTC string. The stored JSON
+  shape is `{ "text": string | null, "date": string | null }`.
+- On the public product page, an active variant with personalization on shows a
+  **Personalize your Product!** block with a Palette icon directly above the
+  Add to Cart row. A green tick appears when a valid draft is saved. Drafts live
+  in page memory per variant and are lost on refresh; a successful add clears
+  that variant's draft.
+- Required variants open the modal automatically from Add to Cart, and the cart
+  API rejects missing/invalid payloads (`PERSONALIZATION_REQUIRED` /
+  `PERSONALIZATION_INVALID`). When both styles are enabled and required, at least
+  one filled value is enough. Saving the modal does not auto-submit Add to Cart.
+- Collection-card quick add redirects required-personalization variants to the
+  product page instead of adding them directly. Wishlist move-to-cart refuses
+  required variants.
+- Personalized order lines start with `order_items.personalization_status =
+'pending'`. On pending order cards the manager accepts or rejects them with
+  the tick/cross buttons; a positive extra charge accepts automatically and `0`
+  returns the line to pending. The badge shows on shopper, manager and refund
+  cards. See `README_MANAGER_ORDERS.md`.
+- The old per-product `product_personalizations` table is unused and is dropped by
+  `20261221162140974_drop_product_personalizations.sql`; the deletion-impact
+  catalog no longer counts personalizations. Cart, order, extra-charge and
+  invoice behaviour is in `README_CART.md`, `README_MANAGER_ORDERS.md` and
+  `README_PAYMENTS.md`.
 
 ## Stock lives on the version
 
@@ -267,13 +301,13 @@ colourways, so its count is whatever RED + BLUE can still ship.
   links: storefront URLs are built from the code, and the public product page
   resolves by code, slug or id.
 - **The prefix is born once and never moves.** `buildProductCode` draws four
-  random distinct letters from the name *at creation* and stores them inside the
+  random distinct letters from the name _at creation_ and stores them inside the
   code; `productCodePrefix(code)` (not the name) is what every variant SKU and
   later regeneration reads, so renaming a product keeps its SKUs — and the codes
   customers already quoted on WhatsApp — intact. See
   `src/utils/Formator/productIdentity.util.ts`:
   `product → PREFIX-P{YY}00-{last 4 of id}`, `variant → PREFIX-P{YY}{NN}-{last 4
-  of id}-{VALUES}`. A hand-typed short code falls back to `PRD`.
+of id}-{VALUES}`. A hand-typed short code falls back to `PRD`.
 - `is_featured` puts the product in the featured picks at the top of the
   **collections page** (`/collections`) — the home page shows no products at all;
   `main_showcase` makes it the thumbnail shown for its category.
