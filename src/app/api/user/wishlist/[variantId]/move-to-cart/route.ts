@@ -10,6 +10,7 @@ import { MAX_CART_QUANTITY } from "../../../../../../utils/Cart/cartLimit.util";
 import { effectiveStockSql } from "../../../../../../utils/Product/ProductStudio/productStudio.stock.util";
 import { getCurrentDateTime } from "../../../../../../utils/ValueFetcher/getDateTime.util";
 import { loadWishlist } from "../../../../../../utils/Wishlist/wishlist.util";
+import { variantPersonalizationConfig } from "../../../../../../utils/Order/personalization.util";
 
 type VariantRouteContext = {
   params: Promise<{ variantId: string }>;
@@ -22,6 +23,10 @@ interface MoveRow extends RowDataPacket {
   hide_stock: number | boolean;
   min_order_qty: number | string | null;
   max_order_qty: number | string | null;
+  personalization_enabled: number | boolean;
+  personalization_text_enabled: number | boolean;
+  personalization_date_enabled: number | boolean;
+  personalization_required: number | boolean;
   variant_status: "active" | "inactive";
   product_status: "active" | "inactive";
   moved_to_cart_at: string | null;
@@ -126,6 +131,10 @@ export async function POST(_req: NextRequest, context: VariantRouteContext) {
               v.hide_stock,
               v.min_order_qty,
               v.max_order_qty,
+              v.personalization_enabled,
+              v.personalization_text_enabled,
+              v.personalization_date_enabled,
+              v.personalization_required,
               v.status AS variant_status,
               p.status AS product_status
          FROM wishlist_items wi
@@ -162,6 +171,18 @@ export async function POST(_req: NextRequest, context: VariantRouteContext) {
     if (units <= 0) {
       await conn.rollback();
       return apiError(409, "OUT_OF_STOCK", "Out of stock");
+    }
+
+    /* Wishlist has no personalization inputs, so a required-personalization
+       variant must be opened on its product page first. */
+    const personalization = variantPersonalizationConfig(row);
+    if (personalization.enabled && personalization.required) {
+      await conn.rollback();
+      return apiError(
+        400,
+        "PERSONALIZATION_REQUIRED",
+        "Personalize this item on its product page before adding it to your cart",
+      );
     }
 
     /* The card already says "in your cart" and offers no move button, so a second

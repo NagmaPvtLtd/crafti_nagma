@@ -15,17 +15,19 @@ import { loadStoreOrders } from "../../../../utils/Order/orders.util";
  *              name and photo, and a deleted or switched-off one falls back to
  *              the snapshot stored on the order. Each order carries the same
  *              `invoice` block: `totalBeforeFee` is `itemsSubTotal +
- *              deliveryCharges - discount`, `razorpayFee` is charged on
- *              `itemsSubTotal`, and the payable amount is
- *              `grandTotalFeeIncluded`.
+ *              deliveryCharges - discount + extraCharges`, `extraCharges` is
+ *              the sum of each line's one-time personalization charge,
+ *              `razorpayFee` is charged on `totalBeforeFee`, and the payable
+ *              amount is `grandTotalFeeIncluded`. Items carry
+ *              `personalizationData` and `extraCharges`.
  *
  * @returns {Promise<NextResponse>} `no-store` JSON response with:
  *   - ok: always `true`
  *   - orders: newest first; each has `id`, `orderNumber`, `placedAt`,
  *             `orderStatus`, `paymentStatus`, `itemsSubTotal`, `totalBeforeFee`,
  *             `grandTotalFeeIncluded`, `invoice` (`itemsSubTotal`,
- *             `deliveryCharges`, `discount`, `razorpayFee`, `totalBeforeFee`,
- *             `grandTotalFeeIncluded`), `itemCount`,
+ *             `deliveryCharges`, `discount`, `extraCharges`, `razorpayFee`,
+ *             `totalBeforeFee`, `grandTotalFeeIncluded`), `itemCount`,
  *             `quantity`, `shipping`, `cancelRequest` (the newest
  *             `order_cancel_requests` row, `null` when the shopper never asked)
  *             and `items`

@@ -48,7 +48,6 @@ export interface ImpactCatalog {
   features: number;
   careInstructions: number;
   gifts: number;
-  personalizations: number;
 }
 
 export interface DeletionImpactTotals {

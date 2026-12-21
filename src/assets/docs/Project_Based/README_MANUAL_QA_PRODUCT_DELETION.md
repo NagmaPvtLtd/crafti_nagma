@@ -51,7 +51,7 @@ Create these in the manager UI. Write down every id; the SQL checks below need t
 - Options: Colour = Red, Blue; Size = S, M.
 - Generate four variants.
 - Activate at least two variants with a name, short description, description and a photo.
-- Add a category, a tag, a feature and a care instruction. (Gift/personalization tables exist, but there is no manager UI for them; the delete code still removes any seeded rows.)
+- Add a category, a tag, a feature and a care instruction. (Gift notes have no manager UI; the delete code still removes any seeded rows. The old `product_personalizations` table was dropped by migration `20261221162140974_drop_product_personalizations.sql` and is no longer counted in the delete preview.)
 - Add an approved review to one variant; include a photo if the review UI supports uploads.
 - Add one variant to a customer cart and wishlist.
 

@@ -14,6 +14,7 @@ import { isCompleteVariant } from "./ProductStudio/productStudio.variant.util";
 import { loadSyncedStockByVariant } from "./ProductStudio/productStudio.stock.util";
 import { productWishlistCount } from "../Wishlist/wishlist.util";
 import { fetchVariantReviewSummary } from "../Review/review.util";
+import { variantPersonalizationConfig } from "../Order/personalization.util";
 import type { ProductSeo } from "../Seo/collectionSeo.util";
 import type {
   CollectionCategoryRef,
@@ -84,6 +85,10 @@ interface VariantRow extends RowDataPacket {
   dimension_unit: "cm" | "in" | null;
   status: "active" | "inactive";
   is_featured: number | boolean;
+  personalization_enabled: number | boolean;
+  personalization_text_enabled: number | boolean;
+  personalization_date_enabled: number | boolean;
+  personalization_required: number | boolean;
 }
 
 interface FeatureRow extends RowDataPacket {
@@ -462,7 +467,9 @@ async function loadProductDetailUncached(
                 v.price, v.compare_at_price,                 v.delivery_charges,
                 v.stock, v.hide_stock, v.weight,
                 v.length, v.width, v.height, v.dimension_unit,
-                v.status, v.is_featured
+                v.status, v.is_featured,
+                v.personalization_enabled, v.personalization_text_enabled,
+                v.personalization_date_enabled, v.personalization_required
            FROM product_variants v
           WHERE v.id = ?
           LIMIT 1`,
@@ -566,6 +573,7 @@ async function loadProductDetailUncached(
             average: variantReviews.average,
             count: variantReviews.count,
           },
+          personalization: variantPersonalizationConfig(full),
         };
       }
     }

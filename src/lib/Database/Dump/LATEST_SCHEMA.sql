@@ -179,6 +179,10 @@ CREATE TABLE product_variants (
     delivery_charges DECIMAL(10, 2) NOT NULL DEFAULT 0,
     stock INT NOT NULL DEFAULT 0,
     hide_stock BOOLEAN NOT NULL DEFAULT FALSE,
+    personalization_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    personalization_text_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    personalization_date_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    personalization_required BOOLEAN NOT NULL DEFAULT FALSE,
     min_order_qty INT DEFAULT NULL,
     max_order_qty INT DEFAULT NULL,
     weight DECIMAL(10, 2) DEFAULT NULL,
@@ -218,24 +222,6 @@ CREATE TABLE product_variant_stock_syncs (
     KEY idx_pvss_source (source_variant_id),
     FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE CASCADE,
     FOREIGN KEY (source_variant_id) REFERENCES product_variants(id) ON DELETE CASCADE
-);
--- ===========================================================
--- Product Personalizations
--- ===========================================================
-CREATE TABLE product_personalizations (
-    id CHAR(40) NOT NULL PRIMARY KEY,
-    product_id CHAR(40) NOT NULL,
-    title VARCHAR(100) NOT NULL,
-    description VARCHAR(255) DEFAULT NULL,
-    input_type ENUM('text', 'textarea', 'date') NOT NULL,
-    placeholder VARCHAR(255) DEFAULT NULL,
-    is_required BOOLEAN DEFAULT FALSE,
-    max_length INT DEFAULT NULL,
-    created_by CHAR(40) NOT NULL,
-    updated_by CHAR(40) DEFAULT NULL,
-    created_at DATETIME NOT NULL,
-    updated_at DATETIME DEFAULT NULL,
-    FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
 );
 -- ===========================================================
 -- Product Features
@@ -506,9 +492,11 @@ CREATE TABLE order_items (
     variant_name VARCHAR(150) DEFAULT NULL,
     sku VARCHAR(100) NOT NULL,
     price DECIMAL(10, 2) NOT NULL,
+    extra_charges DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
     quantity INT NOT NULL DEFAULT 1,
     total DECIMAL(10, 2) NOT NULL,
     personalization_data JSON DEFAULT NULL,
+    personalization_status ENUM('pending', 'accepted', 'rejected') NOT NULL DEFAULT 'pending',
     created_at DATETIME NOT NULL,
     updated_at DATETIME DEFAULT NULL,
     KEY idx_order_items_product (product_id),

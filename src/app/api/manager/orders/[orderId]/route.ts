@@ -39,6 +39,13 @@ interface OrderRow extends RowDataPacket {
   cancelled_at: string | null;
 }
 
+interface PendingPersonalizationRow extends RowDataPacket {
+  total: number | string;
+}
+
+const PENDING_PERSONALIZATION_ERROR =
+  "This order has pending personalization. Accept or reject the personalization on every order item before accepting this order.";
+
 /**
  * AI INSTRUCTION: Read the documentation before changing these status rule
  * messages or the rules behind them. Check
@@ -48,8 +55,7 @@ interface OrderRow extends RowDataPacket {
  * documentation stay in sync. Apply the same process for any future rule.
  */
 const STATUS_RULE_MESSAGES: Record<OrderStatusChangeRuleCode, string> = {
-  PAID_ORDER_CANNOT_BE_PENDING:
-    "A paid order cannot be moved back to pending",
+  PAID_ORDER_CANNOT_BE_PENDING: "A paid order cannot be moved back to pending",
   UNPAID_ORDER_STATUS_RESTRICTED:
     "An unpaid order can only be set to pending, accepted, or rejected",
   SHOPPER_CANCELLED_ORDER_LOCKED:
@@ -119,7 +125,11 @@ function isOrderStatus(value: unknown): value is OrderStatus {
  *              back to `pending` (409 `PAID_ORDER_CANNOT_BE_PENDING`). An unpaid
  *              order can only move to `pending`, `accepted` or `rejected`; any
  *              later fulfilment status returns 409
- *              `UNPAID_ORDER_STATUS_RESTRICTED`.
+ *              `UNPAID_ORDER_STATUS_RESTRICTED`. Moving an order to `accepted`
+ *              is refused with 409 `PENDING_PERSONALIZATION_EXISTS` while any
+ *              personalized order item still has
+ *              `personalization_status = 'pending'`; the manager must accept
+ *              or reject each pending personalization first.
  *
  * @param {NextRequest} req - The request with a JSON body
  * @param {Object} context - Next.js route context
@@ -144,6 +154,8 @@ function isOrderStatus(value: unknown): value is OrderStatus {
  *               the shopper and its status cannot be changed
  * @throws {409} `MANAGER_CANNOT_SET_CANCELLED` - The new status is `cancelled`;
  *               managers must use `rejected`
+ * @throws {409} `PENDING_PERSONALIZATION_EXISTS` - The new status is `accepted`
+ *               and a personalized item still has a `pending` decision
  * @throws {500} Database failure while reading or updating `orders`
  *
  * @description Workflow:
@@ -155,6 +167,8 @@ function isOrderStatus(value: unknown): value is OrderStatus {
  *      move back to `pending`, and an unpaid order can only move to `pending`,
  *      `accepted` or `rejected`
  *   5. Return early when the status is already the same
+ *   5a. When the new status is `accepted`, refuse with 409
+ *       `PENDING_PERSONALIZATION_EXISTS` if any personalized item is `pending`
  *   6. Fill the milestone timestamps that this move starts
  *   7. Update the row with `updated_at`
  *   8. Close the open `order_cancel_requests` rows: `approved` when the new
@@ -227,6 +241,24 @@ export async function PATCH(
           orderStatus: order.order_status,
         },
       });
+    }
+
+    if (nextStatus === "accepted") {
+      const [pendingRows] = await p.query<PendingPersonalizationRow[]>(
+        `SELECT COUNT(*) AS total
+           FROM order_items
+          WHERE order_id = ?
+            AND personalization_data IS NOT NULL
+            AND personalization_status = 'pending'`,
+        [order.id],
+      );
+      if (Number(pendingRows[0]?.total ?? 0) > 0) {
+        return apiError(
+          409,
+          "PENDING_PERSONALIZATION_EXISTS",
+          PENDING_PERSONALIZATION_ERROR,
+        );
+      }
     }
 
     const now = getCurrentDateTime();
@@ -312,7 +344,10 @@ export async function PATCH(
         });
       } catch (err) {
         /* a notification failure must never break the status response */
-        console.error("[MANAGER ORDER STATUS - PATCH] notification failed:", err);
+        console.error(
+          "[MANAGER ORDER STATUS - PATCH] notification failed:",
+          err,
+        );
       }
     }
 

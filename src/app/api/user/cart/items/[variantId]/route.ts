@@ -152,7 +152,9 @@ export async function PATCH(req: NextRequest, ctx: VariantRouteContext) {
     try {
       const [variantRows] = await conn.query<CartVariantRow[]>(
         `SELECT v.id, ${effectiveStockSql("v")} AS stock,
-                v.hide_stock, v.min_order_qty, v.max_order_qty, v.status
+                v.hide_stock, v.min_order_qty, v.max_order_qty, v.status,
+                v.personalization_enabled, v.personalization_text_enabled,
+                v.personalization_date_enabled, v.personalization_required
            FROM product_variants v
           WHERE v.id = ?
           LIMIT 1`,

@@ -123,6 +123,14 @@ export type CollectionDimensions = {
   dimensionUnit: "cm" | "in" | null;
 };
 
+/** Variant-level personalization offered to shoppers on the product page. */
+export type CollectionPersonalization = {
+  enabled: boolean;
+  textEnabled: boolean;
+  dateEnabled: boolean;
+  required: boolean;
+};
+
 export type CollectionVariant = {
   id: string;
   sku: string;
@@ -157,6 +165,8 @@ export type CollectionVariant = {
   optionValueIds: string[];
   /** Approved reviews of this exact version (2-decimal average). */
   reviews: CollectionReviewSummary;
+  /** Personalization settings for this variant. */
+  personalization: CollectionPersonalization;
 };
 
 export type CollectionReviewSummary = {
