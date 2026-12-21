@@ -14,7 +14,7 @@ import {
   LAST_IMAGE_DELETE_ERROR,
   countVariantImages,
 } from "../../../../../utils/Product/ProductStudio/productStudio.media.util";
-import { invalidateVariantCache } from "../../../../../utils/Product/productCache.util";
+import { invalidateVariantMediaCache } from "../../../../../utils/Product/productCache.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row types — must extend RowDataPacket for mysql2's generic query()        */
@@ -247,7 +247,7 @@ export async function POST(req: NextRequest) {
 
     await conn.commit();
 
-    await invalidateVariantCache(variantId);
+    await invalidateVariantMediaCache(variantId);
 
     try {
       await auditLog.log(pool, {
@@ -478,7 +478,7 @@ export async function PUT(req: NextRequest) {
       throw err;
     }
 
-    await invalidateVariantCache(variantId);
+    await invalidateVariantMediaCache(variantId);
 
     /* Re-read what the database actually holds, so the response can never
        claim an order that was not persisted. */
@@ -627,7 +627,7 @@ export async function DELETE(req: NextRequest) {
         media.image_id,
       ]);
 
-      await invalidateVariantCache(media.entity_id);
+      await invalidateVariantMediaCache(media.entity_id);
 
       try {
         await auditLog.log(pool, {
@@ -708,7 +708,7 @@ export async function DELETE(req: NextRequest) {
       throw err;
     }
 
-    await invalidateVariantCache([
+    await invalidateVariantMediaCache([
       media.entity_id,
       ...linkedVariantRows.map((row) => row.entity_id),
     ]);

@@ -22,6 +22,7 @@ import {
   slugify,
 } from "../../../../../utils/Slug/slug.util";
 import { toPascalCase } from "../../../../../utils/Formator/toPascalCase.util";
+import { invalidateCollectionsCatalogueCache } from "../../../../../utils/Product/productCache.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row types — must extend RowDataPacket for mysql2's generic query()        */
@@ -297,6 +298,8 @@ export async function POST(req: NextRequest) {
       /* audit must never break the response */
     }
 
+    await invalidateCollectionsCatalogueCache();
+
     return NextResponse.json(
       {
         ok: true,
@@ -477,6 +480,8 @@ export async function PUT(req: NextRequest) {
       /* audit must never break the response */
     }
 
+    await invalidateCollectionsCatalogueCache();
+
     return NextResponse.json({
       ok: true,
       message: "Category updated",
@@ -619,6 +624,8 @@ export async function DELETE(req: NextRequest) {
     } catch {
       /* audit must never break the response */
     }
+
+    await invalidateCollectionsCatalogueCache();
 
     return NextResponse.json({
       ok: true,

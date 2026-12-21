@@ -121,14 +121,6 @@ export function sourceContribution(source: VariantTracking): number {
   return availableUnits(source);
 }
 
-/** The whole derived count for a set of sources. */
-export function syncedStockOf(sources: VariantTracking[]): number {
-  return sources.reduce(
-    (total, source) => total + sourceContribution(source),
-    0,
-  );
-}
-
 /* -------------------------------------------------------------------------- */
 /*  Reads                                                                     */
 /* -------------------------------------------------------------------------- */
@@ -149,28 +141,6 @@ interface SyncSourceRow extends RowDataPacket {
 interface EffectiveStockRow extends RowDataPacket {
   id: string;
   stock: number | string;
-}
-
-/**
- * The raw link rows for a set of variants.
- *
- * @param {PoolConnection} conn - An open connection
- * @param {string[]} variantIds - Synced variants to look up
- * @returns {Promise<SyncLinkRow[]>} One row per (variant, source) pair
- */
-export async function loadStockSyncLinks(
-  conn: PoolConnection,
-  variantIds: string[],
-): Promise<SyncLinkRow[]> {
-  if (variantIds.length === 0) return [];
-  const [rows] = await conn.query<SyncLinkRow[]>(
-    `SELECT variant_id, source_variant_id
-       FROM ${VARIANT_STOCK_SYNC_TABLE}
-      WHERE variant_id IN (?)
-      ORDER BY variant_id ASC, source_variant_id ASC`,
-    [variantIds],
-  );
-  return rows;
 }
 
 /**

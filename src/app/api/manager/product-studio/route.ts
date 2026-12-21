@@ -19,6 +19,7 @@ import {
   replaceTagMappings,
   uniqueTagIds,
 } from "../../../../utils/Tags/tag.util";
+import { invalidateCollectionsCatalogueCache } from "../../../../utils/Product/productCache.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row types — must extend RowDataPacket for mysql2's generic query()        */
@@ -351,6 +352,9 @@ export async function POST(req: NextRequest) {
 
     /* Tags left unused by this edit are removed in the same operation. */
     await pruneUnusedTags(pool).catch(() => {});
+
+    /* A new product changes category counts and tag search results. */
+    await invalidateCollectionsCatalogueCache();
 
     try {
       await auditLog.log(pool, {

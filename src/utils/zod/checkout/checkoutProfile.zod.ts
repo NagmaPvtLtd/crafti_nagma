@@ -33,5 +33,3 @@ export const checkoutProfileSchema = z.object({
   postal_code: indianPincodeSchema,
 });
 
-export type CheckoutProfileInput = z.input<typeof checkoutProfileSchema>;
-export type CheckoutProfileData = z.output<typeof checkoutProfileSchema>;

@@ -33,7 +33,6 @@ export const suggestionCreateSchema = z.strictObject({
     }),
 });
 
-export type SuggestionCreateInput = z.infer<typeof suggestionCreateSchema>;
 
 /**
  * @brief `PATCH /api/admin/suggestions/[suggestionId]` — the only editable field.
@@ -46,7 +45,6 @@ export const suggestionStatusSchema = z.strictObject({
   status: z.enum(SUGGESTION_STATUSES, { error: "Choose a status" }),
 });
 
-export type SuggestionStatusInput = z.infer<typeof suggestionStatusSchema>;
 
 /** `GET /api/admin/suggestions` — the inbox's search, filter and paging. */
 export const suggestionListQuerySchema = z.object({
@@ -60,7 +58,6 @@ export const suggestionListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 
-export type SuggestionListQuery = z.infer<typeof suggestionListQuerySchema>;
 
 /** `[suggestionId]` — `suggestions.id` is CHAR(40). */
 export const suggestionParamsSchema = z.object({

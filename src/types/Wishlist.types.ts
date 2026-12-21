@@ -73,17 +73,3 @@ export type WishlistIdsResponse = {
   variantIds: string[];
 };
 
-/**
- * Machine-readable failure codes. The client branches on these, never on the
- * message, because the message is what the shopper reads.
- */
-export type WishlistErrorCode =
-  | "VALIDATION"
-  | "VARIANT_NOT_FOUND"
-  | "PRODUCT_UNAVAILABLE"
-  | "OUT_OF_STOCK"
-  | "ALREADY_SAVED"
-  | "NOT_SAVED"
-  | "WISHLIST_FULL"
-  | "CART_UNAVAILABLE"
-  | "INTERNAL";

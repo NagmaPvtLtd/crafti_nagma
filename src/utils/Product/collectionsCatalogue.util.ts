@@ -2,6 +2,11 @@ import { toNumber } from "../Formator/toNumber.util";
 import type { RowDataPacket } from "mysql2";
 
 import { getPool } from "../../lib/Database/main.db";
+import {
+  readCachedJson,
+  writeCachedJson,
+} from "../../lib/Redis/redisCache.util";
+import { RedisKeyService } from "../../services/RedisKey.service";
 import { buildProductHref } from "./productHref.util";
 import { getCategoryPath, getSubCategoryPath } from "../Url/url.util";
 import type {
@@ -236,17 +241,89 @@ const PRODUCT_CATEGORY_SELECT = `
     JOIN products p ON p.id = pc.product_id AND p.status = 'active'
    ORDER BY c.name ASC`;
 
-const TAG_MATCH_SELECT = `
+/*
+ * Every tag of every listed product (base + variant), so the cached rows can
+ * serve any search term — the relevance scoring filters in memory per request.
+ */
+const TAG_SELECT = `
   SELECT DISTINCT ptm.product_id, t.name
     FROM product_tag_mappings ptm
     JOIN global_tags t ON t.id = ptm.tag_id
-   WHERE t.name LIKE ?
   UNION
   SELECT DISTINCT v.product_id, t.name
     FROM product_variant_tag_mappings pvtm
     JOIN global_tags t   ON t.id = pvtm.tag_id
-    JOIN product_variants v ON v.id = pvtm.variant_id
-   WHERE t.name LIKE ?`;
+    JOIN product_variants v ON v.id = pvtm.variant_id`;
+
+const CATALOGUE_ROWS_LOG_LABEL = "PUBLIC COLLECTIONS - CACHE";
+
+/**
+ * The raw, unfiltered catalogue rows cached in Redis under one key.
+ */
+type CollectionsCatalogueRows = {
+  productRows: ProductRow[];
+  categoryRows: CategoryRow[];
+  linkRows: ProductCategoryRow[];
+  rangeRows: RangeRow[];
+  displayRows: DisplayVariantRow[];
+  variantImageRows: VariantImageRow[];
+  tagRows: TagMatchRow[];
+};
+
+async function loadCollectionsCatalogueRowsFromDb(): Promise<CollectionsCatalogueRows> {
+  const pool = await getPool();
+  const conn = await pool.getConnection();
+  try {
+    const [productRows] = await conn.query<ProductRow[]>(PRODUCT_SELECT);
+    const [categoryRows] = await conn.query<CategoryRow[]>(CATEGORY_SELECT);
+    const [linkRows] = await conn.query<ProductCategoryRow[]>(
+      PRODUCT_CATEGORY_SELECT,
+    );
+    const [rangeRows] = await conn.query<RangeRow[]>(PRICE_RANGE_SELECT);
+
+    const productIds = productRows.map((row) => row.id);
+    const [displayRows] = productIds.length
+      ? await conn.query<DisplayVariantRow[]>(DISPLAY_VARIANT_SELECT, [
+          productIds,
+        ])
+      : [[] as DisplayVariantRow[], []];
+    const [variantImageRows] = productIds.length
+      ? await conn.query<VariantImageRow[]>(VARIANT_IMAGE_SELECT, [productIds])
+      : [[] as VariantImageRow[], []];
+    const [tagRows] = await conn.query<TagMatchRow[]>(TAG_SELECT);
+
+    return {
+      productRows,
+      categoryRows,
+      linkRows,
+      rangeRows,
+      displayRows,
+      variantImageRows,
+      tagRows,
+    };
+  } finally {
+    conn.release();
+  }
+}
+
+/**
+ * Loads the raw catalogue rows, serving the shared Redis entry when present.
+ * Best-effort: a Redis failure falls back to the database (see
+ * `readCachedJson`/`writeCachedJson`). The 24-hour TTL is only a safety net;
+ * product/category/tag/media/review writes delete the key.
+ */
+async function loadCollectionsCatalogueRows(): Promise<CollectionsCatalogueRows> {
+  const { redis_key, redis_ttl } = RedisKeyService.collectionsCatalogueRows();
+  const cached = await readCachedJson<CollectionsCatalogueRows>(
+    redis_key,
+    CATALOGUE_ROWS_LOG_LABEL,
+  );
+  if (cached) return cached;
+
+  const rows = await loadCollectionsCatalogueRowsFromDb();
+  await writeCachedJson(redis_key, redis_ttl, rows, CATALOGUE_ROWS_LOG_LABEL);
+  return rows;
+}
 
 const PRICE_RANGE_SELECT = `
   SELECT MIN(v.price) AS min_price, MAX(v.price) AS max_price
@@ -410,26 +487,16 @@ export async function loadCollectionsCatalogue(
   const maxPrice =
     Number.isFinite(maxPriceRaw) && maxPriceRaw > 0 ? maxPriceRaw : null;
 
-  const pool = await getPool();
-  const conn = await pool.getConnection();
-
-  try {
-    const [productRows] = await conn.query<ProductRow[]>(PRODUCT_SELECT);
-    const [categoryRows] = await conn.query<CategoryRow[]>(CATEGORY_SELECT);
-    const [linkRows] = await conn.query<ProductCategoryRow[]>(
-      PRODUCT_CATEGORY_SELECT,
-    );
-    const [rangeRows] = await conn.query<RangeRow[]>(PRICE_RANGE_SELECT);
-
-    const productIds = productRows.map((row) => row.id);
-    const [displayRows] = productIds.length
-      ? await conn.query<DisplayVariantRow[]>(DISPLAY_VARIANT_SELECT, [
-          productIds,
-        ])
-      : [[] as DisplayVariantRow[], []];
-    const [variantImageRows] = productIds.length
-      ? await conn.query<VariantImageRow[]>(VARIANT_IMAGE_SELECT, [productIds])
-      : [[] as VariantImageRow[], []];
+  {
+    const {
+      productRows,
+      categoryRows,
+      linkRows,
+      rangeRows,
+      displayRows,
+      variantImageRows,
+      tagRows: allTagRows,
+    } = await loadCollectionsCatalogueRows();
 
     /* The query already orders each product's variants plainest-first, so the
        first row seen for a product is the version its page opens on. */
@@ -560,17 +627,14 @@ export async function loadCollectionsCatalogue(
       };
     });
 
-    /* ---------------- tags (only fetched when searching) ---------------- */
+    /* ---------------- tags (in-memory filter over the cached rows) ------ */
     const tagNamesByProduct = new Map<string, string[]>();
     const term = search.toLowerCase();
 
     if (term) {
-      const like = `%${search}%`;
-      const [tagRows] = await conn.query<TagMatchRow[]>(TAG_MATCH_SELECT, [
-        like,
-        like,
-      ]);
-      for (const row of tagRows) {
+      const needle = term;
+      for (const row of allTagRows) {
+        if (!row.name.toLowerCase().includes(needle)) continue;
         const list = tagNamesByProduct.get(row.product_id) ?? [];
         list.push(row.name);
         tagNamesByProduct.set(row.product_id, list);
@@ -695,7 +759,5 @@ export async function loadCollectionsCatalogue(
     };
 
     return payload;
-  } finally {
-    conn.release();
   }
 }

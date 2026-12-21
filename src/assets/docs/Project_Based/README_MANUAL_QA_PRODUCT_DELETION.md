@@ -71,7 +71,7 @@ V2 must have only the borrowed photo, so deleting V1 makes V2 photo-less.
 
 ### 3.3 Order fixture
 
-Checkout does not exist in this repo and the current orders table is empty, so the order-gate and category-history tests need a small SQL fixture.
+The order-gate and category-history tests need an order in progress, so this fixture seeds one directly instead of walking through checkout. (Checkout itself is live at `POST /api/user/orders`.)
 
 Replace `<variant-id>` with a real variant id. Run this on staging only.
 
@@ -84,11 +84,13 @@ SET @order_item_id = CONCAT('qa_oi_', LEFT(REPLACE(UUID(), '-', ''), 32));
 INSERT INTO orders (
   id, order_number, shipping_first_name, shipping_phone,
   shipping_address_line_1, shipping_city, shipping_state,
-  shipping_postal_code, subtotal, delivery_charges, discount, total,
+  shipping_postal_code, items_sub_total, delivery_charges, discount,
+  razorpay_fee, total_before_fee, grand_total_fee_included,
   order_status, payment_status, created_at
 ) VALUES (
   @order_id, CONCAT('QA-', @order_id), 'QA', '9999999999',
-  'QA address', 'QA City', 'QA State', '000000', 100, 0, 0, 100,
+  'QA address', 'QA City', 'QA State', '000000', 100, 0, 0,
+  0, 100, 100,
   'pending', 'pending', NOW()
 );
 

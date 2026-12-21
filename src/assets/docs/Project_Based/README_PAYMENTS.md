@@ -136,14 +136,16 @@ new jobs use the current layout. `InvoiceCompany.whatsapp` falls back to
   `src/app/(components)/Pages/Admin/AdminPaymentsClient.tsx`.
 - API: `GET /api/admin/payments` in `src/app/api/admin/payments/route.ts`,
   guarded by `requireAdmin()` (admin and super_admin only; managers do not pass).
-- The page always sends `status=captured`, so the visible list shows only
-  captured payments. The API still accepts `status` values `all`, `captured`,
-  `refunded`, `failed` and `pending` for direct callers.
+- The page always sends `status=captured_refunded`, so the visible list shows
+  captured and refunded payments. The API also accepts `status` values `all`,
+  `captured`, `refunded`, `failed`, `pending` and `captured_refunded` for direct
+  callers.
 - Search, paging and summary are in the API. `summary` is whole-table and ignores
   search/status:
   - `capturedAmount` sums `payments.amount` where status is `captured` or
     `refunded`.
-  - `refundedAmount` sums `payments.amount` for refunded rows.
+  - `refundedAmount` sums `orders.total_before_fee` for refunded rows (the
+    Razorpay fee is excluded).
   - `netEarned = capturedAmount - refundedAmount`.
   - It also returns pending (`created`/`authorized`) and failed counts.
 - Each payment row joins the order, buyer (`users` row with shipping fallback),

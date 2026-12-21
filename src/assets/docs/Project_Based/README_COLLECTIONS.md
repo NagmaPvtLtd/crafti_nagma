@@ -14,7 +14,11 @@ Related files:
 | Category / subcategory page | `src/app/(components)/Pages/CollectionBrowse.tsx`                                   |
 | Single product page         | `src/app/(components)/Pages/CollectionProduct.tsx`                                  |
 | Shared product card         | `src/app/(components)/Pages/CollectionCard.tsx`                                     |
+| Category tile / list        | `src/app/(components)/Pages/CategoryCard.tsx`, `src/app/(components)/Pages/CategoryList.tsx` |
+| Hover slide gallery on cards| `src/app/(components)/utils/HoverSlideGallery.tsx`                                  |
 | Full-screen photo viewer    | `src/app/(components)/utils/PhotoViewer.tsx`                                        |
+| URL helpers                 | `src/utils/Product/productHref.util.ts`, `src/utils/Url/url.util.ts`, `src/utils/Product/productRoute.util.ts` |
+| Catalogue loader            | `src/utils/Product/collectionsCatalogue.util.ts`, `src/utils/Product/productDetail.util.ts` |
 | Reviews section             | `src/app/(components)/Pages/Reviews/ProductReviews.tsx`                             |
 | Review composer             | `src/app/(components)/Pages/Reviews/ReviewForm.tsx`                                 |
 | Review queries / formatter  | `src/utils/Review/review.util.ts`, `src/utils/Review/formatRating.util.ts`          |
@@ -28,55 +32,79 @@ Related files:
 
 ## 1. Routes
 
-| Route                                             | File                                                              | Renders                                                  |
-| ------------------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------- |
-| `/collections`                                    | `src/app/[locale]/collections/page.tsx`                                    | `Collections`                                            |
-| `/categories`                                     | `src/app/[locale]/categories/page.tsx`                                     | `CategoryList` — every category with products, as a grid |
-| `/collections/[category]`                         | `src/app/[locale]/collections/[category]/page.tsx`                         | `CollectionBrowse`                                       |
-| `/collections/[category]/[subcategory]`           | `src/app/[locale]/collections/[category]/[subcategory]/page.tsx`           | `CollectionBrowse` (with `subcategory`)                  |
-| `/collections/[category]/[subcategory]/[product]` | `src/app/[locale]/collections/[category]/[subcategory]/[product]/page.tsx` | `CollectionProduct`                                      |
-| `/search`                                         | `src/app/[locale]/search/page.tsx`                                         | `SearchProducts`                                         |
+| Route                                                              | File                                                                                     | Renders                                                  |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `/collections`                                                     | `src/app/[locale]/collections/page.tsx`                                                  | `Collections`                                            |
+| `/categories`                                                      | `src/app/[locale]/categories/page.tsx`                                                   | `CategoryList` — every category with products, as a grid |
+| `/collections/[category]`                                          | `src/app/[locale]/collections/[category]/page.tsx`                                       | `CollectionBrowse`                                       |
+| `/collections/[category]/[subcategory]`                            | `src/app/[locale]/collections/[category]/[subcategory]/page.tsx`                         | `CollectionBrowse` (with `subcategory`)                  |
+| `/collections/[category]/[subcategory]/[baseSlug]`                 | `src/app/[locale]/collections/[category]/[subcategory]/[baseSlug]/page.tsx`              | `CollectionProduct` (base product page)                  |
+| `/collections/[category]/[subcategory]/[baseSlug]/[variantCode]`   | `src/app/[locale]/collections/[category]/[subcategory]/[baseSlug]/[variantCode]/page.tsx`| `CollectionProduct` (variant page)                       |
+| `/search`                                                          | `src/app/[locale]/search/page.tsx`                                                       | `SearchProducts`                                         |
 
-Route files stay thin: they `await params` (Next 16 async params), pass the
-segments through, and nothing else. All fetching, state and layout live in the
-client components.
+Each collections route also has its own `opengraph-image.tsx`; the product routes
+have `[baseSlug]/loading.tsx` next to them.
+
+The category/subcategory/browse pages are thin server components: they
+`await params` (Next 16 async params), decode the slugs, load
+`loadCollectionsCatalogue()` on the server for SEO/JSON-LD and pass the result
+to `CollectionBrowse` as `initialData` (it only fetches on the client when
+`initialData` is absent). The product routes are server components too: they call
+`resolveProductRoute()` and `loadProductDetail()` on the server, emit
+`productJsonLd` + `productBreadcrumbJsonLd` and hand the loaded response to
+`CollectionProduct` as `initialData`, so the first paint already shows the open
+variant and the client does **not** fetch the product on mount. Fetching a
+different variant (option change) still goes through the public product API.
 
 ### URL conventions
 
-- Product links are always `/collections/{category}/{subcategory}/{productCode}`,
-  built **server-side** by the API (`productHref`) and shipped as `href` on each
+- Product links are built **server-side** with `buildProductHref()` in
+  `src/utils/Product/productHref.util.ts`, which delegates to `getProductPath()` /
+  `getVariantPath()` in `src/utils/Url/url.util.ts`, and shipped as `href` on each
   product. Components never assemble these paths themselves.
+- Base product page: `/collections/{category}/{subcategory}/{baseSlug}` (the
+  product's own ranking page). Variant page: `/collections/{category}/{subcategory}/{baseSlug}/{variantCode}`.
 - When a product has no root category the segment is `all`; when it has no
   subcategory the segment is `all` too. So an uncategorised product lives at
-  `/collections/all/all/{code}`.
-- `{product}` is the **product code** (`CHAR-P2600-XXXX`), not a database id,
-  URL-encoded on build and `decodeURIComponent`-ed in the page.
-- The open variant is carried in `?variant={sku}`. The page opens on the SKU in
-  the URL (falling back to the product's default variant), rewrites the address
-  bar to that SKU on load, and rewrites it again on every option change — so a
-  copied link reopens exactly the variant it was copied from.
+  `/collections/all/all/{productSlug}` (or `.../{productSlug}/{variantSku}`).
+- `{baseSlug}` is the product **slug** and `{variantCode}` is the variant **SKU**
+  (not the product code or a database id), URL-encoded on build and decoded in
+  the page. Empty category/subcategory segments fall back to `all`.
+- There is no `?variant=` query parameter any more. On load the client rewrites
+  the address bar to the canonical path for the shown variant (using
+  `window.history.replaceState` via `replaceVariantPath()`), and every option
+  change rewrites the pathname to the new SKU the same way, so a copied link
+  reopens exactly the variant it was copied from. Any legacy `?variant=` is
+  stripped from the URL.
+- `resolveProductRoute()` canonicalises the URL with a permanent redirect when
+  the segments do not match the product's real category/subcategory/slug, and
+  redirects a legacy base-product URL that actually named a variant SKU to the
+  variant path. A `[variantCode]` that is not an active variant of the product
+  returns 404.
 - Category and subcategory pages look products up by **slug**, case-insensitively.
-- The category/subcategory segments in the product URL are decorative for the
-  lookup (`?code=` is what matters) — they exist so the breadcrumb matches the
-  path a shopper sees.
+- The category/subcategory segments in the product URL are cosmetic for the
+  lookup (the slug in `{baseSlug}` is what resolves the product), but they are
+  canonicalised to the product's real refs so the breadcrumb matches the path a
+  shopper sees.
 
 ---
 
 ## 2. Data flow
 
 ```
-                    ┌───────────────────────────────────────┐
-/collections ───────► GET /api/public/collections              │
-                    │  featured + category tree + products  │
-/collections/A ─────► GET /api/public/collections?category=A   │
-                    │  products scoped to A (subcats incl.) │
-/collections/A/B ───► GET /api/public/collections              │
-                    │  ?category=A&subcategory=B            │
-                    └───────────────────────────────────────┘
-                                  │  (axios, no auth)
-product page ───────► GET /api/public/collections/product
-                       ?code=CHAR-P2600-XXXX&variant=CHAR-P2601-XXXX-RED
+/collections ───────► GET /api/public/collections
+/collections/A ─────► GET /api/public/collections?category=A
+/collections/A/B ───► GET /api/public/collections?category=A&subcategory=B
+                       (also called server-side by the category/subcat page
+                        as loadCollectionsCatalogue() for initialData)
+
+product page ───────► server: loadProductDetail() -> CollectionProduct initialData
+option change ──────► GET /api/public/collections/product
+                         ?code=<product code/slug/id>&variant=<sku>
 ```
+
+The browse/landing pages call the API through axios (no auth); the category and
+product routes call the same loaders directly on the server.
 
 Both endpoints are **public and unauthenticated** — they sit under
 `/api/public/...`, so `src/proxy.ts` does not gate them. Only `products.status =
@@ -92,42 +120,50 @@ exact URL is opened directly.
 
 Query params (all optional):
 
-| Param         | Meaning                                                   |
-| ------------- | --------------------------------------------------------- |
-| `category`    | root category **slug**; `all` or empty means "everything" |
-| `subcategory` | subcategory **slug**; if present it wins over `category`  |
+| Param         | Meaning                                                     |
+| ------------- | ----------------------------------------------------------- |
+| `category`    | root category **slug**; `all` or empty means "everything"   |
+| `subcategory` | subcategory **slug**; if present it wins over `category`    |
+| `search` / `q`| tag-aware search term (see §7)                              |
+| `minPrice` / `maxPrice` | keep products with any variant price in the range (see §7) |
 
 Response (`CollectionsResponse`):
 
 - `featured` — up to 8 featured products. **Empty when a scope is applied**, so
   the browse pages don't repeat the landing page's featured strip.
-- `categories` — the root category tree. Each root carries `productCount`
-  (products filed directly on it), `totalProductCount` (distinct products
-  across itself and every subcategory — one database count, so a product
-  linked to the root and a subcategory is counted once, matching what the
-  category page lists) and a `subcategories[]` array where each entry has
-  its own `productCount` and `href`.
-- `products` — the scoped (or full) product list, newest/most ordered first.
+- `categories` — the root category tree. Each root carries `thumbnailUrl`,
+  `productCount` (products filed directly on it), `totalProductCount` (distinct
+  products across itself and every subcategory — one database count, so a
+  product linked to the root and a subcategory is counted once, matching what
+  the category page lists), `href` and a `subcategories[]` array where each
+  entry has its own `productCount` and `href`.
+- `products` — the scoped (or full) product list, ordered by `p.name ASC`
+  (when a search term is present, results are re-ranked by score instead, §7).
 - `totalProducts` — size of the **whole** catalogue, not the current scope.
+- `priceRange`, `filterRange`, `query` — search metadata, described in §7.
 - `scope` — `null` for the unscoped call; otherwise `{ type, name, slug, found }`.
   `found: false` is how the browse page knows to show "Category not found".
 
 Each `CollectionProduct` carries `priceFrom` / `priceTo` (min/max across active
-variants), the lowest `compareAtPrice`, summed `totalStock`, one thumbnail, its
+variants), the display variant's `compareAtPrice`, summed `totalStock`, one
+cover `imageUrl`, `imageUrls` (every photo of the display variant, used by the
+card's hover gallery — falling back to photos of the product's other complete
+variants and then the product's legacy `variant_image` column), its
 `category` / `subcategory` refs and the ready-made `href`.
 
-Thumbnail preference: product-level image first, otherwise the first variant
-photo with an active variant preferred.
+Thumbnail / gallery preference: photos of the **display variant** first, then
+other complete variants' photos, then the legacy `variant_image` column (never
+product-level `entity_type = 'product'` photos).
 
 ### `GET /api/public/collections/product?code=…&variant=…`
 
 `code` accepts the product code, the slug, or the raw id (first match wins).
 `variant` is optional and accepts a variant **SKU** (or its raw id) — it picks
 which variant's data comes back. Missing/over-long code → `400`, unknown
-product → `404`. An unknown `variant` does **not** 404: it falls back to the
-default variant so an old share link still opens the product. `buyable=1`
-(sent by the collection card's Add to Cart) picks only a version that can be
-bought now; see the resolution rules below.
+product → `404`. An unknown or inactive `variant` does **not** 404: it falls
+back to the default variant so an old share link still opens the product.
+`buyable=1` (sent by the collection card's Add to Cart) picks only a version
+that can be bought now; see the resolution rules below.
 
 Only **one variant** is loaded per request. The response has three parts:
 
@@ -135,25 +171,31 @@ Only **one variant** is loaded per request. The response has three parts:
   same whichever variant is open: name, brief/description, `options` and their
   values, category refs, `processingTime`, `deliveryCharges`, `features`,
   `careInstructions`, `giftIncluded` (sorted by `sort_order`), the approved
-  `reviews { average, count }` summary, and the product-level photo fallback.
+  `reviews { average, count }` summary, `wishlistCount` (distinct shoppers who
+  saved any version of the product), SEO fields, and the product-level photo
+  fallback.
 - `variant` (`CollectionVariant | null`) — the full row for the resolved SKU:
-  price, compare-at, stock, weight, status, its own copy and **its own images**
-  (falling back to the product gallery when it has none), plus its
-  `optionValueIds`. `null` only when the product has no variants at all.
+  price, compare-at, stock (effective/synced count), weight, status, its own
+  copy and **its own images** (falling back to the product gallery when it has
+  none), plus its `optionValueIds` and its variant-scoped `reviews` summary.
+  `null` only when the product has no active variant.
 - `variants` (`CollectionVariantRef[]`) — the SKU skeleton of every variant:
   `id`, `sku`, `status` and `optionValueIds`, nothing else. The option chips use
   it to map a combination to a SKU and to grey out combinations that would leave
   no active variant.
 
-Variant resolution: a matching SKU/id that is active comes first. Otherwise the
-featured active variant, then the first active variant with `stock > 0`, then
-any active variant (even with its stock hidden). A product with no active
-variant gets `variant: null`. With `buyable=1` only a version that can be bought
-now is picked: the requested one if it qualifies, else the featured one, else
-the first buyable one, else `variant: null`.
+Variant resolution (non-buyable): a matching SKU/id that is active wins.
+Otherwise the featured active variant, then the first active variant (oldest
+first, even with its stock hidden). A product with no active variant gets
+`variant: null`. With `buyable=1` only a version that can be bought now is
+picked: the requested one if it qualifies, else the first buyable one sorted
+plainest-pack-first, else `variant: null`.
 
-Changing an option does not swap anything client-side — the page resolves the
-matching SKU, puts it in `?variant=`, and the backend sends that variant's data.
+On first load the server already resolved the variant (`resolveProductRoute` →
+`loadProductDetail`) and passed it as `initialData`; the client does not fetch
+on mount. Changing an option does not swap data client-side either — the page
+resolves the matching SKU, rewrites the URL path to it, and requests that
+variant from this endpoint.
 
 ### Tables touched
 
@@ -172,24 +214,23 @@ fallback gallery) or `entity_type = 'product_variant'` +
 
 ### 3.1 `/collections` — the landing page
 
-Reading order is deliberate: **Featured Products → All Categories → All Products
-links**.
+Reading order is deliberate: **Featured carousel → Categories carousel → Search
++ all products grid**. The full layout, card ramps and empty-state rules live in
+§8; in short:
 
-1. **Header** — eyebrow "Collections · live catalogue", title "Everything on the
-   shelf.", one line of orientation, then three small pills: product count,
-   category count, and a jump link to `#products`.
-2. **Featured Products** — "Picked for you" + count, responsive card grid
-   (1 / 2 / 3 / 4 columns). Empty state is a dashed note, never an empty gap.
-3. **All Categories** — one card per root category: name + total product count
-   with an arrow, then the subcategories as small count-bearing chips. A root
-   with no children says "No subcategories" instead of rendering nothing.
-4. **All Products** — a search field (filters by name, product code, category or
-   subcategory — case-insensitive, client-side, clear button) and a compact
-   link list: thumbnail, name, "Category · Subcategory", price (or range) and a
-   "Sold out" flag. Search empty state explains what it searched and offers
-   "Clear search".
+1. **Header** — eyebrow + title, a divider, then nothing else (no stat pills).
+2. **Featured** — Embla carousel of `CollectionCard`s with prev/next controls;
+   the whole section is skipped when `featured` is empty.
+3. **Categories** — Embla carousel of `CategoryCard` tiles (using
+   `thumbnailUrl`), ending with a dashed **All categories** tile linking to
+   `/categories`; skipped when no category has products.
+4. **Search + all products** — the search field pushes to `/search?q=<term>`
+   (it does not filter client-side); below it the products render as a
+   square-card grid with an `IntersectionObserver` that reveals the next batch
+   of 8.
 
-The whole page is inside `PageWrapper variant="hero"` with two soft rose blobs,
+Empty states hide the block rather than fill it with an apology (table in §8).
+The whole page is inside `PageWrapper variant="hero"` with soft rose accents,
 per the shared UI/UX doc. Copy on this page talks to a shopper only — the words
 "studio", "manager" and "admin" never appear on a public surface.
 
@@ -211,7 +252,13 @@ per the shared UI/UX doc. Copy on this page talks to a shopper only — the word
 A category page shows everything in that category **including** its
 subcategories' products; a subcategory page shows only its own.
 
-### 3.3 `/collections/{category}/{subcategory}/{code}` — single product
+### 3.3 `/collections/{category}/{subcategory}/{baseSlug}[/{variantCode}]` — single product
+
+The same `CollectionProduct` renders both the base product page (`[baseSlug]`)
+and the variant page (`[baseSlug]/[variantCode]`). Both are server-rendered with
+the product/variant data already loaded; opening any variant URL shows that
+variant, and opening the base URL shows the default variant and immediately
+rewrites the address bar to include that variant's SKU.
 
 Amazon-style reading order, all of it top-to-bottom in one column:
 
@@ -225,11 +272,14 @@ Amazon-style reading order, all of it top-to-bottom in one column:
      button opens the **full-screen `PhotoViewer`** (white canvas, arrows, swipe,
      arrow keys, Esc, thumbnails); it shares the same index, so closing returns
      you to the photo you were on.
-   - **Details** — category · subcategory eyebrow, product name, **star row
-     directly under the title** (average + review count, or "No reviews yet",
-     vertically centred with the stars), featured pill, short description,
-     price with strikethrough compare-at and "Save X%", then the availability
-     badge — which appears **only when it has something to warn about**.
+   - **Details** — category · subcategory eyebrow, product name as the `h1`,
+     share button and wishlist heart top-right (the heart is omitted while sold
+     out — see §10), **star row directly under the title** (average + review
+     count, or "No reviews yet", vertically centred with the stars), a compact
+     wishlist count chip below the stars when `wishlistCount > 0`, featured
+     pill, short description, price with strikethrough compare-at and "Save X%",
+     then the availability badge — which appears **only when it has something
+     to warn about**.
 3. **Availability wording** (only stock counts are public). The badge is
    urgency-only: a well-stocked piece renders no pill at all (the row keeps
    just the featured pill, or disappears), so "In stock" is never printed.
@@ -244,36 +294,39 @@ Amazon-style reading order, all of it top-to-bottom in one column:
    | no active variant (`variant: null`) | `Currently unavailable`                                                       |
    | `hide_stock = 1`                    | `Out of stock` (the API sends `stock: 0`, the real count stays in the studio) |
 
-   The default pick is `featured active → active in stock → any active variant
-(even with its stock hidden)`, so a product whose only active version is marked
+   The default pick is `featured active → first active variant (oldest first)`,
+   so a product whose only active version is marked
    "show as out of stock" opens on it and reads `Out of stock`. A switched-off
-   (inactive) variant is **never served**: a `?variant=` naming one is ignored in
-   favour of the live default, and a product with no active variant comes back as
-   `variant: null`. Hidden stock is likewise left out of the collection cards'
-   `totalStock`.
+   (inactive) variant is **never served**: a path segment or `?variant=` naming
+   one falls back to the live default, and a product with no active variant
+   comes back as `variant: null`. Hidden stock is likewise left out of the
+   collection cards' `totalStock`.
 
 4. **Options** — one row per `product_option`, chips per value, the selected one
    rose-tinted with a ring. Only a version still on sale can be picked: a value
    whose only variants are switched off stays struck through and disabled, and
    its data is never requested. A sold-out (or stock-hidden) **active** variant
    stays selectable — the page then reads `Out of stock`. Picking a value resolves
-   that combination's SKU, writes it to `?variant=` and fetches the variant again,
-   so image, price, stock, description and availability all come from the backend
-   (the panel dims while it loads).
+   that combination's SKU, rewrites the URL path to that SKU (dropping any
+   `?variant=`) and fetches the variant again, so image, price, stock,
+   description and availability all come from the backend (the panel dims and is
+   `aria-busy` while it loads).
 5. **Two small info pills** — processing time and the variant name, when present.
-6. **Product Description** — fixed heading (no variant name in it); the selected
-   variant's values sit as a small muted label on the right. The variant's own
-   description wins over the product's, `whitespace-pre-line` keeps the author's
-   line breaks, and the variant SKU appears as a quiet `Product ID: …` line after
-   the text (no code/SKU anywhere else on the page).
+6. **About this item** — fixed heading (`aboutItem`); the selected variant's
+   values sit as a small muted label on the right. The variant's own description
+   wins over the product's, `whitespace-pre-line` keeps the author's line breaks,
+   and the variant SKU appears as a quiet `Product ID: …` line after the text (no
+   code/SKU anywhere else on the page).
 7. **Product Features → Product Care Instructions → Gift Includes** — stacked
    full-width cards, each a checked list, each omitted entirely when empty.
 8. **Specifications** — two-column `<dl>`: option name(s) + selected values,
-   Category, Subcategory (separate rows), Weight in grams, Processing time.
-   Every missing value renders an em dash (`—`), never a blank.
+   Category, Subcategory (separate rows), Weight in grams, Dimensions
+   (L × W × H, when the product has dimensions), Processing time and Delivery
+   charges. Every missing value renders an em dash (`—`), never a blank.
    Processing time is the **variant's own** value (`processing_time`), falling
-   back to the base product's — so one slow colour can read differently from the
-   rest.
+   back to the base product's; delivery charges are the variant's own
+   `delivery_charges`, falling back to the product's (see README_PRODUCT_STUDIO.md
+   and README_MANAGER_ORDERS.md for the variant-level delivery charge rules).
 
    The quantity stepper starts at the variant's `min_order_qty` (1 when unset)
    and stops at `max_order_qty` — or at `MAX_CART_QUANTITY` (100) when no maximum
@@ -293,28 +346,35 @@ Amazon-style reading order, all of it top-to-bottom in one column:
    and it never blocks a review from being written (`20261207112927391_review_verified_purchase.sql`).
 10. **Footer strip** — "Back to {category}" and "All collections".
 
-Loading uses `CustomLoader fullScreen={false}`; a 404 shows "This product does
-not exist or is no longer available." with a way back; any other failure shows a
-retry-free friendly message and the same escape link.
+The server renders the product directly; `[baseSlug]/loading.tsx` covers the
+route-level wait with `CustomLoader`; a 404 (unknown product, or a `[variantCode]`
+that is not an active variant) shows "This product does not exist or is no longer
+available." with a way back; any other failure shows a retry-free friendly
+message and the same escape link.
 
 ### 3.4 `CollectionCard`
 
-One card, reused by the landing page, category and subcategory grids — sized
-to match the category tile so grids stay dense: same `1rem` radius, compact
-padding (`p-2.5 sm:p-3`), small title (`text-xs sm:text-sm`, clamped), one-line
-blurb, small star row, compact price and a small **Add to Cart** button.
-Gradient image area (or flower placeholder), "Best seller" pill, and a
-**photo spinner** (`Loader2`) inside the photo area until `next/image` fires
-`onLoad` (the photo then fades in; images load `lazy`). Same spinner in the
-shared `CategoryCard`. The footer is **Add to Cart** only while something can be bought
-(`totalStock > 0` and a displayed price); otherwise it is a plain, non-clickable
-**Out of stock** chip — a button whose only outcome is "not available" is not
-offered. The whole card still opens the product, and the code/SKU is never shown
-here.
+One card, reused by the landing page, category/subcategory grids, search and the
+`/collections` grid — sized to match the category tile so grids stay dense: same
+`1rem` radius, compact padding (`p-2.5 sm:p-3`), small title (`text-xs sm:text-sm`,
+clamped), one-line blurb, small star row, compact price and a small **Add to Cart**
+button. The square photo area is a `HoverSlideGallery` over the product's
+`imageUrls` (hover/focus slides through the display variant's photos) with a
+photo spinner until the image loads (or a flower placeholder when there are no
+photos), and a **Best seller** pill driven by `isFeatured`. When the display
+variant has a compare-at price above the displayed price, the footer also shows
+the struck-through compare-at and a percent-off chip. The footer is **Add to Cart**
+only while something can be bought (`totalStock > 0` and a displayed price);
+otherwise it is a plain, non-clickable **Out of stock** chip — a button whose
+only outcome is "not available" is not offered. A card-wide link sits underneath
+the buttons, so the whole card still opens the product, and the code/SKU is never
+shown here. There is no heart on the card.
 
 Add to Cart requests the product with `buyable=1` and adds the version it gets
 back, so the card never adds the page's default version when that one is sold
-out and another version is in stock.
+out and another version is in stock. A guest's 401 is turned into the product
+page's `?variant=<sku>&addCart=<variantId>&qty=1` login round-trip so the item is
+added right after signing in.
 
 ### 3.5 `ProductReviews` and `ReviewForm`
 
@@ -371,17 +431,21 @@ commercial data so the card matches what the shopper can actually buy:
 | Name                | base product name                                                                                                                                                                                            |
 | Brief / description | base product copy                                                                                                                                                                                            |
 | Reviews / stars     | every approved review of the product, all variants combined (`{ average, count }`)                                                                                                                           |
-| Thumbnail           | first photo of the **display variant** (see below); fallback: any photo of the product                                                                                                                       |
+| Thumbnail / `imageUrls` | photos of the **display variant** (see below), in `sort_order`; fallback: photos of the product's other complete variants (never product-level photos)                                                     |
 | Price / compare-at  | the **display variant**'s own price and compare-at price                                                                                                                                                     |
 | Price range         | `priceFrom` / `priceTo` are the **lowest and highest** price across the product's active variants, so a "Set of 3" that costs more than a single clip shows as a range instead of pretending to be one price |
 
 The **display variant** is the version the product page will open on, so the
-card and the page never quote different numbers: the featured variant first,
-then the _plainest_ pack — the variant whose values are all the first value of
-their option (`Only 1`, not `Set of 3`).
-`/api/public/collections` ranks variants in SQL by `non_default_values` (how
-many of their values are not the option's first value) and returns
-`review_count` / `review_average` across every approved review.
+card and the page never quote different numbers: the featured active variant
+first, otherwise the oldest active variant (`v.is_featured DESC, v.created_at
+ASC, v.id ASC`) — both restricted to **complete** variants (one active value of
+every active option) via the shared `COMPLETE_VARIANT` SQL twin of
+`isCompleteVariant()`. `loadProductDetail` uses the same order for its default
+pick, and the landing strip (`landingProducts.util.ts`) mirrors it. The only
+place the "plainest pack" ordering (all values are each option's first value)
+still wins is `buyable=1`, where sold-out or hidden-stock defaults are skipped.
+Each product's `reviews` aggregate is returned across every approved review of
+the product (all variants combined).
 
 ## 7. Tag-aware search
 
@@ -404,8 +468,9 @@ narrowing the range never shrinks the track under the thumb; every price edit is
 debounced 1.5 s and re-fetched from this endpoint. Ranking is strict, so a weak
 tag match never outranks a name match:
 
-1. exact product name · 2. name prefix · 3. name contains · 4. exact tag ·
-2. tag contains · 6. slug/code · 7. description.
+1. exact product name (100) · 2. name prefix (80) · 3. name contains (60) ·
+4. exact tag (50) · 5. tag contains (40) · 6. slug/code (30) · 7. description (20).
+Zero-score products are dropped and the rest are sorted by score.
 
 Tags are never returned on the public product page — they only improve
 discovery.
@@ -415,12 +480,14 @@ discovery.
 1. **Featured products** — a full-width panel with a large heading and an
    Embla carousel (`embla-carousel-react`, `{ dragFree: true }`) of square
    product cards, plus previous/next controls.
-2. **Categories** — cards using each root category's `thumbnailUrl` (featured
-   variant first, then the first variant photo of a product in that category),
-   with the total product count and its subcategory chips. The rail is the shared
-   `CategoryCard` (`src/app/(components)/Pages/CategoryCard.tsx`) and ends with a
-   dashed **All categories** tile that opens `/categories`, so the categories-only
-   page is one quiet click from the landing page instead of a loud button.
+2. **Categories** — an Embla carousel of the shared
+   `CategoryCard` (`src/app/(components)/Pages/CategoryCard.tsx`) tiles using
+   each root category's `thumbnailUrl` (featured variant first, then the first
+   variant photo of a product in that category), with the total product count
+   and its subcategory chips; prev/next controls show when there are more than
+   two categories. The rail ends with a dashed **All categories** tile that
+   opens `/categories`, so the categories-only page is one quiet click from the
+   landing page instead of a loud button.
 3. **Search + all products** — the search field pushes to
    `/search?q=<term>`; below it the products render as a square-card grid —
    **2 per row on mobile (1 below 360px), 3 from `sm`, 4 from `lg`, 5 from
@@ -509,18 +576,21 @@ flight. The filter hides itself when the results span a single price.
 ## 5. Known gaps
 
 - **Old product codes are not backfilled.** Products created before the
-  `CHAR-P2600-{last4}` scheme still carry their original code (e.g. `TEST-01M7`),
-  and their URLs use it. New products and new variant SKUs are generated by
+  `{PREFIX}-P{YY}00-{last4}` scheme still carry their original code (e.g.
+  `TEST-01M7`). Storefront URLs no longer use the product code — they use the
+  product slug and variant SKU — but the code still feeds new variant SKUs. New
+  products and new variant SKUs are generated by
   `src/utils/Formator/productIdentity.util.ts`.
-- **Product code prefixes are now random, not positional.** The `PREFIX` part of a
-  product code / variant SKU is no longer the first four letters of the name. Instead
-  `productCodePrefix(name)` picks four random distinct alphanumeric characters from the
-  whole name (skipping spaces/punctuation, never repeating the same letter), uppercased,
-  and pads with `X` when the name has fewer than four distinct letters. The same name can
-  therefore produce different prefixes on different creations (e.g. `CHARGER COVER` may give
-  `AGE-...` instead of `CHAR-...`).
-- **Delivery charges are intentionally not shown** on the storefront product page
-  even though the API returns them.
+- **Product code prefixes are random, not positional.** The `PREFIX` part of a
+  product code / variant SKU is not derived from the first letters of the name:
+  `randomProductCodePrefix(name)` picks four random distinct alphanumeric
+  characters from the whole name (skipping spaces/punctuation, never repeating the
+  same letter), uppercased, and pads with `X` when the name has fewer than four
+  distinct letters. It is drawn **once** when the product is created; every later
+  SKU reads the prefix back from the stored code (`productCodePrefix(code)`), so
+  renaming a product or regenerating variants never moves existing SKUs. The same
+  name can therefore produce different prefixes on different creations (e.g.
+  `CHARGER COVER` may give `AGE-...` instead of `CHAR-...`).
 - Reviews are moderated after the fact: every submission is hidden until an
   admin ticks it in `/admin/reviews`, so a just-submitted review never appears on
   the product page immediately. Deletion removes the review and its one photo.

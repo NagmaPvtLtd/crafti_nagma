@@ -16,7 +16,7 @@ import { getCurrentDateTime } from "../../../../../../../../utils/ValueFetcher/g
 import { generateULID } from "../../../../../../../../utils/generateULID.util";
 import { auditLog } from "../../../../../../../../services/AuditLog.service";
 import { linkExistingImagesSchema } from "../../../../../../../../utils/zod/product/manager.productDetail.zod";
-import { invalidateVariantCache } from "../../../../../../../../utils/Product/productCache.util";
+import { invalidateVariantMediaCache } from "../../../../../../../../utils/Product/productCache.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row types — must extend RowDataPacket for mysql2's generic query()        */
@@ -285,7 +285,7 @@ export async function POST(
 
     await conn.commit();
 
-    await invalidateVariantCache(variantId);
+    await invalidateVariantMediaCache(variantId);
 
     try {
       await auditLog.log(pool, {
@@ -475,7 +475,7 @@ export async function DELETE(
 
     await conn.query(`DELETE FROM imagekit_files WHERE id = ?`, [link.id]);
 
-    await invalidateVariantCache(variantId);
+    await invalidateVariantMediaCache(variantId);
 
     try {
       await auditLog.log(pool, {

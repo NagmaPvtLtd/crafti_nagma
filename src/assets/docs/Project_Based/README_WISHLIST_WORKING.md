@@ -15,7 +15,7 @@ One sentence: a signed-in shopper saves **product variants**, sees them as cards
 | Unit of saving | one `product_variants` row - two versions of a product are two rows and two cards |
 | Cap | 25 rows per shopper (`MAX_WISHLIST_ITEMS`) |
 | Guests | sent to `/login?callbackUrl=<path + query>` and must tap again; nothing is written for them |
-| Where the heart lives | the product page only (`CollectionProduct.tsx`: the main panel, plus the sticky bar only when the version is sold out) |
+| Where the heart lives | the product page only (`CollectionProduct.tsx`: the detail header, or the buy row in place of the stepper when sold out - never both) |
 | Collection cards | no heart at all - the catalogue payload carries no wishlist data |
 | Deleting | a real `DELETE`. A variant is hard-deleted only after the manager reviews its impact and only while no linked order is in progress; saved rows for that variant are removed with it |
 | Availability | computed on every read, never stored |
@@ -23,7 +23,7 @@ One sentence: a signed-in shopper saves **product variants**, sees them as cards
 
 ## 2. The table
 
-`src/lib/Database/Migrations/20261129094512000_wishlist_items.sql`, mirrored at the end of
+`src/lib/Database/Migrations/20261129094512000_wishlist_items.sql`, mirrored in
 `LATEST_SCHEMA.sql`. Migrations run automatically at startup - adding the file is the
 whole deployment step.
 
@@ -55,17 +55,17 @@ Why it looks like this:
   moved**, not **moved once**: every later move rewrites it, so shopping for the same
   piece twice keeps both dates honest instead of freezing the first one. It is an audit
   stamp, never a lock - the card decides what to offer from the cart itself.
-- **`idx_wishlist_variant`** serves the studio's grouped count and the admin trend;
+- **`idx_wishlist_variant`** serves the studio's grouped count and the manager wishlist trend;
   `idx_wishlist_user_created` serves the list and the ids call.
 
 ## 3. Saving from the product page
 
 The heart is `<WishlistHeart>` in `src/app/(components)/Pages/CollectionProduct.tsx`,
-rendered in the detail panel and, when the version is sold out, again in the sticky bar in place of the quantity stepper. Both are driven by one toggle.
+rendered in the detail header, or in the buy row in place of the quantity stepper when the version is sold out (never both). One toggle drives it.
 
 ```
 tap
- ├─ status === 'guest'  -> /login?callbackUrl=<current path + ?variant=sku>  (no write)
+ ├─ status === 'guest'  -> /login?callbackUrl=<current path including the variant SKU>  (no write)
  ├─ status === 'unknown' -> locked (disabled); the heart waits for the ids answer
  └─ status === 'ready'   -> saved ? removeFromWishlist(id) : addToWishlist(id)
 ```
@@ -197,21 +197,23 @@ wishlist page or the trend report.
 |---|---|---|---|
 | `GET /api/user/wishlist/ids` | - | `{ ok, variantIds }` | 401, 500 |
 | `GET /api/user/wishlist` | - | `{ ok, items, summary, variantIds }` | 401, 500 |
-| `POST /api/user/wishlist` | `{ variantId }` | the whole list | 400 `VALIDATION` / `WISHLIST_FULL`, 404 `VARIANT_NOT_FOUND` / `PRODUCT_UNAVAILABLE`, 409 `ALREADY_SAVED` |
-| `DELETE /api/user/wishlist/[variantId]` | - | the whole list | 400 bad id, 404 `NOT_SAVED` |
+| `POST /api/user/wishlist` | `{ variantId }` | the whole list | 400 validation details (no code) / `WISHLIST_FULL`, 401, 404 `VARIANT_NOT_FOUND` / `PRODUCT_UNAVAILABLE`, 409 `ALREADY_SAVED`, 500 |
+| `DELETE /api/user/wishlist/[variantId]` | - | the whole list | 400 validation details (no code), 401, 404 `NOT_SAVED`, 500 |
 | `DELETE /api/user/wishlist` | - | the empty list | 401, 500 |
-| `POST /api/user/wishlist/[variantId]/move-to-cart` | - | the whole list, row kept, `alreadyInCart` when nothing was added | 400 `VALIDATION` / `MIN_ORDER` / `MAX_ORDER`, 404 `NOT_SAVED`, 409 `PRODUCT_UNAVAILABLE` / `OUT_OF_STOCK` |
-| `GET /api/manager/wishlist-trend?range=` | - | `{ ok, range, summary, trend, topProducts, topVariants }` | 401, 403, 500 |
+| `POST /api/user/wishlist/[variantId]/move-to-cart` | - | the whole list, row kept, `alreadyInCart` when nothing was added | 400 `MIN_ORDER` / `MAX_ORDER`, 401, 404 `NOT_SAVED`, 409 `PRODUCT_UNAVAILABLE` / `OUT_OF_STOCK`, 500 `CART_UNAVAILABLE` / `INTERNAL` |
+| `GET /api/manager/wishlist-trend?range=` | - | `{ ok, generatedAt, range, summary, trend, topProducts, topVariants }` (summary includes `savesInRange`) | 401, 403, 500 |
 
-Every user response is `Cache-Control: no-store`; every error body is `{ error, code }`
-(`apiError()` in `src/utils/Api/apiResponse.util.ts`). Clients branch on `code`, never on
+Every user response is `Cache-Control: no-store`. User error bodies are `{ error, code }`
+(`apiError()` in `src/utils/Api/apiResponse.util.ts`), except schema validation which
+returns `{ error, details }` without a `code`. The manager trend 500 returns `{ error }`
+only and guard 403s return `{ error: "Forbidden" }`. Clients branch on `code`, never on
 message text.
 
 The report lives entirely under `/manager`: the page is `/manager/wishlist-trend` (the nav
 link in `MANAGER_LINKS`) and the API is `/api/manager/wishlist-trend` with `requireManager()`.
-That guard is rank-based (`manager` 1 < `admin` 2 < `super_admin` 3), so admins and super
-admins open the same page and the same handler - there is no admin-only copy of either, and
-none is needed.
+That guard is rank-based (`customer` 10 < `manager` 20 < `admin` 30 < `super_admin` 40), so
+admins and super admins open the same page and the same handler - there is no admin-only
+copy of either, and none is needed.
 
 ### 7.1 Why POST locks the shopper
 
@@ -233,7 +235,7 @@ existing-row check runs **before** the count, so a re-save on a full list report
 | Logic | `utils/Wishlist/wishlist.util.ts` (read + availability + counts), `utils/Wishlist/wishlistLimit.util.ts`, `utils/Wishlist/wishlistStore.ts`, `utils/Product/productHref.util.ts`, `utils/Formator/formatCompactCount.util.ts` |
 | Cart reuse | `utils/Cart/cart.util.ts` (`addVariantToCart`), `api/user/cart/items/route.ts` (now calls it) |
 | User API | `api/user/wishlist/{route,ids/route,[variantId]/route,[variantId]/move-to-cart/route}.ts` |
-| Staff API | `api/manager/product-studio/[id]/route.ts`, `api/manager/wishlist-trend/route.ts`, `api/admin/dashboard/route.ts` + `utils/AdminRange/adminTrend.util.ts` |
+| Staff API | `api/manager/product-studio/[id]/route.ts`, `api/manager/wishlist-trend/route.ts` (uses `utils/AdminRange/adminTrend.util.ts`) |
 | UI | `Pages/CollectionProduct.tsx` (heart + count), `Pages/Dashboard/WishlistClient.tsx`, `Pages/Manager/ProductDetailClient.tsx` (chip + header), `Pages/Admin/WishlistTrendClient.tsx`, `utils/Hooks/useWishlist.ts`, `Navbar/NavbarClient.tsx` |
 
 ## 9. Rules a future change must not break
@@ -262,8 +264,8 @@ existing-row check runs **before** the count, so a re-save on a full list report
 ## 10. Extending it
 
 - **A manager-facing shopper list** (who saved this version): there is a
-  `// TODO(wishlist)` in `api/manager/product-studio/[id]/route.ts` and in
-  `VariantRow`. It needs its own endpoint under `/api/manager`, a privacy decision and
+  `// TODO(wishlist)` in `VariantRow` (`ProductDetailClient.tsx`). It needs its own
+  endpoint under `/api/manager`, a privacy decision and
   a dated copy line - do not bolt it onto the product detail payload.
 - **A restock or price-drop notice**: the data is already there (`variant_id` -> stock
   and price). Add a read-only report first; do not write to `wishlist_items` from a job.

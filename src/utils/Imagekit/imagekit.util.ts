@@ -73,11 +73,6 @@ export function formatFileSize(bytes: number): string {
   return `${bytes} B`;
 }
 
-/** `true` when the byte size fits the single-file limit. */
-export function isWithinUploadLimit(bytes: number): boolean {
-  return Number.isFinite(bytes) && bytes > 0 && bytes <= IMAGEKIT_MAX_FILE_BYTES;
-}
-
 /** `"photo.JPG"` → `"jpg"`, `"archive"` → `""`. */
 export function getFileExtension(fileName: string): string {
   const clean = fileName.split("?")[0].split("#")[0];

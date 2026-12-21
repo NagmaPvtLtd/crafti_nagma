@@ -10,46 +10,15 @@ import { z } from "zod";
  *
  *  ── SHAPES ────────────────────────────────────────────────────────────────
  *
- *    fieldNameSchema          reusable primitive for field names
- *    createSettingSchema      shape of a new toggle (no create route — every
- *                             toggle comes from BACKEND_SETTING_KEYS)
  *    updateSettingSchema      PUT  /api/admin/settings/[fieldName]  (body)
  *    settingSchema            normalised Setting (server + client)
  *    settingResponseSchema    { setting: Setting }
  *    settingsListSchema       { settings: Setting[] }
- *
- *  ── FIELD NAME RULES ──────────────────────────────────────────────────────
- *
- *    • lowercase
- *    • starts with a letter (a–z)
- *    • only  a–z 0–9 '_' ':'
- *    • 3–100 characters
- *
- *  The ':' lets you namespace: `backend:login`.
  * ========================================================================== */
-
-const FIELD_NAME_RE = /^[a-z][a-z0-9_:]{2,99}$/;
-const FIELD_NAME_HINT =
-  "must be lowercase, start with a letter, contain only a-z, 0-9, '_' or ':', 3–100 chars";
-
-/* -------------------------------------------------------------------------- */
-/*  Primitives                                                                 */
-/* -------------------------------------------------------------------------- */
-
-export const fieldNameSchema = z
-  .string()
-  .transform((v) => v.trim().toLowerCase())
-  .refine((v) => FIELD_NAME_RE.test(v), { message: FIELD_NAME_HINT });
 
 /* -------------------------------------------------------------------------- */
 /*  Request bodies                                                             */
 /* -------------------------------------------------------------------------- */
-
-export const createSettingSchema = z.object({
-  field_name: fieldNameSchema,
-  active: z.boolean().optional().default(true),
-  save_in_redis: z.boolean().optional().default(true),
-});
 
 export const updateSettingSchema = z
   .object({
@@ -88,7 +57,6 @@ export const settingsListResponseSchema = z.object({
 /*  Inferred types — import these instead of hand-writing interfaces           */
 /* -------------------------------------------------------------------------- */
 
-export type CreateSettingInput = z.infer<typeof createSettingSchema>;
 export type UpdateSettingInput = z.infer<typeof updateSettingSchema>;
 export type Setting = z.infer<typeof settingSchema>;
 export type SettingResponse = z.infer<typeof settingResponseSchema>;

@@ -5,6 +5,7 @@ import { getPool } from "../../../../../lib/Database/main.db";
 import { requireManager } from "../../../../../utils/Auth/Auth.requireRole.util";
 import { auditLog } from "../../../../../services/AuditLog.service";
 import { notificationService } from "../../../../../services/Notification.service";
+import { invalidateLandingCache } from "../../../../../utils/Product/productCache.util";
 import { getCurrentDateTime } from "../../../../../utils/ValueFetcher/getDateTime.util";
 import {
   apiError,
@@ -273,6 +274,11 @@ export async function PATCH(
           WHERE order_id = ? AND status = 'pending'`,
         [guard.session.user.id ?? null, now, now, order.id],
       );
+    }
+
+    /* The landing counter shows delivered orders only. */
+    if (nextStatus === "delivered") {
+      await invalidateLandingCache();
     }
 
     await auditLog.log(p, {

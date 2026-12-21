@@ -43,42 +43,6 @@ export interface ReviewPhotoRow extends RowDataPacket {
 /* -------------------------------------------------------------------------- */
 
 /**
- * Approved rating summary for a set of variants.
- *
- * One grouped query instead of a per-variant round trip; variants without an
- * approved review simply have no row and read as a zero summary.
- */
-export async function fetchVariantRatingSummaries(
-  db: DbExecutor,
-  variantIds: string[],
-): Promise<Map<string, { average: number; count: number }>> {
-  const unique = [...new Set(variantIds.filter(Boolean))];
-  const summary = new Map<string, { average: number; count: number }>();
-  if (unique.length === 0) return summary;
-
-  const placeholders = unique.map(() => "?").join(", ");
-  const [rows] = await db.query<(ReviewRatingRow & { variant_id: string })[]>(
-    `SELECT variant_id,
-      COUNT(*) AS count,
-      ROUND(AVG(rating), 2) AS rating
-      FROM product_reviews
-      WHERE is_hidden = 0
-      AND variant_id IN (${placeholders})
-      GROUP BY variant_id`,
-    unique,
-  );
-
-  for (const row of rows) {
-    summary.set(row.variant_id, {
-      average: Number(row.rating ?? 0),
-      count: Number(row.count ?? 0),
-    });
-  }
-
-  return summary;
-}
-
-/**
  * Rating breakdown (5 → 1) plus totals for one variant.
  *
  * @param includeHidden - admins see the true mix; shoppers only approved rows.

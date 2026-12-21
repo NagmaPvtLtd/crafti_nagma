@@ -16,6 +16,7 @@ import {
   optionValueUpdateSchema,
 } from "../../../../../../utils/zod/product/manager.option.zod";
 import { toPascalCase } from "../../../../../../utils/Formator/toPascalCase.util";
+import { invalidateCollectionsCatalogueCache } from "../../../../../../utils/Product/productCache.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row types — must extend RowDataPacket for mysql2's generic query()        */
@@ -157,6 +158,8 @@ export async function POST(req: NextRequest) {
       /* audit must never break the response */
     }
 
+    await invalidateCollectionsCatalogueCache();
+
     return NextResponse.json(
       { ok: true, message: "Value added", value: { id, value } },
       { status: 201 },
@@ -270,6 +273,8 @@ export async function PUT(req: NextRequest) {
     } catch {
       /* audit must never break the response */
     }
+
+    await invalidateCollectionsCatalogueCache();
 
     return NextResponse.json({ ok: true, message: "Value updated" });
   } catch (err) {
@@ -416,6 +421,8 @@ export async function DELETE(req: NextRequest) {
     } catch {
       /* audit must never break the response */
     }
+
+    await invalidateCollectionsCatalogueCache();
 
     return NextResponse.json({
       ok: true,

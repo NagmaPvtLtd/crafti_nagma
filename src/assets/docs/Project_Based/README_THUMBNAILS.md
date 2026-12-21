@@ -56,21 +56,31 @@ Then `imageUrl = product_image ?? variant_image ?? null`.
 
 ### 2. Product card — public storefront (`/collections`, `/search`)
 
-`GET /api/public/collections`
+`GET /api/public/collections` (`src/utils/Product/collectionsCatalogue.util.ts`)
 
-Variant photos only, with the featured variant first:
+The display variant is the featured active complete variant first, then the
+oldest active complete variant. Its photos (and the `imageUrls` hover gallery)
+come first, with the photos of the product's other **complete variants** as a
+fallback:
 
 ```sql
-ORDER BY v.is_featured DESC, v.status = 'active' DESC,
-         f.sort_order ASC, f.created_at ASC, f.id ASC
+-- display variant
+ORDER BY v.is_featured DESC, v.created_at ASC, v.id ASC
+-- its photos (filtered by COMPLETE_VARIANT, active variants implied)
+ORDER BY v.is_featured DESC, f.sort_order ASC, f.created_at ASC, f.id ASC
 ```
+
+Then `imageUrls = displayVariantPhotos ?? otherCompleteVariantPhotos ?? [variant_image]`,
+and `imageUrl = imageUrls[0] ?? null`.
 
 - The storefront deliberately shows a **variant** photo because that variant's
   price is the price on the card — the card must advertise what it sells.
-- It does **not** fall back to product-level photos, so an active product with
-  no variant photo shows the `Flower2` placeholder. Variant activation already
-  requires at least one photo (`VARIANT_ACTIVATION_RULES`), so this only hits
-  inactive variants.
+- It does **not** fall back to product-level (`entity_type = 'product'`) photos,
+  so an active product with no variant photo shows the `Flower2` placeholder.
+  Variant activation already requires at least one photo
+  (`VARIANT_ACTIVATION_RULES`), so this only hits inactive variants.
+- Category thumbnails and the landing strip use the same display-variant rule
+  and `COMPLETE_VARIANT` filter.
 
 ### 3. Category thumbnail — storefront category slider
 

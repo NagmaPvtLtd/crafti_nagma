@@ -17,8 +17,9 @@ interface CompletedCountRow extends RowDataPacket {
 }
 
 /* The landing page reads this on every visit. The response is cached in Redis
-   for one minute, so a freshly delivered order shows within that window; the
-   route is never prerendered or browser-cached. */
+   for 24 hours, but the key is deleted when an order is marked delivered or
+   OFFLINE_ORDERS_COUNT is edited (`invalidateLandingCache`), so those changes
+   show immediately; the route is never prerendered or browser-cached. */
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -42,9 +43,9 @@ export const runtime = "nodejs";
  *                 been created yet.
  *
  *              Nothing is hard coded here: changing the offline figure in the
- *              manager changes this response within one minute. The response
- *              is cached in Redis for one minute; a Redis failure falls back to
- *              the database.
+ *              manager or delivering an order deletes the cached response
+ *              (`invalidateLandingCache`). The response is cached in Redis for
+ *              24 hours; a Redis failure falls back to the database.
  *
  *              Keep the `{ ok, count }` shape stable — the landing hero, the
  *              stat strip and the About page all read `count` and animate up to

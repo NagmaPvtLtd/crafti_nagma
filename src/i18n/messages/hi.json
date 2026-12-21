@@ -129,6 +129,7 @@
     "transactions": "लेनदेन",
     "userManager": "यूज़र प्रबंधन",
     "accessControl": "एक्सेस कंट्रोल",
+    "redisControl": "रेडिस कंट्रोल",
     "adminDashboard": "एडमिन डैशबोर्ड",
     "searchPlaceholder": "हैंडमेड चीज़ें खोजें...",
     "searchPlaceholderShort": "खोजें...",
@@ -424,7 +425,12 @@
       "back": "पीछे",
       "saveAndPlace": "सेव करें और ऑर्डर दें",
       "required": "यह फ़ील्ड ज़रूरी है।",
-      "saveFailed": "आपकी जानकारी सेव नहीं हो सकी। फिर से कोशिश करें।"
+      "saveFailed": "आपकी जानकारी सेव नहीं हो सकी। फिर से कोशिश करें।",
+      "confirmAddressTitle": "डिलीवरी पता कन्फर्म करें",
+      "confirmAddressBody": "क्या यही वो पता है जहाँ हम डिलीवर करें?",
+      "changeAddress": "पता बदलें",
+      "yesCorrect": "हाँ, यह सही है",
+      "profileLoadFailed": "आपका डिलीवरी पता लोड नहीं हो सका। फिर से कोशिश करें।"
     }
   },
   "home": {
@@ -1066,6 +1072,45 @@
       "validationMsg": "lowercase में हो, अक्षर से शुरू हो, सिर्फ़ a-z, 0-9, '_' या ':' — 3–100 अक्षर",
       "errorTitle": "सेटिंग्स लोड नहीं हो सकीं",
       "retry": "दोबारा कोशिश करो"
+    },
+    "redis": {
+      "eyebrow": "सुपर एडमिन",
+      "title": "रेडिस कंट्रोल",
+      "desc": "Redis में अभी मौजूद हर की — स्टोरफ़्रंट कैश, प्रोडक्ट पेज, डेवलपमेंट और प्रोडक्शन एंट्रीज़, और ऑपरेशनल कीज़। Flush All सब कुछ हटा देता है; कैश्ड डेटा अगली रिक्वेस्ट पर डेटाबेस से दोबारा बनता है।",
+      "flushAll": "Flush All",
+      "flushing": "फ़्लश हो रहा है…",
+      "statKeys": "कैश्ड कीज़",
+      "note": "Redis की हर की हर नेमस्पेस और एनवायरनमेंट में दिखती है, जिसमें रेट लिमिट, लॉगिन लॉकआउट, हार्टबीट और GeoIP भी शामिल हैं।",
+      "loading": "Redis कैश लोड हो रहा है…",
+      "loadFailed": "Redis कैश लोड नहीं हो सका",
+      "errorTitle": "Redis कैश लोड नहीं हो सका",
+      "emptyTitle": "कुछ भी कैश्ड नहीं",
+      "emptyBody": "Redis में अभी कोई कैश्ड एंट्री नहीं है। नई रिक्वेस्ट से कैश दोबारा भर जाएगा।",
+      "keyCount": "{count, plural, one {# की} other {# कीज़}}",
+      "groupEmpty": "इस ग्रुप में कुछ भी कैश्ड नहीं।",
+      "ttlExpires": "{time} में समाप्त",
+      "ttlNoExpiry": "कोई समाप्ति नहीं",
+      "ttlExpired": "समाप्त",
+      "flushDialogTitle": "सारा कैश्ड डेटा फ़्लश करें?",
+      "flushDialogBody": "Redis की हर की — स्टोरफ़्रंट कैश, प्रोडक्ट पेज, रिव्यूज़, कलेक्शन कैटलॉग, लैंडिंग पेलोड, सेटिंग टॉगल, ऑपरेशनल कीज़ और सभी एनवायरनमेंट एंट्रीज़ — हट जाएगी। कैश्ड डेटा अगली रिक्वेस्ट पर डेटाबेस से दोबारा लोड होगा।",
+      "cancel": "रद्द करें",
+      "flushed": "{count, plural, one {# कैश्ड की फ़्लश हुई} other {# कैश्ड कीज़ फ़्लश हुईं}}",
+      "flushFailed": "Redis कैश फ़्लश नहीं हो सका",
+      "categories": {
+        "productVariant": "प्रोडक्ट पेज",
+        "productReviews": "प्रोडक्ट रिव्यूज़",
+        "collectionsCatalogue": "कलेक्शन कैटलॉग",
+        "landingOrders": "लैंडिंग — डिलीवर्ड ऑर्डर",
+        "landingPromo": "लैंडिंग — प्रोमो बार",
+        "landingSlider": "लैंडिंग — हीरो प्रोडक्ट्स",
+        "landingReviews": "लैंडिंग — हीरो रिव्यूज़",
+        "settingToggle": "सेटिंग टॉगल",
+        "rateLimit": "रेट लिमिट",
+        "geoIntel": "GeoIP इंटेल",
+        "loginFail": "लॉगिन लॉकआउट",
+        "heartbeat": "हार्टबीट",
+        "other": "अन्य कीज़"
+      }
     },
     "audit": {
       "loadFailed": "ऑडिट लॉग लोड नहीं हो सके",
@@ -2595,6 +2640,8 @@
         "refunded": "रिफंड"
       },
       "qty": "मात्रा {count}",
+      "productId": "प्रोडक्ट आईडी:",
+      "writeReview": "रिव्यू लिखें!",
       "itemUnavailable": "उपलब्ध नहीं",
       "itemDeleted": "उपलब्ध नहीं",
       "status": {

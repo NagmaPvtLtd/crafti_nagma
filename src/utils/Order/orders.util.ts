@@ -65,6 +65,11 @@ interface OrderRow extends RowDataPacket {
   has_invoice: number | boolean;
 }
 
+/** One `product_reviews` row owned by the shopper, for `hasReview`. */
+interface OwnReviewRow extends RowDataPacket {
+  variant_id: string;
+}
+
 /** One category link of a live product, used to build its storefront URL. */
 interface OrderCategoryRow extends RowDataPacket {
   product_id: string;
@@ -123,7 +128,7 @@ export async function loadUserOrders(
   conn: PoolConnection,
   userId: string,
 ): Promise<OrdersResponse> {
-  return loadOrders(conn, "WHERE o.user_id = ?", [userId], false);
+  return loadOrders(conn, "WHERE o.user_id = ?", [userId], false, userId);
 }
 
 /**
@@ -184,6 +189,8 @@ async function loadOrders(
   whereSql: string,
   params: unknown[],
   includeRawResponse: boolean,
+  /** Shopper whose own reviews mark `hasReview`; staff lists pass nothing. */
+  reviewUserId?: string,
 ): Promise<OrdersResponse> {
   const rawResponseSql = includeRawResponse
     ? `(SELECT p.raw_response
@@ -275,6 +282,11 @@ async function loadOrders(
   );
 
   const hrefBaseByProduct = await loadHrefBases(conn, rows);
+  const reviewedVariantIds = await loadReviewedVariantIds(
+    conn,
+    reviewUserId,
+    rows,
+  );
 
   const orders: OrderView[] = [];
   const byId = new Map<string, OrderView>();
@@ -339,7 +351,11 @@ async function loadOrders(
       row.product_id !== null
         ? hrefBaseByProduct.get(row.product_id)
         : undefined;
-    const item = mapItem(row, base);
+    const item = mapItem(
+      row,
+      base,
+      row.variant_id !== null && reviewedVariantIds.has(row.variant_id),
+    );
     order.items.push(item);
     order.itemCount += 1;
     order.quantity += item.quantity;
@@ -348,6 +364,47 @@ async function loadOrders(
   await attachCancelRequests(conn, orders);
 
   return { ok: true, orders };
+}
+
+/**
+ * Variant ids this shopper has already reviewed, from one query.
+ *
+ * @param {PoolConnection} conn - An open connection
+ * @param {string | undefined} userId - Shopper whose reviews count; staff
+ *                                      lists pass nothing and get an empty set
+ * @param {OrderRow[]} rows - Every joined order row of the page
+ * @returns {Promise<Set<string>>} Reviewed variant ids
+ *
+ * @description `product_reviews` is unique on `(user_id, variant_id)`, so one
+ *              row settles one variant. A hidden (pending) review counts too —
+ *              the product page closes its form for a pending review the same
+ *              way — which is why `is_hidden` is not filtered here.
+ */
+async function loadReviewedVariantIds(
+  conn: PoolConnection,
+  userId: string | undefined,
+  rows: OrderRow[],
+): Promise<Set<string>> {
+  const reviewed = new Set<string>();
+  if (!userId) return reviewed;
+
+  const variantIds = [
+    ...new Set(
+      rows
+        .map((row) => row.variant_id)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  if (variantIds.length === 0) return reviewed;
+
+  const [reviewRows] = await conn.query<OwnReviewRow[]>(
+    `SELECT variant_id
+       FROM product_reviews
+      WHERE user_id = ? AND variant_id IN (?)`,
+    [userId, [variantIds]],
+  );
+  for (const row of reviewRows) reviewed.add(row.variant_id);
+  return reviewed;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -411,7 +468,11 @@ async function attachCancelRequests(
  * @param {OrderRow} row - One joined row
  * @returns {OrderItemView} The line as the order list renders it
  */
-function mapItem(row: OrderRow, base: HrefBase | undefined): OrderItemView {
+function mapItem(
+  row: OrderRow,
+  base: HrefBase | undefined,
+  hasReview: boolean,
+): OrderItemView {
   const productGone = row.product_status === null;
   const variantGone = row.variant_status === null;
 
@@ -439,6 +500,7 @@ function mapItem(row: OrderRow, base: HrefBase | undefined): OrderItemView {
       : row.product_name,
     variantName: live ? row.live_variant_name ?? row.variant_name : row.variant_name,
     sku: row.sku,
+    hasReview,
     imageUrl: live ? row.image_url : null,
     href:
       live && base

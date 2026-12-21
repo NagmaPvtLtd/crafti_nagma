@@ -183,11 +183,9 @@ export interface QuizPriceBreakdown {
  * @brief Everything the pricing quiz needs to show one price honestly.
  *
  * @function quizPriceBreakdown
- * @description `quizPrice` clamped the margin to zero, so a negative margin
- *              silently became "sell at cost" and the admin never learned the
- *              inputs were wrong. The breakdown keeps the loss visible — the UI
- *              flags it and refuses to apply a below-cost price — while the
- *              stored price can still never be negative.
+ * @description The breakdown keeps a loss visible — the UI flags it and
+ *              refuses to apply a below-cost price — while the stored price can
+ *              still never be negative.
  *
  * @param {QuizPriceInput} input - Material, labour, packaging and margin
  *
@@ -207,18 +205,6 @@ export function quizPriceBreakdown(input: QuizPriceInput): QuizPriceBreakdown {
     profitPerPiece: Math.round((price - cost) * 100) / 100,
     isLoss: price < cost,
   };
-}
-
-/**
- * @brief Suggested selling price: cost plus margin.
- *
- * @description Thin wrapper over `quizPriceBreakdown`, kept for the callers that
- *              only need the number. A negative margin now lowers the price
- *              instead of being clamped away, so callers that care must read the
- *              breakdown rather than assume the price covers the cost.
- */
-export function quizPrice(input: QuizPriceInput): number {
-  return quizPriceBreakdown(input).price;
 }
 
 /**

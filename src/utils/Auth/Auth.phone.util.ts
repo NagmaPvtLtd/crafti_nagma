@@ -11,9 +11,6 @@
  */
 export const INDIA_DIAL_CODE = "+91";
 
-/** Digits in an Indian mobile number, without the country code. */
-export const NATIONAL_MOBILE_LENGTH = 10;
-
 /** A mobile number starts with 6-9; anything else is a landline. */
 const NATIONAL_MOBILE_REGEX = /^[6-9]\d{9}$/;
 

@@ -14,6 +14,7 @@ import {
   type GlobalValueDeleteResponse,
   type GlobalValueMutationResponse,
 } from "../../../../../utils/GlobalValues/globalValues.zod";
+import { invalidateLandingCache } from "../../../../../utils/Product/productCache.util";
 
 interface GlobalValueRow extends RowDataPacket {
   id: string;
@@ -133,6 +134,8 @@ export async function PUT(
       /* audit must never break the response */
     }
 
+    await invalidateLandingCache();
+
     const updated: GlobalValueMutationResponse = {
       ok: true,
       message: "Global value updated",
@@ -244,6 +247,8 @@ export async function DELETE(
     } catch {
       /* audit must never break the response */
     }
+
+    await invalidateLandingCache();
 
     const payload: GlobalValueDeleteResponse = {
       ok: true,

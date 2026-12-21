@@ -31,4 +31,3 @@ export const userUpdateSchema = z
     path: ["role"],
   });
 
-export type UserUpdateInput = z.infer<typeof userUpdateSchema>;

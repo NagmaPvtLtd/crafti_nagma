@@ -122,12 +122,17 @@ function describeEmail(email: string | null | undefined): string {
 /*  Role hierarchy                                                     */
 /* ------------------------------------------------------------------ */
 
-const ROLE_RANK: Record<UserRole, number> = {
+export const ROLE_RANK: Record<UserRole, number> = {
   super_admin: 40,
   admin: 30,
   manager: 20,
   customer: 10,
 };
+
+/** True when `role` is the same as or above `minimum` in the role hierarchy. */
+export function hasRoleAtLeast(role: UserRole, minimum: UserRole): boolean {
+  return (ROLE_RANK[role] ?? 0) >= (ROLE_RANK[minimum] ?? 0);
+}
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */

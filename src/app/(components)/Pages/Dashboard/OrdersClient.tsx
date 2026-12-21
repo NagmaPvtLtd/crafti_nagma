@@ -16,6 +16,7 @@ import {
   Package,
   Phone,
   ShoppingBag,
+  Star,
   X,
 } from "lucide-react";
 
@@ -66,81 +67,140 @@ const STATUS_IMAGES = Object.fromEntries(
 /*  One line                                                           */
 /* ------------------------------------------------------------------ */
 
-function OrderItemRow({ item }: { item: OrderItemView }) {
+function OrderItemRow({
+  item,
+  orderStatus,
+}: {
+  item: OrderItemView;
+  orderStatus: OrderStatus;
+}) {
   const t = useTranslations("dashboard.orders");
 
-  const body = (
-    <>
-      <div className="relative h-18 w-18 shrink-0 overflow-hidden rounded-xl border border-stone-100 bg-linear-to-br from-rose-50 via-white to-amber-50 sm:h-20 sm:w-20">
-        {item.imageUrl ? (
-          <Image
-            src={item.imageUrl}
-            alt={item.productName}
-            fill
-            sizes="80px"
-            className="object-cover"
-          />
+  /* Delivered, still active and not yet reviewed by this shopper: offer the
+     review on this line. `state === "available"` already means the product
+     and variant both exist and are active, and `href` is its public page with
+     this variant selected. */
+  const showWriteReview =
+    orderStatus === "delivered" &&
+    item.state === "available" &&
+    !item.hasReview &&
+    Boolean(item.href);
+
+  const reviewLinkClass =
+    "items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-700 transition-colors hover:border-amber-300 hover:bg-amber-100";
+
+  /* The photo and the product name stay clickable; the rest of the line is
+     plain, so the review button can sit beside the bold product name on
+     desktop (and under the Product ID on mobile) without nesting links. */
+  const photo = (
+    <div className="relative h-18 w-18 shrink-0 overflow-hidden rounded-xl border border-stone-100 bg-linear-to-br from-rose-50 via-white to-amber-50 sm:h-20 sm:w-20">
+      {item.imageUrl ? (
+        <Image
+          src={item.imageUrl}
+          alt={item.productName}
+          fill
+          sizes="80px"
+          className="object-cover"
+        />
+      ) : (
+        <div className="flex h-full w-full items-center justify-center">
+          <ImageOff className="h-7 w-7 text-stone-300" />
+        </div>
+      )}
+    </div>
+  );
+
+  const productNameClass =
+    "min-w-0 text-sm leading-snug font-semibold wrap-break-word text-stone-900";
+
+  /* Desktop: the review button sits beside the bold top line (the product
+     name). Mobile: it drops under the Product ID instead. */
+  const desktopReviewLink = showWriteReview && item.href && (
+    <Link
+      href={`${item.href}#reviews`}
+      className={`hidden shrink-0 sm:inline-flex ${reviewLinkClass}`}
+    >
+      <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" aria-hidden />
+      {t("writeReview")}
+    </Link>
+  );
+
+  return (
+    <li>
+      <div
+        className={`flex gap-3 px-4 py-3.5 sm:gap-4 sm:px-5 ${item.href ? "transition-colors hover:bg-rose-50/50" : ""}`}
+      >
+        {item.href ? (
+          <Link href={item.href} aria-label={item.productName}>
+            {photo}
+          </Link>
         ) : (
-          <div className="flex h-full w-full items-center justify-center">
-            <ImageOff className="h-7 w-7 text-stone-300" />
-          </div>
+          photo
         )}
-      </div>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-sm leading-snug font-semibold wrap-break-word text-stone-900">
-              {item.productName}
-            </p>
-            {item.variantName?.trim() && (
-              <p className="text-[11px] wrap-break-word text-stone-500">
-                {item.variantName}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              {/* The bold top line: the product name, with the review button
+                  just after it on desktop. */}
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                {item.href ? (
+                  <Link href={item.href} className={productNameClass}>
+                    {item.productName}
+                  </Link>
+                ) : (
+                  <p className={productNameClass}>{item.productName}</p>
+                )}
+                {desktopReviewLink}
+              </div>
+
+              {item.variantName?.trim() && (
+                <p className="text-[11px] wrap-break-word text-stone-500">
+                  {item.variantName}
+                </p>
+              )}
+
+              <p className="mt-0.5 text-[10px] text-stone-400">
+                {t("productId")}{" "}
+                <span className="font-medium text-stone-500">{item.sku}</span>
               </p>
-            )}
-            <p className="mt-0.5 text-[10px] text-stone-400">
-              SKU:{" "}
-              <span className="font-medium text-stone-500">{item.sku}</span>
-            </p>
 
-            {item.state !== "available" && (
-              <p className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-stone-200 bg-stone-100 px-2 py-0.5 text-[10px] font-semibold text-stone-600">
-                <AlertCircle className="h-3 w-3" />
-                {item.state === "deleted"
-                  ? t("itemDeleted")
-                  : t("itemUnavailable")}
+              {/* Mobile: under the Product ID. */}
+              {showWriteReview && item.href && (
+                <Link
+                  href={`${item.href}#reviews`}
+                  className={`mt-1.5 inline-flex sm:hidden ${reviewLinkClass}`}
+                >
+                  <Star
+                    className="h-3.5 w-3.5 fill-amber-400 text-amber-400"
+                    aria-hidden
+                  />
+                  {t("writeReview")}
+                </Link>
+              )}
+
+              {item.state !== "available" && (
+                <p className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-stone-200 bg-stone-100 px-2 py-0.5 text-[10px] font-semibold text-stone-600">
+                  <AlertCircle className="h-3 w-3" />
+                  {item.state === "deleted"
+                    ? t("itemDeleted")
+                    : t("itemUnavailable")}
+                </p>
+              )}
+            </div>
+
+            <div className="shrink-0 text-right">
+              <p className="text-sm font-semibold tabular-nums text-stone-900">
+                {formatCurrency(item.total)}
               </p>
-            )}
-          </div>
-
-          <div className="shrink-0 text-right">
-            <p className="text-sm font-semibold tabular-nums text-stone-900">
-              {formatCurrency(item.total)}
-            </p>
-            <p className="text-[11px] tabular-nums text-stone-400">
-              {t("qty", { count: item.quantity })} ×{" "}
-              {formatCurrency(item.price)}
-            </p>
+              <p className="text-[11px] tabular-nums text-stone-400">
+                {t("qty", { count: item.quantity })} ×{" "}
+                {formatCurrency(item.price)}
+              </p>
+            </div>
           </div>
         </div>
       </div>
-    </>
-  );
-
-  /* A live piece opens its product page with this version already selected;
-     a deleted or switched-off one stays plain text. */
-  return (
-    <li>
-      {item.href ? (
-        <Link
-          href={item.href}
-          className="flex gap-3 px-4 py-3.5 transition-colors hover:bg-rose-50/50 sm:gap-4 sm:px-5"
-        >
-          {body}
-        </Link>
-      ) : (
-        <div className="flex gap-3 px-4 py-3.5 sm:gap-4 sm:px-5">{body}</div>
-      )}
     </li>
   );
 }
@@ -657,7 +717,7 @@ function OrderCard({
       {/* The pieces, exactly as they were bought. */}
       <ul className="divide-y divide-stone-100 border-t border-stone-100">
         {order.items.map((item) => (
-          <OrderItemRow key={item.id} item={item} />
+          <OrderItemRow key={item.id} item={item} orderStatus={order.orderStatus} />
         ))}
       </ul>
 
