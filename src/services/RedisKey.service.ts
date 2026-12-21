@@ -1,9 +1,4 @@
-import {
-  FIVE_MINUTES,
-  ONE_DAY,
-  ONE_HOUR,
-  ONE_MINUTE,
-} from "../utils/TTL.util";
+import { ONE_DAY, ONE_HOUR } from "../utils/TTL.util";
 import { getDBName } from "../utils/ValueFetcher/getDBName.util";
 import { getProduction } from "../utils/ValueFetcher/getProduction.util";
 
@@ -72,9 +67,10 @@ export class RedisKeyService {
    * Cached public storefront payload for one product variant.
    *
    * Every variant gets its own key so editing or deleting a single variant
-   * invalidates only that variant's cached page. Five minutes bounds any
-   * other product-level change (for example a new review) until the next
-   * write-through invalidates the key directly.
+   * invalidates only that variant's cached page. Twenty-four hours is only
+   * the safety net: freshness comes from the writes that invalidate this key
+   * directly (product/variant/media edits, wishlist toggles and review
+   * submit/hide/delete all call `invalidateVariantCache`).
    *
    * @param variantId - The variant id the cached product page belongs to
    */
@@ -86,7 +82,7 @@ export class RedisKeyService {
     const dbName = getDBName();
     return {
       redis_key: `${dbName}:product_variant:${env}:${variantId}`,
-      redis_ttl: FIVE_MINUTES,
+      redis_ttl: ONE_DAY,
     };
   }
 
@@ -112,7 +108,7 @@ export class RedisKeyService {
     const dbName = getDBName();
     return {
       redis_key: `${dbName}:product_reviews:${env}:${variantId}:${page}:${limit}`,
-      redis_ttl: FIVE_MINUTES,
+      redis_ttl: ONE_DAY,
     };
   }
 
@@ -137,8 +133,8 @@ export class RedisKeyService {
   /**
    * Cached response of `GET /api/public/landing-page/total-orders-completed`.
    *
-   * One minute: short enough that a newly delivered order shows up soon,
-   * long enough that a burst of landing visits counts the orders once.
+   * Twenty-four hours is the safety net; the key is deleted the moment an
+   * order is marked delivered (`invalidateLandingCache`).
    */
   static landingTotalOrdersCompleted(): {
     redis_key: string;
@@ -148,15 +144,15 @@ export class RedisKeyService {
     const dbName = getDBName();
     return {
       redis_key: `${dbName}:landing_total_orders_completed:${env}`,
-      redis_ttl: ONE_MINUTE,
+      redis_ttl: ONE_DAY,
     };
   }
 
   /**
    * Cached response of `GET /api/public/landing-page/promo-announcement-bar`.
    *
-   * One minute, so a manager's edit shows on the landing page shortly after
-   * saving while repeated visits do not read `global_values` each time.
+   * Twenty-four hours is the safety net; any `global_values` write deletes
+   * the key through `invalidateLandingCache`.
    */
   static landingPromoAnnouncementBar(): {
     redis_key: string;
@@ -166,15 +162,15 @@ export class RedisKeyService {
     const dbName = getDBName();
     return {
       redis_key: `${dbName}:landing_promo_announcement_bar:${env}`,
-      redis_ttl: ONE_MINUTE,
+      redis_ttl: ONE_DAY,
     };
   }
 
   /**
    * Cached response of `GET /api/public/landing-page/slider-hero-products`.
    *
-   * Five minutes: the strip is featured picks plus a random filler draw, and
-   * a cached draw serves every visitor in the window from one query.
+   * Twenty-four hours is the safety net; product-studio writes delete the
+   * key through `invalidateLandingCache`.
    */
   static landingSliderHeroProducts(): {
     redis_key: string;
@@ -184,15 +180,15 @@ export class RedisKeyService {
     const dbName = getDBName();
     return {
       redis_key: `${dbName}:landing_slider_hero_products:${env}`,
-      redis_ttl: FIVE_MINUTES,
+      redis_ttl: ONE_DAY,
     };
   }
 
   /**
    * Cached response of `GET /api/public/landing-page/reviews-hero-random`.
    *
-   * Five minutes: one random draw of approved reviews is shared by every
-   * landing visit inside the window instead of running the ranked query.
+   * Twenty-four hours is the safety net; review writes delete the key
+   * through `invalidateLandingCache`.
    */
   static landingReviewsHeroRandom(): {
     redis_key: string;
@@ -202,7 +198,34 @@ export class RedisKeyService {
     const dbName = getDBName();
     return {
       redis_key: `${dbName}:landing_reviews_hero_random:${env}`,
-      redis_ttl: FIVE_MINUTES,
+      redis_ttl: ONE_DAY,
+    };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  Collections catalogue                                               */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * Cached raw rows behind `loadCollectionsCatalogue()` — one key for the
+   * whole unfiltered catalogue (products, categories, links, display
+   * variants, images, price range). Scope, search and price filtering run
+   * in memory per request over these rows, so every query combination
+   * (collections pages, category pages, search) shares one cache entry.
+   *
+   * Twenty-four hours is the safety net; product, variant, category, tag
+   * and media writes delete the key through
+   * `invalidateCollectionsCatalogueCache`.
+   */
+  static collectionsCatalogueRows(): {
+    redis_key: string;
+    redis_ttl: number;
+  } {
+    const env = getProduction();
+    const dbName = getDBName();
+    return {
+      redis_key: `${dbName}:collections_catalogue_rows:${env}`,
+      redis_ttl: ONE_DAY,
     };
   }
 }

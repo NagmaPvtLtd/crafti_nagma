@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import type { RowDataPacket } from "mysql2/promise";
 
 import { getPool } from "../../../../lib/Database/main.db";
+import { auditLog } from "../../../../services/AuditLog.service";
 import { requireOnlyRole } from "../../../../utils/Auth/Auth.requireRole.util";
 import {
   apiError,
@@ -34,8 +35,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  *              left to the column default, so the database stays the single source of “a new
  *              message is pending”. A rolling 24-hour cap keeps one account from filling the
  *              inbox; `created_at` is compared against the same UTC clock the row is written
- *              with. No audit row is written: this is customer content, not an admin action,
- *              and the suggestion itself is the record.
+ *              with. After the insert, an audit row (`CREATE` / `SUGGESTION`) records who
+ *              sent what — actor `userId`, entity the suggestion id, and a short excerpt of
+ *              the message — in its own try/catch, so an audit failure never breaks the
+ *              response (the same “audit must never break the response” rule as the other
+ *              customer writes).
  *
  * @param {NextRequest} req - The incoming HTTP request with a JSON body
  *
@@ -59,7 +63,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  *   2. Parse the body with `suggestionCreateSchema` and reject anything else
  *   3. Count the rows this account stored in the last 24 hours and answer 429 at the cap
  *   4. Insert one `pending` row with a prefixed ULID and the current UTC timestamp
- *   5. Return 201 with `ok` and `createdAt`
+ *   5. Write the audit row (`CREATE` / `SUGGESTION`, excerpt in metadata), swallowing
+ *      any audit failure so the response still succeeds
+ *   6. Return 201 with `ok` and `createdAt`
  *
  * @note There is deliberately **no GET on this path.** A read route is the first half of a
  *       “my submissions” screen, and this feature has none: the submitter has no relationship
@@ -117,6 +123,26 @@ export async function POST(req: NextRequest) {
        VALUES (?, ?, ?, ?)`,
       [id, userId, message, now],
     );
+
+    /* Audit (never fatal): who sent this suggestion, with a short excerpt of
+       the text. The full message lives on the `suggestions` row itself. */
+    try {
+      const excerpt =
+        message.length > 200 ? `${message.slice(0, 200)}…` : message;
+      await auditLog.log(p, {
+        userId,
+        action: "CREATE",
+        entityType: "SUGGESTION",
+        entityId: id,
+        description: `Suggestion sent. [id=${id}, length=${message.length}]`,
+        metadata: {
+          excerpt,
+          length: message.length,
+        },
+      });
+    } catch {
+      /* audit must never break the response */
+    }
 
     return noStore({ ok: true, createdAt: now }, { status: 201 });
   } catch (err) {

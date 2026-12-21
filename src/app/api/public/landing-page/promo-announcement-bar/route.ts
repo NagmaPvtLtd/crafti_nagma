@@ -9,8 +9,9 @@ import {
 
 const LOG_LABEL = "PUBLIC PROMO ANNOUNCEMENT BAR";
 
-/* The text is edited in the manager and shows within one minute (the Redis
-   TTL). The route is never prerendered or browser-cached. */
+/* The text is edited in the manager, which deletes the cached response
+   (`invalidateLandingCache`), so edits show immediately. The route is never
+   prerendered or browser-cached. */
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -50,7 +51,8 @@ interface PromoAnnouncementBarPayload {
 
 export async function GET() {
   try {
-    const { redis_key, redis_ttl } = RedisKeyService.landingPromoAnnouncementBar();
+    const { redis_key, redis_ttl } =
+      RedisKeyService.landingPromoAnnouncementBar();
     const cached = await readCachedJson<PromoAnnouncementBarPayload>(
       redis_key,
       LOG_LABEL,

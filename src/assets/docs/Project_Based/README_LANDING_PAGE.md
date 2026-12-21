@@ -70,17 +70,19 @@ as a miss, so the database result is still returned. Each catches database
 errors and returns a JSON `500`; the client treats failure as a decorative,
 non-blocking failure.
 
-| Endpoint                                          | Returns                                          | Used by             | Redis TTL |
-| ------------------------------------------------- | ------------------------------------------------ | ------------------- | --------- |
-| `/api/public/landing-page/slider-hero-products`   | `{ ok: true, products: LandingProduct[] }`       | `LandingProducts`   | 5 minutes |
-| `/api/public/landing-page/reviews-hero-random`    | `{ ok: true, reviews: PublicSpotlightReview[] }` | `LandingReviews`    | 5 minutes |
-| `/api/public/landing-page/total-orders-completed` | `{ ok: true, count: number }`                    | `useHappyCustomers` | 1 minute  |
-| `/api/public/landing-page/promo-announcement-bar` | `{ ok: true, text: string }`                     | `PromoAnnouncementBar` | 1 minute |
+| Endpoint                                          | Returns                                          | Used by                | Redis TTL |
+| ------------------------------------------------- | ------------------------------------------------ | ---------------------- | --------- |
+| `/api/public/landing-page/slider-hero-products`   | `{ ok: true, products: LandingProduct[] }`       | `LandingProducts`      | 24 hours  |
+| `/api/public/landing-page/reviews-hero-random`    | `{ ok: true, reviews: PublicSpotlightReview[] }` | `LandingReviews`       | 24 hours  |
+| `/api/public/landing-page/total-orders-completed` | `{ ok: true, count: number }`                    | `useHappyCustomers`    | 24 hours  |
+| `/api/public/landing-page/promo-announcement-bar` | `{ ok: true, text: string }`                     | `PromoAnnouncementBar` | 24 hours  |
 
 Every key is namespaced with the database name and environment
-(`RedisKeyService`), so local and production caches never share values. A
-featured change, new review, delivered order or promo edit appears within the
-route's TTL.
+(`RedisKeyService`), so local and production caches never share values. The TTL
+is only a safety net: every write that changes one of these payloads deletes
+the key through `invalidateLandingCache()` — product-studio edits, review
+submit/hide/delete, `global_values` edits and an order marked delivered — so a
+featured change, new review, delivered order or promo edit shows immediately.
 
 The global `/api/public/heartbeat` remains outside this folder because it is
 not landing-specific.
@@ -118,9 +120,12 @@ The payload is deliberately flat and smaller than the collections payload:
   "name": "Hand Embroidered Floral Hair Clips – Set of 3",
   "briefDescription": "Set of 3 hand-embroidered floral ...",
   "imageUrl": "https://ik.imagekit.io/.../clips.webp",
-  "imageUrls": ["https://ik.imagekit.io/.../clips.webp", "https://ik.imagekit.io/.../clips-2.webp"],
+  "imageUrls": [
+    "https://ik.imagekit.io/.../clips.webp",
+    "https://ik.imagekit.io/.../clips-2.webp"
+  ],
   "reviews": { "average": 4.5, "count": 2 },
-  "href": "/collections/embroidered-floral-clip/all/LISD-P2600-8BY3"
+  "href": "/collections/all/made-to-order/hand-embroidered-floral-hair-clips/LISD-P2601-8BY3-SET-OF-3"
 }
 ```
 
@@ -128,12 +133,17 @@ No price, code, stock, description HTML, category tree, search metadata, or
 review list is sent: the card renders no price, so the payload carries no
 `priceFrom`.
 
-The display variant follows the same rule as the collections page: featured
-variant first, then the variant with the fewest non-default option values
-(the plain pack), then oldest / id. The image is the first image of that
-variant, falling back to any variant image. `href` is the clean product URL
-(no `?variant=`), like the collections cards: the product page picks the same
-display variant on its own, so a card click opens the exact version shown.
+The display variant follows the same rule as the collections page
+(`collectionsCatalogue.util.ts`): featured active variant first, then the oldest
+active complete variant (`v.is_featured DESC, v.created_at ASC, v.id ASC`,
+filtered by `COMPLETE_VARIANT`); the plainest-pack (fewest non-default option
+values) ordering is no longer used here. The image is the first image of that
+variant, falling back to the photos of the product's other complete variants
+(never product-level photos). `href` is built with
+`buildProductHref(slug, category, subcategory, display.sku)`, so it is the
+canonical **variant** URL `/collections/{category}/{subcategory}/{productSlug}/{variantSku}`
+(`all` when there is no category/subcategory; no `?variant=`), and a card click
+opens the exact version shown.
 
 ### 4.3 Card UI and Embla
 
@@ -165,7 +175,9 @@ display variant on its own, so a card click opens the exact version shown.
   the strip (see §2).
 
 > Keep `DISPLAY_VARIANT_SELECT` in this module in sync with the one in
-> `/api/public/collections/route.ts`. They intentionally quote the same version.
+> `src/utils/Product/collectionsCatalogue.util.ts` (the loader behind
+> `/api/public/collections`) and the default pick in `loadProductDetail()`. They
+> intentionally quote the same version.
 
 ## 5. Review strip
 
@@ -210,10 +222,11 @@ delivered orders + global_values.OFFLINE_ORDERS_COUNT
 
 The offline part is read server-side through
 `GlobalValues.getOfflineOrdersCount()`; a missing, inactive or non-numeric value
-contributes 0. The completed-orders response is cached for one minute
-(`RedisKeyService.landingTotalOrdersCompleted()`), so a delivered order or a
-change to `OFFLINE_ORDERS_COUNT` on `/manager/global-values` shows within one
-minute.
+contributes 0. The completed-orders response is cached for 24 hours
+(`RedisKeyService.landingTotalOrdersCompleted()`), but the key is deleted the
+moment an order is marked delivered or `OFFLINE_ORDERS_COUNT` is edited on
+`/manager/global-values` (`invalidateLandingCache()`), so those changes show
+immediately.
 
 `useHappyCustomers` shares one in-flight request across all mounted consumers
 (landing hero, landing stats, About stats, and Strict Mode duplicates). The

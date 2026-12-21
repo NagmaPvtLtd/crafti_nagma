@@ -99,7 +99,6 @@ export const submitReviewSchema = z.object({
   comment: reviewCommentField,
 });
 
-export type SubmitReviewInput = z.infer<typeof submitReviewSchema>;
 
 /**
  * @brief Client-side gate before the composer posts.
@@ -127,7 +126,6 @@ export const reviewFormSchema = z.object({
     }),
 });
 
-export type ReviewFormInput = z.infer<typeof reviewFormSchema>;
 
 /**
  * @brief Admin moderation switch.
@@ -139,7 +137,6 @@ export const reviewVisibilitySchema = z.object({
   isHidden: z.boolean({ error: "isHidden must be true or false" }),
 });
 
-export type ReviewVisibilityInput = z.infer<typeof reviewVisibilitySchema>;
 
 /* -------------------------------------------------------------------------- */
 /* Queries and route params                                                   */
@@ -153,7 +150,6 @@ export const publicReviewsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(10),
 });
 
-export type PublicReviewsQueryInput = z.infer<typeof publicReviewsQuerySchema>;
 
 /** `GET /api/admin/reviews` — the review manager's search and paging. */
 export const reviewListQuerySchema = z.object({
@@ -166,7 +162,6 @@ export const reviewListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 
-export type ReviewListQueryInput = z.infer<typeof reviewListQuerySchema>;
 
 /** `[variantId]` — one version's review page. */
 export const reviewVariantParamsSchema = z.object({
@@ -179,12 +174,6 @@ export const reviewVariantReviewParamsSchema = z.object({
   reviewId: reviewRowId,
 });
 
-export type ReviewVariantParamsInput = z.infer<
-  typeof reviewVariantParamsSchema
->;
-export type ReviewVariantReviewParamsInput = z.infer<
-  typeof reviewVariantReviewParamsSchema
->;
 
 /* -------------------------------------------------------------------------- */
 /* Responses                                                                  */

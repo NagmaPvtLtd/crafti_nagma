@@ -9,7 +9,7 @@ job.
 | File                    | Responsibility                                                            |
 | ----------------------- | ------------------------------------------------------------------------- |
 | `Jobs.util.ts`          | Job name constants and the `RETRY_JOB_TYPES` allowlist                    |
-| `JobRunner.type.ts`     | `JobStatus`, `JobRecord`, `ParsedJob`, `JobPayloadMap`, `InsertJobResult` |
+| `JobRunner.type.ts`     | `JobStatus`, `JobRecord`, `ParsedJob`, `InsertJobResult`                  |
 | `JobInsert.util.ts`     | `insertJob()` — writes a `pending` row                                    |
 | `JobRunner.util.ts`     | `JobQueue` class: fetch, lock, dispatch, retry, cleanup                   |
 | `JobQueue.checkJobs.ts` | `JobQueueCheckJobs()` — one worker iteration                              |
@@ -59,12 +59,10 @@ attempt cannot duplicate side effects.
 ## Adding a job
 
 1. Add the job constant in `Jobs.util.ts`.
-2. Add the payload interface to `JobPayloadMap` in `JobRunner.type.ts`, using
-   the constant string as the key.
-3. Add a `case` for the constant in the `switch` inside `JobQueue.runJob()` and
+2. Add a `case` for the constant in the `switch` inside `JobQueue.runJob()` and
    call a `static async` handler method that takes the typed payload.
-4. Add the constant to `RETRY_JOB_TYPES` only if the job should retry.
-5. Throwing in the handler marks the job failed. Returning quietly marks it
+3. Add the constant to `RETRY_JOB_TYPES` only if the job should retry.
+4. Throwing in the handler marks the job failed. Returning quietly marks it
    completed, so throw on every real failure.
 
 ## Notes

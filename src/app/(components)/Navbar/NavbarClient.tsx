@@ -24,6 +24,8 @@ import {
   useRouter,
 } from "../../../i18n/routing";
 import CartBadge from "./CartBadge";
+import CountBadge from "./CountBadge";
+import { useNavCounts } from "./useNavCounts";
 import NotificationBell from "./NotificationBell";
 import NavSettingsSearch from "./NavSettingsSearch";
 import {
@@ -61,6 +63,10 @@ export default function NavbarClient({ user }: Props) {
   const [navQuery, setNavQuery] = useState("");
 
   const userMenuRef = useRef<HTMLDivElement>(null);
+
+  /* Badges are fetched fresh every time either menu opens. */
+  const menuOpen = userMenuOpen || mobileOpen;
+  const navCounts = useNavCounts(Boolean(user) && menuOpen);
 
   useEffect(() => {
     const mq = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`);
@@ -335,6 +341,7 @@ export default function NavbarClient({ user }: Props) {
                                 href={link.href}
                                 icon={link.icon}
                                 active={isActiveLink(pathname, link)}
+                                count={navCounts[link.href]}
                               >
                                 {link.labelKey
                                   ? menu(link.labelKey)
@@ -515,6 +522,7 @@ export default function NavbarClient({ user }: Props) {
                         href={link.href}
                         onClose={() => setMobileOpen(false)}
                         icon={link.icon}
+                        count={navCounts[link.href]}
                       >
                         {link.labelKey ? menu(link.labelKey) : link.label}
                       </MobileLink>
@@ -671,11 +679,13 @@ function MenuItem({
   href,
   icon: Icon,
   active = false,
+  count,
   children,
 }: {
   href: string;
   icon?: React.ElementType;
   active?: boolean;
+  count?: number;
   children: React.ReactNode;
 }) {
   return (
@@ -688,7 +698,8 @@ function MenuItem({
       }`}
     >
       {Icon && <Icon size={15} className="shrink-0 text-stone-400" />}
-      <span className="truncate">{children}</span>
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      <CountBadge count={count} />
     </Link>
   );
 }
@@ -697,11 +708,13 @@ function MobileLink({
   href,
   onClose,
   icon: Icon,
+  count,
   children,
 }: {
   href: string;
   onClose: () => void;
   icon?: React.ElementType;
+  count?: number;
   children: React.ReactNode;
 }) {
   return (
@@ -711,7 +724,8 @@ function MobileLink({
       className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-stone-700 transition hover:bg-rose-50/60 hover:text-rose-600"
     >
       {Icon && <Icon size={16} className="shrink-0" />}
-      <span>{children}</span>
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      <CountBadge count={count} />
     </Link>
   );
 }

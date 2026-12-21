@@ -42,49 +42,6 @@ export function productPriceLabel(
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Stars — combined across every variant of the base product                  */
-/* -------------------------------------------------------------------------- */
-
-export function ProductStars({
-  average,
-  count,
-  className = "",
-}: {
-  average: number;
-  count: number;
-  className?: string;
-}) {
-  const rounded = Math.round(average);
-
-  return (
-    <span
-      className={`inline-flex items-center gap-1 ${className}`}
-      aria-label={
-        count > 0
-          ? `${formatRating(average)} out of 5 from ${count} reviews`
-          : "No reviews yet"
-      }
-    >
-      <span className="flex items-center gap-0.5" aria-hidden>
-        {[1, 2, 3, 4, 5].map((step) => (
-          <Star
-            key={step}
-            className={`h-3 w-3 ${
-              count > 0 && step <= rounded
-                ? "fill-amber-400 text-amber-400"
-                : "text-stone-300"
-            }`}
-          />
-        ))}
-      </span>
-      <span className="text-[10px] font-medium text-stone-500">
-        {count > 0 ? `${formatRating(average)} (${count})` : "No reviews"}
-      </span>
-    </span>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
 /*  Product card — shared by /collections, search, and category pages         */
 /*  Layout: badge + heart over the photo, then title, copy, rating, and a      */
 /*  price / Add to Cart footer. The whole card still opens the product.       */

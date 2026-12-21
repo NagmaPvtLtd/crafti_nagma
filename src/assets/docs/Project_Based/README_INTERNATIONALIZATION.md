@@ -93,18 +93,20 @@ Two rules fall out of this:
 
 ### Where the locale-scoped routes live
 
-Every page lives under `src/app/[locale]/…`: the home page, `collections` (all three
-depths plus the product page), `categories`, `search`, `about`,
-`care-guide`, `how-it-is-made`, `policy/*`, `cart`, `dashboard/*`,
-`login`, `admin/*`, `manager/*`.
+Every page lives under `src/app/[locale]/…`: the home page, `collections`
+(category, subcategory, base product `[baseSlug]` and variant `[variantCode]`),
+`categories`, `search`, `about`, `care-guide`, `how-it-is-made`, `contact`,
+`policy/*`, `offline`, `cart`, `suggestions`, `dashboard/*`, `login`,
+`admin/*`, `manager/*`.
 
-Not moved: `api`, `not-found`, the root `opengraph-image`.
+Not moved: `api`, `not-found`, `manifest.ts`, `robots.ts`, `sitemap.ts`, the root
+`opengraph-image`, `favicon.ico`, `globals.css` and the root layout.
 
 `LOCALE_SCOPED_PREFIXES` in `src/i18n/routing.ts` lists every top-level
 segment above; that list is what tells the proxy "this URL needs next-intl".
 It holds `/collections`, `/categories`, `/search`, `/about`, `/care-guide`,
 `/how-it-is-made`, `/contact`, `/policy`, `/offline`, `/cart`, `/dashboard`,
-`/login`, `/manager`, `/admin`.
+`/suggestions`, `/login`, `/manager`, `/admin`.
 
 ### robots.txt covers every locale
 
@@ -126,7 +128,8 @@ Hindi alternates for the public pages. A new private area therefore goes into
 | --- | --- |
 | Public storefront | `src/app/[locale]/<segment>/page.tsx` |
 | Customer area | `src/app/[locale]/dashboard/<segment>/page.tsx` |
-| Staff panel | `src/app/[locale]/(admin|manager)/<segment>/page.tsx` |
+| Admin panel | `src/app/[locale]/admin/<segment>/page.tsx` |
+| Manager panel | `src/app/[locale]/manager/<segment>/page.tsx` |
 | API route | `src/app/api/...` — **never** under `[locale]`, never translated |
 
 ### 4.2 Register the prefix (only for a brand-new top-level segment)
@@ -207,18 +210,23 @@ npx eslint .
 | `browse`, `collections`, `categoryList`, `category`, `product`, `card` | listing + PDP |
 | `cart` | cart drawer/page |
 | `search` | `/search` — query header, price filter, results and both empty states |
-| `dashboard` | customer panel: `profile`, `wishlist`, `orders`, `customOrder` (server page, uses `getTranslations` + `generateMetadata`) |
+| `dashboard` | customer panel: `home`, `profile`, `wishlist`, `orders`, `suggestions`, `customOrder` (server pages use `getTranslations` + `generateMetadata`) |
 | `about`, `howItIsMade`, `careGuide` | footer "about" trio |
 | `login` | login screen |
-| `admin` | `dashboard`, `wishlist`, `users`, `audit`, `settings` |
+| `admin` | `dashboard`, `suggestions`, `wishlist`, `users`, `settings`, `audit`, `payments`, `placeholders` |
 | `manager` | one child per screen — see the list below |
 | `errors` | error boundary copy |
 
-The `manager` children map 1:1 to the screens under `src/app/[locale]/manager`:
+The `manager` children cover the screens under `src/app/[locale]/manager`
+(`dashboard`, `orders`, `cancellation-refunds`, `global-values`,
+`wishlist-trend`, and `product-studio/*`):
 
 | Child | Owned by |
 | --- | --- |
 | `dashboard` | `ManagerDashboardClient` (tiles, quick actions, recent activity) |
+| `orders` | `ManagerOrdersClient` (order list, status flow, invoice actions) |
+| `cancellationRefunds` | `CancellationRefundsClient` (paid cancellation requests, refunds) |
+| `globalValues` | `GlobalValuesClient` (site-wide setting toggles) |
 | `products` | `ProductListClient` (table, filters, empty state) |
 | `studio` | `ProductManagerClient` (the studio landing menu) |
 | `product` | `ProductDetailClient` (overview, stats, variants, reviews) |
@@ -230,8 +238,12 @@ The `manager` children map 1:1 to the screens under `src/app/[locale]/manager`:
 | `media` | `ProductMediaManager` (upload, gallery, reorder) |
 | `photos` | `ExistingPhotosModal` (linking photos across variants) |
 | `quiz` | `PricingQuizModal` (price suggestion rounds) |
+| `deletion` | `DeletionImpactDialog` (product/variant delete impact) |
 | `common` | strings shared by several manager modals (`close`) |
 | `dimensions` | `DimensionFields` (Length/Width/Height/Unit, used by add/edit product and variant) |
+
+The wishlist trend page (`Manager/WishlistTrendClient.tsx`) reads its strings
+from the `admin.wishlist` namespace, not `manager.*`.
 
 ### 5.2 Rules
 
@@ -337,7 +349,8 @@ are cached per locale and a soft navigation can keep the old messages.
 `/hi/admin/settings` and `/hi/manager/products` are valid URLs and must render
 Hindi.
 
-- In-app links inside staff components use `@/i18n/routing` `Link`/`useRouter`.
+- In-app links inside staff components use `Link`/`useRouter`/`usePathname` from
+  the relative import of `src/i18n/routing` (no `@/` alias in this repo).
 - Auth redirects emit **clean** paths (`/login?callbackUrl=…`); `proxy.ts` adds the
   locale prefix itself with `localePrefixed()` - request path segment, then the
   `NEXT_LOCALE` cookie, then `Accept-Language`.
@@ -368,8 +381,8 @@ The font var is `--font-noto-devanagari`; it sits after Geist in the body
 | `INVALID_KEY: Namespace keys can not contain the character '.'` | dotted key stored literally | nest it |
 | `FORMATTING_ERROR: The intl string context variable "count" was not provided` | placeholder not passed | `t("key", { count })` |
 | Hindi page renders English | prefix missing from `LOCALE_SCOPED_PREFIXES` | add it in `routing.ts` |
-| Clicking a link drops `/hi` | `next/link` used | `Link` from `@/i18n/routing` |
-| Active nav item never highlights on `/hi` | `usePathname` from `next/navigation` | import it from `@/i18n/routing` |
+| Clicking a link drops `/hi` | `next/link` used | `Link` from the relative `i18n/routing` import |
+| Active nav item never highlights on `/hi` | `usePathname` from `next/navigation` | import it from the relative `i18n/routing` path |
 | All routes 500 with `Unexpected non-whitespace character after JSON at position N` | corrupt `.next` dev cache | stop dev, delete `.next`, restart |
 
 ---

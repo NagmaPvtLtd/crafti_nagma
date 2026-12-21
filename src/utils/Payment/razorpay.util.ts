@@ -108,10 +108,6 @@ export function verifyWebhookSignature(
   return timingSafeEqualText(expected, signature);
 }
 
-export function paiseToRupees(paise: number): number {
-  return Number((paise / 100).toFixed(2));
-}
-
 export function unixSecondsToSqlDateTime(
   seconds: number | null | undefined,
 ): string | null {

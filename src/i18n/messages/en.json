@@ -129,6 +129,7 @@
     "transactions": "Transactions",
     "userManager": "User Manager",
     "accessControl": "Access Control",
+    "redisControl": "Redis Control",
     "adminDashboard": "Admin Dashboard",
     "searchPlaceholder": "Search handmade treasures...",
     "searchPlaceholderShort": "Search...",
@@ -424,7 +425,12 @@
       "back": "Back",
       "saveAndPlace": "Save and place order",
       "required": "This field is required.",
-      "saveFailed": "Could not save your details. Please try again."
+      "saveFailed": "Could not save your details. Please try again.",
+      "confirmAddressTitle": "Confirm Delivery Address",
+      "confirmAddressBody": "Is this the address we should deliver to?",
+      "changeAddress": "Change Address",
+      "yesCorrect": "Yes, it is correct",
+      "profileLoadFailed": "Could not load your delivery address. Please try again."
     }
   },
   "home": {
@@ -1066,6 +1072,45 @@
       "validationMsg": "Must be lowercase, start with a letter, only a-z, 0-9, '_' or ':', 3–100 chars",
       "errorTitle": "Couldn't load settings",
       "retry": "Retry"
+    },
+    "redis": {
+      "eyebrow": "SUPER ADMIN",
+      "title": "Redis Control",
+      "desc": "Every key currently stored in Redis — storefront caches, product pages, development and production entries, and operational keys. Flush All deletes all of them; cached data is rebuilt from the database on the next request.",
+      "flushAll": "Flush All",
+      "flushing": "Flushing…",
+      "statKeys": "cached keys",
+      "note": "Shows every key in Redis across all namespaces and environments, including rate limits, login lockouts, heartbeat and GeoIP.",
+      "loading": "Loading Redis cache…",
+      "loadFailed": "Failed to load the Redis cache",
+      "errorTitle": "Couldn't load Redis cache",
+      "emptyTitle": "Nothing cached",
+      "emptyBody": "Redis currently holds no cached entries. New requests will fill the cache again.",
+      "keyCount": "{count, plural, one {# key} other {# keys}}",
+      "groupEmpty": "Nothing cached in this group.",
+      "ttlExpires": "Expires in {time}",
+      "ttlNoExpiry": "No expiry",
+      "ttlExpired": "Expired",
+      "flushDialogTitle": "Flush all cached data?",
+      "flushDialogBody": "Every key in Redis — storefront caches, product pages, reviews, collections catalogue, landing payloads, setting toggles, operational keys and all environment entries — will be deleted. Cached data is reloaded from the database on the next request.",
+      "cancel": "Cancel",
+      "flushed": "Flushed {count, plural, one {# cached key} other {# cached keys}}",
+      "flushFailed": "Failed to flush the Redis cache",
+      "categories": {
+        "productVariant": "Product pages",
+        "productReviews": "Product reviews",
+        "collectionsCatalogue": "Collections catalogue",
+        "landingOrders": "Landing — delivered orders",
+        "landingPromo": "Landing — promo bar",
+        "landingSlider": "Landing — hero products",
+        "landingReviews": "Landing — hero reviews",
+        "settingToggle": "Setting toggles",
+        "rateLimit": "Rate limits",
+        "geoIntel": "GeoIP intel",
+        "loginFail": "Login lockouts",
+        "heartbeat": "Heartbeat",
+        "other": "Other keys"
+      }
     },
     "audit": {
       "loadFailed": "Failed to load audit logs",
@@ -2595,6 +2640,8 @@
         "refunded": "Refunded"
       },
       "qty": "Qty {count}",
+      "productId": "Product ID:",
+      "writeReview": "Write a Review!",
       "itemUnavailable": "Not available",
       "itemDeleted": "Not available",
       "status": {

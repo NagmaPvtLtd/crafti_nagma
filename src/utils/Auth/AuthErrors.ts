@@ -26,10 +26,6 @@ export const APP_ERRORS = {
 
 export const FALLBACK_ERROR = "Something went wrong. Please try again.";
 
-export type AuthErrorCode =
-  | keyof typeof NEXTAUTH_ERRORS
-  | keyof typeof APP_ERRORS;
-
 /**
  * Map a raw error code (from NextAuth OR from an API response body) to
  * user-facing text. Unknown codes fall back gracefully.

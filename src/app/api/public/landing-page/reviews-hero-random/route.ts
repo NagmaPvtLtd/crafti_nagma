@@ -47,7 +47,8 @@ interface SpotlightRow extends RowDataPacket {
  * @async
  * @function GET
  * @description Picks up to ten approved reviews (`is_hidden = 0`) in random order,
- * cached in Redis for five minutes so the draw changes once per TTL. The count
+ * cached in Redis for 24 hours; review writes delete the key so the strip
+ * refreshes. The count
  * is fixed at `SPOTLIGHT_LIMIT` and any `limit` query parameter is ignored: the
  * strip is built around ten cards.
  *
@@ -107,7 +108,7 @@ export async function GET() {
        review is kept so the strip is never left half empty.
 
        `ORDER BY RAND()` is fine at this table's size. The draw is cached in
-       Redis for five minutes, so the strip changes once per TTL. */
+       Redis for 24 hours; review writes delete the key (`invalidateLandingCache`). */
     const [rows] = await pool.query<SpotlightRow[]>(
       `SELECT r.id, r.rating, r.title, r.comment, r.reviewer_name,
               r.user_id, r.created_at,

@@ -76,7 +76,7 @@ interface OwnReviewRow extends RowDataPacket {
  *              a session exists the response also says whether the shopper already reviewed the
  *              version and whether that review still waits for an admin. The shared payload
  *              (`variant`, `summary`, `reviews`, `pagination`) is cached in Redis per variant,
- *              page and limit for five minutes; the per-shopper `viewer` state is never cached
+ *              page and limit for 24 hours; the per-shopper `viewer` state is never cached
  *              and is loaded fresh on every request. No database writes, no transaction; the
  *              review caches are invalidated when a review is submitted, approved, hidden or
  *              deleted.
@@ -114,7 +114,7 @@ interface OwnReviewRow extends RowDataPacket {
  *      Redis for this variant + page + limit
  *   8. On a miss: read the approved reviews (`is_hidden = 0`), count them, and in parallel read
  *      the rating summary, review photos and reviewer avatars; map the rows to reviews
- *   9. Write the shared payload to Redis (five minutes), leaving the per-shopper viewer state
+ *   9. Write the shared payload to Redis (24 hours), leaving the per-shopper viewer state
  *      out of the cache
  *   10. Call the auth guard without failing the request; when signed in, load the shopper's
  *       review of this version to fill `hasReview` and `reviewPending` — always fresh

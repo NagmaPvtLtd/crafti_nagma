@@ -39,6 +39,9 @@ export type OrderItemView = {
   variantName: string | null;
   /** SKU as it was ordered. */
   sku: string;
+  /** TRUE when this shopper already reviewed this exact variant (hidden or
+   *  approved alike). Always false on staff order lists. */
+  hasReview: boolean;
   imageUrl: string | null;
   /** Clean public product page URL, or `null` when the piece is gone or
    *  switched off. */

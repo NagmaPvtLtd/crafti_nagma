@@ -1,4 +1,4 @@
-import type { Pool, PoolConnection, RowDataPacket } from "mysql2/promise";
+import type { Pool, PoolConnection } from "mysql2/promise";
 
 export type AuditAction =
   | "CREATE"
@@ -47,17 +47,6 @@ export type AuditEntityType =
   | "PRODUCT_REVIEW"
   | "GLOBAL_VALUE"
   | "SUGGESTION";
-
-export interface AuditLogRow extends RowDataPacket {
-  id: string;
-  user_id: string | null;
-  action: AuditAction;
-  entity_type: AuditEntityType;
-  entity_id: string | null;
-  description: string;
-  metadata: string | null;
-  created_at: string;
-}
 
 export interface LogAuditInput {
   userId?: string | null;

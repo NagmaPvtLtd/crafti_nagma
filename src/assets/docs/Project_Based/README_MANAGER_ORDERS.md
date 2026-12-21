@@ -43,8 +43,8 @@ Current rules:
 
 Staff queue for every order in the store. It reuses the shopper order cards from
 `/dashboard/orders`, so a manager sees the same photo, shipping block, status,
-payment and line items that the customer sees. The old `/admin/orders` placeholder
-page was removed; the navbar's **Enquiries / Orders** link now opens this page.
+payment and line items that the customer sees. The navbar's **Enquiries / Orders**
+link opens this page; there is no `/admin/orders` page.
 
 ## Files
 
@@ -230,6 +230,6 @@ The manager navbar link **Cancellation Refund** shows orders with
 
 ## Notes
 
-- The shopper's Pay Now flow lives on `/dashboard/orders`; the Download Invoice
-  button stays disabled until an invoices table exists.
+- The shopper's Pay Now flow lives on `/dashboard/orders`. Its Download Invoice
+  button stays disabled until the order's invoice PDF exists (`hasInvoice`).
 - Payment status is not editable here yet; only the order status is.

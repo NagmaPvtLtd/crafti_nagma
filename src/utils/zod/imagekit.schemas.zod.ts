@@ -44,4 +44,3 @@ export const uploadImageParamsSchema = z.object({
   quality: z.number().int().min(1).max(100).optional(),
 });
 
-export type UploadImageParams = z.infer<typeof uploadImageParamsSchema>;

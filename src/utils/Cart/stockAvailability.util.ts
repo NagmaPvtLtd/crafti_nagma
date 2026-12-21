@@ -20,8 +20,6 @@ export interface VariantTracking {
   status: "active" | "inactive";
 }
 
-export type StockLevel = "in-stock" | "low-stock" | "out-of-stock";
-
 /**
  * How many of this variant may still be sold.
  *
@@ -36,14 +34,4 @@ export function availableUnits(variant: VariantTracking): number {
   return Math.max(0, variant.stock);
 }
 
-/** Cart and checkout treat anything above zero as orderable. */
-export function isBuyable(units: number): boolean {
-  return units > 0;
-}
 
-/** The storefront badge: none, "low stock" or "sold out". */
-export function stockLevel(units: number, lowAt = 5): StockLevel {
-  if (units <= 0) return "out-of-stock";
-  if (units <= lowAt) return "low-stock";
-  return "in-stock";
-}

@@ -47,8 +47,6 @@ export const categoryDeleteSchema = z.object({
   id: categoryIdSchema,
 });
 
-export type CategoryCreateInput = z.infer<typeof categoryCreateSchema>;
-export type CategoryUpdateInput = z.infer<typeof categoryUpdateSchema>;
 
 /** Shape returned by GET /api/manager/product-studio/categories. */
 export type GlobalCategory = {

@@ -9,9 +9,9 @@
  * Add a key here before you read it in code:
  *
  *     export const GLOBAL_VALUE_DEFINITIONS = {
- *       SALE_IS_LIVE: globalBooleanDefinition({
- *         title: "SALE_IS_LIVE",
- *         description: "Turn the sale banner on or off",
+ *       OFFLINE_ORDERS_COUNT: globalNumberDefinition({
+ *         title: "OFFLINE_ORDERS_COUNT",
+ *         description: "Enter the sales of product sold offline",
  *       }),
  *     } as const;
  *
@@ -50,21 +50,6 @@ type GlobalValueInput<T extends GlobalValueType> = Omit<
 > & {
   defaultValue?: GlobalValueTypes[T];
 };
-
-/**
- * A boolean global value. Stored text is `"true"` or `"false"`.
- * Any other stored text reads as the default.
- */
-export function globalBooleanDefinition(
-  input: GlobalValueInput<"boolean">,
-): GlobalValueDefinition<"boolean"> {
-  return {
-    title: input.title,
-    description: input.description,
-    type: "boolean",
-    defaultValue: input.defaultValue ?? false,
-  };
-}
 
 /**
  * A number global value. Stored text is the number as text (`"78"`).

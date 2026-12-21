@@ -8,7 +8,6 @@ import { isDuplicateEntry } from "../Api/apiResponse.util";
  * ═════════════════════════════════════════════════════════════════════
  *
  *  slugify(value)                       → "Crochet Bouquets" → "crochet-bouquets"
- *  isValidSlug(value)                   → matches the shared slug shape
  *  buildUniqueSlug(db, source, base)    → "crochet-bouquets-2" when taken
  *  isSlugTaken(db, source, slug)        → cheap uniqueness check
  *  insertWithUniqueSlug(db, opts, fn)   → runs fn(slug), retrying a lost race
@@ -87,11 +86,6 @@ export function slugify(value: string, options: SlugifyOptions = {}): string {
 
   const safeFallback = slugify(fallback, { fallback: "item", maxLength: cap });
   return safeFallback || "item";
-}
-
-/** True when `value` already is a well-formed slug. */
-export function isValidSlug(value: string): boolean {
-  return slugRegex.test(value);
 }
 
 /* ------------------------------------------------------------------ */

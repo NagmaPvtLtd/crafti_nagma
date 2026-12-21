@@ -19,6 +19,7 @@ import {
   LayoutGrid,
   SlidersHorizontal,
   Lightbulb,
+  Database,
 } from "lucide-react";
 import { UserRole } from "../../../types/User/UserRow.types";
 
@@ -268,6 +269,12 @@ export const SUPER_ADMIN_LINKS: NavLink[] = [
     label: "Access Control",
     labelKey: "accessControl",
     icon: ShieldCheck,
+  },
+  {
+    href: "/admin/redis",
+    label: "Redis Control",
+    labelKey: "redisControl",
+    icon: Database,
   },
 ];
 
