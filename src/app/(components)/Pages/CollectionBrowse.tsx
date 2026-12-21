@@ -20,16 +20,19 @@ import type { CollectionsResponse } from "../../../types/Collection.types";
 export default function CollectionBrowse({
   category,
   subcategory,
+  initialData = null,
 }: {
   category: string;
   subcategory?: string;
+  initialData?: CollectionsResponse | null;
 }) {
-  const [data, setData] = useState<CollectionsResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<CollectionsResponse | null>(initialData);
+  const [loading, setLoading] = useState(!initialData);
   const [error, setError] = useState<string | null>(null);
   const t = useTranslations("browse");
 
   useEffect(() => {
+    if (initialData) return;
     let cancelled = false;
 
     async function load() {
@@ -57,7 +60,7 @@ export default function CollectionBrowse({
     return () => {
       cancelled = true;
     };
-  }, [category, subcategory, t]);
+  }, [category, subcategory, t, initialData]);
 
   const rootCategory = useMemo(() => {
     const slug = category.toLowerCase();
@@ -198,6 +201,7 @@ export default function CollectionBrowse({
                       key={product.id}
                       product={product}
                       eager={index < 8}
+                      smallPriceDecimals
                     />
                   ))}
                 </div>

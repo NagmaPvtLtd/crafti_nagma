@@ -96,6 +96,17 @@ export function isValidGstin(value: string): boolean {
   return gstinCheckCharacter(gstin.slice(0, 14)) === gstin[14];
 }
 
+/** Indian UPI ID: a short handle followed by `@` and the bank/PSP name. */
+const UPI_ID_REGEX = /^[A-Za-z0-9._-]{2,64}@[A-Za-z]{2,64}$/;
+
+export const upiIdSchema = z
+  .string()
+  .trim()
+  .max(100, "UPI ID is too long")
+  .refine((value) => value === "" || UPI_ID_REGEX.test(value), {
+    message: "Enter a valid UPI ID like name@bank",
+  });
+
 const PINCODE_REGEX = /^[1-9][0-9]{5}$/;
 
 /**
@@ -143,6 +154,7 @@ export const profileUpdateSchema = z
       })
       .optional()
       .default(""),
+    upi_id: upiIdSchema.optional().default(""),
 
     currentPassword: z.string().max(200).optional().default(""),
     newPassword: z

@@ -1,34 +1,54 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import axios from "axios";
+import toast from "react-hot-toast";
 import {
   AlertCircle,
-  Download,
-  Flower2,
+  Clock,
+  ImageOff,
+  Info,
   MapPin,
   Package,
   Phone,
   ShoppingBag,
+  X,
 } from "lucide-react";
 
+import ConfirmDialog from "../../utils/ConfirmDialog";
+import OrderInvoiceButton from "../../utils/OrderInvoiceButton";
+import UpiIdModal from "../../utils/UpiIdModal";
 import CustomLoader from "../../CustomLoader";
 import PageWrapper from "../../utils/PageWrapper";
 import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
 import getApiErrorMessage from "../../../../utils/Auth/Auth.axiosErrorHelper.util";
 import { formatCurrency } from "../../../../utils/Formator/formatCurrency.util";
+import {
+  loadRazorpayCheckout,
+  RAZORPAY_CHECKOUT_TIMEOUT_SECONDS,
+} from "../../../../utils/Payment/razorpayCheckout.util";
 import { formatDateTime } from "../../../../utils/Formator/formatDateTime.util";
+import type { ProfileResponse } from "../../../../types/User/ProfileClient.types";
 import type {
+  InitiatePaymentResponse,
+  OrderCancelRequestView,
   OrderItemView,
   OrderStatus,
   OrdersResponse,
   OrderView,
+  PaymentStatus,
+  VerifyPaymentResponse,
 } from "../../../../types/Order/Order.types";
+import type {
+  RazorpayOptions,
+  RazorpaySuccessResponse,
+} from "../../../../types/Payment/razorpay.types";
 import {
+  CANCEL_REQUEST_ORDER_STATUSES,
   ORDER_STATUSES,
   ORDER_STATUS_TEXT_STYLES,
 } from "../../../../utils/Order/orderStatus.util";
@@ -62,7 +82,7 @@ function OrderItemRow({ item }: { item: OrderItemView }) {
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center">
-            <Flower2 className="h-7 w-7 text-rose-300" />
+            <ImageOff className="h-7 w-7 text-stone-300" />
           </div>
         )}
       </div>
@@ -129,9 +149,273 @@ function OrderItemRow({ item }: { item: OrderItemView }) {
 /*  One order card                                                     */
 /* ------------------------------------------------------------------ */
 
-function OrderCard({ order }: { order: OrderView }) {
+function OrderCard({
+  order,
+  onChange,
+}: {
+  order: OrderView;
+  onChange: (orderId: string, patch: Partial<OrderView>) => void;
+}) {
   const t = useTranslations("dashboard.orders");
   const { shipping } = order;
+
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  /* The buttons ask first: the dialogs hold the actual calls. */
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [requesting, setRequesting] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [checkingUpi, setCheckingUpi] = useState(false);
+  const [upiGateOpen, setUpiGateOpen] = useState(false);
+  const [profileForUpi, setProfileForUpi] = useState<ProfileResponse | null>(
+    null,
+  );
+  const paymentDoneRef = useRef(false);
+
+  const payable = order.grandTotalFeeIncluded;
+  const showPaymentLine =
+    order.orderRefunded ||
+    (order.orderStatus !== "cancelled" &&
+      order.orderStatus !== "rejected") ||
+    order.paymentStatus === "paid";
+
+  const request = order.cancelRequest;
+  /* Only a pending order is cancelled directly. Once the studio accepts it,
+     cancellation needs a request the studio answers. An order that already
+     carries a request is never cancelled straight here, so the two paths cannot
+     fight over the same order. */
+  const canCancelNow =
+    order.paymentStatus !== "paid" &&
+    order.orderStatus === "pending" &&
+    request === null;
+  const canAskCancel =
+    (CANCEL_REQUEST_ORDER_STATUSES as readonly OrderStatus[]).includes(
+      order.orderStatus,
+    ) && request === null;
+
+  /* After a pending order is cancelled the card updates from the answer, so
+     the list keeps its place. If the studio moved the order on before this
+     click, the 409 carries the live status: refresh the card from it and show
+     the error so a stale page cannot cancel directly. */
+  async function handleCancel() {
+    setCancelling(true);
+    setCancelError(null);
+
+    try {
+      await axios.post(`/api/user/orders/${order.id}/cancel`, {
+        action: "cancel",
+      });
+      onChange(order.id, { orderStatus: "cancelled" });
+      setConfirmOpen(false);
+    } catch (err) {
+      /* Close the dialog first, so the message on the card stays readable. */
+      setConfirmOpen(false);
+
+      const data = axios.isAxiosError(err)
+        ? (err.response?.data as
+            | {
+                orderStatus?: OrderStatus;
+                paymentStatus?: PaymentStatus;
+              }
+            | undefined)
+        : undefined;
+      const patch: Partial<OrderView> = {};
+      if (data?.orderStatus && data.orderStatus !== order.orderStatus) {
+        patch.orderStatus = data.orderStatus;
+      }
+      if (data?.paymentStatus && data.paymentStatus !== order.paymentStatus) {
+        patch.paymentStatus = data.paymentStatus;
+      }
+      if (Object.keys(patch).length > 0) {
+        onChange(order.id, patch);
+      }
+
+      setCancelError(getApiErrorMessage(err, t("cancelFailed")));
+    } finally {
+      setCancelling(false);
+    }
+  }
+
+  /* Tells the server to release the 5-minute lock and fail the unfinished
+     payment when Razorpay closes checkout. */
+  async function cancelPendingPayment(gatewayOrderId: string) {
+    try {
+      const { data } = await axios.post<{ ok: true; cleared: number }>(
+        `/api/user/orders/${order.id}/cancel-payment`,
+        { razorpayOrderId: gatewayOrderId },
+      );
+      if (data.cleared > 0) {
+        onChange(order.id, { paymentStatus: "failed" });
+      }
+    } catch {
+      /* the server lock expires on its own after 5 minutes */
+    }
+  }
+
+  /* Verifies the checkout success with the server, which double-checks it
+     with Razorpay before marking the order paid. */
+  async function verifyPayment(response: RazorpaySuccessResponse) {
+    paymentDoneRef.current = true;
+
+    try {
+      const { data } = await axios.post<VerifyPaymentResponse>(
+        `/api/user/orders/${order.id}/verify`,
+        {
+          razorpayOrderId: response.razorpay_order_id,
+          razorpayPaymentId: response.razorpay_payment_id,
+          razorpaySignature: response.razorpay_signature,
+        },
+      );
+
+      onChange(order.id, { paymentStatus: data.paymentStatus });
+      toast.success(t("paymentSuccess"));
+      /* Reload after the success toast shows, so the page matches the server. */
+      window.setTimeout(() => window.location.reload(), 1200);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, t("paymentVerifyFailed")));
+    } finally {
+      setPaying(false);
+    }
+  }
+
+  /* Creates the Razorpay order on the server (which also places the 5-minute
+     lock), then opens Razorpay checkout for this order. */
+  async function handlePay() {
+    if (paying) return;
+
+    paymentDoneRef.current = false;
+    setPaying(true);
+
+    try {
+      await loadRazorpayCheckout();
+
+      const { data } = await axios.post<InitiatePaymentResponse>(
+        `/api/user/orders/${order.id}/pay`,
+      );
+
+      const Razorpay = window.Razorpay;
+      if (!Razorpay) {
+        throw new Error("Razorpay checkout is not available");
+      }
+
+      const options: RazorpayOptions = {
+        key: data.keyId,
+        amount: data.amount,
+        currency: data.currency,
+        name: "Crafti Nagma",
+        description: `${t("orderId")}: ${data.orderNumber}`,
+        order_id: data.razorpayOrderId,
+        prefill: {
+          name: data.customer.name,
+          email: data.customer.email,
+          contact: data.customer.contact,
+        },
+        notes: { orderId: order.id, orderNumber: data.orderNumber },
+        theme: { color: "#e11d48" },
+        timeout: RAZORPAY_CHECKOUT_TIMEOUT_SECONDS,
+        handler: (response) => {
+          void verifyPayment(response);
+        },
+        modal: {
+          ondismiss: () => {
+            setPaying(false);
+            if (!paymentDoneRef.current) {
+              toast(t("paymentDismissed"));
+              void cancelPendingPayment(data.razorpayOrderId);
+            }
+          },
+        },
+      };
+
+      const checkout = new Razorpay(options);
+      checkout.on("payment.failed", () => {
+        setPaying(false);
+        toast.error(t("paymentFailed"));
+      });
+      checkout.open();
+    } catch (err) {
+      setPaying(false);
+
+      const code = axios.isAxiosError(err)
+        ? (err.response?.data as { code?: string } | undefined)?.code
+        : undefined;
+
+      if (code === "PAYMENT_IN_PROGRESS") {
+        const rawMinutes = axios.isAxiosError(err)
+          ? (
+              err.response?.data as
+                | { retryAfterMinutes?: unknown }
+                | undefined
+            )?.retryAfterMinutes
+          : undefined;
+        const minutesNumber = Number(rawMinutes);
+        const minutes =
+          Number.isFinite(minutesNumber) && minutesNumber > 0
+            ? Math.ceil(minutesNumber)
+            : 1;
+        toast.error(t("paymentLocked", { minutes }));
+        return;
+      }
+
+      if (code === "ORDER_ALREADY_PAID") {
+        onChange(order.id, { paymentStatus: "paid" });
+        toast(t("alreadyPaid"));
+        return;
+      }
+
+      toast.error(getApiErrorMessage(err, t("payFailed")));
+    }
+  }
+
+  /* A paid order checks for a UPI ID first, then opens the request dialog. An
+     unpaid order has nothing to refund, so it opens the dialog straight away. */
+  async function openCancelRequest() {
+    if (checkingUpi || requesting) return;
+    setCheckingUpi(true);
+
+    try {
+      if (order.paymentStatus === "paid") {
+        const { data } = await axios.get<ProfileResponse>("/api/auth/profile");
+        if (!data.upi_id?.trim()) {
+          setProfileForUpi(data);
+          setUpiGateOpen(true);
+          return;
+        }
+      }
+      setRequestOpen(true);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, t("requestFailed")));
+    } finally {
+      setCheckingUpi(false);
+    }
+  }
+
+  /* A started order: the studio answers, so this only sends the ask. */
+  async function handleRequestCancel() {
+    setRequesting(true);
+    setCancelError(null);
+
+    try {
+      const { data } = await axios.post<{
+        ok: true;
+        cancelRequest: OrderCancelRequestView;
+      }>(`/api/user/orders/${order.id}/cancel`, {
+        action: "request",
+        reason: reason.trim() || undefined,
+      });
+
+      onChange(order.id, { cancelRequest: data.cancelRequest });
+      setRequestOpen(false);
+      setReason("");
+    } catch (err) {
+      setRequestOpen(false);
+      setCancelError(getApiErrorMessage(err, t("requestFailed")));
+    } finally {
+      setRequesting(false);
+    }
+  }
 
   const addressLines = [
     shipping.addressLine1,
@@ -224,57 +508,147 @@ function OrderCard({ order }: { order: OrderView }) {
                 {t(`status.${order.orderStatus}`)}
               </span>
             </p>
-            <p className="flex flex-wrap items-center gap-2">
-              <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
-                {t("orderPayment")}:{" "}
-              </span>
-              <span className="text-xs font-semibold text-stone-700">
-                {t(`payment.${order.paymentStatus}`)}
-              </span>
-            </p>
+            {showPaymentLine && (
+              <p className="flex flex-wrap items-center gap-2">
+                <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+                  {order.orderRefunded ? t("refundStatus") : t("orderPayment")}:{" "}
+                </span>
+                {order.orderRefunded ? (
+                  <span
+                    className={`text-xs font-semibold ${
+                      order.paymentStatus === "refunded"
+                        ? ORDER_STATUS_TEXT_STYLES.accepted
+                        : "text-amber-600"
+                    }`}
+                  >
+                    {order.paymentStatus === "refunded"
+                      ? t("refundComplete")
+                      : t("refundPending")}
+                  </span>
+                ) : (
+                  <span
+                    className={`text-xs font-semibold ${
+                      order.paymentStatus === "paid"
+                        ? ORDER_STATUS_TEXT_STYLES.accepted
+                        : "text-stone-700"
+                    }`}
+                  >
+                    {t(`payment.${order.paymentStatus}`)}
+                  </span>
+                )}
+              </p>
+            )}
+            {showPaymentLine &&
+              order.paymentStatus === "refunded" &&
+              order.updatedAt && (
+                <p className="flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+                    {t("refundedAt")}:{" "}
+                  </span>
+                  <span className="text-xs font-semibold text-stone-700">
+                    {formatDateTime(order.updatedAt, { format: "long" })}
+                  </span>
+                </p>
+              )}
+            {showPaymentLine &&
+              order.paymentStatus !== "refunded" &&
+              !order.orderRefunded &&
+              order.paidAt && (
+                <p className="flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+                    {t("paymentDoneAt")}:{" "}
+                  </span>
+                  <span className="text-xs font-semibold text-stone-700">
+                    {formatDateTime(order.paidAt, { format: "long" })}
+                  </span>
+                </p>
+              )}
             <p className="flex flex-wrap items-center gap-2">
               <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
                 {t("totalAmount")}:{" "}
               </span>
-              <span className="text-xs font-semibold tabular-nums text-stone-700">
-                {formatCurrency(order.total)}
+              <span
+                className={`text-xs font-semibold tabular-nums ${
+                  order.paymentStatus === "refunded"
+                    ? "text-stone-400 line-through"
+                    : "text-stone-700"
+                }`}
+              >
+                {formatCurrency(payable)}
               </span>
+              {order.paymentStatus === "refunded" && (
+                <span className="text-xs font-medium tabular-nums text-stone-500">
+                  {t("refundedAmount", {
+                    amount: formatCurrency(order.totalBeforeFee),
+                  })}
+                </span>
+              )}
             </p>
 
-            {/* Pay Now only while the order is accepted and unpaid. */}
-            {order.paymentStatus !== "paid" ? (
-              order.orderStatus === "accepted" && (
-                /* TODO(payments): no payment gateway is wired yet. Wire the
-                 button to the gateway, then refresh the orders list so this
-                 flips to Download Invoice on its own. */
+
+            {/* The invoice chip sits first; the cancel actions join it when
+                they apply. */}
+            <div className="mt-4 flex flex-wrap items-center justify-start gap-2">
+              {/* Pay Now sits left of the invoice chip while the order is accepted and unpaid. */}
+              {order.paymentStatus !== "paid" &&
+                order.orderStatus === "accepted" && (
+                  <button
+                    type="button"
+                    onClick={() => void handlePay()}
+                    disabled={paying}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-green-600 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-sm shadow-green-600/25 transition-colors hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {paying
+                      ? t("paying")
+                      : `${t("payNow")} ${formatCurrency(payable)}`}
+                  </button>
+                )}
+
+              <OrderInvoiceButton order={order} />
+
+              {request?.status === "pending" && (
+                <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3.5 py-1.5 text-[11px] font-semibold text-amber-700">
+                  <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                  {t("requestPending")}
+                </span>
+              )}
+
+              {canCancelNow && (
                 <button
                   type="button"
-                  disabled
-                  title={t("paySoon")}
-                  aria-label={t("paySoon")}
-                  className="mt-1.5 inline-flex cursor-not-allowed items-center gap-1.5 rounded-full bg-green-600 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-sm shadow-green-600/25 opacity-60"
+                  onClick={() => setConfirmOpen(true)}
+                  disabled={cancelling}
+                  className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-full border border-rose-200 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {t("payNow")}
+                  <X className="h-3.5 w-3.5" aria-hidden />
+                  {cancelling ? t("cancelling") : t("cancelOrder")}
                 </button>
-              )
-            ) : (
-              /* TODO (invoice): enable this only when the order has an invoice.
-               There is no invoices table or download API yet (see
-               src/assets/TODO/Brainstorming/smart-invoice-storage-saving-idea.md),
-               so OrderView has no invoice flag today. When the schema lands,
-               add `hasInvoice: boolean` to OrderView (src/types/Order/Order.types.ts),
-               fill it in src/utils/Order/orders.util.ts from the invoices row,
-               and use it here: disabled={!order.hasInvoice}. */
-              <button
-                type="button"
-                disabled
-                title={t("downloadSoon")}
-                aria-label={t("downloadSoon")}
-                className="mt-1.5 inline-flex cursor-not-allowed items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-stone-400 opacity-70"
-              >
-                <Download className="h-3.5 w-3.5" aria-hidden />
-                {t("downloadInvoice")}
-              </button>
+              )}
+
+              {canAskCancel && !request && (
+                <button
+                  type="button"
+                  onClick={() => void openCancelRequest()}
+                  disabled={requesting || checkingUpi}
+                  className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-full border border-rose-200 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden />
+                  {requesting || checkingUpi
+                    ? t("requestSending")
+                    : t("requestCancel")}
+                </button>
+              )}
+            </div>
+
+            {request?.status === "rejected" && (
+              <p className="mt-1.5 inline-flex items-start gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-[11px] font-semibold text-stone-600">
+                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+                {t("requestRejected")}
+              </p>
+            )}
+
+            {cancelError && (
+              <p className="mt-1.5 text-[11px] text-red-600">{cancelError}</p>
             )}
           </div>
         </div>
@@ -286,6 +660,63 @@ function OrderCard({ order }: { order: OrderView }) {
           <OrderItemRow key={item.id} item={item} />
         ))}
       </ul>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        title={t("cancelOrder")}
+        description={t("cancelConfirm")}
+        confirmLabel={t("cancelYes")}
+        cancelLabel={t("keepOrder")}
+        tone="danger"
+        loading={cancelling}
+        onConfirm={handleCancel}
+        onClose={() => {
+          if (!cancelling) setConfirmOpen(false);
+        }}
+      />
+
+      {upiGateOpen && profileForUpi && (
+        <UpiIdModal
+          profile={profileForUpi}
+          onClose={() => setUpiGateOpen(false)}
+          onComplete={() => {
+            setUpiGateOpen(false);
+            setRequestOpen(true);
+          }}
+        />
+      )}
+
+      {/* The ask for a paid order, with a place to say why. */}
+      <ConfirmDialog
+        open={requestOpen}
+        title={t("requestTitle")}
+        description={
+          <>
+            <p>{t("requestBody")}</p>
+            <label className="mt-3 block">
+              <span className="mb-1 block font-semibold text-stone-600">
+                {t("requestReason")}
+              </span>
+              <textarea
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                rows={3}
+                maxLength={500}
+                placeholder={t("requestReasonPlaceholder")}
+                className="w-full resize-none rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-800 outline-none focus:border-rose-300 focus-visible:ring-2 focus-visible:ring-rose-200"
+              />
+            </label>
+          </>
+        }
+        confirmLabel={t("requestSend")}
+        cancelLabel={t("keepOrder")}
+        tone="neutral"
+        loading={requesting}
+        onConfirm={() => void handleRequestCancel()}
+        onClose={() => {
+          if (!requesting) setRequestOpen(false);
+        }}
+      />
     </article>
   );
 }
@@ -405,7 +836,17 @@ export default function OrdersClient() {
         ) : (
           <div className="space-y-4">
             {orders.map((order) => (
-              <OrderCard key={order.id} order={order} />
+              <OrderCard
+                key={order.id}
+                order={order}
+                onChange={(orderId, patch) =>
+                  setOrders((list) =>
+                    list.map((entry) =>
+                      entry.id === orderId ? { ...entry, ...patch } : entry,
+                    ),
+                  )
+                }
+              />
             ))}
           </div>
         )}

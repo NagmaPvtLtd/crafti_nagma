@@ -30,6 +30,7 @@ import { formatIndianPhone } from "../../../../utils/Auth/Auth.phone.util";
  *   - address_line_1, address_line_2, landmark, city, state, postal_code: address fields
  *   - country: country (defaults to "India")
  *   - company_name, gstin: business fields (empty string when null)
+ *   - upi_id: refund UPI ID (empty string when null)
  *   - image: `google_profile_picture` or `null`
  *
  * @throws {401} Unauthorized - No session, role below customer, or session without a user id
@@ -69,7 +70,7 @@ export async function GET() {
               password_hash,
               address_line_1, address_line_2, landmark,
               city, state, postal_code, country,
-              company_name, gstin,
+              company_name, gstin, upi_id,
               google_profile_picture
          FROM users
         WHERE id = ?
@@ -102,6 +103,7 @@ export async function GET() {
       country: row.country ?? "India",
       company_name: row.company_name ?? "",
       gstin: row.gstin ?? "",
+      upi_id: row.upi_id ?? "",
       image: row.google_profile_picture ?? null,
     };
 

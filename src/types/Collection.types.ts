@@ -19,6 +19,8 @@ export type CollectionProduct = {
   briefDescription: string | null;
   isFeatured: boolean;
   imageUrl: string | null;
+  /** Every photo of the card's display variant, in display order. */
+  imageUrls: string[];
   priceFrom: number | null;
   priceTo: number | null;
   compareAtPrice: number | null;
@@ -29,12 +31,6 @@ export type CollectionProduct = {
   subcategory: CollectionCategoryRef | null;
   /** `/collections/{category}/{subcategory}/{code}` */
   href: string;
-  /**
-   * `href` with the card's display variant preselected
-   * (`?variant=<sku>`), so opening a card starts on the version whose photo
-   * and price it quoted. Falls back to `href` when no active variant exists.
-   */
-  variantHref: string;
 };
 
 /**
@@ -48,12 +44,12 @@ export type LandingProduct = {
   name: string;
   briefDescription: string | null;
   imageUrl: string | null;
+  /** Every photo of the card's display variant, in display order. */
+  imageUrls: string[];
   /** Rating across every review of the product (all variants combined). */
   reviews: { average: number; count: number };
   /** `/collections/{category}/{subcategory}/{code}` */
   href: string;
-  /** `href` with the card's display variant preselected. */
-  variantHref: string;
 };
 
 export type LandingCollectionsResponse = {
@@ -135,6 +131,8 @@ export type CollectionVariant = {
   description: string | null;
   price: number;
   compareAtPrice: number | null;
+  /** This variant's own delivery charge, shown on the page. */
+  deliveryCharges: number;
   /** Always `0` when the manager hid the stock, so the page reads as sold out. */
   stock: number;
   /** This variant's own processing time, falling back to the product's. */
@@ -185,6 +183,7 @@ export type CollectionGiftItem = {
 export type CollectionVariantRef = {
   id: string;
   sku: string;
+  price: number;
   status: "active" | "inactive";
   /** Units that may still be sold — 0 means sold out right now. */
   available: number;

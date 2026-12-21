@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import NextAuth, {
   NextAuthOptions,
   DefaultSession,
@@ -8,6 +7,7 @@ import Google, { GoogleProfile } from "next-auth/providers/google";
 import Credentials from "next-auth/providers/credentials";
 import { headers } from "next/headers";
 import bcrypt from "bcryptjs";
+import { OAuth2Client } from "google-auth-library";
 
 import {
   UserRow,
@@ -17,12 +17,10 @@ import {
 import { MyJWT } from "../../../../types/User/JWT.types";
 import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.util";
 import { generateULID } from "../../../../utils/generateULID.util";
-import { auditLog } from "../../../../services/AuditLog.service";
 import { setting } from "../../../../services/Setting.service";
-import isRequestFromIndia from "../../../../utils/Auth/Auth.isFromIndia.util";
-import { googleProfileSchema } from "../../../../utils/zod/auth.valildator.zod";
 import { getPool } from "../../../../lib/Database/main.db";
 import { credentialsSchema } from "../../../../utils/zod/auth.credentialsLogin.schemas.zod";
+import { googleProfileSchema } from "../../../../utils/zod/auth.valildator.zod";
 import {
   clearIpFailures,
   clearPasswordAttempts,
@@ -45,6 +43,10 @@ import {
   WRONG_PASSWORD_WARNING_AFTER,
   wrongPasswordError,
 } from "../../../../utils/Auth/Auth.loginCooldown.util";
+import {
+  GOOGLE_SIGNIN_ERROR_CODES,
+  signInWithGoogleProfile,
+} from "../../../../utils/Auth/Auth.googleIdentity.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Environment                                                               */
@@ -52,76 +54,11 @@ import {
 
 const GOOGLE_CLIENT_ID: string = process.env.GOOGLE_CLIENT_ID!;
 const GOOGLE_CLIENT_SECRET: string = process.env.GOOGLE_CLIENT_SECRET!;
+const googleOAuthClient = new OAuth2Client(GOOGLE_CLIENT_ID);
 
 /* -------------------------------------------------------------------------- */
 /*  Helpers                                                                   */
 /* -------------------------------------------------------------------------- */
-
-/** Characters a generated guest surname is built from — no I/O/0/1 to keep it readable. */
-const GUEST_SUFFIX_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
-/** Suffix length that makes a collision between two unnamed accounts unlikely. */
-const GUEST_SUFFIX_LENGTH = 6;
-
-/**
- * @brief Builds the random surname given to a customer whose Google account has no name.
- *
- * @function randomGuestSuffix
- * @description Six characters from a 32-character alphabet. `randomInt` draws with the
- *              platform CSPRNG, so two first-time sign-ins on the same second still get
- *              different names.
- *
- * @returns {string} Six uppercase letters/digits
- */
-function randomGuestSuffix(): string {
-  let suffix = "";
-
-  for (let index = 0; index < GUEST_SUFFIX_LENGTH; index += 1) {
-    suffix += GUEST_SUFFIX_ALPHABET[randomInt(GUEST_SUFFIX_ALPHABET.length)];
-  }
-
-  return suffix;
-}
-
-/**
- * Splits a Google display name into first and last name
- *
- * @function splitFullName
- * @description Splits on the last space so multi-word first names stay intact, and a single
- *              word becomes the first name. Google sometimes returns no display name at all
- *              (workspace accounts without a name). Storing the literal "Customer" with a
- *              NULL surname there gives every such account the same blank-looking row, so
- *              the missing name becomes "Customer" + a random six-character suffix —
- *              the customer replaces it on their first profile visit.
- *
- * @param {string} fullName - Display name from the Google profile, possibly empty
- *
- * @returns {{ firstName: string, lastName: string, fullName: string }} Parts for the `users` row;
- *          `fullName` is the display name to store
- */
-function splitFullName(fullName: string): {
-  firstName: string;
-  lastName: string;
-  fullName: string;
-} {
-  const trimmed = fullName.trim().replace(/\s+/g, " ");
-
-  if (!trimmed) {
-    const suffix = randomGuestSuffix();
-    const guestName = `Customer ${suffix}`;
-    return { firstName: "Customer", lastName: suffix, fullName: guestName };
-  }
-
-  const idx = trimmed.lastIndexOf(" ");
-  if (idx === -1)
-    return { firstName: trimmed, lastName: "", fullName: trimmed };
-
-  return {
-    firstName: trimmed.slice(0, idx).trim() || "Customer",
-    lastName: trimmed.slice(idx + 1).trim(),
-    fullName: trimmed,
-  };
-}
 
 /**
  * Builds the login redirect that carries an error code
@@ -173,7 +110,7 @@ declare module "next-auth" {
 /* -------------------------------------------------------------------------- */
 
 /**
- * NextAuth configuration for Google OAuth and email/password sign-in
+ * NextAuth configuration for Google OAuth, Google One Tap and email/password sign-in
  *
  * @const {NextAuthOptions} authOptions
  * @description JWT sessions use `SESSION_IDLE_SECONDS` as `maxAge`; next-auth
@@ -184,7 +121,9 @@ declare module "next-auth" {
  *              validates the body with `credentialsSchema` and rejects banned, inactive or
  *              password-less accounts with typed errors; the Google provider runs geo, global
  *              lock, profile, signup lock and account-status gates in `signIn`, then upserts the
- *              `users` row. The `jwt` callback re-reads the user from `users` on every token
+ *              `users` row. The `google-one-tap` Credentials provider verifies the One Tap ID
+ *              token with Google and runs the same shared gate/upsert helper before signing in.
+ *              The `jwt` callback re-reads the user from `users` on every token
  *              touch so role, status and `profile_completed` stay fresh, and `session` copies
  *              those claims onto the session user.
  */
@@ -201,6 +140,66 @@ const authOptions: NextAuthOptions = {
           access_type: "offline",
           response_type: "code",
         },
+      },
+    }),
+
+    /**
+     * Google One Tap: the browser posts the Google ID token (`credential`) and
+     * this provider verifies it with Google before running the exact same
+     * account gates as the OAuth Google provider.
+     */
+    Credentials({
+      id: "google-one-tap",
+      name: "Google One Tap",
+      credentials: {
+        credential: { label: "Google ID token", type: "text" },
+      },
+
+      async authorize(credentials) {
+        try {
+          const credential =
+            typeof credentials?.credential === "string"
+              ? credentials.credential.trim()
+              : "";
+          if (!credential) return null;
+
+          const ticket = await googleOAuthClient.verifyIdToken({
+            idToken: credential,
+            audience: GOOGLE_CLIENT_ID,
+          });
+          const payload = ticket.getPayload();
+          if (!payload?.email || payload.email_verified !== true) return null;
+
+          const parsed = googleProfileSchema.safeParse({
+            sub: payload.sub,
+            email: payload.email,
+            name: payload.name ?? null,
+            picture: payload.picture ?? null,
+          });
+          if (!parsed.success) return null;
+
+          const result = await signInWithGoogleProfile(
+            await getPool(),
+            await headers(),
+            parsed.data,
+          );
+
+          if (!result.ok) {
+            if (result.errorCode) throw new Error(result.errorCode);
+            return null;
+          }
+
+          return { ...result.user };
+        } catch (err) {
+          if (
+            err instanceof Error &&
+            (GOOGLE_SIGNIN_ERROR_CODES as readonly string[]).includes(err.message)
+          ) {
+            throw err;
+          }
+          console.error("[AUTH - GOOGLE ONE TAP] error:", err);
+          return null;
+        }
       },
     }),
 
@@ -380,6 +379,7 @@ const authOptions: NextAuthOptions = {
      *                         (gate OFF; `getBackendSetting` above creates the
      *                          row with its default ON, so open by default)
      *   2. Zod parse       — malformed Google data   → silent `false`
+     *   2b. Domain         — email must end `@gmail.com` → `google_email_not_gmail`
      *   3. Resolve identity— `google_id`, then email → see the account rules below
      *     3a. Foreign link — email owns another     → `google_identity_conflict`
      *                         google_id
@@ -400,7 +400,7 @@ const authOptions: NextAuthOptions = {
      * Account creation model — this is what makes the rules simple:
      *
      *     Google sign-in  →  the ONLY way a `users` row is ever created.
-     *     profile/update  →  the only way a `password_hash` is ever set,
+     *     profile/update-profile  →  the only way a `password_hash` is ever set,
      *                        and it requires an existing session.
      *
      * So there is no "sign up with email + password" flow, and therefore no
@@ -418,7 +418,7 @@ const authOptions: NextAuthOptions = {
      *
      * R3. Google ↔ password are two credentials on ONE row — the intended
      *     path, not a merge. Sign in with Google, set a password in
-     *     `profile/update`, and that row now accepts both. Nothing to merge.
+     *     `profile/update-profile`, and that row now accepts both. Nothing to merge.
      *
      * R4. Linking never overwrites a set `google_id`. The UPDATE below fills a
      *     NULL via COALESCE only. A set `google_id` that does not match the
@@ -459,264 +459,24 @@ const authOptions: NextAuthOptions = {
         return true;
       }
 
+      /* ---- Google One Tap: gates already ran in authorize() after the
+         ID token was verified with Google. ---- */
+      if (account?.provider === "google-one-tap") {
+        return true;
+      }
+
       /* ---- Google ---- */
       if (account?.provider !== "google") return false;
 
       const pool = await getPool();
       const reqHeaders = await headers();
+      const result = await signInWithGoogleProfile(pool, reqHeaders, profile);
 
-      /* 1. Global lock — `backend:login` must be ON. The row is auto-created
-         ON on first check, so sign-in stays open until a super admin turns
-         the gate off in settings. */
-      const globalLock = await setting.isBackendLogin(pool);
-      console.log(
-        `[AUTH - SIGNIN] ➤ toggle "${globalLock.name}" = ${globalLock.value}`,
-      );
-      if (!globalLock.value) {
-        console.warn("[AUTH - SIGNIN] ✕ service_offline");
-        return loginRedirect("service_offline");
+      if (!result.ok) {
+        return result.errorCode ? loginRedirect(result.errorCode) : false;
       }
 
-      /* 2. Parse */
-      const parsed = googleProfileSchema.safeParse(profile);
-      if (!parsed.success) {
-        console.warn(
-          `[AUTH - SIGNIN] ✕ invalid Google profile : ${JSON.stringify(
-            parsed.error.flatten().fieldErrors,
-          )}`,
-        );
-        return false;
-      }
-
-      const {
-        email,
-        sub: googleId,
-        name: googleName,
-        picture: googlePicture,
-      } = parsed.data;
-
-      /* `displayName` carries the "Customer XXXXXX" fallback for a Google
-         account with no name; the raw `googleName` is what the existing-user
-         update writes, so a missing name never wipes one already stored. */
-      const {
-        firstName,
-        lastName,
-        fullName: displayName,
-      } = splitFullName(googleName);
-      const now = getCurrentDateTime();
-
-      const conn = await pool.getConnection();
-
-      try {
-        /* 3. Resolve identity — see the account rules at the top of this
-              handler. Two keys, checked in this order:
-                a) google_id — the only proof of possession Google gives us,
-                               and the one that decides which row is ours.
-                b) email     — the same row after an address change, or a row
-                               that has no google_id stored yet.
-              A row found by email only ever gets its google_id `NULL` filled
-              in. Linking never overwrites a google_id that is already set. */
-        const [googleRows] = await conn.query<UserRow[]>(
-          `SELECT id, email, role, status, cooldown_till, google_id
-             FROM users
-            WHERE google_id = ?
-            LIMIT 1`,
-          [googleId],
-        );
-        let googleLink = googleRows[0] ?? null;
-
-        if (!googleLink) {
-          const [emailRows] = await conn.query<UserRow[]>(
-            `SELECT id, email, role, status, cooldown_till, google_id
-               FROM users
-              WHERE email = ?
-              LIMIT 1`,
-            [email],
-          );
-          googleLink = emailRows[0] ?? null;
-        }
-
-        /* 3b. Row found by email already carries a DIFFERENT google_id.
-                Your model creates accounts through Google only, so the row
-                under this email was made by some Google account — and it is
-                not the one signing in now. Refuse: attaching would mean the
-                current Google holder inheriting the other person's account.
-                Not expected in normal operation; it means an email was
-                reassigned, or a row was hand-edited. */
-        if (
-          googleLink &&
-          googleLink.google_id &&
-          googleLink.google_id !== googleId
-        ) {
-          console.warn(
-            `[AUTH - SIGNIN] ✕ identity_conflict | ${email} | row already linked to another google_id | row ${googleLink.id}`,
-          );
-          try {
-            await auditLog.log(pool, {
-              userId: googleLink.id,
-              action: "LOGIN",
-              entityType: "USER",
-              entityId: googleLink.id,
-              description: `Google sign-in refused: ${email} is already linked to a different Google account.`,
-              metadata: { email, googleIdAttempted: googleId },
-            });
-          } catch {
-            /* audit must never break sign-in */
-          }
-          return loginRedirect("google_identity_conflict");
-        }
-
-        /* 3a. Signup lock — `backend:signup` must be ON for a new account.
-            The row is auto-created ON on first check, so sign-ups stay open
-            until a super admin turns the gate off in settings. */
-        if (!googleLink) {
-          const signupGate = await setting.isBackendSignup(pool);
-          console.log(
-            `[AUTH - SIGNIN] ➤ toggle "${signupGate.name}" = ${signupGate.value} | new user: ${email}`,
-          );
-          if (!signupGate.value) {
-            console.warn(`[AUTH - SIGNIN] ✕ signups_closed | ${email}`);
-            return loginRedirect("signups_closed");
-          }
-
-          /* 4. Geo — sign-ups only. A returning user already passed this
-             gate when the account was created, so a login must not depend on
-             MaxMind being reachable or on where the user has since travelled. */
-          if (!(await isRequestFromIndia(reqHeaders))) {
-            console.warn(`[AUTH - SIGNIN] ✕ region_error | ${email}`);
-            return loginRedirect("region_error");
-          }
-        }
-
-        /* 5. Banned / inactive */
-        if (googleLink) {
-          if (googleLink.status === "banned") {
-            console.warn(`[AUTH - SIGNIN] ✕ account_banned | ${email}`);
-            return loginRedirect("account_banned");
-          }
-          if (googleLink.status === "inactive") {
-            console.warn(`[AUTH - SIGNIN] ✕ account_inactive | ${email}`);
-            return loginRedirect("account_inactive");
-          }
-
-          const cooling = activeCooldown(googleLink.cooldown_till);
-
-          /* Deliberate: Google proves who is signing in, so a password cooldown
-             must never gate it. Blocking here would hand a stranger a way to
-             lock the owner out of every sign-in method at once — the exact
-             denial-of-service this design exists to prevent. Clear the stale
-             password state instead, so the account does not walk in carrying a
-             lock it no longer needs. */
-          if (cooling) {
-            console.log(
-              `[AUTH - SIGNIN] ➤ google bypasses password cooldown | ${email}`,
-            );
-          }
-          await clearPasswordAttempts(conn, googleLink.id);
-          await clearIpFailures(clientIpBucket(reqHeaders));
-
-          /* A row found by email gets the Google identity attached — it
-             was created by a Google sign-in, so this is linking the same
-             person, not a merge. Only a NULL is filled. A google_id that is
-             already set is never overwritten, so this statement can never
-             move an identity from one row to another. */
-          await conn.query(
-            `UPDATE users
-                SET google_id = COALESCE(google_id, ?),
-                    google_profile_picture = ?,
-                    full_name = COALESCE(NULLIF(?, ''), full_name),
-                    email_verified = TRUE,
-                    updated_at = ?
-              WHERE id = ?`,
-            [googleId, googlePicture, googleName, now, googleLink.id],
-          );
-
-          console.log(`[AUTH - SIGNIN] >_ existing user | ${email}`);
-          return true;
-        }
-
-        /* 7. New user — a Google sign-in is the only way a `users` row is ever
-              created, so this branch is the registration path. Reaching it
-              means step 3 found no row for this google_id and no row for this
-              email. `users.email` is UNIQUE, so two concurrent first-time
-              sign-ins cannot both insert; the loser is handled below. */
-        const newId = generateULID({
-          prefix: "user",
-          separator: "_",
-          maxLength: 40,
-        });
-
-        try {
-          await conn.query(
-            `INSERT INTO users (
-              id, first_name, last_name, full_name,
-              email, phone, google_id, google_profile_picture,
-              email_verified, role, status,
-              profile_completed, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE, 'customer', 'active', FALSE, ?)`,
-            [
-              newId,
-              firstName,
-              lastName || null,
-              displayName,
-              email,
-              null,
-              googleId,
-              googlePicture,
-              now,
-            ],
-          );
-        } catch (insertError: unknown) {
-          /* Only the UNIQUE(email) collision is expected here; anything else
-             must keep bubbling to the handler's catch. */
-          if (
-            !(insertError instanceof Error) ||
-            !/duplicate entry/i.test(insertError.message)
-          ) {
-            throw insertError;
-          }
-
-          /* Step 3 already ruled out a row under this email, so a collision
-             here means a concurrent first sign-in took it between the SELECT
-             and this INSERT. Both hold the same Google identity, so the right
-             answer is "ask again", not "refuse". */
-          console.warn(
-            `[AUTH - SIGNIN] ✕ concurrent_signup | ${email} | google_id ${googleId}`,
-          );
-          try {
-            await auditLog.log(pool, {
-              userId: newId,
-              action: "LOGIN",
-              entityType: "USER",
-              entityId: newId,
-              description: `Google sign-in raced another sign-in for ${email}; the account now exists, retry to use it.`,
-              metadata: { email, googleId },
-            });
-          } catch {
-            /* audit must never break sign-in */
-          }
-          return loginRedirect("signin_race_retry");
-        }
-
-        try {
-          await auditLog.log(pool, {
-            userId: newId,
-            action: "CREATE",
-            entityType: "USER",
-            description: `New user registered via Google OAuth. [email=${email}]`,
-          });
-        } catch {
-          /* audit must never break sign-in */
-        }
-
-        console.log(`[AUTH - SIGNIN] >_ new user created | ${email}`);
-        return true;
-      } catch (error: unknown) {
-        console.error("[AUTH - SIGNIN] ✕ sign-in flow failed :", error);
-        return false;
-      } finally {
-        conn.release();
-      }
+      return true;
     },
 
     async jwt({ token, user, account, profile, trigger }) {
@@ -863,7 +623,8 @@ const authOptions: NextAuthOptions = {
  *   1. NextAuth parses the action from the catch-all path
  *   2. Google sign-in runs the `signIn` gate chain (global lock, profile parse,
  *      signup lock, geo ON SIGN-UP ONLY, banned/inactive) and upserts the `users` row
- *   3. Credentials sign-in runs `authorize` (schema, status, password compare)
+ *   3. Credentials sign-in runs `authorize` (schema, status, password compare);
+ *      Google One Tap verifies its ID token and runs the same Google gate/upsert helper
  *   4. The `jwt` callback refreshes the token from `users`
  *   5. The `session` callback copies the claims onto `session.user`
  *   6. Refusals redirect to `/login?error=<code>`

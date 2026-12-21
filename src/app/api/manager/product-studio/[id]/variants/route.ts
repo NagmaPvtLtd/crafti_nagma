@@ -10,14 +10,15 @@ import { generateULID } from "../../../../../../utils/generateULID.util";
 import { auditLog } from "../../../../../../services/AuditLog.service";
 import { ImageKitService } from "../../../../../../services/Imagekit.service";
 import { capitalizeFirst } from "../../../../../../utils/Formator/capitalize.util";
-import { isCompleteVariant } from "../../../../../../utils/ProductStudio/productStudio.variant.util";
+import { isCompleteVariant } from "../../../../../../utils/Product/ProductStudio/productStudio.variant.util";
 import {
   applyVariantRetirement,
   loadVariantImageFiles,
   planVariantRecreate,
-} from "../../../../../../utils/ProductStudio/productStudio.deletion.util";
-import { deleteImageKitFilesFirst } from "../../../../../../utils/ProductStudio/productStudio.deletionContract.util";
+} from "../../../../../../utils/Product/ProductStudio/productStudio.deletion.util";
+import { deleteImageKitFilesFirst } from "../../../../../../utils/Product/ProductStudio/productStudio.deletionContract.util";
 import { invalidInput } from "../../../../../../utils/Api/apiResponse.util";
+import { invalidateProductVariantsCache } from "../../../../../../utils/Product/productCache.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row types — must extend RowDataPacket for mysql2's generic query()        */
@@ -31,6 +32,8 @@ interface ProductRow extends RowDataPacket {
   description: string | null;
   /** Copied into every generated variant as its own starting processing time. */
   processing_time: string | null;
+  /** Copied into every generated variant as its starting delivery charge. */
+  delivery_charges: number | string | null;
   status: "active" | "inactive";
   length: number | string | null;
   width: number | string | null;
@@ -110,7 +113,9 @@ interface ExistingValueRow extends RowDataPacket {
  *              `var` ULID id, a name of "<product> — <values>", a SKU from `buildVariantSku`
  *              (prefixed with the letters of the stored product code, never with letters
  *              of the product name) with a numeric suffix retry loop, the product's copy,
- *              and is inserted as `inactive`. Capped at 200 new combinations per call.
+ *              and is inserted as `inactive`. Capped at 200 new combinations per call. After the
+ *              commit, every cached public variant page of the product in Redis is invalidated,
+ *              covering the created and the recreated/deleted variant ids (best effort).
  *
  * @param {NextRequest} req - The incoming HTTP request with a JSON body
  * @param {Object} context - Next.js route context
@@ -144,7 +149,7 @@ interface ExistingValueRow extends RowDataPacket {
  * @throws {409} `VARIANT_RECREATE_CONFIRMATION_REQUIRED` - outdated variants exist and
  *               `confirmRecreate` was not sent; the body carries the impact
  * @throws {409} `VARIANT_RECREATE_BLOCKED` - a variant of this product sits in an order that is
- *               not `delivered` or `cancelled`; the body carries the impact
+ *               not `delivered`, `cancelled`, or `rejected`; the body carries the impact
  * @throws {502} ImageKit could not delete the old variants' photos; nothing was changed
  * @throws {500} "Could not generate the variants" - Database failure, or a SKU that could not be
  *               made unique after 60 attempts
@@ -170,7 +175,7 @@ interface ExistingValueRow extends RowDataPacket {
  *   15. Recreate only: without `confirmRecreate: true` answer 409
  *       `VARIANT_RECREATE_CONFIRMATION_REQUIRED` with the impact
  *   16. Recreate only: answer 409 `VARIANT_RECREATE_BLOCKED` with the impact while any variant
- *       sits in an order that is not `delivered` or `cancelled`
+ *       sits in an order that is not `delivered`, `cancelled`, or `rejected`
  *   17. Recreate only: delete the old variants' ImageKit originals first; any failure answers
  *       502 and changes nothing
  *   18. Append-only: drop combinations whose sorted value-id signature already exists
@@ -185,11 +190,14 @@ interface ExistingValueRow extends RowDataPacket {
  *       and both order limits `NULL`
  *   25. Insert the `variant_option_values` rows for the combination
  *   26. Touch `products.updated_at` and commit
- *   27. Write a CREATE / VARIANT audit entry with the generated SKUs and the deleted count,
+ *   27. Invalidate every cached public variant page of the product in Redis with
+ *       `invalidateProductVariantsCache(id, [...created ids, ...deletedVariantIds])`
+ *   28. Best-effort remove the deleted variants' empty ImageKit folders
+ *   29. Write a CREATE / VARIANT audit entry with the generated SKUs and the deleted count,
  *       swallowing audit errors
- *   28. Return 201 response with created, skipped and deleted counts
- *   29. Roll back on error and return 500
- *   30. Release the connection in `finally`
+ *   30. Return 201 response with created, skipped and deleted counts
+ *   31. Roll back on error and return 500
+ *   32. Release the connection in `finally`
  */
 export async function POST(
   req: NextRequest,
@@ -233,7 +241,7 @@ export async function POST(
   try {
     const [productRows] = await conn.query<ProductRow[]>(
       `SELECT id, code, name, brief_description, description, processing_time, status,
-              length, width, height, dimension_unit
+              delivery_charges, length, width, height, dimension_unit
          FROM products WHERE id = ? LIMIT 1`,
       [id],
     );
@@ -623,11 +631,11 @@ export async function POST(
       await conn.query(
         `INSERT INTO product_variants
            (id, product_id, name, description, processing_time, brief_description, sku,
-            price, compare_at_price, stock, weight,
+            price, compare_at_price, delivery_charges, stock, weight,
             length, width, height, dimension_unit, status,
             is_featured, main_showcase, orders_count,
             created_by, updated_by, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 'inactive',
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 'inactive',
                  0, 0, 0, ?, NULL, ?, NULL)`,
         [
           variantId,
@@ -639,6 +647,7 @@ export async function POST(
           sku,
           price,
           data.compareAtPrice ?? null,
+          product.delivery_charges ?? 0,
           data.stock,
           product.length,
           product.width,
@@ -703,6 +712,13 @@ export async function POST(
     );
 
     await conn.commit();
+
+    /* Generated, skipped and recreated variants all change the cached variant
+       pages and their shared skeleton. */
+    await invalidateProductVariantsCache(id, [
+      ...created.map((variant) => variant.id),
+      ...deletedVariantIds,
+    ]);
 
     /* Rows and files are both gone — nothing left to compensate. */
     removedFileIds = [];

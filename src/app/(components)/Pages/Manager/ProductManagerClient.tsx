@@ -268,7 +268,7 @@ function SnapshotStrip({ data }: { data: OverviewPayload }) {
       {items.map((it) => (
         <div
           key={it.label}
-          className="rounded-2xl border border-white/60 bg-white/85 px-3 py-3 backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-rose-200 hover:bg-white hover:shadow-lg hover:shadow-rose-100/60 sm:rounded-3xl sm:px-4 sm:py-3.5"
+          className="rounded-2xl border border-stone-200/70 bg-white/85 px-3 py-3 backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-rose-200 hover:bg-white hover:shadow-lg hover:shadow-rose-100/60 sm:rounded-3xl sm:px-4 sm:py-3.5"
         >
           <div className="flex items-center gap-1.5">
             <span className="text-stone-900">{it.icon}</span>
@@ -326,7 +326,7 @@ function MenuSection({
             <Link
               key={it.titleKey}
               href={it.href}
-              className="group flex flex-col rounded-2xl border border-white/60 bg-white/85 p-5 backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-rose-200 hover:bg-white hover:shadow-lg hover:shadow-rose-100/60 sm:rounded-3xl sm:p-6"
+              className="group flex flex-col rounded-2xl border border-stone-200/70 bg-white/85 p-5 backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-rose-200 hover:bg-white hover:shadow-lg hover:shadow-rose-100/60 sm:rounded-3xl sm:p-6"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex h-10 w-10 items-center justify-center rounded-full border border-stone-200 bg-white text-stone-900 sm:h-11 sm:w-11">
@@ -389,7 +389,7 @@ function RecentlyUpdated({
               <Link
                 href={`/manager/product-studio/products/${p.code || p.id}`}
                 aria-label={t("openAria", { name: p.name })}
-                className="group flex items-start gap-3 rounded-2xl border border-white/60 bg-white/85 p-3 backdrop-blur-sm transition-all hover:border-rose-200 hover:bg-white hover:shadow-lg hover:shadow-rose-100/60 sm:items-center sm:gap-4 sm:rounded-3xl sm:p-4"
+                className="group flex items-start gap-3 rounded-2xl border border-stone-200/70 bg-white/85 p-3 backdrop-blur-sm transition-all hover:border-rose-200 hover:bg-white hover:shadow-lg hover:shadow-rose-100/60 sm:items-center sm:gap-4 sm:rounded-3xl sm:p-4"
               >
                 <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-stone-100 sm:h-11 sm:w-11">
                   {p.imageUrl ? (
@@ -463,7 +463,7 @@ function HubSkeleton() {
         {Array.from({ length: 4 }).map((_, i) => (
           <div
             key={i}
-            className="h-20 animate-pulse rounded-2xl border border-white/60 bg-white/70 backdrop-blur-sm sm:rounded-3xl"
+            className="h-20 animate-pulse rounded-2xl border border-stone-200/70 bg-white/70 backdrop-blur-sm sm:rounded-3xl"
           />
         ))}
       </div>
@@ -474,7 +474,7 @@ function HubSkeleton() {
             {Array.from({ length: 6 }).map((_, i) => (
               <div
                 key={i}
-                className="h-44 animate-pulse rounded-2xl border border-white/60 bg-white/70 backdrop-blur-sm sm:rounded-3xl"
+                className="h-44 animate-pulse rounded-2xl border border-stone-200/70 bg-white/70 backdrop-blur-sm sm:rounded-3xl"
               />
             ))}
           </div>

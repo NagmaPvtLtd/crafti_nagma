@@ -30,7 +30,6 @@ import type {
 const BASE = "/api/manager/global-values";
 
 type Draft = {
-  title: string;
   description: string;
   value: string;
   isActive: boolean;
@@ -47,7 +46,6 @@ export default function GlobalValuesClient() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<GlobalValueItem | null>(null);
   const [draft, setDraft] = useState<Draft>({
-    title: "",
     description: "",
     value: "",
     isActive: true,
@@ -84,7 +82,6 @@ export default function GlobalValuesClient() {
   function openEdit(item: GlobalValueItem) {
     setEditing(item);
     setDraft({
-      title: item.title,
       description: item.description,
       value: item.value,
       isActive: item.isActive,
@@ -304,17 +301,10 @@ export default function GlobalValuesClient() {
               <p className="mt-1 text-xs text-stone-500">{t("editBody")}</p>
 
               <div className="mt-4 space-y-3">
-                <Field label={t("titleLabel")} error={fieldErrors.title?.[0]} hint={t("titleHint")}>
-                  <input
-                    value={draft.title}
-                    onChange={(e) =>
-                      setDraft((d) => ({ ...d, title: e.target.value }))
-                    }
-                    placeholder={t("titlePlaceholder")}
-                    maxLength={100}
-                    autoFocus
-                    className={`${inputClass(Boolean(fieldErrors.title))} font-mono`}
-                  />
+                <Field label={t("titleLabel")} hint={t("titleHint")}>
+                  <p className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 font-mono text-xs font-semibold break-all text-stone-700">
+                    {editing?.title}
+                  </p>
                 </Field>
 
                 <Field label={t("descriptionLabel")} error={fieldErrors.description?.[0]}>
@@ -374,7 +364,6 @@ export default function GlobalValuesClient() {
                   type="submit"
                   disabled={
                     saving ||
-                    !draft.title.trim() ||
                     !draft.description.trim() ||
                     !draft.value.trim()
                   }

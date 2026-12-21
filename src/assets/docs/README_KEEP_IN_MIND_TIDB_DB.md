@@ -157,7 +157,9 @@ request value this way.
 Notes:
 
 - `query()` (text protocol) is **not** affected — the client-side escaper writes numbers as literals.
-  The bug only appears with `execute()` + `?` in `LIMIT`/`OFFSET`.
+  The bug only appears with `execute()` + `?` in `LIMIT`/`OFFSET`. **Project rule: always use
+  `query()` (`conn.query(...)` / `pool.query(...)`) and never `execute()`**, so this failure and
+  the other server-side prepared-statement differences cannot reach the app.
 - Newer `mysql2` (≥ 3.24) accepts typed parameters that send an integer wire type instead of
   `DOUBLE`. Try that before abandoning placeholders:
 
@@ -167,8 +169,8 @@ import { TypedParameter } from "mysql2";
   [...params, TypedParameter.BIGINT.unsigned(safeLimit)]);
 ```
 
-- Do **not** "fix" this with `LIMIT CAST(? AS UNSIGNED)` or by switching the whole query to
-  `query()`. Both hide the real problem and change the behaviour of the rest of the statement.
+- Use `query()` for every statement in this project. Do **not** "fix" the wire type with
+  `LIMIT CAST(? AS UNSIGNED)`.
 - Any pagination query copied from another project must be re-checked.
 
 ### 5.2 Other parameter rules
@@ -177,11 +179,11 @@ import { TypedParameter } from "mysql2";
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `undefined` parameter  | `mysql2` throws `TypeError: Bind parameters must not contain undefined` before reaching the server. Coalesce (`?? null`) or drop the clause.                            |
 | `NULL` inside `IN (?)` | Expand arrays explicitly; a single `NULL` bind is not `IS NULL`.                                                                                                        |
-| `Date` objects         | Formatted using the client's `timezone` option (default `local`). The cluster is usually UTC — pass ISO-8601 UTC strings for comparisons and convert only at the edges. |
+| `Date` objects         | Formatted using the client's `timezone` option (default `local`). The app's pool sets `timezone: "Z"` because DATETIME columns store plain UTC text; connect only through `connection.db.ts` so every read and write stays UTC. |
 | Booleans               | Arrive as `1`/`0`. `TINYINT(1)` is not a boolean type.                                                                                                                  |
 | Big integers           | `BIGINT` above 2^53 loses precision as a JS `number`; use `supportBigNumbers` + `bigNumberStrings`, or store ULID/UUID strings.                                         |
 | `multipleStatements`   | Works, but only through `query()`, never `execute()`. Never enable it on a pool that serves user input (it is an SQL-injection amplifier).                              |
-| Prepared statements    | Session-scoped; fine with a bounded pool. Keep `execute()` for `WHERE`/`SET` parameters.                                                                                |
+| Prepared statements    | Session-scoped. This project does **not** use them: always `query()`, never `execute()`.                                                                                |
 
 ### 5.3 Other drivers (same class of bug)
 

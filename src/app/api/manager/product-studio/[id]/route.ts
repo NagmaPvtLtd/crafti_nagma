@@ -21,12 +21,13 @@ import {
 import type { PoolConnection } from "mysql2/promise";
 import { capitalizeFirst } from "../../../../../utils/Formator/capitalize.util";
 import { isSlugTaken } from "../../../../../utils/Slug/slug.util";
-import { isCompleteVariant } from "../../../../../utils/ProductStudio/productStudio.variant.util";
+import { isCompleteVariant } from "../../../../../utils/Product/ProductStudio/productStudio.variant.util";
+import { invalidateProductVariantsCache } from "../../../../../utils/Product/productCache.util";
 import {
   effectiveStockSql,
   hasStockSyncSql,
   ownsStockSql,
-} from "../../../../../utils/ProductStudio/productStudio.stock.util";
+} from "../../../../../utils/Product/ProductStudio/productStudio.stock.util";
 import {
   applyProductDelete,
   applyVariantRetirement,
@@ -35,11 +36,11 @@ import {
   loadVariantImageFiles,
   planOptionRemoval,
   planProductDelete,
-} from "../../../../../utils/ProductStudio/productStudio.deletion.util";
+} from "../../../../../utils/Product/ProductStudio/productStudio.deletion.util";
 import {
   commitCatalogueDeletion,
   deleteImageKitFilesFirst,
-} from "../../../../../utils/ProductStudio/productStudio.deletionContract.util";
+} from "../../../../../utils/Product/ProductStudio/productStudio.deletionContract.util";
 import type { DeletionImpact } from "../../../../../utils/zod/product/manager.productDeletion.zod";
 import {
   loadProductTags,
@@ -261,7 +262,7 @@ async function normalizeMediaSortOrder(
  *              then reads the base copy, features, care instructions, categories, options with
  *              values, variants with their option values and first photo, all media rows (links
  *              resolve to their source file and owner variant), variant stock/price stats, order
- *              stats (cancelled orders excluded) and the newest reviews.
+ *              stats (cancelled and rejected orders excluded) and the newest reviews.
  *
  * @param {NextRequest} _req - The incoming HTTP request (unused)
  * @param {Object} context - Next.js route context
@@ -307,7 +308,7 @@ async function normalizeMediaSortOrder(
  *   10. Load `variant_option_values` joined to option and value names
  *   11. Load media rows with owner variant and link count, filtered to this product
  *   12. Load variant stats (count, stock, low stock, out of stock, price range)
- *   13. Load order stats excluding cancelled orders
+ *   13. Load order stats excluding cancelled and rejected orders
  *   14. Load approved review stats and the newest 20 reviews
  *   15. Count saved rows per variant (`variantWishlistCounts()`) and the distinct shoppers
  *       who saved any of them (`productWishlistCount()`)
@@ -487,7 +488,7 @@ export async function GET(
          JOIN orders o            ON o.id = oi.order_id
          LEFT JOIN product_variants v ON v.id = oi.variant_id
         WHERE (oi.product_id = ? OR v.product_id = ?)
-          AND o.order_status <> 'cancelled'`,
+          AND o.order_status NOT IN ('cancelled', 'rejected')`,
       [id, id],
     );
 
@@ -743,7 +744,9 @@ export async function GET(
  *              entirely. Switching `active` → `inactive` is refused with 409 when any variant
  *              appears in `order_items`; otherwise every ImageKit file owned by the product's
  *              variants is deleted first, then the link rows, media rows and variants are disabled
- *              inside a transaction.
+ *              inside a transaction. After the commit, every cached public variant page of the
+ *              product in Redis is invalidated (including variants retired or auto-disabled by
+ *              the option plan).
  *
  * @param {NextRequest} req - The incoming HTTP request with a JSON body
  * @param {Object} context - Next.js route context
@@ -813,12 +816,16 @@ export async function GET(
  *   17. Replace `product_care_instructions` (new `care` ULIDs) when sent
  *   18. Apply the option replacement plan: retire stale variants, remove/disable dropped choices,
  *       then upsert the requested options and values
- *   19. Commit the transaction and best-effort remove the retired variants' empty ImageKit folders
- *   20. Write an UPDATE / PRODUCT audit entry noting replaced lists and any disabled variants,
+ *   19. Commit the transaction
+ *   20. Invalidate every cached public variant page of the product in Redis with
+ *       `invalidateProductVariantsCache`, covering the current variants plus the option plan's
+ *       deleted and auto-disabled variant ids
+ *   21. Best-effort remove the retired variants' empty ImageKit folders and prune unused tags
+ *   22. Write an UPDATE / PRODUCT audit entry noting replaced lists and any disabled variants,
  *       swallowing audit errors
- *   21. Return 200 response with the updated identity
- *   22. Roll back on error; map `ER_DUP_ENTRY` to a code field error
- *   23. Release the connection in `finally`
+ *   23. Return 200 response with the updated identity
+ *   24. Roll back on error; map `ER_DUP_ENTRY` to a code field error
+ *   25. Release the connection in `finally`
  */
 export async function PUT(
   req: NextRequest,
@@ -1457,6 +1464,14 @@ export async function PUT(
     }
     await conn.commit();
 
+    /* Product-level fields are part of every variant page payload, and the
+       option plan may also have deleted or disabled variants. */
+    await invalidateProductVariantsCache(id, [
+      ...variantIds,
+      ...(optionsPlan?.deleteVariantIds ?? []),
+      ...(optionsPlan?.autoDisableVariantIds ?? []),
+    ]);
+
     /* Rows and files are both gone — nothing left to compensate. */
     removedImageFileIds = [];
 
@@ -1562,7 +1577,8 @@ export async function PUT(
  *              has its `order_items.variant_id` cleared. ImageKit originals
  *              are removed first, then every database row is deleted in one
  *              transaction. Tags left without a product are pruned after
- *              commit.
+ *              commit, and every cached public variant page of the deleted
+ *              product is invalidated in Redis.
  *
  * @param {NextRequest} _req - Unused request
  * @param {Object} context - Next.js route context
@@ -1585,15 +1601,17 @@ export async function PUT(
  *   5. Plan the deletion with `planProductDelete` - variants, photos, cart rows,
  *      wishlist saves, reviews, order history
  *   6. Answer 409 `PRODUCT_HAS_ACTIVE_ORDERS` with the impact while any order line is
- *      not `delivered` or `cancelled`
+ *      not `delivered`, `cancelled`, or `rejected`
  *   7. Load every variant, product and review image row and de-duplicate them by row id
  *   8. Delete the ImageKit originals first; answer 502 and change nothing when any file fails
  *   9. Commit the row deletion through `commitCatalogueDeletion` / `applyProductDelete`
- *   10. Delete the product's ImageKit folder (best effort) and prune unused global tags
- *   11. Write one `DELETE` / `PRODUCT` audit row with the deleted counters, never failing
+ *   10. Invalidate every cached public variant page of the deleted product in Redis with
+ *       `invalidateProductVariantsCache(productId, impact.variants ids)`
+ *   11. Delete the product's ImageKit folder (best effort) and prune unused global tags
+ *   12. Write one `DELETE` / `PRODUCT` audit row with the deleted counters, never failing
  *       the response
- *   12. Return 200 response with `ok`, `message` and the `deleted` counters
- *   13. Roll back and answer 500 when the transaction throws, then release the connection
+ *   13. Return 200 response with `ok`, `message` and the `deleted` counters
+ *   14. Roll back and answer 500 when the transaction throws, then release the connection
  */
 export async function DELETE(
   _req: NextRequest,
@@ -1686,6 +1704,13 @@ export async function DELETE(
       images.deletedFileIds,
       { productId, managerId, scope: "product-delete" },
       () => applyProductDelete(conn, { productId, managerId, now }),
+    );
+
+    /* The product and its variants are gone, so every cached variant page for
+       it must be dropped (the lookup cannot find deleted rows anymore). */
+    await invalidateProductVariantsCache(
+      productId,
+      impact.variants.map((variant) => variant.id),
     );
 
     /* Folders are best-effort: all files are already gone and an empty folder

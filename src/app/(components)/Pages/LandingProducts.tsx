@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Image from "next/image";
 import axios from "axios";
 import useEmblaCarousel from "embla-carousel-react";
 import { useTranslations } from "next-intl";
@@ -15,6 +14,7 @@ import { formatRating } from "../../../utils/Review/formatRating.util";
 import { LANDING_STRIP_SLOTS } from "../../../utils/Product/landingProducts.constants";
 import { Link } from "../../../i18n/routing";
 import { Stars } from "../utils/ReviewBits";
+import HoverSlideGallery from "../utils/HoverSlideGallery";
 
 /* -------------------------------------------------------------------------- */
 /*  Landing product strip — a slow, endless loop of product photos.            */
@@ -32,14 +32,16 @@ type StripItem = {
   name: string;
   briefDescription: string | null;
   imageUrl: string | null;
+  imageUrls: string[];
   reviews: { average: number; count: number };
-  /** Product page URL with the card's version already selected. */
+  /** Product page URL. The page opens on the same display variant by itself. */
   href: string;
 };
 
 /**
- * Builds one slide's model from a landing product. The link is `variantHref`
- * so the click lands on the exact version the photo and rating belong to.
+ * Builds one slide's model from a landing product. The link is `href` — the
+ * clean product URL, like the collections cards. The product page picks the
+ * same display variant (featured, then plain pack) on its own.
  */
 function toStripItem(product: LandingProduct): StripItem {
   return {
@@ -47,8 +49,9 @@ function toStripItem(product: LandingProduct): StripItem {
     name: product.name,
     briefDescription: product.briefDescription,
     imageUrl: product.imageUrl,
+    imageUrls: product.imageUrls ?? [],
     reviews: product.reviews,
-    href: product.variantHref,
+    href: product.href,
   };
 }
 
@@ -226,7 +229,12 @@ export default function LandingProducts({
  */
 function StripCard({ item }: { item: StripItem }) {
   const t = useTranslations("homeStrip");
-  const [loaded, setLoaded] = useState(false);
+  const images =
+    item.imageUrls?.length > 0
+      ? item.imageUrls
+      : item.imageUrl
+        ? [item.imageUrl]
+        : [];
 
   return (
     <Link
@@ -234,18 +242,12 @@ function StripCard({ item }: { item: StripItem }) {
       className="group flex items-center gap-2 rounded-xl border border-rose-100 bg-white p-1.5 shadow-sm transition-colors hover:border-rose-200 hover:bg-rose-50/40 sm:gap-2.5 sm:p-2"
     >
       <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-linear-to-b from-rose-100 via-rose-50 to-white sm:h-17 sm:w-17">
-        {item.imageUrl ? (
-          <Image
-            src={item.imageUrl}
+        {images.length > 0 ? (
+          <HoverSlideGallery
+            images={images}
             alt=""
-            fill
             sizes="(max-width: 640px) 20vw, 88px"
-            loading="lazy"
-            draggable={false}
-            onLoad={() => setLoaded(true)}
-            className={`object-cover transition-opacity duration-300 ${
-              loaded ? "opacity-100" : "opacity-0"
-            }`}
+            imageClassName="object-cover"
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center">

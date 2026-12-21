@@ -4,7 +4,7 @@ import { requireAdmin } from "../../../../../../utils/Auth/Auth.requireRole.util
 import {
   reviewVariantReviewParamsSchema,
   reviewVisibilitySchema,
-} from "../../../../../../utils/zod-schema/review.schemas.zod";
+} from "../../../../../../utils/zod/review.schemas.zod";
 import {
   apiError,
   invalidInput,
@@ -17,6 +17,10 @@ import {
   AdminReviewUpdateResponse,
 } from "../../../../../../types/Review/review.types";
 import { ImageKitService } from "../../../../../../services/Imagekit.service";
+import {
+  invalidateVariantCache,
+  invalidateVariantReviewsCache,
+} from "../../../../../../utils/Product/productCache.util";
 
 interface ReviewStateRow extends RowDataPacket {
   id: string;
@@ -49,9 +53,10 @@ type ReviewRouteContext = {
  *              storefront and `{ isHidden: true }` returns it to the queue, so a mistaken
  *              approval can be undone without the shopper resubmitting. Only `is_hidden` and
  *              `updated_at` are written, and only when the submitted state differs from the
- *              stored one — a click on the current state is a no-op, not an audit entry. The
- *              audit row is written after the update and an audit failure never breaks the
- *              response.
+ *              stored one — a click on the current state is a no-op, not an audit entry. When
+ *              the state actually changes, the variant's cached public product page and its
+ *              cached review pages in Redis are invalidated (best effort). The audit row is
+ *              written after the update and an audit failure never breaks the response.
  *
  * @param {NextRequest} req - The incoming HTTP request with a JSON body
  * @param {ReviewRouteContext} context - Next.js route context
@@ -82,10 +87,12 @@ type ReviewRouteContext = {
  *   7. Return `404` when the review is missing or belongs to another version
  *   8. Skip the write when the stored `is_hidden` already matches the requested state
  *   9. Otherwise update `is_hidden` and `updated_at` on `product_reviews`
- *   10. Write the `UPDATE`/`PRODUCT_REVIEW` audit row with variant, product, reviewer and new
+ *   10. When `review.variant_id` is set, invalidate the variant's cached public product page
+ *       (`invalidateVariantCache`) and cached review pages (`invalidateVariantReviewsCache`)
+ *   11. Write the `UPDATE`/`PRODUCT_REVIEW` audit row with variant, product, reviewer and new
  *       state, swallowing any audit failure
- *   11. Return `200` with the review id and its new `isHidden`, marked `Cache-Control: no-store`
- *   12. Release the connection in `finally`
+ *   12. Return `200` with the review id and its new `isHidden`, marked `Cache-Control: no-store`
+ *   13. Release the connection in `finally`
  */
 export async function PATCH(req: NextRequest, context: ReviewRouteContext) {
   const guard = await requireAdmin({
@@ -138,6 +145,11 @@ export async function PATCH(req: NextRequest, context: ReviewRouteContext) {
          WHERE id = ?`,
         [isHidden ? 1 : 0, getCurrentDateTime(), id],
       );
+
+      if (review.variant_id) {
+        await invalidateVariantCache(review.variant_id);
+        await invalidateVariantReviewsCache(review.variant_id);
+      }
 
       try {
         await auditLog.log(pool, {
@@ -194,7 +206,9 @@ export async function PATCH(req: NextRequest, context: ReviewRouteContext) {
  *              paid for. A refused ImageKit deletion therefore keeps the review intact and
  *              answers `502`, so the admin can retry. The review's own photo folder is removed
  *              afterwards as best effort; the two `DELETE` statements run in one transaction and
- *              the audit row is written after the commit.
+ *              the audit row is written after the commit. After the commit, the variant's cached
+ *              public product page and its cached review pages in Redis are invalidated (best
+ *              effort).
  *
  * @param {NextRequest} _req - Unused
  * @param {ReviewRouteContext} context - Next.js route context
@@ -227,9 +241,11 @@ export async function PATCH(req: NextRequest, context: ReviewRouteContext) {
  *   9. Delete the review's own photo folder, best effort, so a failure never blocks the delete
  *   10. Begin a transaction and delete the `imagekit_files` rows of the review
  *   11. Delete the `product_reviews` row and commit
- *   12. Write the `DELETE`/`PRODUCT_REVIEW` audit row, swallowing any audit failure
- *   13. Return `200` with the review id and the number of photos removed
- *   14. Roll back on error and release the connection in `finally`
+ *   12. When `review.variant_id` is set, invalidate the variant's cached public product page
+ *       (`invalidateVariantCache`) and cached review pages (`invalidateVariantReviewsCache`)
+ *   13. Write the `DELETE`/`PRODUCT_REVIEW` audit row, swallowing any audit failure
+ *   14. Return `200` with the review id and the number of photos removed
+ *   15. Roll back on error and release the connection in `finally`
  */
 export async function DELETE(_req: NextRequest, context: ReviewRouteContext) {
   const guard = await requireAdmin({
@@ -321,6 +337,11 @@ export async function DELETE(_req: NextRequest, context: ReviewRouteContext) {
     );
 
     await conn.commit();
+
+    if (review.variant_id) {
+      await invalidateVariantCache(review.variant_id);
+      await invalidateVariantReviewsCache(review.variant_id);
+    }
 
     try {
       await auditLog.log(pool, {

@@ -22,6 +22,7 @@ CREATE TABLE users (
     country VARCHAR(100) DEFAULT 'India',
     company_name VARCHAR(255) DEFAULT NULL,
     gstin VARCHAR(20) DEFAULT NULL,
+    upi_id VARCHAR(100) DEFAULT NULL,
     role ENUM('super_admin', 'admin', 'manager', 'customer') DEFAULT 'customer',
     status ENUM('active', 'inactive', 'banned') DEFAULT 'active',
     role_version INT UNSIGNED NOT NULL DEFAULT 0,
@@ -175,6 +176,7 @@ CREATE TABLE product_variants (
     sku VARCHAR(100) NOT NULL UNIQUE,
     price DECIMAL(10, 2) NOT NULL,
     compare_at_price DECIMAL(10, 2) DEFAULT NULL,
+    delivery_charges DECIMAL(10, 2) NOT NULL DEFAULT 0,
     stock INT NOT NULL DEFAULT 0,
     hide_stock BOOLEAN NOT NULL DEFAULT FALSE,
     min_order_qty INT DEFAULT NULL,
@@ -343,7 +345,8 @@ CREATE TABLE imagekit_files (
         'product_variant_image',
         'category_thumbnail',
         'discount_picture',
-        'customer_review_photo'
+        'customer_review_photo',
+        'order_invoice_pdf'
     ) DEFAULT NULL,
     file_name VARCHAR(255) DEFAULT NULL,
     alt_text VARCHAR(255) DEFAULT NULL,
@@ -357,6 +360,7 @@ CREATE TABLE imagekit_files (
         entity_type = 'product_variant'
         OR entity_type = 'product'
         OR entity_type = 'product_review'
+        OR entity_type = 'order'
     ),
     CONSTRAINT chk_imagekit_files_file_purpose_variant CHECK (
         (file_purpose IS NULL)
@@ -368,6 +372,11 @@ CREATE TABLE imagekit_files (
         OR (
             file_purpose = 'customer_review_photo'
             AND entity_type = 'product_review'
+            AND entity_id <> ''
+        )
+        OR (
+            file_purpose = 'order_invoice_pdf'
+            AND entity_type = 'order'
             AND entity_id <> ''
         )
     ),
@@ -431,10 +440,12 @@ CREATE TABLE orders (
     shipping_state VARCHAR(100) NOT NULL,
     shipping_postal_code VARCHAR(10) NOT NULL,
     shipping_country VARCHAR(100) DEFAULT 'India',
-    subtotal DECIMAL(10, 2) NOT NULL,
+    items_sub_total DECIMAL(10, 2) DEFAULT 0,
     delivery_charges DECIMAL(10, 2) DEFAULT 0,
     discount DECIMAL(10, 2) DEFAULT 0,
-    total DECIMAL(10, 2) NOT NULL,
+    razorpay_fee DECIMAL(10, 2) DEFAULT 0,
+    total_before_fee DECIMAL(10, 2) DEFAULT 0,
+    grand_total_fee_included DECIMAL(10, 2) DEFAULT 0,
     order_status ENUM(
         'pending',
         'accepted',
@@ -443,9 +454,12 @@ CREATE TABLE orders (
         'almost_done',
         'shipped',
         'delivered',
-        'cancelled'
+        'cancelled',
+        'rejected'
     ) DEFAULT 'pending',
     payment_status ENUM('pending', 'paid', 'failed', 'refunded') DEFAULT 'pending',
+    payment_lock_until DATETIME DEFAULT NULL,
+    order_refunded BOOLEAN NOT NULL DEFAULT FALSE,
     customer_note TEXT DEFAULT NULL,
     admin_note TEXT DEFAULT NULL,
     tracking_number VARCHAR(100) DEFAULT NULL,
@@ -457,6 +471,27 @@ CREATE TABLE orders (
     created_at DATETIME NOT NULL,
     updated_at DATETIME DEFAULT NULL,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE
+    SET NULL
+);
+-- ===========================================================
+-- Order Cancel Requests (the shopper asks to cancel a started order)
+-- ===========================================================
+CREATE TABLE order_cancel_requests (
+    id CHAR(40) NOT NULL PRIMARY KEY,
+    order_id CHAR(40) NOT NULL,
+    user_id CHAR(40) DEFAULT NULL,
+    reason VARCHAR(500) DEFAULT NULL,
+    status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
+    decided_by CHAR(40) DEFAULT NULL,
+    decided_at DATETIME DEFAULT NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME DEFAULT NULL,
+    KEY idx_ocr_order_created (order_id, created_at),
+    KEY idx_ocr_status_created (status, created_at),
+    FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE
+    SET NULL,
+        FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE
     SET NULL
 );
 -- ===========================================================
@@ -517,8 +552,6 @@ CREATE TABLE payments (
     failure_reason VARCHAR(500) DEFAULT NULL,
     raw_response JSON DEFAULT NULL,
     paid_at DATETIME DEFAULT NULL,
-    refunded_at DATETIME DEFAULT NULL,
-    refund_amount DECIMAL(10, 2) DEFAULT NULL,
     created_at DATETIME NOT NULL,
     updated_at DATETIME DEFAULT NULL,
     FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
@@ -540,6 +573,9 @@ CREATE TABLE audit_logs (
         'ORDER_CREATED',
         'ORDER_STATUS_CHANGED',
         'ORDER_CANCELLED',
+        'ORDER_CANCEL_REQUESTED',
+        'ORDER_CANCEL_APPROVED',
+        'ORDER_CANCEL_REJECTED',
         'PAYMENT_CAPTURED',
         'PAYMENT_FAILED',
         'PAYMENT_REFUNDED',
@@ -678,5 +714,42 @@ CREATE TABLE suggestions (
     KEY idx_suggestions_created (created_at),
     KEY idx_suggestions_user_created (user_id, created_at),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-    FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
+    FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE
+    SET NULL
+);
+-- ===========================================================
+-- Job Queue (database-backed background jobs)
+-- ===========================================================
+CREATE TABLE job_queue (
+    id CHAR(40) NOT NULL PRIMARY KEY,
+    job_type VARCHAR(100) NOT NULL,
+    payload JSON NOT NULL,
+    status ENUM('pending', 'processing', 'completed', 'failed', 'permanent_failed') NOT NULL DEFAULT 'pending',
+    locked_at DATETIME DEFAULT NULL,
+    attempts INT NOT NULL DEFAULT 0,
+    backoff_level TINYINT NOT NULL DEFAULT 0,
+    run_at DATETIME NOT NULL,
+    error_message TEXT DEFAULT NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME DEFAULT NULL,
+    KEY idx_job_queue_status_run (status, run_at),
+    KEY idx_job_queue_status_locked (status, locked_at),
+    KEY idx_job_queue_type (job_type)
+);
+-- ===========================================================
+-- Notifications (one row per recipient)
+-- ===========================================================
+CREATE TABLE notifications (
+    id CHAR(40) NOT NULL PRIMARY KEY,
+    user_id CHAR(40) NOT NULL,
+    type VARCHAR(50) NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    body VARCHAR(500) NOT NULL,
+    link VARCHAR(255) DEFAULT NULL,
+    metadata JSON DEFAULT NULL,
+    read_at DATETIME DEFAULT NULL,
+    created_at DATETIME NOT NULL,
+    KEY idx_notifications_user_created (user_id, created_at),
+    KEY idx_notifications_user_read (user_id, read_at),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );

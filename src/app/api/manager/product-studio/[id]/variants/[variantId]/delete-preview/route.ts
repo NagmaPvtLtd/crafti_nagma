@@ -5,8 +5,8 @@ import { requireManager } from "../../../../../../../../utils/Auth/Auth.requireR
 import {
   resolveProductId,
   resolveVariantId,
-} from "../../../../../../../../utils/ProductStudio/productStudio.lookup.util";
-import { planVariantDelete } from "../../../../../../../../utils/ProductStudio/productStudio.deletion.util";
+} from "../../../../../../../../utils/Product/ProductStudio/productStudio.lookup.util";
+import { planVariantDelete } from "../../../../../../../../utils/Product/ProductStudio/productStudio.deletion.util";
 
 /**
  * Previews what deleting one variant would remove.

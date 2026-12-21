@@ -41,7 +41,7 @@ them. `requireOnlyRole` bypasses the hierarchy entirely and matches the role exa
  * (a manager, admin or super_admin is refused)
 ```
 
-`POST /api/public/reviews/submit` is the existing example: it calls
+`POST /api/user/review-submit` is the existing example: it calls
 `requireOnlyRole(["customer"])`, so staff accounts cannot submit a customer review
 even though their rank is higher. Use it whenever the requirement says "only this
 role" instead of "this role and up".
@@ -93,6 +93,7 @@ Two consequences that catch people out:
 ## Checklist (point-wise)
 
 - Order inside a handler: guard → zod `safeParse` → `getPool()` → `try / catch / finally { conn.release() }`.
+- Database calls: always use `query()` — `conn.query(...)` or `pool.query(...)`. **Never use `execute()`** (`conn.execute(...)` / `pool.execute(...)`).
 - `requireManager()` (etc.) is still required inside the route even though `src\proxy.ts` already gates `/api/manager` — the guard is the trusted source of `guard.session.user.id`.
 - Ids: `generateULID("<prefix>")` (`src/utils/generateULID.util.ts`) for **every** ID — CHAR(40) keys, audit entity ids, anything that needs a unique ID. Use a short lowercase prefix that identifies the entity, e.g. `generateULID("prod")` → `prod_<ulid>`, `generateULID("img")` → `img_<ulid>`, `generateULID("aud")` for audit logs, `generateULID("cat")` for categories, `generateULID("opt")` for global options, `generateULID("optv")` for option values, `generateULID("po")` for product options, `generateULID("pov")` for product option values, `generateULID("var")` for variants. **Never call `generateULID()` with no prefix.** Never hand-roll IDs with `randomUUID` or `crypto.randomUUID` — that is banned. Do not wrap `generateULID` in another function like `newId()` / `newCategoryId()` / `newOptionId()` / `newValueId()` — call `generateULID("<prefix>")` directly at the call site where the id is used. The only exception is a random short token that is **not** a row id (e.g. a 4-char uniqueness suffix inside a generated code like product codes) — that can use `generateULID().slice(0, 4)` from the util (not a direct `ulid()` import). Example: in `src/app/api/manager/product-studio/route.ts`, the `newCode()` function uses `generateULID().slice(0, 4).toUpperCase()` for the product code suffix.
 - Product codes: the `PREFIX` portion of a product code / variant SKU is **not** the first four letters of the name. `src/utils/Formator/productIdentity.util.ts` draws it once, at creation, with `randomProductCodePrefix(name)` — four **random, distinct** alphanumeric characters from anywhere in the name (spaces/punctuation ignored, uppercased, padded with `X` when short) — and `buildProductCode` stores them inside the code. Two products with the same name therefore get different prefixes, and `CHARGER COVER` may yield something like `AGE` instead of `CHAR`. **Never derive a prefix from the name afterwards:** `productCodePrefix(code)` reads the letters back from the stored code, and every later SKU `buildVariantSku({ productCode, … })` uses it, so renaming a product or regenerating its variants cannot move a SKU a customer already quoted. `products.code` is read-only after creation — `PUT /api/manager/product-studio/[id]` answers 400 for a different code (an unchanged echo is accepted) and the Edit form renders it greyed out.
@@ -103,7 +104,7 @@ Two consequences that catch people out:
 - Catch `ER_DUP_ENTRY` and turn it into a field error (400), not a 500 — the DB is the final word on uniqueness.
 - Audit every write with `auditLog.log(pool, …)` inside its own try/catch, so a failed audit never breaks the response. The audit log row id is generated with `generateULID("aud")` inside `AuditLogService.log` by default — pass `id` only when you need a specific one.
 - **A swallowed audit write is a visible gap, not silence.** `AuditLogService.log` already catches, logs to `console.error` and returns `null`; it also calls `AuditGap.record(...)`, an in-process counter (`src/services/AuditLog.service.ts`) of writes that never landed. `GET /api/admin/audit-logs` returns it as `gap` (`total`, `lastFailureAt`, `recent` newest-first, trimmed to 100 entries) and the page renders an "N actions succeeded without an audit row" banner above the list; the super-admin dashboard carries the same snapshot as `analytics.auditGap`. The count is per process — a restart resets it, which is why it is a floor ("at least N"). Never present a partial log as complete: if you add a page that reads `audit_logs`, surface `AuditGap.snapshot()` next to it. `npm run test:audit` pins the behaviour (record, newest-first, `throwOnError` still throws, reset).
-- **A file deletion leaves exactly one audit row.** `ImageKitService.deleteFile` / `deleteFileStrict` write `FILE_DELETION_STARTED` (`Deleting <fileId> file`) *before* calling ImageKit, then discard it (`AuditLogService.discard`) and write the outcome: `FILE_DELETED` (`Deleted <fileId> file`) or `FILE_DELETION_FAILED` (`Failed to delete <fileId> file — <reason>. It is still stored and still billed; nothing was retried.`). The start row only survives when the process dies mid-delete — that leftover is the stuck deletion an admin checks. **Nothing is retried automatically:** a failure row is the admin's cue to act in ImageKit. Pass `ImageKitDeletionContext` (`userId`, `entityId`, `metadata`) from the route so the row names the manager and the media, and do **not** add a second `FILE_DELETED` row for the same file.
+- **A file deletion leaves exactly one audit row.** `ImageKitService.deleteFile` / `deleteFileStrict` write `FILE_DELETION_STARTED` (`Deleting <fileId> file`) _before_ calling ImageKit, then discard it (`AuditLogService.discard`) and write the outcome: `FILE_DELETED` (`Deleted <fileId> file`) or `FILE_DELETION_FAILED` (`Failed to delete <fileId> file — <reason>. It is still stored and still billed; nothing was retried.`). The start row only survives when the process dies mid-delete — that leftover is the stuck deletion an admin checks. **Nothing is retried automatically:** a failure row is the admin's cue to act in ImageKit. Pass `ImageKitDeletionContext` (`userId`, `entityId`, `metadata`) from the route so the row names the manager and the media, and do **not** add a second `FILE_DELETED` row for the same file.
 - Destructive `DELETE`: refuse with 409 + the reason while related rows still exist; do not cascade silently.
 - Slugs: never hand-roll. `src\utils\Slug\slug.util.ts` exports `slugify`, `isValidSlug`, `isSlugTaken(db, source, slug, ignoreId)` and `buildUniqueSlug(db, source, base, { ignoreId })`. `source` is a key of `SLUG_SOURCES`, never a request value.
 - **Run the insert through `insertWithUniqueSlug(db, { source, base }, (slug) => …)`, not through `buildUniqueSlug` + a separate `INSERT`.** The check cannot see a row another request commits between the `SELECT` and the `INSERT`, so two same-name creates would collide and one would surface as a 500. The helper inserts inside the caller's transaction and, on `ER_DUP_ENTRY`, re-derives the slug (skipping every candidate already rejected) for up to 5 attempts; it returns `{ slug, result }` so the response reports the slug actually stored. Pass `slug` only when the manager typed one — it is then never rewritten. A tag name, a product code or any other unique key that is not the slug still fails loudly, as it should.
@@ -115,9 +116,9 @@ Two consequences that catch people out:
 - Every file row already carries `file_purpose` (an ENUM: `product_variant_image`, `category_thumbnail`, `discount_picture`). Use the **existing** `file_purpose` enum to scope queries — do not invent new purposes without adding them to the ENUM first.
 - Variant images are stored directly on `imagekit_files` using three columns together: `file_purpose = 'product_variant_image'` + `entity_type = 'product_variant'` + `entity_id = product_variants.id`. A base product has **no** images — images belong to variants only. Do not attach images to the `products` row or to a product-level entity_type unless the requirement explicitly changes.
 - When you add ownership columns to `imagekit_files`, do it with an `ALTER TABLE` migration that adds `entity_type` and `entity_id` (and a CHECK constraint + index), not by creating a new table. `entity_type` and `entity_id` are declared in
-`src/lib/Database/Migrations/20261125103548610_initial_schema.sql` and mirrored in
-`src/lib/Database/Dump/LATEST_SCHEMA.sql`; a later change adds a new `ALTER` migration
-instead of editing either file.
+  `src/lib/Database/Migrations/20261125103548610_initial_schema.sql` and mirrored in
+  `src/lib/Database/Dump/LATEST_SCHEMA.sql`; a later change adds a new `ALTER` migration
+  instead of editing either file.
 - Upload route (`POST /api/manager/product-studio/media`): insert **once** into `imagekit_files` with `file_purpose`, `entity_type`, `entity_id`, `sort_order`, `created_by`, `created_at`. Do not insert twice, and do not leave a second `INSERT` with missing `?` parameters — that fails at runtime.
 - The `sort_order` for a new variant image is `COALESCE(MAX(sort_order), -1) + 1` filtered by `file_purpose` + `entity_type` + `entity_id` (the variant id), computed **before** the INSERT so the generated id can be used if needed.
 - Media queries must select the columns they actually read. If the response maps `variantId`, `sortOrder`, `createdAt`, `fileId`, `id`, `url`, `altText` — the SQL must select each of those (or alias them), and the row interface must extend `RowDataPacket` with all of them. A query that selects only `f.id, f.url, f.alt_text` but then reads `row.variant_id`, `row.sort_order` or `row.created_at` returns `undefined` at runtime.
@@ -146,3 +147,36 @@ instead of editing either file.
     Keep that difference explicit by passing the fallback at the call site, not by duplicating the parse logic.
 - The shared `RANGES` label map is: `{30d: "30d", 90d: "90d", 365d: "1y", lifetime: "All"}`. Use it for the range-picker UI if you need labels; the raw value is the `RangeType` itself.
 - **Do not** re-export `RangeType` from the individual admin route files as if it were the source of truth — the source of truth is `adminRange.types.ts`. If a new admin feature needs the same range concept, import from the shared module; do not copy the union again.
+
+## Security headers and third-party browser scripts (`next.config.ts`)
+
+`next.config.ts` adds a `Content-Security-Policy` plus `X-Content-Type-Options`,
+`Referrer-Policy`, frame protection and HSTS (when the platform does not already
+send it) to every response. The CSP is an explicit allowlist built from separate
+dev and production strings, so a new browser SDK can work in code and still fail
+at runtime until its origins are listed here.
+
+| Browser resource                         | Directive     | Example (Google Identity Services)       |
+| ---------------------------------------- | ------------- | ---------------------------------------- |
+| Script loaded by `<Script>` / `<script>` | `script-src`  | `https://accounts.google.com/gsi/client` |
+| `fetch` / XHR / GIS status endpoints     | `connect-src` | `https://accounts.google.com/gsi/`       |
+| Cross-origin iframe / prompt endpoint    | `frame-src`   | `https://accounts.google.com/gsi/`       |
+| Injected stylesheet                      | `style-src`   | `https://accounts.google.com/gsi/style`  |
+| Image / avatar host                      | `img-src`     | `https://lh3.googleusercontent.com`      |
+
+Rules:
+
+- Add the narrow origin/path to **both** the dev and production strings where
+  they are split (`scriptSrc`, `connectSrc`); production drops `unsafe-eval` and
+  localhost/ws access and adds `upgrade-insecure-requests`.
+- Do not broaden rules with `*` or plain `https:` unless deliberately required;
+  add only the host/path the integration calls.
+- Symptom to recognise: the integration's global is `undefined`, a prompt never
+  opens, or the browser console reports
+  `Loading the script '…' violates the following Content Security Policy
+directive`. Check CSP and the browser Network/Console panels before debugging
+  the SDK itself.
+- Changing `next.config.ts` requires restarting the dev server or redeploying;
+  a running process keeps serving the old headers.
+- Google One Tap's exact allowlist and browser prerequisites live in
+  `README_AUTH_SESSIONS.md`.

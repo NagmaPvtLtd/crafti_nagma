@@ -234,14 +234,14 @@ export default function Landing() {
               <div className="mt-7 flex flex-col gap-2.5 sm:mt-9 sm:flex-row sm:justify-center md:justify-start">
                 <Link
                   href="/collections"
-                  className="group inline-flex items-center justify-center gap-2 rounded-xl bg-rose-500 px-5 py-3.5 text-sm font-semibold text-white shadow-sm shadow-rose-500/25 transition-all hover:bg-rose-600 hover:shadow-md hover:shadow-rose-500/30 focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-rose-500 active:scale-[0.98] sm:px-7"
+                  className="group inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-rose-500 px-5 py-3.5 text-[clamp(0.7rem,3.4vw,0.875rem)] font-semibold text-white shadow-sm shadow-rose-500/25 transition-all hover:bg-rose-600 hover:shadow-md hover:shadow-rose-500/30 focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-rose-500 active:scale-[0.98] sm:px-7"
                 >
                   {t("heroPrimaryCta")}
                   <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                 </Link>
                 <Link
                   href="/dashboard/custom-order"
-                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50/60 px-5 py-3.5 text-sm font-semibold text-rose-600 backdrop-blur-sm transition-colors hover:border-rose-300 hover:bg-rose-100 active:scale-[0.98] sm:px-7"
+                  className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-rose-200 bg-rose-50/60 px-4 py-3.5 text-[clamp(0.7rem,3.4vw,0.875rem)] font-semibold text-rose-600 backdrop-blur-sm transition-colors hover:border-rose-300 hover:bg-rose-100 active:scale-[0.98] sm:px-7"
                 >
                   <MessageCircle className="h-4 w-4" />
                   {t("heroSecondaryCta")}

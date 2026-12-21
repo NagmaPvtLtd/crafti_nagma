@@ -22,7 +22,7 @@ import {
 import {
   reviewFormSchema,
   reviewPhotoSchema,
-} from "../../../../utils/zod-schema/review.schemas.zod";
+} from "../../../../utils/zod/review.schemas.zod";
 
 type Props = {
   variantId: string;
@@ -126,7 +126,7 @@ export default function ReviewForm({
       if (photo) form.append("photo", photo);
 
       const response = await axios.post<SubmitReviewResponse>(
-        "/api/public/reviews/submit",
+        "/api/user/review-submit",
         form,
       );
 

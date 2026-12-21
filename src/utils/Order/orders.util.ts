@@ -2,6 +2,8 @@ import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 
 import type { CollectionCategoryRef } from "../../types/Collection.types";
 import type {
+  OrderCancelRequestStatus,
+  OrderCancelRequestView,
   OrderItemState,
   OrderItemView,
   OrdersResponse,
@@ -10,7 +12,7 @@ import type {
   PaymentStatus,
 } from "../../types/Order/Order.types";
 import { toNumber } from "../Formator/toNumber.util";
-import { buildVariantHref } from "../Product/productHref.util";
+import { buildProductHref } from "../Product/productHref.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row shape                                                                 */
@@ -20,13 +22,23 @@ interface OrderRow extends RowDataPacket {
   id: string;
   order_number: string;
   created_at: string;
+  updated_at: string | null;
   order_status: OrderStatus;
   payment_status: PaymentStatus;
-  subtotal: number | string;
-  total: number | string;
+  paid_at: string | null;
+  payment_raw_response: unknown;
+  order_refunded: boolean | number;
+  upi_id: string | null;
+  items_sub_total: number | string;
+  delivery_charges: number | string;
+  discount: number | string;
+  razorpay_fee: number | string;
+  total_before_fee: number | string;
+  grand_total_fee_included: number | string;
   shipping_first_name: string;
   shipping_last_name: string | null;
   shipping_phone: string;
+  shopper_email: string | null;
   shipping_address_line_1: string;
   shipping_address_line_2: string | null;
   shipping_landmark: string | null;
@@ -48,7 +60,9 @@ interface OrderRow extends RowDataPacket {
   live_product_name: string | null;
   live_variant_name: string | null;
   live_product_code: string | null;
+  live_product_slug: string | null;
   image_url: string | null;
+  has_invoice: number | boolean;
 }
 
 /** One category link of a live product, used to build its storefront URL. */
@@ -62,9 +76,20 @@ interface OrderCategoryRow extends RowDataPacket {
   parent_slug: string | null;
 }
 
-/** What `buildVariantHref` needs for one live product. */
+/** One `order_cancel_requests` row, newest first per order. */
+interface CancelRequestRow extends RowDataPacket {
+  id: string;
+  order_id: string;
+  status: OrderCancelRequestStatus;
+  reason: string | null;
+  decided_at: string | null;
+  created_at: string;
+}
+
+/** What `buildProductHref` needs for one live product. */
 interface HrefBase {
   code: string;
+  slug: string;
   category: CollectionCategoryRef | null;
   subcategory: CollectionCategoryRef | null;
 }
@@ -89,13 +114,16 @@ interface HrefBase {
  *              placed. Photos follow README_THUMBNAILS: the variant's first
  *              photo, falling back to the product's first photo, and `null` when
  *              neither exists. `state` is derived per line so the UI can say why a
- *              line can no longer be opened.
+ *              line can no longer be opened. `attachCancelRequests` then puts the
+ *              newest `order_cancel_requests` row on each order as
+ *              `cancelRequest`, so the page knows whether a cancel button, a
+ *              waiting note or a refusal belongs on the card.
  */
 export async function loadUserOrders(
   conn: PoolConnection,
   userId: string,
 ): Promise<OrdersResponse> {
-  return loadOrders(conn, "WHERE o.user_id = ?", [userId]);
+  return loadOrders(conn, "WHERE o.user_id = ?", [userId], false);
 }
 
 /**
@@ -107,12 +135,26 @@ export async function loadUserOrders(
  * @description The same read as `loadUserOrders`, without the shopper filter, so
  *              the staff order queue sees every order. Names, SKUs and prices
  *              still prefer the live product and fall back to the order snapshot
- *              when a piece was removed or switched off.
+ *              when a piece was removed or switched off. Each order also carries
+ *              its newest `order_cancel_requests` row as `cancelRequest`, which
+ *              is what the queue shows before a manager approves or rejects it.
  */
 export async function loadStoreOrders(
   conn: PoolConnection,
 ): Promise<OrdersResponse> {
-  return loadOrders(conn, "", []);
+  return loadOrders(conn, "WHERE o.order_refunded = FALSE", [], true);
+}
+
+/**
+ * Cancelled or rejected paid orders that were marked for a manual refund.
+ *
+ * @param {PoolConnection} conn - An open connection
+ * @returns {Promise<OrdersResponse>} `{ ok, orders }`; refunded rows first-class
+ */
+export async function loadRefundOrders(
+  conn: PoolConnection,
+): Promise<OrdersResponse> {
+  return loadOrders(conn, "WHERE o.order_refunded = TRUE", [], true);
 }
 
 /**
@@ -123,19 +165,58 @@ export async function loadStoreOrders(
  * @param {unknown[]} params - Values for the clause
  * @returns {Promise<OrdersResponse>} `{ ok, orders }`
  */
+/** Converts a database JSON value into text the client can pretty-print. */
+function normalizeRawResponse(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return trimmed ? trimmed : null;
+  }
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return null;
+  }
+}
+
 async function loadOrders(
   conn: PoolConnection,
   whereSql: string,
   params: unknown[],
+  includeRawResponse: boolean,
 ): Promise<OrdersResponse> {
+  const rawResponseSql = includeRawResponse
+    ? `(SELECT p.raw_response
+          FROM payments p
+         WHERE p.order_id = o.id
+           AND p.paid_at IS NOT NULL
+         ORDER BY p.paid_at DESC, p.id DESC
+         LIMIT 1)`
+    : "NULL";
+
   const [rows] = await conn.query<OrderRow[]>(
     `SELECT o.id,
             o.order_number,
             o.created_at,
+            o.updated_at,
             o.order_status,
             o.payment_status,
-            o.subtotal,
-            o.total,
+            (SELECT p.paid_at
+               FROM payments p
+              WHERE p.order_id = o.id
+                AND p.paid_at IS NOT NULL
+              ORDER BY p.paid_at DESC, p.id DESC
+              LIMIT 1) AS paid_at,
+            ${rawResponseSql} AS payment_raw_response,
+            o.order_refunded,
+            u.upi_id,
+            COALESCE(u.email, o.shipping_email) AS shopper_email,
+            o.items_sub_total,
+            o.delivery_charges,
+            o.discount,
+            o.razorpay_fee,
+            o.total_before_fee,
+            o.grand_total_fee_included,
             o.shipping_first_name,
             o.shipping_last_name,
             o.shipping_phone,
@@ -160,6 +241,14 @@ async function loadOrders(
             p.name           AS live_product_name,
             v.name           AS live_variant_name,
             p.code           AS live_product_code,
+            p.slug           AS live_product_slug,
+            EXISTS(
+              SELECT 1
+                FROM imagekit_files inv
+               WHERE inv.entity_type = 'order'
+                 AND inv.file_purpose = 'order_invoice_pdf'
+                 AND inv.entity_id = o.id
+            ) AS has_invoice,
             COALESCE(
               (SELECT f.url
                  FROM imagekit_files f
@@ -179,6 +268,7 @@ async function loadOrders(
        LEFT JOIN order_items oi ON oi.order_id = o.id
        LEFT JOIN product_variants v ON v.id = oi.variant_id
        LEFT JOIN products p ON p.id = COALESCE(oi.product_id, v.product_id)
+       LEFT JOIN users u ON u.id = o.user_id
       ${whereSql}
       ORDER BY o.created_at DESC, o.id DESC, oi.created_at ASC, oi.id ASC`,
     params,
@@ -197,16 +287,34 @@ async function loadOrders(
         id: row.id,
         orderNumber: row.order_number,
         placedAt: row.created_at,
+        updatedAt: row.updated_at ?? null,
         orderStatus: row.order_status,
         paymentStatus: row.payment_status,
-        subtotal: toNumber(row.subtotal) ?? 0,
-        total: toNumber(row.total) ?? 0,
+        paidAt: row.paid_at ?? null,
+        ...(includeRawResponse
+          ? { rawResponse: normalizeRawResponse(row.payment_raw_response) }
+          : {}),
+        orderRefunded: Boolean(row.order_refunded),
+        upiId: row.upi_id ?? "",
+        itemsSubTotal: toNumber(row.items_sub_total) ?? 0,
+        totalBeforeFee: toNumber(row.total_before_fee) ?? 0,
+        grandTotalFeeIncluded: toNumber(row.grand_total_fee_included) ?? 0,
+        invoice: {
+          itemsSubTotal: toNumber(row.items_sub_total) ?? 0,
+          deliveryCharges: toNumber(row.delivery_charges) ?? 0,
+          discount: toNumber(row.discount) ?? 0,
+          razorpayFee: toNumber(row.razorpay_fee) ?? 0,
+          totalBeforeFee: toNumber(row.total_before_fee) ?? 0,
+          grandTotalFeeIncluded:
+            toNumber(row.grand_total_fee_included) ?? 0,
+        },
         itemCount: 0,
         quantity: 0,
         items: [],
         shipping: {
           name: `${row.shipping_first_name} ${row.shipping_last_name ?? ""}`.trim(),
           phone: row.shipping_phone,
+          email: row.shopper_email ?? "",
           addressLine1: row.shipping_address_line_1,
           addressLine2: row.shipping_address_line_2 ?? "",
           landmark: row.shipping_landmark ?? "",
@@ -215,6 +323,8 @@ async function loadOrders(
           postalCode: row.shipping_postal_code,
           country: row.shipping_country ?? "India",
         },
+        cancelRequest: null,
+        hasInvoice: Boolean(row.has_invoice),
       };
 
       byId.set(row.id, order);
@@ -235,7 +345,59 @@ async function loadOrders(
     order.quantity += item.quantity;
   }
 
+  await attachCancelRequests(conn, orders);
+
   return { ok: true, orders };
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Cancellation requests                                                     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Puts the newest cancellation request on each order of the page.
+ *
+ * @param {PoolConnection} conn - An open connection
+ * @param {OrderView[]} orders - The orders already built, changed in place
+ * @returns {Promise<void>}
+ *
+ * @description One query for the whole page. Rows are newest first, so the
+ *              first row seen for an order is its current request and the
+ *              rest are history. `cancelRequest` stays `null` for an order the
+ *              shopper never asked about.
+ */
+async function attachCancelRequests(
+  conn: PoolConnection,
+  orders: OrderView[],
+): Promise<void> {
+  if (orders.length === 0) return;
+
+  const [rows] = await conn.query<CancelRequestRow[]>(
+    `SELECT id, order_id, status, reason, decided_at, created_at
+       FROM order_cancel_requests
+      WHERE order_id IN (?)
+      ORDER BY created_at DESC, id DESC`,
+    [orders.map((order) => order.id)],
+  );
+
+  const byOrder = new Map<string, CancelRequestRow>();
+  for (const row of rows) {
+    if (!byOrder.has(row.order_id)) byOrder.set(row.order_id, row);
+  }
+
+  for (const order of orders) {
+    const found = byOrder.get(order.id);
+    if (!found) continue;
+
+    const request: OrderCancelRequestView = {
+      id: found.id,
+      status: found.status,
+      reason: found.reason,
+      requestedAt: found.created_at,
+      decidedAt: found.decided_at,
+    };
+    order.cancelRequest = request;
+  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -261,11 +423,7 @@ function mapItem(row: OrderRow, base: HrefBase | undefined): OrderItemView {
         : "available";
 
   const reason =
-    state === "deleted"
-      ? "Removed from the catalogue"
-      : state === "unavailable"
-        ? "No longer available"
-        : null;
+    state === "deleted" || state === "unavailable" ? "Not available" : null;
 
   /* Only a live, active piece may supply display data. A switched-off or
      deleted one falls back to what the order stored, so the line never shows a
@@ -284,7 +442,7 @@ function mapItem(row: OrderRow, base: HrefBase | undefined): OrderItemView {
     imageUrl: live ? row.image_url : null,
     href:
       live && base
-        ? buildVariantHref(base.code, base.category, base.subcategory, row.sku)
+        ? buildProductHref(base.slug, base.category, base.subcategory, row.sku)
         : null,
     price: toNumber(row.price) ?? 0,
     quantity: Number(row.quantity ?? 0),
@@ -318,15 +476,18 @@ async function loadHrefBases(
   rows: OrderRow[],
 ): Promise<Map<string, HrefBase>> {
   const codes = new Map<string, string>();
+  const slugs = new Map<string, string>();
 
   for (const row of rows) {
     if (
       row.product_id &&
       row.live_product_code &&
+      row.live_product_slug &&
       row.product_status === "active" &&
       row.variant_status === "active"
     ) {
       codes.set(row.product_id, row.live_product_code);
+      slugs.set(row.product_id, row.live_product_slug);
     }
   }
 
@@ -370,7 +531,12 @@ async function loadHrefBases(
       category = { id: rootLink.id, name: rootLink.name, slug: rootLink.slug };
     }
 
-    bases.set(productId, { code, category, subcategory });
+    bases.set(productId, {
+      code,
+      slug: slugs.get(productId) ?? code,
+      category,
+      subcategory,
+    });
   }
 
   return bases;

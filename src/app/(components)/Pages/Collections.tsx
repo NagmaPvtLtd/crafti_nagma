@@ -32,12 +32,16 @@ import { useRouter } from "../../../i18n/routing";
 
 const GRID_BATCH = 8;
 
-export default function Collections() {
+export default function Collections({
+  initialData = null,
+}: {
+  initialData?: CollectionsResponse | null;
+}) {
   const router = useRouter();
   const t = useTranslations("collections");
 
-  const [data, setData] = useState<CollectionsResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<CollectionsResponse | null>(initialData);
+  const [loading, setLoading] = useState(!initialData);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [visibleCount, setVisibleCount] = useState(GRID_BATCH);
@@ -55,6 +59,7 @@ export default function Collections() {
   });
 
   useEffect(() => {
+    if (initialData) return;
     let cancelled = false;
 
     async function load() {
@@ -76,7 +81,7 @@ export default function Collections() {
     return () => {
       cancelled = true;
     };
-  }, [t]);
+  }, [t, initialData]);
 
   const featured = data?.featured ?? [];
   /* A category with nothing inside it is not worth a shelf. */
@@ -208,7 +213,11 @@ export default function Collections() {
                         key={product.id}
                         className="min-w-0 shrink-0 grow-0 basis-[47%] pl-3 sm:basis-1/3 lg:basis-1/4 xl:basis-1/5"
                       >
-                        <CollectionCard product={product} eager={index < 4} />
+                        <CollectionCard
+                          product={product}
+                          eager={index < 4}
+                          smallPriceDecimals
+                        />
                       </div>
                     ))}
                   </div>
@@ -359,6 +368,7 @@ export default function Collections() {
                         key={product.id}
                         product={product}
                         eager={index < 8}
+                        smallPriceDecimals
                       />
                     ))}
                   </div>

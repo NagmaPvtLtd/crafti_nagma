@@ -11,14 +11,26 @@ import {
   Check,
   ChevronDown,
   CircleCheck,
-  Flower2,
+  Clock,
+  Copy,
+  ImageOff,
   MapPin,
   Package,
+  Pencil,
   Phone,
   RefreshCw,
+  Search,
+  Trash2,
+  X,
 } from "lucide-react";
+import toast from "react-hot-toast";
 
 import StudioModal from "./StudioModal";
+import ConfirmDialog from "../../utils/ConfirmDialog";
+import PhoneContactButton from "../../utils/PhoneContactButton";
+import OrderInvoiceButton from "../../utils/OrderInvoiceButton";
+import SearchCountdownButton from "../../utils/SearchCountdownButton";
+import { useDebouncedValue } from "../../utils/Hooks/useDebouncedValue";
 import CustomLoader from "../../CustomLoader";
 import PageWrapper from "../../utils/PageWrapper";
 import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
@@ -32,10 +44,15 @@ import type {
   OrderView,
 } from "../../../../types/Order/Order.types";
 import {
+  CANCEL_REQUEST_ORDER_STATUSES,
   ORDER_STATUSES,
   ORDER_STATUS_TEXT_STYLES,
   type OrderStatusInfo,
 } from "../../../../utils/Order/orderStatus.util";
+import {
+  getOrderStatusChangeRuleViolation,
+  type OrderStatusChangeRuleCode,
+} from "../../../../utils/Order/orderStatusRules.util";
 
 /* ------------------------------------------------------------------ */
 /*  Status styling                                                     */
@@ -46,7 +63,7 @@ const STATUS_IMAGES = Object.fromEntries(
   ORDER_STATUSES.map((info) => [info.status, info.image]),
 ) as Record<OrderStatus, (typeof ORDER_STATUSES)[number]["image"]>;
 
-/** The numbered run, in order. Slight delay and cancellation are side exits. */
+/** The numbered run, in order. Slight delay and rejection are side exits. */
 const RUN_STATUSES: readonly OrderStatus[] = [
   "pending",
   "accepted",
@@ -57,14 +74,103 @@ const RUN_STATUSES: readonly OrderStatus[] = [
 ];
 
 /** Statuses outside the numbered run. They show under Extra options, with no step. */
-const SIDE_STATUSES: readonly OrderStatus[] = ["slight_delay", "cancelled"];
+const SIDE_STATUSES: readonly OrderStatus[] = ["slight_delay", "rejected"];
+
+/** `cancelled` belongs to the shopper's direct cancel, so managers never pick it. */
+const PICKER_STATUSES = ORDER_STATUSES.filter(
+  (info) => info.status !== "cancelled",
+);
+
+/** Picker hint shown under a status row blocked by a shared rule. */
+const RULE_HINT_KEYS: Record<
+  OrderStatusChangeRuleCode,
+  | "paidCannotPending"
+  | "unpaidStatusRestricted"
+  | "shopperCancelledLocked"
+  | "managerCannotSetCancelled"
+> = {
+  PAID_ORDER_CANNOT_BE_PENDING: "paidCannotPending",
+  UNPAID_ORDER_STATUS_RESTRICTED: "unpaidStatusRestricted",
+  SHOPPER_CANCELLED_ORDER_LOCKED: "shopperCancelledLocked",
+  MANAGER_CANNOT_SET_CANCELLED: "managerCannotSetCancelled",
+};
+
+/** Matches an order by the shopper's name, email or phone only. */
+export function matchesOrderContact(order: OrderView, query: string): boolean {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return true;
+
+  const name = order.shipping.name.toLowerCase();
+  const email = order.shipping.email.toLowerCase();
+  const phone = order.shipping.phone.toLowerCase();
+  const haystack = `${name} ${email} ${phone}`;
+  if (haystack.includes(needle)) return true;
+
+  const compactNeedle = needle.replace(/[\s\-()+]/g, "");
+  const compactPhone = phone.replace(/[\s\-()+]/g, "");
+  return compactNeedle.length > 0 && compactPhone.includes(compactNeedle);
+}
 
 /* ------------------------------------------------------------------ */
 /*  One line                                                           */
 /* ------------------------------------------------------------------ */
 
-function OrderItemRow({ item }: { item: OrderItemView }) {
+type OrderItemUpdateResponse = {
+  ok: true;
+  orderDeleted?: boolean;
+  item?: { id: string; quantity: number; total: number };
+  removedItemId?: string;
+  order?: {
+    itemsSubTotal: number;
+    totalBeforeFee: number;
+    grandTotalFeeIncluded: number;
+    invoice: OrderView["invoice"];
+    itemCount: number;
+    quantity: number;
+  };
+};
+
+function OrderItemRow({
+  item,
+  editable = false,
+  busy = false,
+  onSaveQuantity,
+  onRemove,
+}: {
+  item: OrderItemView;
+  editable?: boolean;
+  busy?: boolean;
+  onSaveQuantity?: (
+    item: OrderItemView,
+    quantity: number,
+  ) => Promise<boolean>;
+  onRemove?: (item: OrderItemView) => void;
+}) {
   const t = useTranslations("dashboard.orders");
+  const tm = useTranslations("manager.orders");
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(String(item.quantity));
+  const [saving, setSaving] = useState(false);
+  const [quantityError, setQuantityError] = useState<string | null>(null);
+  const locked = busy || saving;
+
+  async function saveQuantity() {
+    const quantity = Number(draft);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 9999) {
+      setQuantityError(tm("quantityInvalid"));
+      return;
+    }
+    if (quantity === item.quantity) {
+      setEditing(false);
+      setQuantityError(null);
+      return;
+    }
+    setSaving(true);
+    setQuantityError(null);
+    const saved = await onSaveQuantity?.(item, quantity);
+    setSaving(false);
+    if (saved) setEditing(false);
+  }
 
   const body = (
     <>
@@ -79,7 +185,7 @@ function OrderItemRow({ item }: { item: OrderItemView }) {
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center">
-            <Flower2 className="h-7 w-7 text-rose-300" />
+            <ImageOff className="h-7 w-7 text-stone-300" />
           </div>
         )}
       </div>
@@ -87,9 +193,18 @@ function OrderItemRow({ item }: { item: OrderItemView }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-sm leading-snug font-semibold wrap-break-word text-stone-900">
-              {item.productName}
-            </p>
+            {editable && item.href ? (
+              <Link
+                href={item.href}
+                className="text-sm leading-snug font-semibold wrap-break-word text-stone-900 transition-colors hover:text-rose-600"
+              >
+                {item.productName}
+              </Link>
+            ) : (
+              <p className="text-sm leading-snug font-semibold wrap-break-word text-stone-900">
+                {item.productName}
+              </p>
+            )}
             {item.variantName?.trim() && (
               <p className="text-[11px] wrap-break-word text-stone-500">
                 {item.variantName}
@@ -110,14 +225,91 @@ function OrderItemRow({ item }: { item: OrderItemView }) {
             )}
           </div>
 
-          <div className="shrink-0 text-right">
+          <div className="flex shrink-0 flex-col items-end gap-1 text-right">
             <p className="text-sm font-semibold tabular-nums text-stone-900">
               {formatCurrency(item.total)}
             </p>
-            <p className="text-[11px] tabular-nums text-stone-400">
-              {t("qty", { count: item.quantity })} ×{" "}
-              {formatCurrency(item.price)}
-            </p>
+            {editable && editing ? (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void saveQuantity();
+                }}
+                className="flex items-center justify-end gap-1"
+              >
+                <input
+                  type="number"
+                  min={1}
+                  max={9999}
+                  step={1}
+                  autoFocus
+                  value={draft}
+                  disabled={locked}
+                  onChange={(event) => setDraft(event.target.value)}
+                  aria-label={tm("editQuantity")}
+                  className="w-16 rounded-lg border border-rose-200 bg-white px-1.5 py-0.5 text-center text-[11px] font-semibold tabular-nums text-stone-800 focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300 disabled:opacity-60"
+                />
+                <button
+                  type="submit"
+                  disabled={locked}
+                  aria-label={tm("saveQuantity")}
+                  className="inline-flex cursor-pointer items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 p-1 text-emerald-700 transition-colors hover:border-emerald-300 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <Check className="h-3 w-3" aria-hidden />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditing(false);
+                    setDraft(String(item.quantity));
+                    setQuantityError(null);
+                  }}
+                  disabled={locked}
+                  aria-label={tm("cancelEdit")}
+                  className="inline-flex cursor-pointer items-center justify-center rounded-full border border-stone-200 bg-white p-1 text-stone-500 transition-colors hover:border-rose-200 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <X className="h-3 w-3" aria-hidden />
+                </button>
+              </form>
+            ) : editable ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setDraft(String(item.quantity));
+                  setQuantityError(null);
+                  setEditing(true);
+                }}
+                disabled={locked}
+                title={tm("editQuantity")}
+                aria-label={tm("editQuantity")}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-stone-200 bg-white px-2 py-0.5 text-[11px] tabular-nums text-stone-500 transition-colors hover:border-rose-200 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {t("qty", { count: item.quantity })} ×{" "}
+                {formatCurrency(item.price)}
+                <Pencil className="h-3 w-3" aria-hidden />
+              </button>
+            ) : (
+              <p className="text-[11px] tabular-nums text-stone-400">
+                {t("qty", { count: item.quantity })} ×{" "}
+                {formatCurrency(item.price)}
+              </p>
+            )}
+            {editable && onRemove && (
+              <button
+                type="button"
+                onClick={() => onRemove(item)}
+                disabled={locked}
+                className="inline-flex cursor-pointer items-center gap-1 text-[10px] font-medium text-stone-400 transition-colors hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <Trash2 className="h-3 w-3" aria-hidden />
+                {tm("removeItem")}
+              </button>
+            )}
+            {quantityError && (
+              <p className="max-w-44 text-[10px] leading-tight text-rose-600">
+                {quantityError}
+              </p>
+            )}
           </div>
         </div>
       </div>
@@ -126,7 +318,7 @@ function OrderItemRow({ item }: { item: OrderItemView }) {
 
   return (
     <li>
-      {item.href ? (
+      {!editable && item.href ? (
         <Link
           href={item.href}
           className="flex gap-3 px-4 py-3.5 transition-colors hover:bg-rose-50/50 sm:gap-4 sm:px-5"
@@ -144,16 +336,61 @@ function OrderItemRow({ item }: { item: OrderItemView }) {
 /*  One order card                                                     */
 /* ------------------------------------------------------------------ */
 
-function OrderCard({
+export function ManagerOrderCard({
   order,
+  mode = "orders",
   onOpenStatus,
+  onDecideCancel,
+  onMarkRefunded,
+  onSaveItemQuantity,
+  onRemoveItem,
+  itemBusy = false,
+  refunding = false,
 }: {
   order: OrderView;
-  onOpenStatus: (order: OrderView) => void;
+  mode?: "orders" | "refunds";
+  onOpenStatus?: (order: OrderView) => void;
+  onDecideCancel?: (
+    order: OrderView,
+    decision: "approved" | "rejected",
+  ) => void;
+  onMarkRefunded?: (order: OrderView) => void;
+  onSaveItemQuantity?: (
+    order: OrderView,
+    item: OrderItemView,
+    quantity: number,
+  ) => Promise<boolean>;
+  onRemoveItem?: (order: OrderView, item: OrderItemView) => void;
+  itemBusy?: boolean;
+  refunding?: boolean;
 }) {
   const t = useTranslations("dashboard.orders");
   const tm = useTranslations("manager.orders");
+  const tr = useTranslations("manager.cancellationRefunds");
+  const isRefundMode = mode === "refunds";
   const { shipping } = order;
+  const payable = order.grandTotalFeeIncluded;
+  const itemsEditable =
+    !isRefundMode &&
+    order.orderStatus === "pending" &&
+    Boolean(onSaveItemQuantity) &&
+    Boolean(onRemoveItem);
+
+  /* A request can only be decided while the order is still in a requestable
+     status. */
+  const requestable = (
+    CANCEL_REQUEST_ORDER_STATUSES as readonly OrderStatus[]
+  ).includes(order.orderStatus);
+
+  async function copyUpiId() {
+    if (!order.upiId) return;
+    try {
+      await navigator.clipboard.writeText(order.upiId);
+      toast.success(tr("upiCopied"));
+    } catch {
+      toast.error(tr("upiCopyFailed"));
+    }
+  }
 
   const addressLines = [
     shipping.addressLine1,
@@ -222,53 +459,188 @@ function OrderCard({
                 className="h-3.5 w-3.5 shrink-0 text-stone-400"
                 aria-hidden
               />
-              {shipping.phone}
+              <PhoneContactButton
+                phone={shipping.phone}
+                contactName={shipping.name}
+                className="cursor-pointer text-left transition-colors hover:text-rose-600"
+              >
+                {shipping.phone}
+              </PhoneContactButton>
             </p>
           )}
 
           <div className="mt-3 space-y-1">
+            {!isRefundMode && (
+              <p className="flex flex-wrap items-center gap-2">
+                <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+                  {t("orderStatus")}:{" "}
+                </span>
+                <span
+                  className={`text-xs font-semibold ${ORDER_STATUS_TEXT_STYLES[order.orderStatus]}`}
+                >
+                  {t(`status.${order.orderStatus}`)}
+                </span>
+                {onOpenStatus && order.orderStatus !== "cancelled" && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenStatus(order)}
+                    aria-label={tm("changeStatus")}
+                    className="inline-flex cursor-pointer items-center gap-0.5 text-[10px] font-semibold text-rose-600 transition-colors hover:text-rose-700"
+                  >
+                    {tm("changeStatus")}
+                    <ChevronDown className="h-3 w-3" aria-hidden />
+                  </button>
+                )}
+              </p>
+            )}
             <p className="flex flex-wrap items-center gap-2">
               <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
-                {t("orderStatus")}:{" "}
+                {isRefundMode ? tr("refundStatus") : t("orderPayment")}:{" "}
               </span>
-              <span
-                className={`text-xs font-semibold ${ORDER_STATUS_TEXT_STYLES[order.orderStatus]}`}
-              >
-                {t(`status.${order.orderStatus}`)}
-              </span>
-              <button
-                type="button"
-                onClick={() => onOpenStatus(order)}
-                aria-label={tm("changeStatus")}
-                className="inline-flex cursor-pointer items-center gap-0.5 rounded-full border border-rose-200/70 bg-rose-50/70 px-2 py-0.5 text-[10px] font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-100"
-              >
-                {tm("changeStatus")}
-                <ChevronDown className="h-3 w-3" aria-hidden />
-              </button>
+              {isRefundMode ? (
+                <span
+                  className={`text-xs font-semibold ${
+                    order.paymentStatus === "refunded"
+                      ? ORDER_STATUS_TEXT_STYLES.accepted
+                      : "text-amber-600"
+                  }`}
+                >
+                  {order.paymentStatus === "refunded"
+                    ? tr("complete")
+                    : tr("pending")}
+                </span>
+              ) : (
+                <span
+                  className={`text-xs font-semibold ${
+                    order.paymentStatus === "paid"
+                      ? ORDER_STATUS_TEXT_STYLES.accepted
+                      : "text-stone-700"
+                  }`}
+                >
+                  {t(`payment.${order.paymentStatus}`)}
+                </span>
+              )}
             </p>
+            {!isRefundMode && order.paidAt && (
+              <p className="flex flex-wrap items-center gap-2">
+                <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+                  {t("paymentDoneAt")}:{" "}
+                </span>
+                <span className="text-xs font-semibold text-stone-700">
+                  {formatDateTime(order.paidAt, { format: "long" })}
+                </span>
+              </p>
+            )}
             <p className="flex flex-wrap items-center gap-2">
               <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
-                {t("orderPayment")}:{" "}
-              </span>
-              <span className="text-xs font-semibold text-stone-700">
-                {t(`payment.${order.paymentStatus}`)}
-              </span>
-            </p>
-            <p className="flex flex-wrap items-center gap-2">
-              <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
-                {t("totalAmount")}:{" "}
+                {isRefundMode ? tr("refundAmount") : t("totalAmount")}:{" "}
               </span>
               <span className="text-xs font-semibold tabular-nums text-stone-700">
-                {formatCurrency(order.total)}
+                {formatCurrency(
+                  isRefundMode ? order.totalBeforeFee : payable,
+                )}
               </span>
             </p>
+
+            {isRefundMode && (
+              <p className="flex flex-wrap items-center gap-2">
+                <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+                  UPI ID:{" "}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void copyUpiId()}
+                  disabled={!order.upiId}
+                  className="inline-flex cursor-pointer items-center gap-1 font-mono text-xs font-semibold text-stone-700 transition-colors hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {order.upiId || "—"}
+                  <Copy className="h-3.5 w-3.5" aria-hidden />
+                </button>
+              </p>
+            )}
+
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              {isRefundMode && order.paymentStatus !== "refunded" && (
+                <button
+                  type="button"
+                  onClick={() => onMarkRefunded?.(order)}
+                  disabled={refunding}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-green-600 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-sm shadow-green-600/25 transition-colors hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {refunding ? tr("marking") : tr("refundedButton")}
+                </button>
+              )}
+              <OrderInvoiceButton
+                order={order}
+                showRawResponse
+                showRefreshInvoice
+              />
+            </div>
           </div>
         </div>
       </div>
 
+      {/* The shopper asked to cancel a started order: one answer closes it. */}
+      {!isRefundMode && order.cancelRequest?.status === "pending" && (
+        <div className="border-t border-stone-200 bg-white px-4 py-3 sm:px-5">
+          <p className="flex items-center gap-1.5 text-[11px] font-semibold text-rose-600">
+            <Clock className="h-3.5 w-3.5" aria-hidden />
+            {tm("cancelRequestTitle")}
+          </p>
+          <p className="mt-1 text-[11px] leading-relaxed text-stone-600">
+            {order.cancelRequest.reason?.trim() ? (
+              <>
+                {tm("cancelRequestReasonLabel")}{" "}
+                <span className="italic">
+                  &ldquo;{order.cancelRequest.reason}&rdquo;
+                </span>
+              </>
+            ) : (
+              tm("cancelRequestNoReason")
+            )}
+          </p>
+          <p className="mt-0.5 text-[10px] text-stone-400">
+            {tm("cancelRequestAt", {
+              time: formatDateTime(order.cancelRequest.requestedAt, {
+                format: "long",
+              }),
+            })}
+          </p>
+          {requestable ? (
+            <div className="mt-2 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => onDecideCancel?.(order, "approved")}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-rose-500 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600"
+            >
+              {tm("approveCancel")}
+            </button>
+            <button
+              type="button"
+              onClick={() => onDecideCancel?.(order, "rejected")}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-stone-600 transition-colors hover:bg-stone-50"
+            >
+              {tm("rejectCancel")}
+            </button>
+            </div>
+          ) : null}
+        </div>
+      )}
+
       <ul className="divide-y divide-stone-100 border-t border-stone-100">
         {order.items.map((item) => (
-          <OrderItemRow key={item.id} item={item} />
+          <OrderItemRow
+            key={item.id}
+            item={item}
+            editable={itemsEditable}
+            busy={itemBusy}
+            onSaveQuantity={(picked, quantity) =>
+              onSaveItemQuantity
+                ? onSaveItemQuantity(order, picked, quantity)
+                : Promise.resolve(false)
+            }
+            onRemove={(picked) => onRemoveItem?.(order, picked)}
+          />
         ))}
       </ul>
     </article>
@@ -336,7 +708,12 @@ function StatusPickerModal({
   const renderRow = (info: OrderStatusInfo) => {
     const isCurrent = info.status === order.orderStatus;
     const isSaving = saving === info.status;
-    const locked = saving !== null;
+    const ruleViolation = getOrderStatusChangeRuleViolation(
+      { orderStatus: order.orderStatus, paymentStatus: order.paymentStatus },
+      info.status,
+    );
+    const blockedByRule = !isCurrent && ruleViolation !== null;
+    const locked = saving !== null || blockedByRule;
     const runIndex = RUN_STATUSES.indexOf(info.status);
     const isSide = runIndex === -1;
     /* A side status leaves the run, so it has no step number. */
@@ -396,11 +773,13 @@ function StatusPickerModal({
                   />
                 )}
               </span>
-              {(hasStep || isSaving) && (
+              {(hasStep || isSaving || blockedByRule) && (
                 <span className="mt-0.5 block text-[10px] text-stone-400">
                   {isSaving
                     ? tm("statusSaving")
-                    : tm("stepLabel", { step: displayStep })}
+                    : blockedByRule && ruleViolation
+                      ? tm(RULE_HINT_KEYS[ruleViolation])
+                      : tm("stepLabel", { step: displayStep })}
                 </span>
               )}
             </span>
@@ -434,7 +813,9 @@ function StatusPickerModal({
       title={tm("statusModalTitle")}
       subtitle={
         <>
-          {tm("statusModalHint")}{" "}
+          {order.paymentStatus === "paid"
+            ? tm("statusModalHint")
+            : tm("statusModalUnpaidHint")}{" "}
           <span className="font-mono font-semibold text-stone-900">
             {order.orderNumber}
           </span>
@@ -448,9 +829,10 @@ function StatusPickerModal({
         </p>
       )}
 
-      {/* The main run. Slight delay and cancellation are side exits, shown below. */}
+      {/* The main run. Slight delay and rejection are side exits, shown below.
+          Cancelled is shopper-only and never appears here. */}
       <ol className="space-y-2">
-        {ORDER_STATUSES.filter(
+        {PICKER_STATUSES.filter(
           (info) => !SIDE_STATUSES.includes(info.status),
         ).map(renderRow)}
       </ol>
@@ -460,7 +842,7 @@ function StatusPickerModal({
           {tm("extraSectionTitle")}
         </p>
         <ol className="space-y-2">
-          {ORDER_STATUSES.filter((info) =>
+          {PICKER_STATUSES.filter((info) =>
             SIDE_STATUSES.includes(info.status),
           ).map(renderRow)}
         </ol>
@@ -483,9 +865,28 @@ export default function ManagerOrdersClient() {
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(searchInput);
+
   const [statusOrder, setStatusOrder] = useState<OrderView | null>(null);
   const [savingStatus, setSavingStatus] = useState<OrderStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
+
+  const [decisionOrder, setDecisionOrder] = useState<OrderView | null>(null);
+  const [decision, setDecision] = useState<"approved" | "rejected" | null>(
+    null,
+  );
+  const [refundOrder, setRefundOrder] = useState<OrderView | null>(null);
+  const [deciding, setDeciding] = useState(false);
+  const [decisionError, setDecisionError] = useState<string | null>(null);
+
+  const [itemBusyOrderId, setItemBusyOrderId] = useState<string | null>(null);
+  const [removeTarget, setRemoveTarget] = useState<{
+    order: OrderView;
+    item: OrderItemView;
+  } | null>(null);
+  const [removingItem, setRemovingItem] = useState(false);
 
   /* Apply the picked status to the one card, so the list keeps its place. */
   async function changeStatus(order: OrderView, nextStatus: OrderStatus) {
@@ -512,11 +913,182 @@ export default function ManagerOrdersClient() {
       );
       setStatusOrder(null);
     } catch (err) {
-      setStatusError(getApiErrorMessage(err, tm("statusChangeFailed")));
+      const message = getApiErrorMessage(err, tm("statusChangeFailed"));
+      setStatusError(message);
+      toast.error(message);
     } finally {
       setSavingStatus(null);
     }
   }
+
+  function applyOrderItemUpdate(
+    orderId: string,
+    summary: NonNullable<OrderItemUpdateResponse["order"]>,
+    updated?: { id: string; quantity: number; total: number },
+    removedItemId?: string,
+  ) {
+    setOrders((prev) =>
+      prev.map((order) => {
+        if (order.id !== orderId) return order;
+        const items = order.items
+          .filter((item) => item.id !== removedItemId)
+          .map((item) =>
+            updated && item.id === updated.id
+              ? {
+                  ...item,
+                  quantity: updated.quantity,
+                  total: updated.total,
+                }
+              : item,
+          );
+        return {
+          ...order,
+          items,
+          itemsSubTotal: summary.itemsSubTotal,
+          totalBeforeFee: summary.totalBeforeFee,
+          grandTotalFeeIncluded: summary.grandTotalFeeIncluded,
+          invoice: summary.invoice,
+          itemCount: summary.itemCount,
+          quantity: summary.quantity,
+        };
+      }),
+    );
+  }
+
+  async function updateItemQuantity(
+    order: OrderView,
+    item: OrderItemView,
+    quantity: number,
+  ): Promise<boolean> {
+    setItemBusyOrderId(order.id);
+
+    try {
+      const { data } = await axios.patch<OrderItemUpdateResponse>(
+        `/api/manager/orders/${order.id}/items/${item.id}`,
+        { quantity },
+      );
+      if (data.order) applyOrderItemUpdate(order.id, data.order, data.item);
+      toast.success(tm("itemUpdated"));
+      return true;
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, tm("itemUpdateFailed")));
+      return false;
+    } finally {
+      setItemBusyOrderId(null);
+    }
+  }
+
+  async function confirmRemoveItem() {
+    if (!removeTarget) return;
+
+    const { order, item } = removeTarget;
+    const isLastItem = order.items.length <= 1;
+    setRemovingItem(true);
+    setItemBusyOrderId(order.id);
+
+    try {
+      const { data } = await axios.delete<OrderItemUpdateResponse>(
+        `/api/manager/orders/${order.id}/items/${item.id}`,
+      );
+
+      if (data.orderDeleted) {
+        setOrders((prev) => prev.filter((entry) => entry.id !== order.id));
+        toast.success(tm("orderDeleted"));
+      } else if (data.order) {
+        applyOrderItemUpdate(order.id, data.order, undefined, item.id);
+        toast.success(tm("itemUpdated"));
+      }
+      setRemoveTarget(null);
+    } catch (err) {
+      toast.error(
+        getApiErrorMessage(
+          err,
+          isLastItem ? tm("orderDeleteFailed") : tm("itemUpdateFailed"),
+        ),
+      );
+    } finally {
+      setRemovingItem(false);
+      setItemBusyOrderId(null);
+    }
+  }
+
+  /* Approving cancels the order in the same call, so the card takes both the
+     new order status and the answered request from the answer. */
+  async function answerCancelRequest(
+    order: OrderView,
+    answer: "approved" | "rejected",
+    refund?: boolean,
+  ) {
+    setDeciding(true);
+    setDecisionError(null);
+
+    try {
+      const { data } = await axios.patch<{
+        ok: true;
+        order: { id: string; orderNumber: string; orderStatus: OrderStatus };
+        cancelRequest: {
+          id: string;
+          status: "approved" | "rejected";
+          decidedAt: string | null;
+        };
+        orderRefunded?: boolean;
+      }>(`/api/manager/orders/${order.id}/cancel-request`, {
+        decision: answer,
+        ...(answer === "approved" ? { refund: refund === true } : {}),
+      });
+
+      if (answer === "approved" && data.orderRefunded) {
+        setOrders((prev) => prev.filter((item) => item.id !== order.id));
+      } else {
+        setOrders((prev) =>
+          prev.map((item) =>
+            item.id === order.id
+              ? {
+                  ...item,
+                  orderStatus: data.order.orderStatus,
+                  cancelRequest: item.cancelRequest
+                    ? {
+                        ...item.cancelRequest,
+                        status: data.cancelRequest.status,
+                        decidedAt: data.cancelRequest.decidedAt,
+                      }
+                    : null,
+                }
+              : item,
+          ),
+        );
+      }
+
+      setDecisionOrder(null);
+      setDecision(null);
+      setRefundOrder(null);
+    } catch (err) {
+      setDecisionOrder(null);
+      setDecision(null);
+      setRefundOrder(null);
+      const message = getApiErrorMessage(err, tm("decisionFailed"));
+      setDecisionError(message);
+      toast.error(message);
+    } finally {
+      setDeciding(false);
+    }
+  }
+
+  useEffect(() => {
+    const apply = () => setSearch(debouncedSearch.trim());
+    apply();
+  }, [debouncedSearch]);
+
+  const runSearch = () => {
+    setSearch(searchInput.trim());
+  };
+
+  const hasActiveFilters = searchInput.length > 0;
+
+  const resetFilters = () => {
+    setSearchInput("");
+    setSearch("");
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -551,6 +1123,41 @@ export default function ManagerOrdersClient() {
     };
   }, [reloadKey, router, tm]);
 
+  const isSearching = search.trim().length > 0;
+  const matchingOrders = isSearching
+    ? orders.filter((order) => matchesOrderContact(order, search))
+    : [];
+  const otherOrders = isSearching
+    ? orders.filter((order) => !matchesOrderContact(order, search))
+    : [];
+
+  const renderOrderCard = (order: OrderView) => (
+    <ManagerOrderCard
+      key={order.id}
+      order={order}
+      onOpenStatus={(picked) => {
+        setStatusError(null);
+        setStatusOrder(picked);
+      }}
+      onDecideCancel={(picked, answer) => {
+        setDecisionError(null);
+        if (answer === "approved" && picked.paymentStatus === "paid") {
+          setRefundOrder(picked);
+        } else {
+          setDecision(answer);
+          setDecisionOrder(picked);
+        }
+      }}
+      itemBusy={itemBusyOrderId === order.id}
+      onSaveItemQuantity={(pickedOrder, pickedItem, quantity) =>
+        updateItemQuantity(pickedOrder, pickedItem, quantity)
+      }
+      onRemoveItem={(pickedOrder, pickedItem) => {
+        setRemoveTarget({ order: pickedOrder, item: pickedItem });
+      }}
+    />
+  );
+
   return (
     <PageWrapper variant="content" position="fixed">
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
@@ -581,6 +1188,67 @@ export default function ManagerOrdersClient() {
 
         <SectionDivider className="my-6" size={11} />
 
+        <div className="mt-5 rounded-2xl border border-white/60 backdrop-blur-sm sm:rounded-3xl">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                runSearch();
+              }}
+              className="relative flex-1"
+            >
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
+              <input
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
+                placeholder={tm("searchPlaceholder")}
+                aria-label={tm("searchAria")}
+                className="w-full rounded-xl border border-stone-200 bg-white py-2 pr-20 pl-9 text-xs text-stone-900 placeholder:text-stone-400 transition-colors focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300"
+              />
+              {searchInput && (
+                <button
+                  type="button"
+                  onClick={() => setSearchInput("")}
+                  aria-label={tm("clearSearch")}
+                  className="absolute top-1/2 right-10 -translate-y-1/2 cursor-pointer rounded p-1 text-stone-400 hover:bg-rose-50 hover:text-rose-600"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+              <SearchCountdownButton
+                value={searchInput}
+                active={
+                  searchInput.trim().length > 0 && searchInput.trim() !== search
+                }
+                onComplete={runSearch}
+                label={tm("searchAria")}
+                title={tm("searchTitle")}
+                size={14}
+                className="absolute top-1/2 right-2 -translate-y-1/2"
+              />
+            </form>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="cursor-pointer rounded-xl border border-rose-200/70 bg-rose-50/60 px-2.5 py-2 text-xs font-semibold text-rose-600 backdrop-blur-sm transition-colors hover:border-rose-300 hover:bg-rose-100"
+              >
+                {tm("clearFilters")}
+              </button>
+            )}
+          </div>
+        </div>
+
+        <SectionDivider className="my-6" size={11} />
+
+        {decisionError && (
+          <p className="mb-4 flex items-start gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+            {decisionError}
+          </p>
+        )}
+
         {loading ? (
           <CustomLoader fullScreen={false} label={tm("loading")} />
         ) : error ? (
@@ -597,19 +1265,28 @@ export default function ManagerOrdersClient() {
           </div>
         ) : orders.length === 0 ? (
           <EmptyState />
+        ) : isSearching ? (
+          <>
+            {matchingOrders.length > 0 ? (
+              <div className="space-y-4">
+                {matchingOrders.map(renderOrderCard)}
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 bg-white/70 px-6 py-10 text-center backdrop-blur-sm sm:rounded-3xl">
+                <p className="text-sm text-stone-600">{tm("noMatches")}</p>
+              </div>
+            )}
+            {otherOrders.length > 0 && (
+              <>
+                <SectionDivider className="my-6" size={11} />
+                <div className="space-y-4">
+                  {otherOrders.map(renderOrderCard)}
+                </div>
+              </>
+            )}
+          </>
         ) : (
-          <div className="space-y-4">
-            {orders.map((order) => (
-              <OrderCard
-                key={order.id}
-                order={order}
-                onOpenStatus={(picked) => {
-                  setStatusError(null);
-                  setStatusOrder(picked);
-                }}
-              />
-            ))}
-          </div>
+          <div className="space-y-4">{orders.map(renderOrderCard)}</div>
         )}
 
         <StatusPickerModal
@@ -624,6 +1301,134 @@ export default function ManagerOrdersClient() {
             void changeStatus(order, nextStatus);
           }}
         />
+
+        <ConfirmDialog
+          open={decisionOrder !== null}
+          title={
+            decision === "approved"
+              ? tm("approveCancelTitle")
+              : tm("rejectCancelTitle")
+          }
+          description={
+            decision === "approved"
+              ? tm("approveCancelBody", {
+                  orderNumber: decisionOrder?.orderNumber ?? "",
+                })
+              : tm("rejectCancelBody", {
+                  orderNumber: decisionOrder?.orderNumber ?? "",
+                })
+          }
+          confirmLabel={
+            decision === "approved" ? tm("approveCancel") : tm("rejectCancel")
+          }
+          cancelLabel={tm("cancelDecision")}
+          tone={decision === "approved" ? "danger" : "neutral"}
+          loading={deciding}
+          onConfirm={() => {
+            if (decisionOrder && decision) {
+              void answerCancelRequest(
+                decisionOrder,
+                decision,
+                decision === "approved" ? false : undefined,
+              );
+            }
+          }}
+          onClose={() => {
+            if (deciding) return;
+            setDecisionOrder(null);
+            setDecision(null);
+          }}
+        />
+
+        <ConfirmDialog
+          open={removeTarget !== null}
+          title={
+            removeTarget
+              ? tm("removeItemTitle", {
+                  product: removeTarget.item.productName,
+                })
+              : ""
+          }
+          description={
+            removeTarget
+              ? removeTarget.order.items.length <= 1
+                ? tm("removeLastItemBody", {
+                    orderNumber: removeTarget.order.orderNumber,
+                  })
+                : tm("removeItemBody")
+              : undefined
+          }
+          confirmLabel={
+            removeTarget && removeTarget.order.items.length <= 1
+              ? tm("confirmRemoveOrder")
+              : tm("confirmRemove")
+          }
+          cancelLabel={tm("keepItem")}
+          tone="danger"
+          loading={removingItem}
+          onConfirm={() => {
+            void confirmRemoveItem();
+          }}
+          onClose={() => {
+            if (removingItem) return;
+            setRemoveTarget(null);
+          }}
+        />
+
+        <StudioModal
+          open={refundOrder !== null}
+          busy={deciding}
+          onClose={() => {
+            if (deciding) return;
+            setRefundOrder(null);
+          }}
+          title={tm("refundChoiceTitle")}
+          subtitle={
+            refundOrder
+              ? tm("refundChoiceBody", { orderNumber: refundOrder.orderNumber })
+              : undefined
+          }
+          footer={
+            <>
+              <button
+                type="button"
+                onClick={() => setRefundOrder(null)}
+                disabled={deciding}
+                className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-2 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {tm("cancelDecision")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (refundOrder) {
+                    void answerCancelRequest(refundOrder, "approved", false);
+                  }
+                }}
+                disabled={deciding}
+                className="cursor-pointer rounded-full border border-rose-200 bg-white px-4 py-2 text-xs font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {tm("cancelWithoutRefund")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (refundOrder) {
+                    void answerCancelRequest(refundOrder, "approved", true);
+                  }
+                }}
+                disabled={deciding}
+                className="cursor-pointer rounded-full bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {tm("refundUser")}
+              </button>
+            </>
+          }
+        >
+          <p className="text-xs leading-relaxed text-stone-600">
+            {tm("refundChoiceNote")}
+          </p>
+        </StudioModal>
       </div>
     </PageWrapper>
   );

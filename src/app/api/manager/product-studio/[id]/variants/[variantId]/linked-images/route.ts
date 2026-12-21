@@ -4,11 +4,11 @@ import {
   isDuplicateEntry,
 } from "../../../../../../../../utils/Api/apiResponse.util";
 
-import { resolveProductId } from "../../../../../../../../utils/ProductStudio/productStudio.lookup.util";
+import { resolveProductId } from "../../../../../../../../utils/Product/ProductStudio/productStudio.lookup.util";
 import {
   LAST_IMAGE_DELETE_ERROR,
   countVariantImages,
-} from "../../../../../../../../utils/ProductStudio/productStudio.media.util";
+} from "../../../../../../../../utils/Product/ProductStudio/productStudio.media.util";
 import type { RowDataPacket } from "mysql2";
 import { requireManager } from "../../../../../../../../utils/Auth/Auth.requireRole.util";
 import { getPool } from "../../../../../../../../lib/Database/main.db";
@@ -16,6 +16,7 @@ import { getCurrentDateTime } from "../../../../../../../../utils/ValueFetcher/g
 import { generateULID } from "../../../../../../../../utils/generateULID.util";
 import { auditLog } from "../../../../../../../../services/AuditLog.service";
 import { linkExistingImagesSchema } from "../../../../../../../../utils/zod/product/manager.productDetail.zod";
+import { invalidateVariantCache } from "../../../../../../../../utils/Product/productCache.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row types — must extend RowDataPacket for mysql2's generic query()        */
@@ -77,7 +78,8 @@ function isMissingReference(err: unknown): boolean {
  *              variant of this product, otherwise the whole request fails. New `imagekit_files`
  *              rows are inserted with `source_image_id` pointing at the original and no `file_id`
  *              of their own — no upload and no copy happens. Photos already linked are skipped,
- *              including a concurrent duplicate insert.
+ *              including a concurrent duplicate insert. After the commit, the variant's cached
+ *              public product page in Redis is invalidated (best effort).
  *
  * @param {NextRequest} req - The incoming HTTP request with a JSON body
  * @param {Object} context - Next.js route context
@@ -115,10 +117,11 @@ function isMissingReference(err: unknown): boolean {
  *   12. Per unlinked id: insert an `imagekit_files` link row (`img` ULID, `file_id` NULL,
  *       url/name/alt copied from the original), skipping duplicates
  *   13. Commit the transaction
- *   14. Write an UPDATE / VARIANT audit entry with the linked source ids, swallowing audit errors
- *   15. Return 200 response with linked, skipped and created links
- *   16. Roll back on error; map a missing FK to 409, otherwise 500
- *   17. Release the connection in `finally`
+ *   14. Invalidate the variant's cached public product page with `invalidateVariantCache`
+ *   15. Write an UPDATE / VARIANT audit entry with the linked source ids, swallowing audit errors
+ *   16. Return 200 response with linked, skipped and created links
+ *   17. Roll back on error; map a missing FK to 409, otherwise 500
+ *   18. Release the connection in `finally`
  */
 export async function POST(
   req: NextRequest,
@@ -282,6 +285,8 @@ export async function POST(
 
     await conn.commit();
 
+    await invalidateVariantCache(variantId);
+
     try {
       await auditLog.log(pool, {
         userId: managerId,
@@ -339,6 +344,8 @@ export async function POST(
  * @description Validates the link id shape, confirms the row belongs to this variant and product,
  *              rejects an original upload with 400 (use the media delete for that) and deletes
  *              only the link row. The stored ImageKit file the original owns is never touched.
+ *              After the delete, the variant's cached public product page in Redis is
+ *              invalidated (best effort).
  *
  * @param {NextRequest} req - The incoming HTTP request
  * @param {Object} context - Next.js route context
@@ -370,9 +377,10 @@ export async function POST(
  *   8. Return 400 when the row has no `source_image_id` (it is an original upload)
  *   9. Count the variant's photos and return 409 when this link is the only one left
  *   10. Delete only the link row from `imagekit_files`
- *   11. Write an UPDATE / VARIANT audit entry with the source image id, swallowing audit errors
- *   12. Return 200 response with `unlinked` and the removed id
- *   13. Release the connection in `finally`
+ *   11. Invalidate the variant's cached public product page with `invalidateVariantCache`
+ *   12. Write an UPDATE / VARIANT audit entry with the source image id, swallowing audit errors
+ *   13. Return 200 response with `unlinked` and the removed id
+ *   14. Release the connection in `finally`
  */
 export async function DELETE(
   req: NextRequest,
@@ -466,6 +474,8 @@ export async function DELETE(
     }
 
     await conn.query(`DELETE FROM imagekit_files WHERE id = ?`, [link.id]);
+
+    await invalidateVariantCache(variantId);
 
     try {
       await auditLog.log(pool, {

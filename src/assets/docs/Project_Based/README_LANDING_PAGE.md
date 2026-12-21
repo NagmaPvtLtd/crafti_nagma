@@ -60,17 +60,27 @@ navigation draws again.
 ## 3. Landing API tree
 
 All four endpoints are public `GET` routes, run on the Node runtime, set
-`dynamic = "force-dynamic"`, and return `Cache-Control: no-store` — a just-
-featured product, a new review, or a delivered order must show on the next
-page load. Each catches database errors and returns a JSON `500`; the client
-treats failure as a decorative, non-blocking failure.
+`dynamic = "force-dynamic"`, and return `Cache-Control: no-store` to the
+browser. Each route caches its JSON payload in Redis with
+`readCachedJson()` / `writeCachedJson()` (`src/lib/Redis/redisCache.util.ts`)
+and a key from `RedisKeyService`. On a cache miss the route reads the database,
+writes the payload with the key's TTL, and returns it. A cache hit returns the
+stored payload without a database query. A Redis error is logged and treated
+as a miss, so the database result is still returned. Each catches database
+errors and returns a JSON `500`; the client treats failure as a decorative,
+non-blocking failure.
 
-| Endpoint                                          | Returns                                          | Used by             |
-| ------------------------------------------------- | ------------------------------------------------ | ------------------- |
-| `/api/public/landing-page/slider-hero-products`   | `{ ok: true, products: LandingProduct[] }`       | `LandingProducts`   |
-| `/api/public/landing-page/reviews-hero-random`    | `{ ok: true, reviews: PublicSpotlightReview[] }` | `LandingReviews`    |
-| `/api/public/landing-page/total-orders-completed` | `{ ok: true, count: number }`                    | `useHappyCustomers` |
-| `/api/public/landing-page/promo-announcement-bar` | `{ ok: true, text: string }`                     | `PromoAnnouncementBar` |
+| Endpoint                                          | Returns                                          | Used by             | Redis TTL |
+| ------------------------------------------------- | ------------------------------------------------ | ------------------- | --------- |
+| `/api/public/landing-page/slider-hero-products`   | `{ ok: true, products: LandingProduct[] }`       | `LandingProducts`   | 5 minutes |
+| `/api/public/landing-page/reviews-hero-random`    | `{ ok: true, reviews: PublicSpotlightReview[] }` | `LandingReviews`    | 5 minutes |
+| `/api/public/landing-page/total-orders-completed` | `{ ok: true, count: number }`                    | `useHappyCustomers` | 1 minute  |
+| `/api/public/landing-page/promo-announcement-bar` | `{ ok: true, text: string }`                     | `PromoAnnouncementBar` | 1 minute |
+
+Every key is namespaced with the database name and environment
+(`RedisKeyService`), so local and production caches never share values. A
+featured change, new review, delivered order or promo edit appears within the
+route's TTL.
 
 The global `/api/public/heartbeat` remains outside this folder because it is
 not landing-specific.
@@ -108,9 +118,9 @@ The payload is deliberately flat and smaller than the collections payload:
   "name": "Hand Embroidered Floral Hair Clips – Set of 3",
   "briefDescription": "Set of 3 hand-embroidered floral ...",
   "imageUrl": "https://ik.imagekit.io/.../clips.webp",
+  "imageUrls": ["https://ik.imagekit.io/.../clips.webp", "https://ik.imagekit.io/.../clips-2.webp"],
   "reviews": { "average": 4.5, "count": 2 },
-  "href": "/collections/embroidered-floral-clip/all/LISD-P2600-8BY3",
-  "variantHref": "/collections/...?...variant=HLRF-P2601-4XDK"
+  "href": "/collections/embroidered-floral-clip/all/LISD-P2600-8BY3"
 }
 ```
 
@@ -121,8 +131,9 @@ review list is sent: the card renders no price, so the payload carries no
 The display variant follows the same rule as the collections page: featured
 variant first, then the variant with the fewest non-default option values
 (the plain pack), then oldest / id. The image is the first image of that
-variant, falling back to any variant image. `variantHref` carries the SKU as
-`?variant=...`, so a card click opens the exact version shown.
+variant, falling back to any variant image. `href` is the clean product URL
+(no `?variant=`), like the collections cards: the product page picks the same
+display variant on its own, so a card click opens the exact version shown.
 
 ### 4.3 Card UI and Embla
 
@@ -141,6 +152,14 @@ variant, falling back to any variant image. `variantHref` carries the SKU as
   pauses on hover, pointer down/up and when the tab is hidden.
 - The overflow viewport has `py-2` so the card's `shadow-sm` is not clipped.
   White-to-transparent fades sit over both ends (`w-6`, `sm:w-20`).
+- On a desktop pointer (`hover: hover` and `pointer: fine`), hovering the left
+  20% of the photo steps back through `imageUrls` and the right 20% steps
+  forward, with a slow horizontal slide between photos (1600 ms between moves,
+  700 ms slide). The middle 60% does nothing and the cursor stays a pointer.
+  Touch devices keep a single static photo.
+- Only the first photo loads with the card. Hovering a side zone loads up to the
+  next three photos in that direction, and each slide keeps that three-photo
+  look-ahead. Unhovered cards never fetch their extra photos.
 - A failed or empty request returns `null`, leaving no gap. It also reports
   `false` through `onItemsChange`, which removes the desktop dividers around
   the strip (see §2).
@@ -156,7 +175,9 @@ The endpoint is fixed at **10 cards**; no `limit` query parameter exists.
 ### 5.1 Selection
 
 - Only approved reviews (`is_hidden = 0`).
-- Random order, new draw on every request (`ORDER BY RAND()`).
+- Random order, drawn with `ORDER BY RAND()`. The draw is cached for five
+  minutes (`RedisKeyService.landingReviewsHeroRandom()`), and every request in
+  that window receives the same cached set of reviews.
 - When more than 10 approved reviews exist, a window function ranks reviews
   per shopper (`COALESCE(user_id, reviewer_name)`) and keeps only rank 1, so
   one person cannot fill the strip. With 10 or fewer, all reviews are kept so
@@ -189,28 +210,34 @@ delivered orders + global_values.OFFLINE_ORDERS_COUNT
 
 The offline part is read server-side through
 `GlobalValues.getOfflineOrdersCount()`; a missing, inactive or non-numeric value
-contributes 0. Changing `OFFLINE_ORDERS_COUNT` on `/manager/global-values`
-changes the figure on the next request.
+contributes 0. The completed-orders response is cached for one minute
+(`RedisKeyService.landingTotalOrdersCompleted()`), so a delivered order or a
+change to `OFFLINE_ORDERS_COUNT` on `/manager/global-values` shows within one
+minute.
 
 `useHappyCustomers` shares one in-flight request across all mounted consumers
-(landing hero, landing stats, About stats, and Strict Mode duplicates). Until it
-settles, `ready` is `false` and there is no spinner: `AnimatedCount` walks its
-own placeholder, 0 → 1 → 2, one digit every `pendingStepMs` (1100 ms), and stops
-at `pendingCap` (9) so it can never overtake the real figure. A failed response
-still settles with `0`, so a shopper is never left waiting on a number that will
-not finish.
+(landing hero, landing stats, About stats, and Strict Mode duplicates). The
+odometer does not wait for that request, hydration or even JS to load:
+`AnimatedCount` renders its slow `0 → 100` creep (`pendingCap`, `pendingDurationMs`
+6000 ms) as a pure-CSS odometer in the server HTML, so the wheels start moving on
+the page's very first paint. It keeps creeping while the request is in flight
+and rests at plain `100` only if the real value is still missing. A failed
+response still settles with `0`, so a shopper is never left waiting on a number
+that will not finish.
 
-When the count arrives, the run continues from the digit on screen to the target
-— one whole step per frame, 2000 ms by default, on an **ease-in-out cubic** curve
-(`easeInOutCubic`): the same slow crawl out of the old number, fastest through
-the middle, then a long crawl into the final digit so it reads as a full stop
-instead of a jump. Because the placeholder's last digit is where the real run
-starts, the two read as one continuous motion. Assistive technology reads the
-final value once, never the intermediate frames, and `prefers-reduced-motion`
-jumps straight to it (the placeholder does not tick either). The same number is
-used in the hero rating line, the four-stat strip, and the About page
-(`HappyCustomersValue`). The number is computed on the client, so
-`about.stats.customers.value` stays out of `en.json` / `hi.json`.
+If the data arrives while the creep is still running, JS reads how far the CSS
+roll has got and hands that exact value to the rolling columns, which speed up
+immediately from the visible digit straight to the final count — no pause or
+checkpoint at `100`. The arrival run takes 2000 ms by default on an **ease-out
+quadratic** curve (`easeOutQuad`): visibly faster than the creep, then easing
+into the final digit so it reads as a full stop instead of a jump. Because the
+creep's current number is where the real run starts, the two read as one
+continuous motion. Assistive technology reads the final value once, never the
+intermediate frames, and `prefers-reduced-motion` jumps straight to it (the
+placeholder does not tick either). The same number is used in the hero rating
+line, the four-stat strip, and the About page (`HappyCustomersValue`). The
+number is computed on the client, so `about.stats.customers.value` stays out of
+`en.json` / `hi.json`.
 
 `completed` currently means `orders.order_status = 'delivered'`. When the
 orders module grows, revisit whether a shopper with several orders should
@@ -239,10 +266,14 @@ are not translated.
    `runtime = "nodejs"`.
 3. Select only the columns the card needs. Do not proxy the collections
    payload.
-4. Return `Cache-Control: no-store`; on failure return a readable JSON `500`
+4. Add a key and TTL method to `RedisKeyService` (namespaced with database
+   name and environment), then read and write the payload with
+   `readCachedJson()` / `writeCachedJson()` so the route survives Redis
+   failures.
+5. Return `Cache-Control: no-store`; on failure return a readable JSON `500`
    and log with a `[PUBLIC ...]` prefix.
-5. Dedupe client requests when two layouts mount the same data.
-6. Update this document if the contract or selection rule changes.
+6. Dedupe client requests when two layouts mount the same data.
+7. Update this document if the contract, selection rule or cache TTL changes.
 
 ## 9. Verification
 

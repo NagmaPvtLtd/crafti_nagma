@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
 import axios from "axios";
 import { useTranslations } from "next-intl";
 import {
@@ -21,6 +20,7 @@ import { formatCurrency } from "../../../utils/Formator/formatCurrency.util";
 import { formatRating } from "../../../utils/Review/formatRating.util";
 import getApiErrorMessage from "../../../utils/Auth/Auth.axiosErrorHelper.util";
 import { showAddedToCartToast } from "../utils/AddedToCartToast";
+import HoverSlideGallery from "../utils/HoverSlideGallery";
 import { Link, useRouter } from "../../../i18n/routing";
 
 /* -------------------------------------------------------------------------- */
@@ -92,20 +92,70 @@ export function ProductStars({
 
 const LOGIN_PATH = "/login";
 
+/** Renders a currency amount with only the `.XX` part at half size. */
+function PriceWithSmallDecimals({ value }: { value: number }) {
+  const text = formatCurrency(value);
+  const dotIndex = text.lastIndexOf(".");
+
+  if (dotIndex === -1) return <>{text}</>;
+
+  return (
+    <>
+      {text.slice(0, dotIndex)}
+      <span className="text-[0.5em]">{text.slice(dotIndex)}</span>
+    </>
+  );
+}
+
+/** Single price, range or "price on request", with optional small decimals. */
+function ProductPrice({
+  product,
+  priceOnRequestLabel,
+  smallDecimals,
+}: {
+  product: CollectionProduct;
+  priceOnRequestLabel: string;
+  smallDecimals: boolean;
+}) {
+  if (product.priceFrom === null) return <>{priceOnRequestLabel}</>;
+
+  if (!smallDecimals) {
+    return <>{productPriceLabel(product, priceOnRequestLabel)}</>;
+  }
+
+  if (product.priceTo !== null && product.priceTo > product.priceFrom) {
+    return (
+      <>
+        <PriceWithSmallDecimals value={product.priceFrom} /> –{" "}
+        <PriceWithSmallDecimals value={product.priceTo} />
+      </>
+    );
+  }
+
+  return <PriceWithSmallDecimals value={product.priceFrom} />;
+}
+
 export default function CollectionCard({
   product,
   eager = false,
+  smallPriceDecimals = false,
 }: {
   product: CollectionProduct;
   /** Above-the-fold cards load eagerly so the first photo is not LCP-warned;
       everything below the fold stays lazy. */
   eager?: boolean;
+  /** Show only the currency `.XX` part at half size (collections page). */
+  smallPriceDecimals?: boolean;
 }) {
   const router = useRouter();
   const t = useTranslations("card");
   const [adding, setAdding] = useState(false);
-  /* The photo area shows a spinner until the image is actually painted. */
-  const [photoLoaded, setPhotoLoaded] = useState(false);
+  const images =
+    product.imageUrls?.length > 0
+      ? product.imageUrls
+      : product.imageUrl
+        ? [product.imageUrl]
+        : [];
 
   const comparePrice = product.compareAtPrice;
   const savings =
@@ -200,28 +250,15 @@ export default function CollectionCard({
 
       <div className="relative overflow-hidden rounded-t-(--card-radius) bg-linear-to-b from-rose-100 via-rose-50 to-white">
         <div className="relative aspect-square w-full">
-          {product.imageUrl ? (
-            <>
-              {!photoLoaded && (
-                <div
-                  aria-hidden
-                  className="absolute inset-0 flex items-center justify-center"
-                >
-                  <Loader2 className="h-5 w-5 animate-spin text-rose-300" />
-                </div>
-              )}
-              <Image
-                src={product.imageUrl}
-                alt={product.name}
-                fill
-                loading={eager ? "eager" : "lazy"}
-                sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                onLoad={() => setPhotoLoaded(true)}
-                className={`card-photo object-cover transition-opacity duration-300 ${
-                  photoLoaded ? "opacity-100" : "opacity-0"
-                }`}
-              />
-            </>
+          {images.length > 0 ? (
+            <HoverSlideGallery
+              images={images}
+              alt={product.name}
+              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+              eager={eager}
+              imageClassName="card-photo object-cover"
+              showLoader
+            />
           ) : (
             <div className="flex h-full w-full items-center justify-center">
               <Flower2 className="h-8 w-8 text-rose-300 sm:h-10 sm:w-10" />
@@ -267,7 +304,11 @@ export default function CollectionCard({
         <div className="mt-auto flex items-end justify-between gap-2 pt-2.5 sm:pt-3">
           <div className="min-w-0">
             <p className="text-sm leading-none font-bold tracking-tight text-stone-900 tabular-nums sm:text-base">
-              {productPriceLabel(product, t("priceOnRequest"))}
+              <ProductPrice
+                product={product}
+                priceOnRequestLabel={t("priceOnRequest")}
+                smallDecimals={smallPriceDecimals}
+              />
             </p>
 
             {comparePrice !== null && savings > 0 && (

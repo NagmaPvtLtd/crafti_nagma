@@ -14,8 +14,10 @@ export function formatCurrency(
     locale?: string;
     /** Default: "INR" */
     currency?: string;
-    /** Default: 0 — no decimal places for INR */
+    /** Default: 2 — show up to two decimal places for INR */
     maximumFractionDigits?: number;
+    /** Minimum decimal places to show. */
+    minimumFractionDigits?: number;
   },
 ): string {
   return new Intl.NumberFormat(
@@ -23,7 +25,8 @@ export function formatCurrency(
     {
       style: "currency",
       currency: options?.currency ?? "INR",
-      maximumFractionDigits: options?.maximumFractionDigits ?? 0,
+      maximumFractionDigits: options?.maximumFractionDigits ?? 2,
+      minimumFractionDigits: options?.minimumFractionDigits,
     },
   ).format(value);
 }

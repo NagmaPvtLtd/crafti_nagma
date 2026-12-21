@@ -22,25 +22,25 @@ const isDev = process.env.NODE_ENV === "development";
 const platformSendsHsts = Boolean(process.env.VERCEL);
 
 const scriptSrc = isDev
-  ? "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://va.vercel-scripts.com"
-  : "script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com";
+  ? "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://va.vercel-scripts.com https://checkout.razorpay.com https://accounts.google.com/gsi/client"
+  : "script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com https://checkout.razorpay.com https://accounts.google.com/gsi/client";
 
 const connectSrc = isDev
-  ? "connect-src 'self' ws: http://localhost:* https://va.vercel-scripts.com"
-  : "connect-src 'self' https://va.vercel-scripts.com";
+  ? "connect-src 'self' ws: http://localhost:* https://va.vercel-scripts.com https://api.razorpay.com https://lumberjack.razorpay.com https://accounts.google.com/gsi/"
+  : "connect-src 'self' https://va.vercel-scripts.com https://api.razorpay.com https://lumberjack.razorpay.com https://accounts.google.com/gsi/";
 
 const contentSecurityPolicy = [
   "default-src 'self'",
   "base-uri 'self'",
   "object-src 'none'",
   "frame-ancestors 'none'",
-  "frame-src 'self'",
+  "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com https://accounts.google.com/gsi/",
   "form-action 'self'",
   "manifest-src 'self'",
   "worker-src 'self' blob:",
   scriptSrc,
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://ik.imagekit.io https://lh3.googleusercontent.com",
+  "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
+  "img-src 'self' data: blob: https://ik.imagekit.io https://lh3.googleusercontent.com https://cdn.razorpay.com",
   "font-src 'self' data:",
   connectSrc,
   ...(isDev ? [] : ["upgrade-insecure-requests"]),

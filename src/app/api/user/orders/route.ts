@@ -2,6 +2,7 @@ import type { RowDataPacket } from "mysql2/promise";
 
 import { getPool } from "../../../../lib/Database/main.db";
 import { auditLog } from "../../../../services/AuditLog.service";
+import { notificationService } from "../../../../services/Notification.service";
 import { setting } from "../../../../services/Setting.service";
 import type { PlaceOrderResponse } from "../../../../types/Order/Order.types";
 import { apiError, noStore } from "../../../../utils/Api/apiResponse.util";
@@ -10,9 +11,10 @@ import { resolveUserCart, touchCart } from "../../../../utils/Cart/cart.util";
 import { availableUnits } from "../../../../utils/Cart/stockAvailability.util";
 import { toNumber } from "../../../../utils/Formator/toNumber.util";
 import { generateULID } from "../../../../utils/generateULID.util";
+import { calculateRazorpayFee } from "../../../../utils/Order/orderInvoice.util";
 import { snapshotOrderItemCategories } from "../../../../utils/Order/orderSnapshot.util";
 import { loadUserOrders } from "../../../../utils/Order/orders.util";
-import { effectiveStockSql } from "../../../../utils/ProductStudio/productStudio.stock.util";
+import { effectiveStockSql } from "../../../../utils/Product/ProductStudio/productStudio.stock.util";
 import {
   missingCheckoutProfileFields,
   type CheckoutProfileField,
@@ -40,12 +42,20 @@ import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.u
  *              line, and the cart is emptied once the order is committed.
  *              Stock is not a ceiling (the maker reviews every order before
  *              payment), so placement does not change `product_variants.stock`.
+ *              The Razorpay fee is 2% of `items_sub_total` plus 18% GST, stored
+ *              on `orders.razorpay_fee`; `grand_total_fee_included` is the
+ *              amount the shopper pays. After commit it writes an audit row and
+ *              counts every `pending` order, then creates an `order_placed`
+ *              in-app notification for the manager role (manager, admin and
+ *              super_admin) saying how many pending orders the store has; both
+ *              failures are logged and never fail the order.
  *
  * @returns {Promise<NextResponse>} `no-store` JSON response with:
  *   - ok: always `true`
  *   - orderId: the new `orders.id`
  *   - orderNumber: the human-readable order number
- *   - total: the order total in rupees
+ *   - grandTotalFeeIncluded: the amount the shopper pays in rupees,
+ *            `total_before_fee + razorpay_fee`
  *
  * @throws {401} Unauthorized - No session, inactive account, or no session id
  * @throws {403} `PLACE_ORDER_CLOSED` - The `backend:place_order` toggle (`BACKEND_PLACE_ORDER`) is off; no order is placed
@@ -65,15 +75,19 @@ import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.u
  *   7. Begin the transaction
  *   8. Lock and read the cart lines joined to `product_variants` and `products`
  *   9. Answer 409 `CART_UNAVAILABLE` when a line's variant is inactive, hidden or out of stock
- *   10. Sum the line totals into `subtotal`; `total` equals it because delivery and discount are 0
- *   11. Insert the `orders` row (`pending` / `pending`, shipping columns from the profile)
- *   12. Insert one `order_items` row per line with the price, name and SKU snapshot
- *   13. Copy each product's categories with `snapshotOrderItemCategories()`
- *   14. Delete the cart lines and bump `carts.updated_at` with `touchCart()`
- *   15. Commit
- *   16. Write an ORDER_CREATED / ORDER audit row, swallowing any audit error
- *   17. Return 201 `no-store` response with the order id, number and total
- *   18. Roll back and release the connection on error
+ *   10. Sum the line totals into `items_sub_total`, take the highest variant delivery charge, and set `total_before_fee = items_sub_total + delivery_charges - discount`
+ *   11. Store `razorpay_fee` as 2% of `items_sub_total` plus 18% GST and `grand_total_fee_included = total_before_fee + razorpay_fee`
+ *   12. Insert the `orders` row (`pending` / `pending`, shipping columns from the profile)
+ *   13. Insert one `order_items` row per line with the price, name and SKU snapshot
+ *   14. Copy each product's categories with `snapshotOrderItemCategories()`
+ *   15. Delete the cart lines and bump `carts.updated_at` with `touchCart()`
+ *   16. Commit
+ *   17. Write an ORDER_CREATED / ORDER audit row, swallowing any audit error
+ *   18. Count every `pending` order and create the `order_placed` notification
+ *       for active manager/admin/super_admin accounts saying
+ *       `You got X pending orders` in a try/catch
+ *   19. Return 201 `no-store` response with the order id, number and grand total
+ *   20. Roll back and release the connection on error
  */
 export async function POST() {
   const guard = await requireAuth({ label: "POST /api/user/orders" });
@@ -154,7 +168,8 @@ export async function POST() {
               ${effectiveStockSql("v")} AS stock,
               v.hide_stock,
               v.status,
-              p.name AS product_name
+              p.name AS product_name,
+              v.delivery_charges AS variant_delivery_charges
          FROM cart_items ci
          JOIN product_variants v ON v.id = ci.variant_id
          JOIN products p ON p.id = v.product_id
@@ -194,27 +209,46 @@ export async function POST() {
     const orderNumber = generateULID({ prefix: "ORD", monotonic: true });
     const now = getCurrentDateTime();
 
-    let subtotal = 0;
+    let itemsSubTotal = 0;
     const snapshots = lineRows.map((row) => {
       const price = toNumber(row.price) ?? 0;
       const quantity = Number(row.quantity ?? 0);
       const lineTotal = Number((price * quantity).toFixed(2));
-      subtotal += lineTotal;
+      itemsSubTotal += lineTotal;
 
       return { row, price, quantity, lineTotal };
     });
 
-    const total = Number(subtotal.toFixed(2));
+    /* One delivery charge per order: the highest one among the ordered
+       variants. A cart with 49, 89 and 119 pays 119 once, never the sum. */
+    const deliveryCharges = Number(
+      Math.max(
+        0,
+        ...lineRows.map((row) => toNumber(row.variant_delivery_charges) ?? 0),
+      ).toFixed(2),
+    );
+    const discount = 0;
+    const totalBeforeFee = Number(
+      (itemsSubTotal + deliveryCharges - discount).toFixed(2),
+    );
 
-    await conn.execute(
+    /* The gateway fee is 2% of the goods subtotal plus 18% GST on that fee.
+       Using items_sub_total keeps the fee out of its own base. */
+    const razorpayFee = calculateRazorpayFee(itemsSubTotal);
+    const grandTotalFeeIncluded = Number(
+      (totalBeforeFee + razorpayFee).toFixed(2),
+    );
+
+    await conn.query(
       `INSERT INTO orders
               (id, order_number, user_id,
                shipping_first_name, shipping_last_name, shipping_phone, shipping_email,
                shipping_address_line_1, shipping_address_line_2, shipping_landmark,
                shipping_city, shipping_state, shipping_postal_code, shipping_country,
-               subtotal, delivery_charges, discount, total,
+               items_sub_total, delivery_charges, discount, razorpay_fee,
+               total_before_fee, grand_total_fee_included,
                order_status, payment_status, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, 'pending', 'pending', ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 'pending', 'pending', ?)`,
       [
         orderId,
         orderNumber,
@@ -230,8 +264,11 @@ export async function POST() {
         profile.state,
         profile.postal_code,
         profile.country || "India",
-        total,
-        total,
+        Number(itemsSubTotal.toFixed(2)),
+        deliveryCharges,
+        razorpayFee,
+        totalBeforeFee,
+        grandTotalFeeIncluded,
         now,
       ],
     );
@@ -239,7 +276,7 @@ export async function POST() {
     for (const { row, price, quantity, lineTotal } of snapshots) {
       const orderItemId = generateULID("oit");
 
-      await conn.execute(
+      await conn.query(
         `INSERT INTO order_items
                 (id, order_id, product_id, variant_id,
                  product_name, variant_name, sku, price, quantity, total, created_at)
@@ -262,7 +299,7 @@ export async function POST() {
       await snapshotOrderItemCategories(conn, orderItemId, row.product_id, now);
     }
 
-    await conn.execute(`DELETE FROM cart_items WHERE cart_id = ?`, [cartId]);
+    await conn.query(`DELETE FROM cart_items WHERE cart_id = ?`, [cartId]);
     await touchCart(conn, cartId, now);
 
     await conn.commit();
@@ -273,18 +310,51 @@ export async function POST() {
         action: "ORDER_CREATED",
         entityType: "ORDER",
         entityId: orderId,
-        description: `Order ${orderNumber} placed. [id=${orderId}, items=${snapshots.length}, total=${total}]`,
-        metadata: { orderNumber, lines: snapshots.length, total },
+        description: `Order ${orderNumber} placed. [id=${orderId}, items=${snapshots.length}, grandTotal=${grandTotalFeeIncluded}]`,
+        metadata: {
+          orderNumber,
+          lines: snapshots.length,
+          totalBeforeFee,
+          grandTotalFeeIncluded,
+        },
       });
     } catch {
       /* audit must never break the response */
+    }
+
+    try {
+      const [pendingRows] = await pool.query<PendingCountRow[]>(
+        `SELECT COUNT(*) AS total
+           FROM orders
+          WHERE order_status = 'pending'`,
+      );
+      const pendingCount = Number(pendingRows[0]?.total ?? 0);
+
+      await notificationService.create(pool, {
+        audience: { role: "manager" },
+        type: "order_placed",
+        title: "Pending orders",
+        body: `You got ${pendingCount} pending order${pendingCount === 1 ? "" : "s"}`,
+        link: "/manager/orders",
+        metadata: {
+          orderId,
+          orderNumber,
+          customerId: userId,
+          itemCount: snapshots.length,
+          grandTotalFeeIncluded,
+          pendingCount,
+        },
+      });
+    } catch (err) {
+      /* a notification failure must never break the order response */
+      console.error("[ORDERS - POST] notification failed:", err);
     }
 
     const payload: PlaceOrderResponse = {
       ok: true,
       orderId,
       orderNumber,
-      total,
+      grandTotalFeeIncluded,
     };
 
     return noStore(payload, { status: 201 });
@@ -299,6 +369,11 @@ export async function POST() {
   } finally {
     conn.release();
   }
+}
+
+/** Total pending orders returned by the notification count query. */
+interface PendingCountRow extends RowDataPacket {
+  total: number | string;
 }
 
 /** The profile columns the order copies into its shipping snapshot. */
@@ -328,6 +403,7 @@ interface OrderLineRow extends RowDataPacket {
   stock: number | string;
   hide_stock: number | boolean;
   status: "active" | "inactive";
+  variant_delivery_charges: number | string | null;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -347,14 +423,23 @@ interface OrderLineRow extends RowDataPacket {
  *              `state` (`available`, `unavailable`, `deleted`) so the page can
  *              explain why it can no longer be opened. Photos fall back from the
  *              variant's first photo to the product's first photo, and the whole
- *              response is `no-store` because it is per-shopper history.
+ *              response is `no-store` because it is per-shopper history. Each
+ *              `invoice` block carries the stored money breakdown:
+ *              `totalBeforeFee` is `itemsSubTotal + deliveryCharges - discount`
+ *              before the fee, and the shopper pays `grandTotalFeeIncluded`.
  *
  * @returns {Promise<NextResponse>} `no-store` JSON response with:
  *   - ok: always `true`
  *   - orders: newest first; each has `id`, `orderNumber`, `placedAt`,
- *             `orderStatus`, `paymentStatus`, `subtotal`, `total`, `itemCount`,
- *             `quantity`, `shipping` and `items` (`productName`, `variantName`,
- *             `sku`, `imageUrl`, `price`, `quantity`, `total`, `state`, `reason`)
+ *             `orderStatus`, `paymentStatus`, `itemsSubTotal`, `totalBeforeFee`,
+ *             `grandTotalFeeIncluded`, `invoice` (`itemsSubTotal`,
+ *             `deliveryCharges`, `discount`, `razorpayFee`, `totalBeforeFee`,
+ *             `grandTotalFeeIncluded`), `itemCount`,
+ *             `quantity`, `shipping`, `cancelRequest` (newest
+ *             `order_cancel_requests` row as `{ id, status, reason,
+ *             requestedAt, decidedAt }`, or `null`) and `items` (`productName`,
+ *             `variantName`, `sku`, `imageUrl`, `price`, `quantity`, `total`,
+ *             `state`, `reason`)
  *
  * @throws {401} Unauthorized - No session, inactive account, or no session id
  * @throws {500} `SERVER_ERROR` - Database failure while reading the order tables

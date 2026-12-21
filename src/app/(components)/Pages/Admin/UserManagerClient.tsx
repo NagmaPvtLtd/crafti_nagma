@@ -439,7 +439,7 @@ export default function UserManagerClient() {
                                 })
                               }
                               aria-label={t("contactAria", { name: user.name })}
-                              className="cursor-pointer text-left text-[11px] text-stone-400 underline-offset-2 transition-colors hover:text-rose-600 hover:underline"
+                              className="cursor-pointer text-left text-[11px] text-stone-400 transition-colors hover:text-rose-600"
                             >
                               {formatIndianPhone(user.phone)}
                             </button>

@@ -11,9 +11,13 @@ export type CartItemView = {
   productCode: string;
   /** Display name — the variant's own name, falling back to the product's. */
   name: string;
+  /** Clean storefront URL of the product (no `?variant=`). */
+  href: string;
   imageUrl: string | null;
   price: number;
   compareAtPrice: number | null;
+  /** This variant's own delivery charge; the order takes the highest in the cart. */
+  deliveryCharges: number;
   quantity: number;
   lineTotal: number;
   stock: number;

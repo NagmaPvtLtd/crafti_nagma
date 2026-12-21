@@ -44,7 +44,7 @@ product draws from, and the base-product form that turns them into a product.
 - Destructive-action review: `src/app/(components)/Pages/Manager/DeletionImpactDialog.tsx`
 - Schemas + response types: `src/utils/zod/product/manager.{category,option,product,productDetail,productDeletion}.zod.ts`
 - Shared slug helper: `src/utils/Slug/slug.util.ts`
-- Deletion/retirement engine: `src/utils/ProductStudio/productStudio.deletion.util.ts`; completeness helper: `productStudio.variant.util.ts`
+- Deletion/retirement engine: `src/utils/Product/ProductStudio/productStudio.deletion.util.ts`; completeness helper: `productStudio.variant.util.ts`
 - Order guards and snapshots: `src/utils/Order/orderStatus.util.ts`, `src/utils/Order/orderSnapshot.util.ts`
 
 ## Params handling for dynamic routes
@@ -161,7 +161,7 @@ syncs from (see below).
   decrement `product_variants.stock` inside the same `FOR UPDATE` transaction that
   reserves the variant, then recalculate every variant that syncs from it;
   `syncedVariantsAffectedBy()` in
-  `src/utils/ProductStudio/productStudio.stock.util.ts` lists those dependants.
+  `src/utils/Product/ProductStudio/productStudio.stock.util.ts` lists those dependants.
 - Counts exist on the version only. Option values carry no stock columns:
   `20261206100049032_drop_option_stock_tracking.sql` drops `tracks_stock`, `stock`
   and `hide_stock` from the option-value tables, so no query, schema or editor
@@ -243,7 +243,7 @@ colourways, so its count is whatever RED + BLUE can still ship.
 - **The add form survives a closed tab.** Every field, the dimensions, the
   selected categories and tags and every selected option-value id are written to
   `localStorage` (`crafti:add-product:draft`, helpers in
-  `src/utils/ProductStudio/productDraft.util.ts`) as the manager types, and
+  `src/utils/Product/ProductStudio/productDraft.util.ts`) as the manager types, and
   restored on the next visit. Stored ids are matched against the pools that load:
   a deleted category or value is dropped (a restored sub category keeps its parent
   added again), never left silently selected. A successful create clears the
@@ -284,8 +284,8 @@ colourways, so its count is whatever RED + BLUE can still ship.
 - **Removing is destructive.** Before writing, `POST /…/option-impact` returns
   the variants that link a removed choice: they are **deleted**, with their
   photos, links and cart/wishlist rows, and nothing is remapped or disabled. If
-  any of them sits in an order that is not `delivered`/`cancelled` the save is
-  refused with 409 `OPTION_CHANGE_BLOCKED_BY_ORDERS` plus the impact, and the
+  any of them sits in an order that is not `delivered`/`cancelled`/`rejected`
+  the save is refused with 409 `OPTION_CHANGE_BLOCKED_BY_ORDERS` plus the impact, and the
   shared dialog shows its amber blocked panel with Continue disabled.
 - A save that deletes variants is a two-step action: the shared
   `DeletionImpactDialog` lists variants, photos, cart rows, wishlist saves,
@@ -300,8 +300,8 @@ colourways, so its count is whatever RED + BLUE can still ship.
   that linked them is gone by then, so in practice every removed choice that a
   variant used takes that variant with it. A removed whole option always does,
   because every variant links one of its values.
-- A product delete is blocked while any of its order lines is not `delivered`
-  or `cancelled` (checked by `order_items.product_id`, so a previously nulled
+- A product delete is blocked while any of its order lines is not `delivered`,
+  `cancelled`, or `rejected` (checked by `order_items.product_id`, so a previously nulled
   `variant_id` cannot hide it). Finished order lines keep `product_id` and the
   category snapshot; only catalog rows are removed.
 - Ticking a **sub category** also ticks its **parent main category**, on Add a
@@ -340,7 +340,7 @@ colourways, so its count is whatever RED + BLUE can still ship.
     which the client shows in `DeletionImpactDialog`. Confirming deletes every
     variant of the product (photos on ImageKit first, then rows/links) and
     creates the whole set again. A variant in an order that is not
-    `delivered`/`cancelled` refuses it with 409 `VARIANT_RECREATE_BLOCKED` and
+    `delivered`/`cancelled`/`rejected` refuses it with 409 `VARIANT_RECREATE_BLOCKED` and
     the dialog opens blocked.
     **Starting price (₹)** and **Stock per variant** sit side by side from `sm`
     up and stack top-to-bottom on mobile (`grid-cols-1 sm:grid-cols-2`).
@@ -370,7 +370,7 @@ colourways, so its count is whatever RED + BLUE can still ship.
   dropped from a live order.
 - The variant page now has **Delete** next to Disable. Delete loads
   `/…/delete-preview`, shows the same two-step dialog and is refused with 409
-  `VARIANT_HAS_ACTIVE_ORDERS` while a linked order is not delivered/cancelled;
+  `VARIANT_HAS_ACTIVE_ORDERS` while a linked order is not delivered/cancelled/rejected;
   finished order lines survive with `variant_id = NULL` and their `product_id`
   keeps the product's order stats correct. Reviews stay on the product with
   `variant_id = NULL`; the product page still counts and lists them. Disable
@@ -430,7 +430,7 @@ colourways, so its count is whatever RED + BLUE can still ship.
   script keeps every counter TTL in milliseconds (`PX`/`PEXPIRE`/`PTTL`, via
   `RateLimiter.windowTtlMs()`), and a rule with no Redis counts in a capped
   per-process bucket; `/api/auth/callback/credentials`,
-  `/api/auth/profile/update` and `/api/public/reviews/submit` are `closed` on
+  `/api/auth/profile/update-profile` and `/api/user/review-submit` are `closed` on
   purpose. Pinned by `npm run test:ratelimit`.
 - **1.100.121** — No hours, no rate, no price: `hourlyLabourRate` returns `null`
   instead of 0 when the salary or productive hours are empty, so a missing answer

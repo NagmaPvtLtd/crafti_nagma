@@ -38,6 +38,7 @@ import type {
 import type {
   PlaceOrderResponse,
   ProfileIncompleteResponse,
+  RazorpayFeeResponse,
 } from "../../../types/Order/Order.types";
 import type { ProfileResponse } from "../../../types/User/ProfileClient.types";
 import type { CheckoutProfileField } from "../../../utils/Profile/profileCheckout.util";
@@ -66,6 +67,15 @@ export default function CartClient() {
     missing: CheckoutProfileField[];
     profile: ProfileResponse;
   } | null>(null);
+  /** Gateway fee for the summary, from `/api/user/checkout/razorpay-fee`, kept
+   *  with the subtotal it belongs to so a stale quote is never shown. */
+  const [feeQuote, setFeeQuote] = useState<{
+    subtotal: number;
+    fee: number;
+  } | null>(null);
+  /* Coupons are not live yet: the code box only answers with a notice. */
+  const [couponOpen, setCouponOpen] = useState(false);
+  const [couponCode, setCouponCode] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -202,7 +212,8 @@ export default function CartClient() {
 
       if (payload?.code === "PROFILE_INCOMPLETE") {
         try {
-          const { data } = await axios.get<ProfileResponse>("/api/auth/profile");
+          const { data } =
+            await axios.get<ProfileResponse>("/api/auth/profile");
           setProfileGate({ missing: payload.missing ?? [], profile: data });
         } catch (profileErr) {
           toast.error(getApiErrorMessage(profileErr, t("orderFailed")));
@@ -218,6 +229,43 @@ export default function CartClient() {
 
   const items = cart?.items ?? [];
   const summary = cart?.summary ?? { itemCount: 0, quantity: 0, subtotal: 0 };
+
+  /* The order charges delivery once, at the highest variant rate in the cart. */
+  const deliveryCharges = Number(
+    Math.max(0, ...items.map((item) => item.deliveryCharges)).toFixed(2),
+  );
+  const goodsTotal = Number((summary.subtotal + deliveryCharges).toFixed(2));
+
+  /* The summary fee is display-only. Placing the order recalculates it on the
+     server from the order lines. */
+  useEffect(() => {
+    if (summary.subtotal <= 0) return;
+
+    let cancelled = false;
+
+    const load = async () => {
+      try {
+        const { data } = await axios.post<RazorpayFeeResponse>(
+          "/api/user/checkout/razorpay-fee",
+          { subtotal: summary.subtotal },
+        );
+        if (!cancelled) {
+          setFeeQuote({ subtotal: summary.subtotal, fee: data.razorpay_fee });
+        }
+      } catch {
+        /* The summary still adds up without the fee; it just shows 0. */
+      }
+    };
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [summary.subtotal]);
+
+  const razorpayFee =
+    feeQuote && feeQuote.subtotal === summary.subtotal ? feeQuote.fee : 0;
+  const grandTotal = Number((goodsTotal + razorpayFee).toFixed(2));
   /** A line large enough that Crafti Nagma has to confirm it can be made. */
   const availabilityNotice = needsAvailabilityNotice(items);
 
@@ -316,16 +364,73 @@ export default function CartClient() {
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2 border-t border-stone-100 pt-2.5">
-                  <dt className="font-semibold text-stone-700">{t("subtotal")}</dt>
-                  <dd className="text-lg font-semibold tabular-nums text-emerald-700">
+                  <dt className="text-stone-500">{t("subtotal")}</dt>
+                  <dd className="font-semibold tabular-nums text-stone-900">
                     {formatCurrency(summary.subtotal)}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-stone-500">{t("deliveryCharges")}</dt>
+                  <dd className="font-semibold tabular-nums text-stone-900">
+                    {formatCurrency(deliveryCharges)}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-stone-500">{t("razorpayFee")}</dt>
+                  <dd className="font-semibold tabular-nums text-stone-900">
+                    {formatCurrency(razorpayFee, {
+                      maximumFractionDigits: 2,
+                      minimumFractionDigits: 2,
+                    })}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-2 border-t border-stone-100 pt-2.5">
+                  <dt className="font-semibold text-stone-700">
+                    {t("grandTotal")}
+                  </dt>
+                  <dd className="text-lg font-semibold tabular-nums text-emerald-700">
+                    {formatCurrency(grandTotal, {
+                      maximumFractionDigits: 2,
+                      minimumFractionDigits: 2,
+                    })}
                   </dd>
                 </div>
               </dl>
 
-              <p className="mt-2 text-[11px] leading-relaxed text-stone-500">
-                {t("summaryNote")}
-              </p>
+              <div className="mt-2.5">
+                <button
+                  type="button"
+                  onClick={() => setCouponOpen((open) => !open)}
+                  className="cursor-pointer text-[11px] font-semibold"
+                >
+                  <span className="text-stone-500">{t("couponHave")}</span>{" "}
+                  <span className="text-rose-600">{t("couponApply")}</span>
+                </button>
+
+                {couponOpen && (
+                  <div className="mt-2 flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={couponCode}
+                      onChange={(event) => setCouponCode(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                          toast(t("couponComingSoon"));
+                        }
+                      }}
+                      placeholder={t("couponPlaceholder")}
+                      className="min-w-0 flex-1 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-800 outline-none focus:border-rose-300 focus-visible:ring-2 focus-visible:ring-rose-200"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => toast(t("couponComingSoon"))}
+                      className="shrink-0 cursor-pointer rounded-xl bg-rose-500 px-3 py-2 text-xs font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600"
+                    >
+                      {t("couponApply")}
+                    </button>
+                  </div>
+                )}
+              </div>
 
               <button
                 type="button"
@@ -435,19 +540,22 @@ function CartRow({
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-sm leading-snug font-semibold wrap-break-word text-stone-900">
+            <Link
+              href={item.href}
+              className="text-sm leading-snug font-semibold wrap-break-word text-stone-900 transition-colors hover:text-rose-600"
+            >
               {item.name}
-            </p>
+            </Link>
             {item.name !== item.productName && (
               <p className="text-[11px] wrap-break-word text-stone-500">
                 {item.productName}
               </p>
             )}
             <p className="mt-0.5 text-[10px] text-stone-400">
-              SKU:{" "}
-              <span className="font-medium text-stone-500">{item.sku}</span>
-              <span className="text-stone-300"> · </span>
-              {item.productCode}
+              {cartT("productId")}:{" "}
+              <span className="font-medium text-stone-500">
+                {item.sku}
+              </span>
             </p>
 
             {reason && (

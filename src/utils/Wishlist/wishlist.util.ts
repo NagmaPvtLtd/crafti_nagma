@@ -7,8 +7,8 @@ import type {
   WishlistResponse,
 } from "../../types/Wishlist.types";
 import { toNumber } from "../Formator/toNumber.util";
-import { buildVariantHref } from "../Product/productHref.util";
-import { effectiveStockSql } from "../ProductStudio/productStudio.stock.util";
+import { buildProductHref } from "../Product/productHref.util";
+import { effectiveStockSql } from "../Product/ProductStudio/productStudio.stock.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row types                                                                 */
@@ -266,7 +266,12 @@ export async function loadWishlist(
       price: toNumber(row.price) ?? 0,
       compareAtPrice: toNumber(row.compare_at_price),
       stock: Number(row.stock ?? 0),
-      href: buildVariantHref(row.product_code, category, subcategory, row.sku),
+      href: buildProductHref(
+        row.product_slug,
+        category,
+        subcategory,
+        row.sku,
+      ),
       availability,
       unavailableReason: reason,
       inCartQuantity: Number(row.in_cart_quantity ?? 0),

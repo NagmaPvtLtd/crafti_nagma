@@ -6,14 +6,15 @@
  * Handles every shape that can reach us:
  *   - ISO strings from JSON (mysql2 returns DATETIME columns as JS Date,
  *     which NextResponse JSON.stringify's into `2025-01-15T10:23:45.000Z`)
- *   - Raw MySQL strings (`2025-01-15 10:23:45`) — when `dateStrings: true`
- *     is enabled on the pool, or when reading from a raw query cache
+ *   - Raw MySQL strings (`2025-01-15 10:23:45`) — these are UTC, the way the
+ *     DATETIME columns are stored
  *   - JS `Date` objects (defensive — e.g. if you ever call this on the server
  *     before JSON serialization)
  *   - `null` / `undefined` / garbage → returns a fallback string
  *
- * All output is rendered in the **local** timezone of whatever environment
- * runs it (browser for client components, server for server components).
+ * Values without a time zone marker are treated as UTC. All output is then
+ * rendered in the **local** timezone of whatever environment runs it (browser
+ * for client components, server for server components).
  */
 
 export type DateTimeFormat =
@@ -63,21 +64,27 @@ export function toDate(
   const s = value.trim();
   if (!s) return null;
 
-  // Already ISO-ish (has "T" or ends with "Z" or has offset).
-  if (s.includes("T") || s.endsWith("Z") || /[+-]\d{2}:?\d{2}$/.test(s)) {
+  // Has an explicit zone (ends with Z or an offset) → trust it.
+  if (s.endsWith("Z") || /[+-]\d{2}:?\d{2}$/.test(s)) {
     const d = new Date(s);
     return Number.isNaN(d.getTime()) ? null : d;
   }
 
-  // MySQL-style "YYYY-MM-DD HH:MM:SS" (or with fractional seconds).
-  // Interpret as *local* time of the runtime (matches mysql2's default
-  // behavior when the pool doesn't set `timezone`).
+  // ISO-ish without a zone (`2025-01-15T10:23:45`) → treat as UTC.
+  if (s.includes("T")) {
+    const d = new Date(`${s}Z`);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  // MySQL-style "YYYY-MM-DD HH:MM:SS" (or date only) → treat as UTC.
   const mysqlLike = /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?$/.test(s);
   if (mysqlLike) {
     const [datePart, timePart = "00:00:00"] = s.split(" ");
     const [y, mo, d] = datePart.split("-").map(Number);
     const [h = 0, mi = 0, sec = 0] = timePart.split(":").map(Number);
-    const date = new Date(y, mo - 1, d, h, mi, Math.floor(sec));
+    const date = new Date(
+      Date.UTC(y, mo - 1, d, h, mi, Math.floor(sec)),
+    );
     return Number.isNaN(date.getTime()) ? null : date;
   }
 

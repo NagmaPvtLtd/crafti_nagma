@@ -5,7 +5,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { signOut } from "next-auth/react";
 import {
-  Bell,
   ChevronDown,
   Languages,
   LogOut,
@@ -25,7 +24,14 @@ import {
   useRouter,
 } from "../../../i18n/routing";
 import CartBadge from "./CartBadge";
-import { getSectionsForRole, GUEST_LINKS, type NavLink } from "./navLinks";
+import NotificationBell from "./NotificationBell";
+import NavSettingsSearch from "./NavSettingsSearch";
+import {
+  getSectionsForRole,
+  GUEST_LINKS,
+  isStaffRole,
+  type NavLink,
+} from "./navLinks";
 import CraftiNagmaPNG from "../../../assets/images/logo_png_v1.png";
 import { SectionDivider } from "../utils/SectionDiv";
 import UserAvatar from "../utils/UserAvatar";
@@ -52,6 +58,7 @@ export default function NavbarClient({ user }: Props) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
+  const [navQuery, setNavQuery] = useState("");
 
   const userMenuRef = useRef<HTMLDivElement>(null);
 
@@ -68,6 +75,7 @@ export default function NavbarClient({ user }: Props) {
       setSearchOpen(false);
       setMobileOpen(false);
       setUserMenuOpen(false);
+      setNavQuery("");
     };
     load();
   }, [pathname]);
@@ -101,6 +109,7 @@ export default function NavbarClient({ user }: Props) {
   const searchPage = pathname === "/search" || pathname.startsWith("/search/");
 
   const sections = user ? getSectionsForRole(user.role) : [];
+  const canSearchSettings = user ? isStaffRole(user.role) : false;
 
   const submitSearch = useCallback(
     (e: React.FormEvent) => {
@@ -162,6 +171,8 @@ export default function NavbarClient({ user }: Props) {
    */
   function handleSignOut() {
     window.dispatchEvent(new CustomEvent("wishlist:reset"));
+    /* Tell Google One Tap not to auto-select this account after sign-out. */
+    window.google?.accounts?.id?.disableAutoSelect?.();
     signOut({ callbackUrl: "/" });
   }
 
@@ -236,10 +247,9 @@ export default function NavbarClient({ user }: Props) {
               href="/collections"
               label={nav("collections")}
               active={pathname.startsWith("/collections")}
-              className="hidden sm:flex"
             >
               <ShoppingBag size={16} />
-              <span>{nav("collections")}</span>
+              <span className="hidden sm:inline">{nav("collections")}</span>
             </RightLink>
 
             {/* One-tap language toggle, sat just left of the bell. The label
@@ -258,14 +268,7 @@ export default function NavbarClient({ user }: Props) {
               </span>
             )}
 
-            <RightLink
-              href="/notifications"
-              label={nav("notifications")}
-              active={pathname.startsWith("/notifications")}
-              className="hidden sm:flex"
-            >
-              <Bell size={16} />
-            </RightLink>
+            {user && <NotificationBell />}
 
             {user ? (
               <div className="relative" ref={userMenuRef}>
@@ -299,29 +302,49 @@ export default function NavbarClient({ user }: Props) {
                       </p>
                     </div>
 
-                    <div className="py-1.5 bg-white/60">
-                      {sections.map((section, idx) => (
-                        <div key={idx}>
-                          {section.label && (
-                            <p className="mt-2 mb-1 px-4 text-[10px] font-semibold tracking-wider text-rose-400 uppercase">
-                              {section.labelKey
-                                ? menu(section.labelKey)
-                                : section.label}
-                            </p>
-                          )}
-                          {section.links.map((link) => (
-                            <MenuItem
-                              key={link.href}
-                              href={link.href}
-                              icon={link.icon}
-                              active={isActiveLink(pathname, link)}
-                            >
-                              {link.labelKey ? menu(link.labelKey) : link.label}
-                            </MenuItem>
-                          ))}
-                        </div>
-                      ))}
-                    </div>
+                    {canSearchSettings && (
+                      <NavSettingsSearch
+                        sections={sections}
+                        query={navQuery}
+                        onQueryChange={setNavQuery}
+                        onNavigate={() => {
+                          setUserMenuOpen(false);
+                          setNavQuery("");
+                        }}
+                      />
+                    )}
+
+                    {(!canSearchSettings || navQuery.trim().length === 0) && (
+                      <div className="pb-1.5 bg-white/60">
+                        {sections.map((section, idx) => (
+                          <div key={idx}>
+                            {section.label && (
+                              <p
+                                className={`${
+                                  idx === 0 ? "mt-1" : "mt-2"
+                                } mb-1 px-4 text-[10px] font-semibold tracking-wider text-rose-400 uppercase`}
+                              >
+                                {section.labelKey
+                                  ? menu(section.labelKey)
+                                  : section.label}
+                              </p>
+                            )}
+                            {section.links.map((link) => (
+                              <MenuItem
+                                key={link.href}
+                                href={link.href}
+                                icon={link.icon}
+                                active={isActiveLink(pathname, link)}
+                              >
+                                {link.labelKey
+                                  ? menu(link.labelKey)
+                                  : link.label}
+                              </MenuItem>
+                            ))}
+                          </div>
+                        ))}
+                      </div>
+                    )}
 
                     {/* Language switch lives here on desktop — inside the
                         profile dropdown, never as a navbar button. */}
@@ -458,9 +481,24 @@ export default function NavbarClient({ user }: Props) {
 
           <SectionDivider size={11} />
 
+          {user && canSearchSettings && (
+            <>
+              <NavSettingsSearch
+                sections={sections}
+                query={navQuery}
+                onQueryChange={setNavQuery}
+                onNavigate={() => {
+                  setMobileOpen(false);
+                  setNavQuery("");
+                }}
+              />
+              <SectionDivider size={11} />
+            </>
+          )}
+
           {user ? (
+            (!canSearchSettings || navQuery.trim().length === 0) &&
             sections.map((section, idx) => {
-              const isLast = idx === sections.length - 1;
               return (
                 <div key={idx}>
                   {section.label && (
@@ -481,17 +519,6 @@ export default function NavbarClient({ user }: Props) {
                         {link.labelKey ? menu(link.labelKey) : link.label}
                       </MobileLink>
                     ))}
-
-                    {isLast && (
-                      <MobileLink
-                        href="/notifications"
-                        onClose={() => setMobileOpen(false)}
-                        icon={Bell}
-                      >
-                        {menu("notifications")}
-                        {/* TODO: add notification count badge here */}
-                      </MobileLink>
-                    )}
                   </div>
                 </div>
               );

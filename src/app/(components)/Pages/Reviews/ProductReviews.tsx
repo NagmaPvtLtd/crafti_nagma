@@ -16,7 +16,7 @@ import type {
 import { formatRating } from "../../../../utils/Review/formatRating.util";
 import { formatDateTime } from "../../../../utils/Formator/formatDateTime.util";
 import { Link } from "../../../../i18n/routing";
-import { publicReviewsResponseSchema } from "../../../../utils/zod-schema/review.schemas.zod";
+import { publicReviewsResponseSchema } from "../../../../utils/zod/review.schemas.zod";
 
 const PAGE_SIZE = 5;
 

@@ -7,7 +7,7 @@ import {
 import {
   resolveProductId,
   resolveVariantId,
-} from "../../../../../../../utils/ProductStudio/productStudio.lookup.util";
+} from "../../../../../../../utils/Product/ProductStudio/productStudio.lookup.util";
 import type { RowDataPacket } from "mysql2";
 import type { PoolConnection } from "mysql2/promise";
 import {
@@ -31,16 +31,16 @@ import {
   hasStockSyncSql,
   loadEffectiveStocks,
   sourceContribution,
-} from "../../../../../../../utils/ProductStudio/productStudio.stock.util";
+} from "../../../../../../../utils/Product/ProductStudio/productStudio.stock.util";
 import {
   applyVariantRetirement,
   loadVariantImageFiles,
   planVariantDelete,
-} from "../../../../../../../utils/ProductStudio/productStudio.deletion.util";
+} from "../../../../../../../utils/Product/ProductStudio/productStudio.deletion.util";
 import {
   commitCatalogueDeletion,
   deleteImageKitFilesFirst,
-} from "../../../../../../../utils/ProductStudio/productStudio.deletionContract.util";
+} from "../../../../../../../utils/Product/ProductStudio/productStudio.deletionContract.util";
 import {
   excludeInheritedTagIds,
   loadProductTags,
@@ -51,6 +51,7 @@ import {
   replaceTagMappings,
   uniqueTagIds,
 } from "../../../../../../../utils/Tags/tag.util";
+import { invalidateProductVariantsCache } from "../../../../../../../utils/Product/productCache.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row types — must extend RowDataPacket for mysql2's generic query()        */
@@ -75,6 +76,10 @@ interface VariantRow extends RowDataPacket {
   sku: string;
   price: number | string;
   compare_at_price: number | string | null;
+  /** This variant's own shipping charge. */
+  delivery_charges: number | string;
+  /** The base product's charge, which the sync button copies. */
+  product_delivery_charges: number | string | null;
   /** Effective count: the own stock, or the sum of the linked sources. */
   stock: number | string;
   /** The count kept on the row, used again once sync is removed. */
@@ -163,8 +168,9 @@ async function loadVariant(
             p.brief_description AS product_brief_description,
             p.description AS product_description,
             p.processing_time AS product_processing_time,
+            p.delivery_charges AS product_delivery_charges,
             v.name, v.brief_description, v.description, v.processing_time, v.sku,
-            v.price, v.compare_at_price,
+            v.price, v.compare_at_price, v.delivery_charges,
             ${effectiveStockSql("v")} AS stock,
             v.stock AS own_stock,
             ${hasStockSyncSql("v")} AS stock_synced,
@@ -522,7 +528,7 @@ async function unlinkAndHideEmptyVariants(
  * @function GET
  * @description Resolves the product (id or code) then the variant (id or SKU) inside it, and
  *              returns the variant copy, price, stock, weight, badges, option-value pairs, media
- *              rows and order stats (cancelled orders excluded). `stock` is the effective
+ *              rows and order stats (cancelled and rejected orders excluded). `stock` is the effective
  *              count — the own number, or the sum of the variants it syncs from — and
  *              `stockSync` carries the current sources plus every sibling the dialog can tick.
  *              `baseProduct` carries the copy the sync buttons pull from.
@@ -535,7 +541,8 @@ async function unlinkAndHideEmptyVariants(
  * @returns {Promise<NextResponse>} JSON response with:
  *   - ok: `true`
  *   - variant: `id`, `productId`, `productName`, `productCode`, `name`, `briefDescription`,
- *              `description`, `processingTime`, `sku`, `price`, `compareAtPrice`, `stock`,
+ *              `description`, `processingTime`, `sku`, `price`, `compareAtPrice`,
+ *              `deliveryCharges`, `stock`,
  *              `hideStock`, `minOrderQty`, `maxOrderQty`, `weight`, `status`, `isFeatured`,
  *              `mainShowcase`, `ordersCount`, `orderStats`, `createdAt`, `updatedAt`. `hideStock`
  *              is the "show as out of stock" toggle; `minOrderQty` and `maxOrderQty` are
@@ -565,7 +572,7 @@ async function unlinkAndHideEmptyVariants(
  *   5. Resolve the variant id with `resolveVariantId`, returning 404 when missing
  *   6. Load the variant with `loadVariant`, returning 404 when missing
  *   7. Load the variant's option-value pairs ordered by option then value
- *   8. Load order stats across non-cancelled orders
+ *   8. Load order stats across non-cancelled, non-rejected orders
  *   9. Load media with `loadMedia`
  *   10. Map the row into `VariantDetailResponse` and return 200
  *   11. Release the connection in `finally`
@@ -629,7 +636,7 @@ export async function GET(
          FROM order_items oi
          JOIN orders o ON o.id = oi.order_id
         WHERE oi.variant_id = ?
-          AND o.order_status <> 'cancelled'`,
+          AND o.order_status NOT IN ('cancelled', 'rejected')`,
       [variantId],
     );
 
@@ -695,6 +702,7 @@ export async function GET(
           variant.compare_at_price === null
             ? null
             : Number(variant.compare_at_price),
+        deliveryCharges: Number(variant.delivery_charges ?? 0),
         stock: Number(variant.stock ?? 0),
         hideStock: Boolean(variant.hide_stock),
         processingTime: variant.processing_time ?? "",
@@ -746,6 +754,7 @@ export async function GET(
         briefDescription: variant.product_brief_description ?? "",
         description: variant.product_description ?? "",
         processingTime: variant.product_processing_time ?? "",
+        deliveryCharges: Number(variant.product_delivery_charges ?? 0),
         dimensions: {
           length:
             baseDimensions?.length === null ||
@@ -808,6 +817,8 @@ export async function GET(
  *              with 409 once the variant appears in `order_items`; otherwise its ImageKit files
  *              are deleted first, borrowers of those files are unlinked, empty sibling variants
  *              are disabled, and the variant's own media rows are removed in the transaction.
+ *              After the commit, every cached public variant page of the product in Redis is
+ *              invalidated, covering this variant and any auto-disabled siblings (best effort).
  *
  * @param {NextRequest} req - The incoming HTTP request with a JSON body
  * @param {Object} context - Next.js route context
@@ -819,6 +830,7 @@ export async function GET(
  * @body {string} [description] - Description (max 20000 chars, default: "")
  * @body {number} price - Price, 0-10000000
  * @body {number|null} [compareAtPrice] - Compare-at price, 0-10000000
+ * @body {number} deliveryCharges - This variant's own delivery charge, 0-100000
  * @body {number} stock - Own stock, integer 0-100000 (kept even when `hideStock` is on, and
  *                       ignored while `stockSourceIds` is non-empty)
  * @body {string[]} [stockSourceIds] - Full replacement of the source variants (max 50);
@@ -875,12 +887,15 @@ export async function GET(
  *       `updated_by`, `updated_at`); a synced variant keeps its own stock
  *   18. Replace the sync links when `stockSourceIds` was sent
  *   19. Touch `products.updated_by` and `updated_at`, then commit (rollback on error)
- *   20. Resolve the effective stock and write the UPDATE / VARIANT audit entry with price,
- *       stock, sync sources, hidden flag, order limits, status and media effects
- *   21. Return 200 response with the new price, effective stock, `stockSynced`, `hideStock`,
+ *   20. Invalidate every cached public variant page of the product in Redis with
+ *       `invalidateProductVariantsCache(productId, [variantId, ...autoDisabledVariantIds])`
+ *   21. Resolve the effective stock, best-effort prune unused tags, and write the
+ *       UPDATE / VARIANT audit entry with price, stock, sync sources, hidden flag, order
+ *       limits, status and media effects
+ *   22. Return 200 response with the new price, effective stock, `stockSynced`, `hideStock`,
  *       status and media effects
- *   22. Map `ER_DUP_ENTRY` to a field error; otherwise return 500
- *   23. Release the connection in `finally`
+ *   23. Map `ER_DUP_ENTRY` to a field error; otherwise return 500
+ *   24. Release the connection in `finally`
  */
 export async function PUT(
   req: NextRequest,
@@ -1152,6 +1167,7 @@ export async function PUT(
                 description = ?,
                 price = ?,
                 compare_at_price = ?,
+                delivery_charges = ?,
                 stock = ?,
                 hide_stock = ?,
                 processing_time = ?,
@@ -1174,6 +1190,7 @@ export async function PUT(
           data.description || null,
           data.price,
           data.compareAtPrice ?? null,
+          data.deliveryCharges,
           /* While synced the own count is the fallback, so a save from the
              variant form can never overwrite it with the derived total. */
           stockSyncedNext ? Number(variant.own_stock ?? 0) : data.stock,
@@ -1286,6 +1303,13 @@ export async function PUT(
       throw err;
     }
 
+    /* Any cached variant page of this product is stale now: the edited variant
+       itself, featured/stock-sync siblings and the shared variant skeleton. */
+    await invalidateProductVariantsCache(productId, [
+      variantId,
+      ...autoDisabledVariantIds,
+    ]);
+
     /* The saved variant's effective count, after the links were replaced. */
     const effectiveStock =
       (await loadEffectiveStocks(conn, [variantId])).get(variantId) ??
@@ -1357,12 +1381,14 @@ interface OwnedFileRow extends RowDataPacket {
  * @async
  * @function DELETE
  * @description Refuses with 409 only while an order linked to the variant is not
- *              `delivered` or `cancelled`; finished order history is preserved by clearing
+ *              `delivered`, `cancelled`, or `rejected`; finished order history is preserved by clearing
  *              `order_items.variant_id` before the row is deleted. Owned ImageKit files are
  *              deleted before any database work, so a failed deletion leaves nothing orphaned
  *              and returns 502. Inside a transaction it unlinks and hides sibling variants left
  *              without photos, deletes the variant's media rows, deletes the variant row and
- *              touches the product.
+ *              touches the product. After the commit, every cached public variant page of the
+ *              product in Redis is invalidated, including the deleted variant and any
+ *              auto-disabled siblings (best effort).
  *
  * @param {NextRequest} _req - The incoming HTTP request (unused)
  * @param {Object} context - Next.js route context
@@ -1400,10 +1426,12 @@ interface OwnedFileRow extends RowDataPacket {
  *      media, links, tag/feature/care rows and the variant itself
  *   10. Unlink and hide sibling variants that the deleted photos left empty
  *   11. Touch `products.updated_by` and `updated_at`, then commit (rollback on error)
- *   12. Best-effort delete the variant's empty ImageKit folder
- *   13. Write a DELETE / VARIANT audit entry with the SKU and image count, swallowing audit errors
- *   14. Return 200 response with the deleted id, counters and auto-disabled variants
- *   15. Release the connection in `finally`
+ *   12. Invalidate every cached public variant page of the product in Redis with
+ *       `invalidateProductVariantsCache(productId, [variantId, ...autoDisabledVariantIds])`
+ *   13. Best-effort delete the variant's empty ImageKit folder
+ *   14. Write a DELETE / VARIANT audit entry with the SKU and image count, swallowing audit errors
+ *   15. Return 200 response with the deleted id, counters and auto-disabled variants
+ *   16. Release the connection in `finally`
  */
 export async function DELETE(
   _req: NextRequest,
@@ -1509,6 +1537,13 @@ export async function DELETE(
         );
       },
     );
+
+    /* Drop the deleted variant's cache and every sibling page whose variant
+       skeleton referenced it. */
+    await invalidateProductVariantsCache(productId, [
+      variantId,
+      ...autoDisabledVariantIds,
+    ]);
 
     /* Folder cleanup is best-effort: every file is already gone and an empty
        folder must never turn a successful variant delete into an error. */

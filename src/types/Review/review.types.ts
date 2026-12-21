@@ -96,6 +96,7 @@ export type PublicSpotlightReview = {
   reviewerImage: string | null;
   /** NULL only when the reviewed product has since been deleted. */
   productCode: string | null;
+  productSlug: string | null;
   productName: string | null;
   /** The version that was reviewed; NULL when the version was deleted. */
   variantId: string | null;
@@ -183,7 +184,7 @@ export type AdminReview = {
   /** TRUE = waiting for an admin and hidden from the storefront. */
   isHidden: boolean;
   /**
-   * TRUE when the reviewer had a non-cancelled order containing this version
+   * TRUE when the reviewer had a non-cancelled, non-rejected order containing this version
    * when they posted. A label for the moderator, never a gate.
    */
   verifiedPurchase: boolean;

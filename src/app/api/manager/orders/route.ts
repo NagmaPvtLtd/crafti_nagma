@@ -13,13 +13,22 @@ import { loadStoreOrders } from "../../../../utils/Order/orders.util";
  *              same loader as the shopper order list, without the user filter,
  *              so the card layout is identical: a live product supplies its
  *              name and photo, and a deleted or switched-off one falls back to
- *              the snapshot stored on the order.
+ *              the snapshot stored on the order. Each order carries the same
+ *              `invoice` block: `totalBeforeFee` is `itemsSubTotal +
+ *              deliveryCharges - discount`, `razorpayFee` is charged on
+ *              `itemsSubTotal`, and the payable amount is
+ *              `grandTotalFeeIncluded`.
  *
  * @returns {Promise<NextResponse>} `no-store` JSON response with:
  *   - ok: always `true`
  *   - orders: newest first; each has `id`, `orderNumber`, `placedAt`,
- *             `orderStatus`, `paymentStatus`, `subtotal`, `total`, `itemCount`,
- *             `quantity`, `shipping` and `items`
+ *             `orderStatus`, `paymentStatus`, `itemsSubTotal`, `totalBeforeFee`,
+ *             `grandTotalFeeIncluded`, `invoice` (`itemsSubTotal`,
+ *             `deliveryCharges`, `discount`, `razorpayFee`, `totalBeforeFee`,
+ *             `grandTotalFeeIncluded`), `itemCount`,
+ *             `quantity`, `shipping`, `cancelRequest` (the newest
+ *             `order_cancel_requests` row, `null` when the shopper never asked)
+ *             and `items`
  *
  * @throws {401} Unauthorized - No session, inactive account, or no session id
  * @throws {403} Forbidden - Role below manager

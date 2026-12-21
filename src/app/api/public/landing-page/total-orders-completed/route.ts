@@ -2,15 +2,23 @@ import { NextResponse } from "next/server";
 import type { RowDataPacket } from "mysql2/promise";
 
 import { getPool } from "../../../../../lib/Database/main.db";
+import {
+  readCachedJson,
+  writeCachedJson,
+} from "../../../../../lib/Redis/redisCache.util";
 import GlobalValues from "../../../../../services/GlobalValues.service";
+import { RedisKeyService } from "../../../../../services/RedisKey.service";
 import type { CompletedOrdersCountResponse } from "../../../../../types/Order.types";
+
+const LOG_LABEL = "PUBLIC ORDERS - COMPLETED COUNT";
 
 interface CompletedCountRow extends RowDataPacket {
   completed: number | string;
 }
 
-/* The landing page reads this on every visit, and a freshly delivered order
-   must be visible immediately; never let the route be prerendered or cached. */
+/* The landing page reads this on every visit. The response is cached in Redis
+   for one minute, so a freshly delivered order shows within that window; the
+   route is never prerendered or browser-cached. */
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -23,9 +31,9 @@ export const runtime = "nodejs";
  * @description Public route with no auth check. The figure is two numbers
  *              added together:
  *
- *              1. Orders whose `order_status` is `delivered` — the only state
- *                 that means a purchase actually finished, counted from the
- *                 `orders` table.
+ *              1. Orders whose `order_status` is `delivered` AND whose
+ *                 `payment_status` is `paid` — the only state that means a
+ *                 purchase actually finished, counted from the `orders` table.
  *              2. Sales that happened outside the website, read from
  *                 `global_values` by `GlobalValues.getOfflineOrdersCount()`
  *                 (`OFFLINE_ORDERS_COUNT`, a number key). A missing, inactive
@@ -34,9 +42,9 @@ export const runtime = "nodejs";
  *                 been created yet.
  *
  *              Nothing is hard coded here: changing the offline figure in the
- *              manager changes this response on its next call. The response is
- *              never cached, so a just-delivered order shows up on the next
- *              landing-page load.
+ *              manager changes this response within one minute. The response
+ *              is cached in Redis for one minute; a Redis failure falls back to
+ *              the database.
  *
  *              Keep the `{ ok, count }` shape stable — the landing hero, the
  *              stat strip and the About page all read `count` and animate up to
@@ -52,18 +60,33 @@ export const runtime = "nodejs";
  * @throws {500} "Could not load the completed orders count" - database failure
  *
  * @description Workflow:
- *   1. Initialize the database pool
- *   2. Count the `orders` rows whose `order_status` is `delivered`
- *   3. Coerce the `COUNT(*)` string with `Number()` and clamp it to a non-negative integer
- *   4. Add `GlobalValues.getOfflineOrdersCount()` (the default `0` when missing)
- *   5. Return 200 with `ok` and `count`, `Cache-Control: no-store`
- *   6. Answer 500 "Could not load the completed orders count" when the query throws
+ *   1. Read the cached payload from Redis with `RedisKeyService.landingTotalOrdersCompleted()`
+ *   2. Return 200 `no-store` with the cached payload when present
+ *   3. Initialize the database pool
+ *   4. Count the `orders` rows whose `order_status` is `delivered` and `payment_status` is `paid`
+ *   5. Coerce the `COUNT(*)` string with `Number()` and clamp it to a non-negative integer
+ *   6. Add `GlobalValues.getOfflineOrdersCount()` (the default `0` when missing)
+ *   7. Write the payload to Redis and return 200 with `ok` and `count`, `Cache-Control: no-store`
+ *   8. Answer 500 "Could not load the completed orders count" when the query throws
  */
 export async function GET() {
   try {
+    const { redis_key, redis_ttl } =
+      RedisKeyService.landingTotalOrdersCompleted();
+    const cached = await readCachedJson<CompletedOrdersCountResponse>(
+      redis_key,
+      LOG_LABEL,
+    );
+
+    if (cached) {
+      return NextResponse.json(cached, {
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
+
     const pool = await getPool();
     const [rows] = await pool.query<CompletedCountRow[]>(
-      "SELECT COUNT(*) AS completed FROM orders WHERE order_status = 'delivered'",
+      "SELECT COUNT(*) AS completed FROM orders WHERE order_status = 'delivered' AND payment_status = 'paid'",
     );
 
     const parsed = Number(rows[0]?.completed ?? 0);
@@ -82,9 +105,11 @@ export async function GET() {
       count,
     };
 
+    await writeCachedJson(redis_key, redis_ttl, payload, LOG_LABEL);
+
     return NextResponse.json(payload, {
       headers: {
-        /* A new delivery must show up immediately on the next page load. */
+        /* The browser checks the server; Redis owns the server cache. */
         "Cache-Control": "no-store",
       },
     });

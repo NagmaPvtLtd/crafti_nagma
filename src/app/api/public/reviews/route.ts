@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { RowDataPacket } from "mysql2/promise";
-import { publicReviewsQuerySchema } from "../../../../utils/zod-schema/review.schemas.zod";
+import { publicReviewsQuerySchema } from "../../../../utils/zod/review.schemas.zod";
 import { invalidInput } from "../../../../utils/Api/apiResponse.util";
 import { getPool } from "../../../../lib/Database/main.db";
 import {
@@ -13,6 +13,16 @@ import {
   PublicReviewsResponse,
 } from "../../../../types/Review/review.types";
 import { requireAuth } from "../../../../utils/Auth/Auth.requireRole.util";
+import {
+  readCachedJson,
+  writeCachedJson,
+} from "../../../../lib/Redis/redisCache.util";
+import { RedisKeyService } from "../../../../services/RedisKey.service";
+
+const LOG_LABEL = "PUBLIC REVIEWS - LIST";
+
+/** Shared, shopper-independent part of the review response that is cached. */
+type CachedPublicReviews = Omit<PublicReviewsResponse, "viewer">;
 
 /* -------------------------------------------------------------------------- */
 /* Row shapes */
@@ -64,8 +74,12 @@ interface OwnReviewRow extends RowDataPacket {
  *              version, so a disabled version still lists its reviews. No auth is required — a
  *              signed-out request is the normal case and simply reports `signedIn: false`; when
  *              a session exists the response also says whether the shopper already reviewed the
- *              version and whether that review still waits for an admin. Read-only: no writes,
- *              no transaction.
+ *              version and whether that review still waits for an admin. The shared payload
+ *              (`variant`, `summary`, `reviews`, `pagination`) is cached in Redis per variant,
+ *              page and limit for five minutes; the per-shopper `viewer` state is never cached
+ *              and is loaded fresh on every request. No database writes, no transaction; the
+ *              review caches are invalidated when a review is submitted, approved, hidden or
+ *              deleted.
  *
  * @param {NextRequest} req - The incoming HTTP request with query parameters
  *
@@ -86,7 +100,8 @@ interface OwnReviewRow extends RowDataPacket {
  * @throws {400} Validation error - no version reference sent, or `page`/`limit` out of range
  * @throws {404} Version not found - no version matches the id or SKU
  * @throws {404} Product not found - the version's product is `inactive`
- * @throws {500} Could not load the reviews - a database query failed
+ * @throws {500} Could not load the reviews - a database query failed (a Redis failure falls
+ *               back to the database)
  *
  * @description Workflow:
  *   1. Initialize server and database connection
@@ -95,15 +110,15 @@ interface OwnReviewRow extends RowDataPacket {
  *   4. Load the version by id or SKU with its product and the product status
  *   5. Return `404 Version not found` when nothing matches
  *   6. Return `404 Product not found` when the version's product is `inactive`
- *   7. Read the page of approved reviews (`is_hidden = 0`), newest first
- *   8. Count the approved reviews of the version
- *   9. In parallel, read the approved rating summary, the reviews' photos and the reviewers'
- *      profile pictures
- *   10. Map the rows to reviews, normalising `rating` and `createdAt`
- *   11. Call the auth guard without failing the request; when signed in, load the shopper's
- *       review of this version to fill `hasReview` and `reviewPending`
- *   12. Return `200` with the variant, summary, reviews, pagination and viewer state, marked
- *       `Cache-Control: no-store`
+ *   7. Read the cached shared payload (`variant`, `summary`, `reviews`, `pagination`) from
+ *      Redis for this variant + page + limit
+ *   8. On a miss: read the approved reviews (`is_hidden = 0`), count them, and in parallel read
+ *      the rating summary, review photos and reviewer avatars; map the rows to reviews
+ *   9. Write the shared payload to Redis (five minutes), leaving the per-shopper viewer state
+ *      out of the cache
+ *   10. Call the auth guard without failing the request; when signed in, load the shopper's
+ *       review of this version to fill `hasReview` and `reviewPending` — always fresh
+ *   11. Return `200` with the shared payload plus viewer state, marked `Cache-Control: no-store`
  */
 export async function GET(req: NextRequest) {
   const url = new URL(req.url);
@@ -153,49 +168,89 @@ export async function GET(req: NextRequest) {
     /* Reviews outlive a disabled version: the page keeps them, it just stops
 offering the form (see the submit route). */
 
-    const offset = (page - 1) * limit;
-
-    const [reviewRows] = await pool.query<ReviewListRow[]>(
-      `SELECT r.id, r.rating, r.title, r.comment, r.reviewer_name,
-        r.user_id, r.created_at
-        FROM product_reviews r
-        WHERE r.variant_id = ? AND r.is_hidden = 0
-        ORDER BY r.created_at DESC, r.id DESC
-        LIMIT ? OFFSET ?`,
-      [variant.id, limit, offset],
+    const cacheKey = RedisKeyService.productReviews(variant.id, page, limit);
+    const cached = await readCachedJson<CachedPublicReviews>(
+      cacheKey.redis_key,
+      LOG_LABEL,
     );
 
-    const [countRows] = await pool.query<CountRow[]>(
-      `SELECT COUNT(*) AS total
-        FROM product_reviews
-        WHERE variant_id = ? AND is_hidden = 0`,
-      [variant.id],
-    );
+    let shared: CachedPublicReviews;
 
-    const total = Number(countRows[0]?.total ?? 0);
+    if (cached) {
+      shared = cached;
+    } else {
+      const offset = (page - 1) * limit;
 
-    const [summary, photos, avatars] = await Promise.all([
-      fetchVariantReviewSummary(pool, variant.id, false),
-      fetchReviewPhotos(
-        pool,
-        reviewRows.map((row) => row.id),
-      ),
-      fetchUserAvatars(
-        pool,
-        reviewRows.map((row) => row.user_id),
-      ),
-    ]);
+      const [reviewRows] = await pool.query<ReviewListRow[]>(
+        `SELECT r.id, r.rating, r.title, r.comment, r.reviewer_name,
+          r.user_id, r.created_at
+          FROM product_reviews r
+          WHERE r.variant_id = ? AND r.is_hidden = 0
+          ORDER BY r.created_at DESC, r.id DESC
+          LIMIT ? OFFSET ?`,
+        [variant.id, limit, offset],
+      );
 
-    const reviews: PublicReview[] = reviewRows.map((row) => ({
-      id: row.id,
-      rating: Number(row.rating),
-      title: row.title,
-      comment: row.comment,
-      reviewerName: row.reviewer_name,
-      reviewerImage: row.user_id ? (avatars.get(row.user_id) ?? null) : null,
-      photo: photos.get(row.id) ?? null,
-      createdAt: new Date(row.created_at).toISOString(),
-    }));
+      const [countRows] = await pool.query<CountRow[]>(
+        `SELECT COUNT(*) AS total
+          FROM product_reviews
+          WHERE variant_id = ? AND is_hidden = 0`,
+        [variant.id],
+      );
+
+      const total = Number(countRows[0]?.total ?? 0);
+
+      const [summary, photos, avatars] = await Promise.all([
+        fetchVariantReviewSummary(pool, variant.id, false),
+        fetchReviewPhotos(
+          pool,
+          reviewRows.map((row) => row.id),
+        ),
+        fetchUserAvatars(
+          pool,
+          reviewRows.map((row) => row.user_id),
+        ),
+      ]);
+
+      const reviews: PublicReview[] = reviewRows.map((row) => ({
+        id: row.id,
+        rating: Number(row.rating),
+        title: row.title,
+        comment: row.comment,
+        reviewerName: row.reviewer_name,
+        reviewerImage: row.user_id ? (avatars.get(row.user_id) ?? null) : null,
+        photo: photos.get(row.id) ?? null,
+        createdAt: new Date(row.created_at).toISOString(),
+      }));
+
+      shared = {
+        ok: true,
+        variant: {
+          id: variant.id,
+          sku: variant.sku,
+          name: variant.name,
+          productId: variant.product_id,
+          productCode: variant.product_code,
+          productName: variant.product_name,
+          productSlug: variant.product_slug,
+        },
+        summary,
+        reviews,
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / limit)),
+        },
+      };
+
+      await writeCachedJson(
+        cacheKey.redis_key,
+        cacheKey.redis_ttl,
+        shared,
+        LOG_LABEL,
+      );
+    }
 
     /* A signed-out shopper is the normal case here, so a failed guard is not an
 error — it just means there is form to offer yet. */
@@ -226,24 +281,7 @@ error — it just means there is form to offer yet. */
     }
 
     const payload: PublicReviewsResponse = {
-      ok: true,
-      variant: {
-        id: variant.id,
-        sku: variant.sku,
-        name: variant.name,
-        productId: variant.product_id,
-        productCode: variant.product_code,
-        productName: variant.product_name,
-        productSlug: variant.product_slug,
-      },
-      summary,
-      reviews,
-      pagination: {
-        page,
-        limit,
-        total,
-        totalPages: Math.max(1, Math.ceil(total / limit)),
-      },
+      ...shared,
       viewer: { signedIn, hasReview, reviewPending },
     };
 

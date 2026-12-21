@@ -17,5 +17,6 @@ export type ProfileResponse = {
   country: string;
   company_name: string;
   gstin: string;
+  upi_id: string;
   image: string | null;
 };

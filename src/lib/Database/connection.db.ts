@@ -103,6 +103,9 @@ export const DB_POOL_CONNECTION_LIMIT = 20;
  * - Refuses multi-statement SQL: every query runs exactly one statement.
  * - Uses a maximum of `DB_POOL_CONNECTION_LIMIT` simultaneous connections and
  *   queues requests instead of failing them when the pool is saturated.
+ * - Treats every DATETIME value as UTC (`timezone: "Z"`): DATETIME columns
+ *   store UTC text, so the driver reads and writes them as UTC Date objects.
+ *   The browser then shows them in the user's local time.
  */
 export function createPool() {
   try {
@@ -117,6 +120,7 @@ export function createPool() {
       connectionLimit: DB_POOL_CONNECTION_LIMIT,
       queueLimit: 0,
       multipleStatements: false,
+      timezone: "Z",
     });
   } catch (err: unknown) {
     console.error("[DB - FAILED] Connection to database failed:", err);

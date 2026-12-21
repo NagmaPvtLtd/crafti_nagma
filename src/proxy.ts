@@ -155,6 +155,8 @@ const PAGES_MANAGER = "/manager";
 const RATE_LIMIT_EXCLUDED_PATHS: ReadonlySet<string> = new Set([
   `${API_AUTH}/session`,
   `${API_AUTH}/csrf`,
+  /* Razorpay retries a webhook on failure; a 429 would delay the retry. */
+  `${API_PUBLIC}/webhooks/razorpay`,
 ]);
 
 /**
@@ -183,7 +185,14 @@ const RATE_LIMIT_RULES: readonly RateLimitRule[] = [
     fallback: "closed",
   },
   {
-    prefix: `${API_AUTH}/profile/update`,
+    prefix: `${API_AUTH}/profile/update-profile`,
+    maxRequests: 250,
+    windowMs: 60_000,
+    blockTimeMs: 5 * 60_000,
+    fallback: "closed",
+  },
+  {
+    prefix: `${API_AUTH}/profile/update-upi`,
     maxRequests: 250,
     windowMs: 60_000,
     blockTimeMs: 5 * 60_000,
@@ -196,7 +205,7 @@ const RATE_LIMIT_RULES: readonly RateLimitRule[] = [
     blockTimeMs: 5 * 60_000,
   },
   {
-    prefix: `${API_PUBLIC}/reviews/submit`,
+    prefix: `${API_USER}/review-submit`,
     maxRequests: 10,
     windowMs: 60_000,
     blockTimeMs: 5 * 60_000,

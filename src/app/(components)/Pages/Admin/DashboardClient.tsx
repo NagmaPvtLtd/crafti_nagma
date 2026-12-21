@@ -125,6 +125,7 @@ const ORDER_STATUS_KEYS: Record<string, string> = {
   shipped: "orderStatus.shipped",
   delivered: "orderStatus.delivered",
   cancelled: "orderStatus.cancelled",
+  rejected: "orderStatus.rejected",
 };
 
 const ORDER_STATUS_STYLES: Record<string, string> = {
@@ -136,6 +137,7 @@ const ORDER_STATUS_STYLES: Record<string, string> = {
   shipped: "border-violet-200/70 bg-violet-50 text-violet-700",
   delivered: "border-emerald-200/70 bg-emerald-50 text-emerald-700",
   cancelled: "border-rose-200/70 bg-rose-50 text-rose-700",
+  rejected: "border-rose-200/70 bg-rose-50 text-rose-700",
 };
 
 /* ------------------------------------------------------------------ */

@@ -29,8 +29,12 @@ export const globalValueCreateSchema = z.object({
   isActive: z.boolean().default(true),
 });
 
-/** Every field is replaced, so an edit always sends the whole row. */
-export const globalValueUpdateSchema = globalValueCreateSchema;
+/** Edits change description, value and active state only; the title is fixed. */
+export const globalValueUpdateSchema = z.object({
+  description: globalValueDescriptionSchema,
+  value: globalValueValueSchema,
+  isActive: z.boolean().default(true),
+});
 
 export type GlobalValueInput = z.infer<typeof globalValueCreateSchema>;
 

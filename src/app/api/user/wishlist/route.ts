@@ -16,6 +16,7 @@ import {
 import { loadWishlist } from "../../../../utils/Wishlist/wishlist.util";
 import { generateULID } from "../../../../utils/generateULID.util";
 import { wishlistAddSchema } from "../../../../utils/zod/wishlist/wishlist.zod";
+import { invalidateVariantCache } from "../../../../utils/Product/productCache.util";
 
 interface VariantGuardRow extends RowDataPacket {
   id: string;
@@ -107,7 +108,9 @@ export async function GET() {
  *              succeeding silently: a stale tab learns the truth from the code and corrects
  *              itself without rolling back. A `FOR UPDATE` lock on the shopper's own row
  *              serialises parallel saves, so two requests cannot both pass the cap. The cap
- *              is checked after the duplicate check, so a re-save never reports "full".
+ *              is checked after the duplicate check, so a re-save never reports "full". After
+ *              the commit the variant's cached public product page in Redis is invalidated
+ *              (best effort).
  *
  * @param {NextRequest} req - The incoming HTTP request with a JSON body
  *
@@ -140,8 +143,10 @@ export async function GET() {
  *   7. `COUNT(*)` the shopper's rows; 25 or more -> 400 `WISHLIST_FULL`
  *   8. Insert the row with `generateULID("wsh")`; a lost duplicate race (`ER_DUP_ENTRY`)
  *      becomes the same 409
- *   9. Commit, reload the whole wishlist and return 200 with `no-store`
- *  10. Release the connection in `finally`
+ *   9. Commit and invalidate the variant's cached public product page with
+ *      `invalidateVariantCache`
+ *  10. Reload the whole wishlist and return 200 with `no-store`
+ *  11. Release the connection in `finally`
  */
 export async function POST(req: NextRequest) {
   const guard = await requireAuth({ label: "POST /api/user/wishlist" });
@@ -249,6 +254,8 @@ export async function POST(req: NextRequest) {
 
     await conn.commit();
 
+    await invalidateVariantCache(variantId);
+
     const payload = await loadWishlist(conn, userId);
     return NextResponse.json(payload, { headers: NO_STORE });
   } catch (err) {
@@ -275,7 +282,9 @@ export async function POST(req: NextRequest) {
  * @function DELETE
  * @description Deletes every saved version for the signed-in shopper in one statement.
  *              Idempotent: an already-empty wishlist answers `200` with the empty payload,
- *              because the client's intent ("nothing saved") is already true.
+ *              because the client's intent ("nothing saved") is already true. Before deleting,
+ *              the saved variant ids are read and every one of their cached public product
+ *              pages in Redis is invalidated (best effort).
  *
  * @returns {Promise<NextResponse>} JSON response with the empty wishlist:
  *   - ok: always `true`
@@ -289,9 +298,12 @@ export async function POST(req: NextRequest) {
  * @description Workflow:
  *   1. Authenticate with `requireAuth()` and read the trusted user id
  *   2. Initialize the pool and take a connection
- *   3. `DELETE FROM wishlist_items WHERE user_id = ?`
- *   4. Reload the (now empty) wishlist and return 200 with `no-store`
- *   5. Release the connection in `finally`
+ *   3. Select the shopper's saved `variant_id` values from `wishlist_items`
+ *   4. `DELETE FROM wishlist_items WHERE user_id = ?`
+ *   5. Invalidate every removed variant's cached public product page with
+ *      `invalidateVariantCache`
+ *   6. Reload the (now empty) wishlist and return 200 with `no-store`
+ *   7. Release the connection in `finally`
  */
 export async function DELETE() {
   const guard = await requireAuth({ label: "DELETE /api/user/wishlist" });
@@ -304,9 +316,14 @@ export async function DELETE() {
   const conn = await pool.getConnection();
 
   try {
+    const [savedRows] = await conn.query<VariantGuardRow[]>(
+      `SELECT variant_id AS id FROM wishlist_items WHERE user_id = ?`,
+      [userId],
+    );
     await conn.execute(`DELETE FROM wishlist_items WHERE user_id = ?`, [
       userId,
     ]);
+    await invalidateVariantCache(savedRows.map((row) => row.id));
     const payload = await loadWishlist(conn, userId);
     return NextResponse.json(payload, { headers: NO_STORE });
   } catch (err) {

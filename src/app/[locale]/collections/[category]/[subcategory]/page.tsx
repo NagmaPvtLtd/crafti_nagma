@@ -1,15 +1,22 @@
 import type { Metadata } from "next";
 
 import CollectionBrowse from "../../../../(components)/Pages/CollectionBrowse";
+import JsonLd from "../../../../(components)/utils/JsonLd";
 import {
   categorySeoDescription,
   categorySeoTitle,
   getSubcategorySeo,
 } from "../../../../../utils/Seo/collectionSeo.util";
+import { categoryBreadcrumbJsonLd } from "../../../../../utils/Seo/jsonLd.util";
 import {
   buildPageMetadata,
   safeDecodePath,
 } from "../../../../../utils/Seo/seo.util";
+import { loadCollectionsCatalogue } from "../../../../../utils/Product/collectionsCatalogue.util";
+import { getSubCategoryPath } from "../../../../../utils/Url/url.util";
+import type { CollectionsResponse } from "../../../../../types/Collection.types";
+
+export const dynamic = "force-dynamic";
 
 type PageProps = {
   params: Promise<{ locale: string; category: string; subcategory: string }>;
@@ -29,7 +36,7 @@ export async function generateMetadata({
 
   return buildPageMetadata({
     locale,
-    path: `/collections/${categorySlug}/${subcategorySlug}`,
+    path: getSubCategoryPath(categorySlug, subcategorySlug),
     title: seo ? categorySeoTitle(seo) : FALLBACK_TITLE,
     description: seo ? categorySeoDescription(seo) : FALLBACK_DESCRIPTION,
   });
@@ -38,12 +45,44 @@ export async function generateMetadata({
 export default async function CollectionSubcategoryPage({
   params,
 }: PageProps) {
-  const { category, subcategory } = await params;
+  const { locale, category, subcategory } = await params;
+  const categorySlug = safeDecodePath(category);
+  const subcategorySlug = safeDecodePath(subcategory);
+
+  let initialData: CollectionsResponse | null = null;
+  try {
+    initialData = await loadCollectionsCatalogue({
+      category: categorySlug,
+      subcategory: subcategorySlug,
+    });
+  } catch (err) {
+    console.error("[COLLECTION SUBCATEGORY PAGE]", err);
+  }
+
+  const seo = initialData?.scope?.found
+    ? await getSubcategorySeo(categorySlug, subcategorySlug)
+    : null;
 
   return (
-    <CollectionBrowse
-      category={decodeURIComponent(category)}
-      subcategory={decodeURIComponent(subcategory)}
-    />
+    <>
+      {seo && (
+        <JsonLd
+          data={categoryBreadcrumbJsonLd({
+            locale,
+            category: {
+              id: seo.parentSlug ?? "",
+              name: seo.parentName ?? "",
+              slug: seo.parentSlug ?? categorySlug,
+            },
+            subcategory: { id: seo.slug, name: seo.name, slug: seo.slug },
+          })}
+        />
+      )}
+      <CollectionBrowse
+        category={categorySlug}
+        subcategory={subcategorySlug}
+        initialData={initialData}
+      />
+    </>
   );
 }

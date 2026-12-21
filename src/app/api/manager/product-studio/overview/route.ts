@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { RowDataPacket } from "mysql2";
 import { requireManager } from "../../../../../utils/Auth/Auth.requireRole.util";
 import { getPool } from "../../../../../lib/Database/main.db";
-import { ownsStockSql } from "../../../../../utils/ProductStudio/productStudio.stock.util";
+import { ownsStockSql } from "../../../../../utils/Product/ProductStudio/productStudio.stock.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row types — must extend RowDataPacket for mysql2's generic query()        */
@@ -61,7 +61,7 @@ interface TopProductRow extends RowDataPacket {
  *              status and featured flag, variants split into low stock (1-5) and out of stock
  *              (0), category totals with the root count, the global option pool size, the five
  *              most recently updated products and the top product by units sold in the last 30
- *              days (cancelled orders excluded).
+ *              days (cancelled and rejected orders excluded).
  *
  * @returns {Promise<NextResponse>} JSON response with:
  *   - ok: `true`
@@ -87,7 +87,7 @@ interface TopProductRow extends RowDataPacket {
  *   7. Select the 5 most recently updated products with their cover image — the product-level
  *      image first, else the first variant photo (active variants preferred), the same
  *      preference the "All products" list and the storefront cards use
- *   8. Select the top product by units from the last 30 days, cancelled orders excluded
+ *   8. Select the top product by units from the last 30 days, cancelled and rejected orders excluded
  *   9. Normalize MySQL aggregates with `Number`
  *   10. Return 200 response with counts, `quickStats` and `recentlyUpdated`
  *   11. Release the connection in `finally`
@@ -166,7 +166,7 @@ export async function GET() {
          LEFT JOIN product_variants v ON v.id = oi.variant_id
          JOIN products p              ON p.id = COALESCE(oi.product_id, v.product_id)
         WHERE o.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)
-          AND o.order_status NOT IN ('cancelled')
+          AND o.order_status NOT IN ('cancelled', 'rejected')
      GROUP BY p.id, p.name
      ORDER BY units DESC
         LIMIT 1`,
