@@ -24,8 +24,9 @@ export const runtime = "nodejs";
  *              random draw of non-featured products. The payload is only what
  *              a landing card renders, unlike `/api/public/collections` which
  *              powers the whole catalogue page. The response is cached in
- *              Redis for five minutes; a Redis failure falls back to the
- *              database.
+ *              Redis for 24 hours; product-studio writes delete the key
+ *              (`invalidateLandingCache`), and a Redis failure falls back to
+ *              the database.
  *
  * @returns {Promise<NextResponse>} `{ ok: true, products: LandingProduct[] }`
  *

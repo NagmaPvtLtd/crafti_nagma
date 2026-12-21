@@ -70,17 +70,19 @@ as a miss, so the database result is still returned. Each catches database
 errors and returns a JSON `500`; the client treats failure as a decorative,
 non-blocking failure.
 
-| Endpoint                                          | Returns                                          | Used by             | Redis TTL |
-| ------------------------------------------------- | ------------------------------------------------ | ------------------- | --------- |
-| `/api/public/landing-page/slider-hero-products`   | `{ ok: true, products: LandingProduct[] }`       | `LandingProducts`   | 5 minutes |
-| `/api/public/landing-page/reviews-hero-random`    | `{ ok: true, reviews: PublicSpotlightReview[] }` | `LandingReviews`    | 5 minutes |
-| `/api/public/landing-page/total-orders-completed` | `{ ok: true, count: number }`                    | `useHappyCustomers` | 1 minute  |
-| `/api/public/landing-page/promo-announcement-bar` | `{ ok: true, text: string }`                     | `PromoAnnouncementBar` | 1 minute |
+| Endpoint                                          | Returns                                          | Used by                | Redis TTL |
+| ------------------------------------------------- | ------------------------------------------------ | ---------------------- | --------- |
+| `/api/public/landing-page/slider-hero-products`   | `{ ok: true, products: LandingProduct[] }`       | `LandingProducts`      | 24 hours  |
+| `/api/public/landing-page/reviews-hero-random`    | `{ ok: true, reviews: PublicSpotlightReview[] }` | `LandingReviews`       | 24 hours  |
+| `/api/public/landing-page/total-orders-completed` | `{ ok: true, count: number }`                    | `useHappyCustomers`    | 24 hours  |
+| `/api/public/landing-page/promo-announcement-bar` | `{ ok: true, text: string }`                     | `PromoAnnouncementBar` | 24 hours  |
 
 Every key is namespaced with the database name and environment
-(`RedisKeyService`), so local and production caches never share values. A
-featured change, new review, delivered order or promo edit appears within the
-route's TTL.
+(`RedisKeyService`), so local and production caches never share values. The TTL
+is only a safety net: every write that changes one of these payloads deletes
+the key through `invalidateLandingCache()` — product-studio edits, review
+submit/hide/delete, `global_values` edits and an order marked delivered — so a
+featured change, new review, delivered order or promo edit shows immediately.
 
 The global `/api/public/heartbeat` remains outside this folder because it is
 not landing-specific.
@@ -118,7 +120,10 @@ The payload is deliberately flat and smaller than the collections payload:
   "name": "Hand Embroidered Floral Hair Clips – Set of 3",
   "briefDescription": "Set of 3 hand-embroidered floral ...",
   "imageUrl": "https://ik.imagekit.io/.../clips.webp",
-  "imageUrls": ["https://ik.imagekit.io/.../clips.webp", "https://ik.imagekit.io/.../clips-2.webp"],
+  "imageUrls": [
+    "https://ik.imagekit.io/.../clips.webp",
+    "https://ik.imagekit.io/.../clips-2.webp"
+  ],
   "reviews": { "average": 4.5, "count": 2 },
   "href": "/collections/all/made-to-order/hand-embroidered-floral-hair-clips/LISD-P2601-8BY3-SET-OF-3"
 }
@@ -217,10 +222,11 @@ delivered orders + global_values.OFFLINE_ORDERS_COUNT
 
 The offline part is read server-side through
 `GlobalValues.getOfflineOrdersCount()`; a missing, inactive or non-numeric value
-contributes 0. The completed-orders response is cached for one minute
-(`RedisKeyService.landingTotalOrdersCompleted()`), so a delivered order or a
-change to `OFFLINE_ORDERS_COUNT` on `/manager/global-values` shows within one
-minute.
+contributes 0. The completed-orders response is cached for 24 hours
+(`RedisKeyService.landingTotalOrdersCompleted()`), but the key is deleted the
+moment an order is marked delivered or `OFFLINE_ORDERS_COUNT` is edited on
+`/manager/global-values` (`invalidateLandingCache()`), so those changes show
+immediately.
 
 `useHappyCustomers` shares one in-flight request across all mounted consumers
 (landing hero, landing stats, About stats, and Strict Mode duplicates). The

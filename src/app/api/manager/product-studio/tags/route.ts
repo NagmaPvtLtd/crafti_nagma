@@ -17,6 +17,7 @@ import type {
 } from "../../../../../utils/zod/product/manager.tag.zod";
 import { normalizeTagName } from "../../../../../utils/Tags/tag.util";
 import { insertWithUniqueSlug } from "../../../../../utils/Slug/slug.util";
+import { invalidateCollectionsCatalogueCache } from "../../../../../utils/Product/productCache.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Row types                                                                 */
@@ -244,6 +245,8 @@ export async function POST(req: NextRequest) {
     } catch {
       /* audit must never break the response */
     }
+
+    await invalidateCollectionsCatalogueCache();
 
     return NextResponse.json(
       {

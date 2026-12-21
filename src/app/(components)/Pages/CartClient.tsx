@@ -20,6 +20,7 @@ import toast from "react-hot-toast";
 
 import CustomLoader from "../CustomLoader";
 import CheckoutProfileModal from "./CheckoutProfileModal";
+import ConfirmAddressModal from "./ConfirmAddressModal";
 import ErrorState from "../utils/ErrorState";
 import PageWrapper from "../utils/PageWrapper";
 import { SectionDivider, SectionEyebrow } from "../utils/SectionDiv";
@@ -41,7 +42,10 @@ import type {
   RazorpayFeeResponse,
 } from "../../../types/Order/Order.types";
 import type { ProfileResponse } from "../../../types/User/ProfileClient.types";
-import type { CheckoutProfileField } from "../../../utils/Profile/profileCheckout.util";
+import {
+  missingCheckoutProfileFields,
+  type CheckoutProfileField,
+} from "../../../utils/Profile/profileCheckout.util";
 import { Link } from "../../../i18n/routing";
 
 /* -------------------------------------------------------------------------- */
@@ -67,6 +71,11 @@ export default function CartClient() {
     missing: CheckoutProfileField[];
     profile: ProfileResponse;
   } | null>(null);
+  /* Set when the saved profile already carries a complete checkout address:
+     the confirmation popup reads it back, and only "Yes, it is correct"
+     places the order. */
+  const [confirmAddress, setConfirmAddress] =
+    useState<ProfileResponse | null>(null);
   /** Gateway fee for the summary, from `/api/user/checkout/razorpay-fee`, kept
    *  with the subtotal it belongs to so a stale quote is never shown. */
   const [feeQuote, setFeeQuote] = useState<{
@@ -194,7 +203,7 @@ export default function CartClient() {
    * shopper has to solve elsewhere: the API names the empty fields, this opens
    * the checkout modal, and the save retries the same call.
    */
-  async function placeOrder() {
+  async function submitOrder() {
     if (placing) return;
     setPlacing(true);
 
@@ -222,6 +231,34 @@ export default function CartClient() {
       }
 
       toast.error(getApiErrorMessage(err, t("orderFailed")));
+    } finally {
+      setPlacing(false);
+    }
+  }
+
+  /**
+   * The place-order entry point. The saved profile is checked first: while a
+   * checkout field is empty the order API's `PROFILE_INCOMPLETE` gate opens
+   * the fill-in modal; once the address is complete, the confirmation popup
+   * reads it back and only "Yes, it is correct" calls the order API.
+   */
+  async function placeOrder() {
+    if (placing || confirmAddress) return;
+    setPlacing(true);
+
+    try {
+      const { data } = await axios.get<ProfileResponse>("/api/auth/profile");
+
+      if (missingCheckoutProfileFields(data).length > 0) {
+        await submitOrder();
+        return;
+      }
+
+      setConfirmAddress(data);
+    } catch (err) {
+      toast.error(
+        getApiErrorMessage(err, t("checkout.profileLoadFailed")),
+      );
     } finally {
       setPlacing(false);
     }
@@ -480,6 +517,17 @@ export default function CartClient() {
           onComplete={() => {
             setProfileGate(null);
             void placeOrder();
+          }}
+        />
+      )}
+
+      {confirmAddress && (
+        <ConfirmAddressModal
+          profile={confirmAddress}
+          onClose={() => setConfirmAddress(null)}
+          onConfirm={() => {
+            setConfirmAddress(null);
+            void submitOrder();
           }}
         />
       )}

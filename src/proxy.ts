@@ -89,6 +89,7 @@ function localePrefixed(
  *
  * PAGE GROUPS:
  *   /admin/settings  super_admin only (settings / access control)
+ *   /admin/redis     super_admin only (Redis cache control)
  *   /admin/*       staff (manager and above)
  *   /manager/*     staff (manager and above)
  *   /dashboard/*   any authenticated user
@@ -146,7 +147,7 @@ const API_ADMIN_SUPER = "/api/admin-super";
 
 const PAGES_ADMIN = "/admin";
 /** Pages under /admin that a plain admin must not reach — super_admin only. */
-const PAGES_ADMIN_SUPER: readonly string[] = ["/admin/settings"];
+const PAGES_ADMIN_SUPER: readonly string[] = ["/admin/settings", "/admin/redis"];
 const PAGES_DASHBOARD = "/dashboard";
 const PAGES_CART = "/cart";
 const PAGES_MANAGER = "/manager";

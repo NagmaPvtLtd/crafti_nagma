@@ -11,6 +11,7 @@ import {
   buildTagSlug,
   normalizeTagName,
 } from "../../../../../../utils/Tags/tag.util";
+import { invalidateCollectionsCatalogueCache } from "../../../../../../utils/Product/productCache.util";
 
 interface TagRow extends RowDataPacket {
   id: string;
@@ -140,6 +141,8 @@ export async function PUT(
       /* audit must never break the response */
     }
 
+    await invalidateCollectionsCatalogueCache();
+
     return NextResponse.json({
       ok: true,
       message: "Tag renamed",
@@ -263,6 +266,8 @@ export async function DELETE(
     } catch {
       /* audit must never break the response */
     }
+
+    await invalidateCollectionsCatalogueCache();
 
     return NextResponse.json({
       ok: true,

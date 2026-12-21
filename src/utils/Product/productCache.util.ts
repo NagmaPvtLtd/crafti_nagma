@@ -64,6 +64,11 @@ export async function invalidateVariantReviewsCache(
       ),
     ),
   );
+  // Reviews feed the catalogue counts/averages and the landing spotlight.
+  if (ids.length > 0) {
+    await invalidateCollectionsCatalogueCacheInternal();
+    await invalidateLandingCacheInternal();
+  }
 }
 
 /**
@@ -94,4 +99,67 @@ export async function invalidateProductVariantsCache(
   }
 
   await invalidateVariantCache([...remainingIds, ...extraVariantIds]);
+  // A product-level change moves its catalogue card and landing strip entry.
+  await invalidateCollectionsCatalogueCacheInternal();
+  await invalidateLandingCacheInternal();
+}
+
+/**
+ * Invalidates a variant's cached public page plus the catalogue card and
+ * landing strip that show its photos.
+ *
+ * Used by the product-studio media and linked-images writes. Distinct from
+ * `invalidateVariantCache` because shopper-side wishlist toggles also refresh
+ * a variant page but never change the catalogue or landing page.
+ *
+ * @param variantIds - Variant id or ids whose photos changed
+ */
+export async function invalidateVariantMediaCache(
+  variantIds: string | string[],
+): Promise<void> {
+  await invalidateVariantCache(variantIds);
+  await invalidateCollectionsCatalogueCacheInternal();
+  await invalidateLandingCacheInternal();
+}
+
+/**
+ * Invalidates the cached landing-page payloads (slider strip, promo bar,
+ * completed-orders counter, spotlight reviews).
+ *
+ * Called from the writes that change any of them: product-studio edits,
+ * review submit/hide/delete, `global_values` edits and an order marked
+ * delivered. The keys are singletons, so this is one delete of four keys.
+ * Best-effort, like every invalidation here.
+ */
+export async function invalidateLandingCache(): Promise<void> {
+  await invalidateLandingCacheInternal();
+}
+
+async function invalidateLandingCacheInternal(): Promise<void> {
+  await deleteCachedJson(
+    [
+      RedisKeyService.landingSliderHeroProducts().redis_key,
+      RedisKeyService.landingPromoAnnouncementBar().redis_key,
+      RedisKeyService.landingTotalOrdersCompleted().redis_key,
+      RedisKeyService.landingReviewsHeroRandom().redis_key,
+    ],
+    LOG_LABEL,
+  );
+}
+
+/**
+ * Invalidates the cached raw rows behind `loadCollectionsCatalogue()`.
+ *
+ * Called from every write that changes a card, the category tree or the
+ * price bounds: product/variant/media/category/tag edits. Best-effort.
+ */
+export async function invalidateCollectionsCatalogueCache(): Promise<void> {
+  await invalidateCollectionsCatalogueCacheInternal();
+}
+
+async function invalidateCollectionsCatalogueCacheInternal(): Promise<void> {
+  await deleteCachedJson(
+    RedisKeyService.collectionsCatalogueRows().redis_key,
+    LOG_LABEL,
+  );
 }

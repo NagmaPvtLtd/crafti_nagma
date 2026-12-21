@@ -20,8 +20,10 @@ import { loadCollectionsCatalogue } from "../../../../utils/Product/collectionsC
  *              active variant prices lands inside the range. Each product `href` is the storefront
  *              path for the display variant — `/collections/<root>/<sub>/<product-slug>/<variant-sku>`
  *              — with missing category segments written as `all`; each root category carries a
- *              thumbnail from one of its products. Read-only: no writes, no transaction, no Redis
- *              cache.
+ *              thumbnail from one of its products. Read-only: no writes, no transaction. The raw
+ *              catalogue rows behind the loader are cached in Redis (24-hour TTL, deleted by
+ *              product/category/tag/media/review writes); scope, search and price filtering run
+ *              in memory per request.
  *
  * @param {NextRequest} req - The incoming HTTP request
  *
@@ -75,8 +77,7 @@ export async function GET(req: NextRequest) {
     const payload = await loadCollectionsCatalogue({
       category: searchParams.get("category") ?? undefined,
       subcategory: searchParams.get("subcategory") ?? undefined,
-      search:
-        searchParams.get("search") ?? searchParams.get("q") ?? undefined,
+      search: searchParams.get("search") ?? searchParams.get("q") ?? undefined,
       minPrice: Number(searchParams.get("minPrice") ?? ""),
       maxPrice: Number(searchParams.get("maxPrice") ?? ""),
     });
