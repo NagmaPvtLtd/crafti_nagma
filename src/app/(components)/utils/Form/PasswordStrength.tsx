@@ -64,10 +64,10 @@ export default function PasswordStrength({
 
   const labelClass =
     score <= 1
-      ? "text-rose-600"
+      ? "text-rose-600 dark:text-rose-400"
       : score === 2
-        ? "text-amber-600"
-        : "text-emerald-700";
+        ? "text-amber-600 dark:text-amber-400"
+        : "text-emerald-700 dark:text-emerald-300";
 
   return (
     <div className="mt-1.5" aria-live="polite">
@@ -78,12 +78,12 @@ export default function PasswordStrength({
             className={`h-1 flex-1 rounded-full transition-colors ${
               index < score
                 ? SEGMENT_COLORS[Math.max(0, score - 1)]
-                : "bg-stone-200"
+                : "bg-stone-200 dark:bg-stone-700"
             }`}
           />
         ))}
       </div>
-      <p className="mt-1 text-[11px] text-stone-500">
+      <p className="mt-1 text-[11px] text-stone-500 dark:text-stone-400">
         {t("strengthLabel")}:{" "}
         <span className={`font-medium ${labelClass}`}>
           {t(`strength.${label}`)}
@@ -119,7 +119,7 @@ function CheckpointColumn({
 
   return (
     <div>
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">
+      <p className="text-[10px] font-semibold uppercase tracking-wider text-stone-400 dark:text-stone-500">
         {title}
       </p>
       <ul className="mt-1 space-y-1">
@@ -127,13 +127,13 @@ function CheckpointColumn({
           <li
             key={item.id}
             className={`flex items-start gap-1.5 text-[11px] leading-snug transition-colors ${
-              item.met ? "text-stone-400 line-through" : "text-stone-600"
+              item.met ? "text-stone-400 dark:text-stone-500 line-through" : "text-stone-600 dark:text-stone-300"
             }`}
           >
             {item.met ? (
-              <CircleCheck size={12} className="mt-0.5 shrink-0 text-emerald-500" />
+              <CircleCheck size={12} className="mt-0.5 shrink-0 text-emerald-500 dark:text-emerald-400" />
             ) : (
-              <Circle size={12} className="mt-0.5 shrink-0 text-stone-300" />
+              <Circle size={12} className="mt-0.5 shrink-0 text-stone-300 dark:text-stone-500" />
             )}
             <span>
               {t(`checkpoints.${item.id}`, {

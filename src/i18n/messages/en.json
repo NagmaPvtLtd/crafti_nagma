@@ -159,7 +159,10 @@
     "language": "Language",
     "languageEn": "English",
     "languageHi": "हिंदी",
-    "languageSwitched": "Language changed to English"
+    "languageSwitched": "Language changed to English",
+    "theme": "Theme",
+    "lightMode": "Light",
+    "darkMode": "Dark"
   },
   "footer": {
     "tagline": "Handmade crochet & embroidery, crafted with love in India.",
@@ -1191,6 +1194,7 @@
         "paymentCaptured": "Payment captured",
         "paymentFailed": "Payment failed",
         "paymentRefunded": "Payment refunded",
+        "paymentDuplicateCaptured": "Duplicate payment captured",
         "cartConverted": "Cart converted",
         "fileUploaded": "File uploaded",
         "fileDeleted": "File deleted",

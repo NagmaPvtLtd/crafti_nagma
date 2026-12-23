@@ -122,7 +122,7 @@ export default function ManagerDashboardClient() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <SectionEyebrow>{t("eyebrow")}</SectionEyebrow>
-            <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
+            <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-3xl md:text-4xl">
               {t("title")}
             </h1>
           </div>
@@ -130,7 +130,7 @@ export default function ManagerDashboardClient() {
           <button
             onClick={() => void load()}
             disabled={loading}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-rose-200/70 bg-white/70 px-3 py-1.5 text-xs font-semibold text-rose-600 backdrop-blur-sm transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-white/70 dark:bg-stone-900/70 px-3 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 backdrop-blur-sm transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
@@ -158,12 +158,12 @@ export default function ManagerDashboardClient() {
             {/* 1. What needs you today */}
             <section>
               <SectionEyebrow>{t("needsYou")}</SectionEyebrow>
-              <h2 className="mt-1 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
+              <h2 className="mt-1 text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-2xl">
                 {t("fixFirst")}
               </h2>
 
               {attention.length === 0 ? (
-                <p className="mt-3 inline-flex items-center gap-2 rounded-2xl border border-emerald-200/70 bg-emerald-50/70 px-4 py-3 text-xs font-medium text-emerald-800">
+                <p className="mt-3 inline-flex items-center gap-2 rounded-2xl border border-emerald-200/70 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-500/10 px-4 py-3 text-xs font-medium text-emerald-800 dark:text-emerald-300">
                   <Boxes className="h-3.5 w-3.5" />
                   {t("allGood")}
                 </p>
@@ -173,31 +173,31 @@ export default function ManagerDashboardClient() {
                     <Link
                       key={item.key}
                       href={item.href}
-                      className="group flex items-start gap-3 rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-rose-200 hover:bg-white hover:shadow-lg hover:shadow-rose-100/60 sm:rounded-3xl"
+                      className="group flex items-start gap-3 rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 p-4 backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-white dark:hover:bg-stone-800 hover:shadow-lg hover:shadow-rose-100/60 dark:hover:shadow-black/40 sm:rounded-3xl"
                     >
                       <span
                         className={`mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
                           item.tone === "rose"
-                            ? "bg-rose-50 text-rose-600"
+                            ? "bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400"
                             : item.tone === "amber"
-                              ? "bg-amber-50 text-amber-600"
-                              : "bg-stone-100 text-stone-600"
+                              ? "bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                              : "bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300"
                         }`}
                       >
                         {item.icon}
                       </span>
                       <div className="min-w-0">
-                        <p className="text-lg leading-none font-semibold tabular-nums text-stone-900">
+                        <p className="text-lg leading-none font-semibold tabular-nums text-stone-900 dark:text-stone-100">
                           {item.value}
                         </p>
-                        <p className="mt-1 text-xs font-semibold text-stone-800">
+                        <p className="mt-1 text-xs font-semibold text-stone-800 dark:text-stone-100">
                           {item.label}
                         </p>
-                        <p className="mt-0.5 text-[11px] text-stone-500">
+                        <p className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
                           {item.hint}
                         </p>
                       </div>
-                      <ArrowRight className="ml-auto h-3.5 w-3.5 shrink-0 text-stone-300 transition-transform group-hover:translate-x-0.5 group-hover:text-rose-500" />
+                      <ArrowRight className="ml-auto h-3.5 w-3.5 shrink-0 text-stone-300 dark:text-stone-500 transition-transform group-hover:translate-x-0.5 group-hover:text-rose-500 dark:group-hover:text-rose-400" />
                     </Link>
                   ))}
                 </div>
@@ -207,35 +207,35 @@ export default function ManagerDashboardClient() {
             {/* 2. What is selling */}
             <section>
               <SectionEyebrow>{t("selling")}</SectionEyebrow>
-              <h2 className="mt-1 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
+              <h2 className="mt-1 text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-2xl">
                 {t("bestSeller")}
               </h2>
 
               {topProduct ? (
                 <Link
                   href={`${PRODUCTS_URL}/${topProduct.id}`}
-                  className="group mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-rose-200 hover:bg-white hover:shadow-lg hover:shadow-rose-100/60 sm:rounded-3xl sm:p-5"
+                  className="group mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 p-4 backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-white dark:hover:bg-stone-800 hover:shadow-lg hover:shadow-rose-100/60 dark:hover:shadow-black/40 sm:rounded-3xl sm:p-5"
                 >
                   <div className="flex min-w-0 items-center gap-3">
-                    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-rose-50 text-rose-600">
+                    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400">
                       <TrendingUp className="h-4 w-4" />
                     </span>
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold wrap-break-word text-stone-900">
+                      <p className="text-sm font-semibold wrap-break-word text-stone-900 dark:text-stone-100">
                         {topProduct.name}
                       </p>
-                      <p className="mt-0.5 text-[11px] text-stone-500">
+                      <p className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
                         {t("unitsSold", { count: topProduct.units })}
                       </p>
                     </div>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600">
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 dark:text-rose-400">
                     {t("open")}
                     <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
                   </span>
                 </Link>
               ) : (
-                <p className="mt-3 rounded-2xl border border-dashed border-stone-200 bg-white/70 px-4 py-3 text-xs text-stone-500">
+                <p className="mt-3 rounded-2xl border border-dashed border-stone-200 dark:border-stone-700 bg-white/70 dark:bg-stone-900/70 px-4 py-3 text-xs text-stone-500 dark:text-stone-400">
                   {t("noSales")}
                 </p>
               )}
@@ -244,7 +244,7 @@ export default function ManagerDashboardClient() {
             {/* 3. Where to start */}
             <section>
               <SectionEyebrow>{t("startHere")}</SectionEyebrow>
-              <h2 className="mt-1 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
+              <h2 className="mt-1 text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-2xl">
                 {t("pickCatalogue")}
               </h2>
 
@@ -290,16 +290,16 @@ function ActionCard({
   return (
     <Link
       href={href}
-      className="group flex items-center gap-3 rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-rose-200 hover:bg-white hover:shadow-lg hover:shadow-rose-100/60 sm:rounded-3xl"
+      className="group flex items-center gap-3 rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 p-4 backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-white dark:hover:bg-stone-800 hover:shadow-lg hover:shadow-rose-100/60 dark:hover:shadow-black/40 sm:rounded-3xl"
     >
-      <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-stone-200 bg-white text-stone-900">
+      <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100">
         {icon}
       </span>
       <div className="min-w-0">
-        <p className="text-xs font-semibold text-stone-900">{title}</p>
-        <p className="mt-0.5 text-[11px] text-stone-500">{hint}</p>
+        <p className="text-xs font-semibold text-stone-900 dark:text-stone-100">{title}</p>
+        <p className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">{hint}</p>
       </div>
-      <ArrowRight className="ml-auto h-3.5 w-3.5 shrink-0 text-stone-300 transition-transform group-hover:translate-x-0.5 group-hover:text-rose-500" />
+      <ArrowRight className="ml-auto h-3.5 w-3.5 shrink-0 text-stone-300 dark:text-stone-500 transition-transform group-hover:translate-x-0.5 group-hover:text-rose-500 dark:group-hover:text-rose-400" />
     </Link>
   );
 }

@@ -96,7 +96,7 @@ function ReviewFallback() {
   const t = useTranslations("home");
 
   return (
-    <p className="mx-auto max-w-md rounded-2xl border border-white/60 bg-white/85 px-6 py-8 text-center text-sm text-stone-600 backdrop-blur-sm sm:rounded-3xl">
+    <p className="mx-auto max-w-md rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 px-6 py-8 text-center text-sm text-stone-600 dark:text-stone-300 backdrop-blur-sm sm:rounded-3xl">
       {t("reviewsUnavailable")}
     </p>
   );
@@ -107,14 +107,14 @@ function ReviewInvite() {
   const t = useTranslations("home");
 
   return (
-    <div className="mx-auto max-w-md rounded-2xl border border-white/60 bg-white/85 px-6 py-8 text-center backdrop-blur-sm sm:rounded-3xl">
-      <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-rose-50">
+    <div className="mx-auto max-w-md rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 px-6 py-8 text-center backdrop-blur-sm sm:rounded-3xl">
+      <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-rose-50 dark:bg-rose-500/10">
         <Heart className="h-5 w-5 fill-rose-400 text-rose-400" />
       </span>
-      <p className="mt-3 text-sm font-semibold text-stone-900">
+      <p className="mt-3 text-sm font-semibold text-stone-900 dark:text-stone-100">
         {t("reviewsEmptyTitle")}
       </p>
-      <p className="mt-1 text-sm leading-relaxed text-stone-600">
+      <p className="mt-1 text-sm leading-relaxed text-stone-600 dark:text-stone-300">
         {t("reviewsEmptyBody")}
       </p>
     </div>
@@ -131,14 +131,14 @@ function SkeletonStrip() {
       {[0, 1, 2].map((key) => (
         <div
           key={key}
-          className="rounded-2xl border border-white/60 bg-white/85 p-5 backdrop-blur-sm sm:rounded-3xl"
+          className="rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 p-5 backdrop-blur-sm sm:rounded-3xl"
         >
-          <div className="h-3 w-24 animate-pulse rounded-full bg-rose-100" />
-          <div className="mt-3 h-3 w-full animate-pulse rounded-full bg-stone-100" />
-          <div className="mt-2 h-3 w-4/5 animate-pulse rounded-full bg-stone-100" />
+          <div className="h-3 w-24 animate-pulse rounded-full bg-rose-100 dark:bg-rose-500/15" />
+          <div className="mt-3 h-3 w-full animate-pulse rounded-full bg-stone-100 dark:bg-stone-800" />
+          <div className="mt-2 h-3 w-4/5 animate-pulse rounded-full bg-stone-100 dark:bg-stone-800" />
           <div className="mt-8 flex items-center gap-3">
-            <div className="h-9 w-9 animate-pulse rounded-full bg-rose-100" />
-            <div className="h-3 w-24 animate-pulse rounded-full bg-stone-100" />
+            <div className="h-9 w-9 animate-pulse rounded-full bg-rose-100 dark:bg-rose-500/15" />
+            <div className="h-3 w-24 animate-pulse rounded-full bg-stone-100 dark:bg-stone-800" />
           </div>
         </div>
       ))}
@@ -170,7 +170,7 @@ function ReviewStrip({
             type="button"
             onClick={() => emblaApi?.scrollPrev()}
             aria-label={t("previousReviews")}
-            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-rose-200/70 bg-white text-stone-600 transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
@@ -178,7 +178,7 @@ function ReviewStrip({
             type="button"
             onClick={() => emblaApi?.scrollNext()}
             aria-label={t("nextReviews")}
-            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-rose-200/70 bg-white text-stone-600 transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
@@ -203,11 +203,11 @@ function ReviewStrip({
             off at the viewport, which reads as a soft scroll hint. */}
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-y-0 left-0 w-10 bg-linear-to-r from-white via-white/60 to-transparent sm:w-14"
+          className="pointer-events-none absolute inset-y-0 left-0 w-10 bg-linear-to-r from-white dark:from-stone-900 via-white/60 dark:via-stone-900/60 to-transparent sm:w-14"
         />
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-linear-to-l from-white via-white/60 to-transparent sm:w-14"
+          className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-linear-to-l from-white dark:from-stone-900 via-white/60 dark:via-stone-900/60 to-transparent sm:w-14"
         />
       </div>
     </div>
@@ -225,12 +225,12 @@ function ReviewCard({
     <button
       type="button"
       onClick={() => onOpen(review)}
-      className="flex h-full w-full cursor-pointer flex-col rounded-2xl border border-white/60 bg-white/85 p-5 text-left backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-rose-200 hover:bg-white hover:shadow-lg hover:shadow-rose-100/60 sm:rounded-3xl"
+      className="flex h-full w-full cursor-pointer flex-col rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 p-5 text-left backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-white dark:hover:bg-stone-800 hover:shadow-lg hover:shadow-rose-100/60 dark:hover:shadow-black/40 sm:rounded-3xl"
     >
       <Stars value={review.rating} size={14} />
 
       {review.title && (
-        <p className="mt-3 line-clamp-2 wrap-break-word text-sm font-semibold leading-snug text-stone-900">
+        <p className="mt-3 line-clamp-2 wrap-break-word text-sm font-semibold leading-snug text-stone-900 dark:text-stone-100">
           {review.title}
         </p>
       )}
@@ -241,7 +241,7 @@ function ReviewCard({
         <p
           className={`${
             review.title ? "mt-1.5" : "mt-3"
-          } line-clamp-3 wrap-break-word whitespace-pre-line text-sm leading-relaxed text-stone-600`}
+          } line-clamp-3 wrap-break-word whitespace-pre-line text-sm leading-relaxed text-stone-600 dark:text-stone-300`}
         >
           {review.comment}
         </p>
@@ -253,7 +253,7 @@ function ReviewCard({
           image={review.reviewerImage}
           size={36}
         />
-        <p className="min-w-0 truncate text-sm font-semibold text-stone-900">
+        <p className="min-w-0 truncate text-sm font-semibold text-stone-900 dark:text-stone-100">
           {review.reviewerName}
         </p>
       </div>
@@ -305,7 +305,7 @@ function ReviewOverlay({
       role="dialog"
       aria-modal="true"
       aria-label={review.reviewerName}
-      className="fixed inset-0 z-80 overflow-y-auto bg-white"
+      className="fixed inset-0 z-80 overflow-y-auto bg-white dark:bg-stone-900"
     >
       <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-5 py-6 sm:px-8 sm:py-10">
         <header className="flex items-center justify-end gap-2">
@@ -324,7 +324,7 @@ function ReviewOverlay({
             type="button"
             onClick={onClose}
             aria-label={t("close")}
-            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-stone-200 bg-white text-stone-500 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-500 dark:text-stone-400 transition-colors hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
           >
             <X className="h-4 w-4" />
           </button>
@@ -339,10 +339,10 @@ function ReviewOverlay({
             />
 
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-stone-900 sm:text-base">
+              <p className="truncate text-sm font-semibold text-stone-900 dark:text-stone-100 sm:text-base">
                 {review.reviewerName}
               </p>
-              <p className="text-[11px] text-stone-400">
+              <p className="text-[11px] text-stone-400 dark:text-stone-500">
                 {formatDateTime(review.createdAt, { format: "date-long" })}
               </p>
             </div>
@@ -353,18 +353,18 @@ function ReviewOverlay({
           </div>
 
           {review.title && (
-            <h2 className="mt-6 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
+            <h2 className="mt-6 text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-2xl">
               {review.title}
             </h2>
           )}
 
           {review.comment && (
-            <p className="mt-3 wrap-break-word whitespace-pre-line text-sm leading-relaxed text-stone-600 sm:text-base">
+            <p className="mt-3 wrap-break-word whitespace-pre-line text-sm leading-relaxed text-stone-600 dark:text-stone-300 sm:text-base">
               {review.comment}
             </p>
           )}
 
-          {line && <p className="mt-8 text-xs text-stone-500">{line}</p>}
+          {line && <p className="mt-8 text-xs text-stone-500 dark:text-stone-400">{line}</p>}
         </div>
       </div>
     </div>,

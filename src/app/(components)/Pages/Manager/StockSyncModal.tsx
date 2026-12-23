@@ -76,7 +76,7 @@ export default function StockSyncModal({
     <button
       type="button"
       onClick={onClose}
-      className="cursor-pointer rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-stone-600 transition-colors hover:border-stone-300 hover:bg-stone-50"
+      className="cursor-pointer rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3.5 py-1.5 text-xs font-semibold text-stone-600 dark:text-stone-300 transition-colors hover:border-stone-300 dark:hover:border-stone-600 hover:bg-stone-50 dark:hover:bg-stone-800/60"
     >
       {t("stockSyncCancel")}
     </button>
@@ -89,7 +89,7 @@ export default function StockSyncModal({
             onStop();
             onClose();
           }}
-          className="mr-auto cursor-pointer rounded-full border border-rose-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50"
+          className="mr-auto cursor-pointer rounded-full border border-rose-200 dark:border-rose-500/30 bg-white dark:bg-stone-900 px-3.5 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10"
         >
           {t("stockSyncStop")}
         </button>
@@ -97,7 +97,7 @@ export default function StockSyncModal({
       <button
         type="button"
         onClick={onClose}
-        className="cursor-pointer rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-stone-600 transition-colors hover:border-stone-300 hover:bg-stone-50"
+        className="cursor-pointer rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3.5 py-1.5 text-xs font-semibold text-stone-600 dark:text-stone-300 transition-colors hover:border-stone-300 dark:hover:border-stone-600 hover:bg-stone-50 dark:hover:bg-stone-800/60"
       >
         {t("stockSyncCancel")}
       </button>
@@ -124,17 +124,17 @@ export default function StockSyncModal({
       footer={footer}
     >
       {usedAsSource ? (
-        <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-relaxed text-amber-800">
+        <div className="flex items-start gap-2 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3 py-2.5 text-xs leading-relaxed text-amber-800 dark:text-amber-300">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{t("stockSyncUsedAsSource")}</span>
         </div>
       ) : variants.length === 0 ? (
-        <p className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-3 text-xs text-stone-500">
+        <p className="rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 px-3 py-3 text-xs text-stone-500 dark:text-stone-400">
           {t("stockSyncEmpty")}
         </p>
       ) : (
         <div className="space-y-3">
-          <p className="text-[11px] leading-relaxed text-stone-500">
+          <p className="text-[11px] leading-relaxed text-stone-500 dark:text-stone-400">
             {t("stockSyncBody", { stock: ownStock })}
           </p>
 
@@ -152,10 +152,10 @@ export default function StockSyncModal({
                   key={variant.id}
                   className={`flex cursor-pointer items-start gap-2.5 rounded-xl border px-3 py-2 transition-colors ${
                     variant.stockSynced
-                      ? "cursor-not-allowed border-stone-100 bg-stone-50"
+                      ? "cursor-not-allowed border-stone-100 dark:border-stone-800 bg-stone-50 dark:bg-stone-800/60"
                       : checked
-                        ? "border-rose-200 bg-rose-50/60"
-                        : "border-stone-200 bg-white hover:border-rose-100"
+                        ? "border-rose-200 dark:border-rose-500/30 bg-rose-50/60 dark:bg-rose-500/10"
+                        : "border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 hover:border-rose-100 dark:hover:border-rose-500/20"
                   }`}
                 >
                   <input
@@ -167,34 +167,34 @@ export default function StockSyncModal({
                   />
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-center gap-1">
-                      <span className="text-xs font-semibold wrap-break-word text-stone-900">
+                      <span className="text-xs font-semibold wrap-break-word text-stone-900 dark:text-stone-100">
                         {labelOf(variant)}
                       </span>
                       {variant.stockSynced && (
-                        <span className="rounded-full border border-stone-200 bg-white px-1.5 py-0.5 text-[9px] font-semibold text-stone-500">
+                        <span className="rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-1.5 py-0.5 text-[9px] font-semibold text-stone-500 dark:text-stone-400">
                           {t("stockSyncAlreadySynced")}
                         </span>
                       )}
                       {variant.status === "inactive" && (
-                        <span className="rounded-full border border-amber-200/70 bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700">
+                        <span className="rounded-full border border-amber-200/70 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700 dark:text-amber-300">
                           {t("stockSyncInactive")}
                         </span>
                       )}
                       {variant.hideStock && (
-                        <span className="rounded-full border border-amber-200/70 bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700">
+                        <span className="rounded-full border border-amber-200/70 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700 dark:text-amber-300">
                           {t("stockSyncHidden")}
                         </span>
                       )}
                     </span>
-                    <span className="mt-0.5 block font-mono text-[10px] break-all text-stone-400">
+                    <span className="mt-0.5 block font-mono text-[10px] break-all text-stone-400 dark:text-stone-500">
                       {variant.sku}
                     </span>
                   </span>
                   <span className="shrink-0 text-right">
-                    <span className="block text-xs font-semibold tabular-nums text-stone-900">
+                    <span className="block text-xs font-semibold tabular-nums text-stone-900 dark:text-stone-100">
                       {units}
                     </span>
-                    <span className="block text-[9px] text-stone-400">
+                    <span className="block text-[9px] text-stone-400 dark:text-stone-500">
                       {t("stockSyncUnits")}
                     </span>
                   </span>
@@ -203,12 +203,12 @@ export default function StockSyncModal({
             })}
           </div>
 
-          <div className="flex items-center justify-between rounded-xl border border-emerald-200/70 bg-emerald-50 px-3 py-2">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
+          <div className="flex items-center justify-between rounded-xl border border-emerald-200/70 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 px-3 py-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
               <Link2 className="h-3.5 w-3.5" />
               {t("stockSyncSelected", { count: selected.length })}
             </span>
-            <span className="text-sm font-semibold tabular-nums text-emerald-700">
+            <span className="text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
               {t("stockSyncTotal", { total })}
             </span>
           </div>

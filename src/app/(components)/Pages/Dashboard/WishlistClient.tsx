@@ -223,14 +223,14 @@ export default function WishlistClient() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <SectionEyebrow>{t("eyebrow")}</SectionEyebrow>
-            <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
+            <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-3xl md:text-4xl">
               {t("title")}
             </h1>
           </div>
 
           <Link
             href="/collections"
-            className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-rose-200/70 bg-white/70 px-3.5 py-2 text-xs font-semibold text-rose-600 backdrop-blur-sm transition-colors hover:border-rose-300 hover:bg-rose-50"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-white/70 dark:bg-stone-900/70 px-3.5 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 backdrop-blur-sm transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10"
           >
             <ShoppingBag className="h-3.5 w-3.5" />
             {t("browse")}
@@ -242,13 +242,13 @@ export default function WishlistClient() {
         {loading ? (
           <CustomLoader fullScreen={false} label={t("loading")} />
         ) : error ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-rose-200/70 bg-white/85 px-6 py-12 text-center backdrop-blur-sm sm:rounded-3xl">
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-rose-200/70 dark:border-rose-500/30 bg-white/85 dark:bg-stone-900/85 px-6 py-12 text-center backdrop-blur-sm sm:rounded-3xl">
             <AlertCircle className="h-6 w-6 text-rose-400" aria-hidden />
-            <p className="mt-3 text-sm text-stone-600">{error}</p>
+            <p className="mt-3 text-sm text-stone-600 dark:text-stone-300">{error}</p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-rose-200/70 bg-white px-4 py-2 text-xs font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50"
+              className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-white dark:bg-stone-900 px-4 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10"
             >
               {t("tryAgain")}
             </button>
@@ -258,14 +258,14 @@ export default function WishlistClient() {
             {/* Unavailable rows live here, not in the grid: they keep their
                 name so the shopper knows exactly what to let go of. */}
             {unavailable.length > 0 && (
-              <div className="rounded-2xl border border-amber-200/70 bg-amber-50/70 px-4 py-3">
+              <div className="rounded-2xl border border-amber-200/70 dark:border-amber-500/30 bg-amber-50/70 dark:bg-amber-500/10 px-4 py-3">
                 <button
                   type="button"
                   onClick={() => setNoticeOpen((open) => !open)}
                   aria-expanded={noticeOpen}
                   className="flex w-full cursor-pointer items-center justify-between gap-3 text-left"
                 >
-                  <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-amber-800">
+                  <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-amber-800 dark:text-amber-300">
                     <AlertCircle className="h-4 w-4 shrink-0" aria-hidden />
                     <span className="truncate">
                       {t("unavailableBanner")}
@@ -273,28 +273,28 @@ export default function WishlistClient() {
                   </span>
                   <ChevronDown
                     aria-hidden
-                    className={`h-4 w-4 shrink-0 text-amber-700 transition-transform ${
+                    className={`h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300 transition-transform ${
                       noticeOpen ? "rotate-180" : ""
                     }`}
                   />
                 </button>
 
                 {noticeOpen && (
-                  <ul className="mt-2.5 space-y-1.5 border-t border-amber-200/70 pt-2.5">
+                  <ul className="mt-2.5 space-y-1.5 border-t border-amber-200/70 dark:border-amber-500/30 pt-2.5">
                     {unavailable.map((item) => (
                       <li
                         key={item.variantId}
                         className="flex items-center justify-between gap-3 text-xs"
                       >
                         <span className="min-w-0 truncate">
-                          <span className="font-medium text-stone-800">
+                          <span className="font-medium text-stone-800 dark:text-stone-100">
                             {item.productName}
                           </span>
-                          <span className="text-stone-500">
+                          <span className="text-stone-500 dark:text-stone-400">
                             {" · "}
                             {variantLabel(item)}
                           </span>
-                          <span className="text-stone-400">
+                          <span className="text-stone-400 dark:text-stone-500">
                             {" — "}
                             {item.unavailableReason}
                           </span>
@@ -305,7 +305,7 @@ export default function WishlistClient() {
                           disabled={busyId !== null}
                           aria-label={`${t("removeAria")} — ${item.productName}`}
                           title={t("removeTitle")}
-                          className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-amber-700 transition-colors hover:bg-amber-100 disabled:cursor-wait disabled:opacity-50"
+                          className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-amber-700 dark:text-amber-300 transition-colors hover:bg-amber-100 dark:hover:bg-amber-500/15 disabled:cursor-wait disabled:opacity-50"
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>
@@ -333,7 +333,7 @@ export default function WishlistClient() {
               </div>
             )}
 
-            <div className="flex items-start gap-2.5 rounded-2xl border border-white/60 bg-white/85 px-4 py-3 text-xs leading-relaxed text-stone-500 backdrop-blur-sm sm:rounded-3xl">
+            <div className="flex items-start gap-2.5 rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 px-4 py-3 text-xs leading-relaxed text-stone-500 dark:text-stone-400 backdrop-blur-sm sm:rounded-3xl">
               <Heart className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
               <p>
                 {t("note")}
@@ -369,7 +369,7 @@ function WishlistCard({
   const label = variantLabel(item);
 
   return (
-    <article className="group relative flex h-full flex-col overflow-hidden rounded-(--card-radius) border border-rose-100 bg-white transition-all [--card-radius:1rem] hover:-translate-y-0.5 hover:border-rose-200 hover:shadow-lg hover:shadow-rose-100/60 sm:[--card-radius:1.5rem]">
+    <article className="group relative flex h-full flex-col overflow-hidden rounded-(--card-radius) border border-rose-100 dark:border-rose-500/20 bg-white dark:bg-stone-900 transition-all [--card-radius:1rem] hover:-translate-y-0.5 hover:border-rose-200 dark:hover:border-rose-500/30 hover:shadow-lg hover:shadow-rose-100/60 dark:hover:shadow-black/40 sm:[--card-radius:1.5rem]">
       {/* Card-wide link sits under the buttons. */}
       <Link
         href={item.href}
@@ -377,7 +377,7 @@ function WishlistCard({
         className="absolute inset-0 z-10"
       />
 
-      <div className="relative overflow-hidden bg-linear-to-br from-rose-50 via-white to-amber-50">
+      <div className="relative overflow-hidden bg-linear-to-br from-rose-50 dark:from-rose-500/10 via-white dark:via-stone-950 to-amber-50 dark:to-amber-500/10">
         <div className="relative aspect-square w-full">
           {item.imageUrl ? (
             <Image
@@ -396,7 +396,7 @@ function WishlistCard({
         </div>
 
         {discount > 0 && (
-          <span className="absolute top-3 left-3 z-20 rounded-md bg-white/95 px-2 py-1 text-[9px] leading-none font-bold tracking-[0.14em] text-rose-600 uppercase shadow-sm ring-1 ring-rose-100">
+          <span className="absolute top-3 left-3 z-20 rounded-md bg-white/95 dark:bg-stone-900/95 px-2 py-1 text-[9px] leading-none font-bold tracking-[0.14em] text-rose-600 dark:text-rose-400 uppercase shadow-sm ring-1 ring-rose-100 dark:ring-rose-500/20">
             {t("off", { discount })}
           </span>
         )}
@@ -407,7 +407,7 @@ function WishlistCard({
           disabled={busy || locked}
           aria-label={`${t("removeAria")} — ${item.productName}`}
           title={t("removeTitle")}
-          className="absolute top-2.5 right-2.5 z-20 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/90 text-rose-500 shadow-sm ring-1 ring-stone-200/70 transition-colors hover:bg-rose-500 hover:text-white hover:ring-rose-200 disabled:cursor-wait disabled:opacity-60"
+          className="absolute top-2.5 right-2.5 z-20 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/90 dark:bg-stone-900/90 text-rose-500 dark:text-rose-400 shadow-sm ring-1 ring-stone-200/70 dark:ring-stone-700/70 transition-colors hover:bg-rose-500 hover:text-white hover:ring-rose-200 dark:hover:ring-rose-500/30 disabled:cursor-wait disabled:opacity-60"
         >
           {busy ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -422,11 +422,11 @@ function WishlistCard({
           {label}
         </p>
 
-        <h3 className="mt-1 line-clamp-2 text-base leading-snug font-semibold tracking-tight text-stone-900 sm:text-lg">
+        <h3 className="mt-1 line-clamp-2 text-base leading-snug font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-lg">
           {item.productName}
         </h3>
 
-        <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-stone-500 sm:text-xs">
+        <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-stone-500 dark:text-stone-400 sm:text-xs">
           {item.variantName?.trim() && item.variantName.trim() !== label
             ? item.variantName
             : t("savedAt", {
@@ -437,7 +437,7 @@ function WishlistCard({
         {/* The stamp is "last moved", so a second move for the same piece keeps
             its own date instead of hiding behind the save date. */}
         {item.movedToCartAt && (
-          <p className="mt-1 text-[10px] leading-relaxed text-emerald-600">
+          <p className="mt-1 text-[10px] leading-relaxed text-emerald-600 dark:text-emerald-400">
             {t("movedLast", {
               time: formatDateTime(item.movedToCartAt, { format: "relative" }),
             })}
@@ -445,11 +445,11 @@ function WishlistCard({
         )}
 
         <div className="mt-3 flex items-baseline gap-2">
-          <span className="text-base font-semibold tabular-nums text-stone-900">
+          <span className="text-base font-semibold tabular-nums text-stone-900 dark:text-stone-100">
             {formatCurrency(item.price)}
           </span>
           {item.compareAtPrice !== null && item.compareAtPrice > item.price && (
-            <span className="text-xs text-stone-400 line-through tabular-nums">
+            <span className="text-xs text-stone-400 dark:text-stone-500 line-through tabular-nums">
               {formatCurrency(item.compareAtPrice)}
             </span>
           )}
@@ -460,7 +460,7 @@ function WishlistCard({
         {item.inCartQuantity > 0 ? (
           <Link
             href="/cart"
-            className="relative z-20 mt-4 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-emerald-200/70 bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-700 transition-colors hover:border-emerald-300 hover:bg-emerald-100"
+            className="relative z-20 mt-4 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-emerald-200/70 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 px-3 py-2 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 transition-colors hover:border-emerald-300 dark:hover:border-emerald-500/40 hover:bg-emerald-100 dark:hover:bg-emerald-500/15"
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
             {item.inCartQuantity === 1
@@ -494,15 +494,15 @@ function WishlistCard({
 function EmptyState({ hasItems }: { hasItems: boolean }) {
   const t = useTranslations("dashboard.wishlist");
   return (
-    <div className="flex flex-col items-center justify-center rounded-2xl border border-white/60 bg-white/85 px-6 py-12 text-center backdrop-blur-sm sm:rounded-3xl sm:py-16">
-      <span className="flex h-14 w-14 items-center justify-center rounded-full border border-rose-200/70 bg-rose-50 text-rose-400">
+    <div className="flex flex-col items-center justify-center rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 px-6 py-12 text-center backdrop-blur-sm sm:rounded-3xl sm:py-16">
+      <span className="flex h-14 w-14 items-center justify-center rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-400">
         <Heart aria-hidden className="h-6 w-6" strokeWidth={1.5} />
       </span>
 
-      <h3 className="mt-4 text-base font-semibold text-stone-900">
+      <h3 className="mt-4 text-base font-semibold text-stone-900 dark:text-stone-100">
         {hasItems ? t("emptyUnavailable") : t("emptyTitle")}
       </h3>
-      <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-stone-600">
+      <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-stone-600 dark:text-stone-300">
         {hasItems ? t("emptyUnavailableBody") : t("emptyBody")}
       </p>
 

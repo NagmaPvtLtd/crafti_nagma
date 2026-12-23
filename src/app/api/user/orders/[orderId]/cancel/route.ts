@@ -19,12 +19,15 @@ import {
   CANCEL_REQUEST_ORDER_STATUSES,
 } from "../../../../../../utils/Order/orderStatus.util";
 import { getCurrentDateTime } from "../../../../../../utils/ValueFetcher/getDateTime.util";
+import { paymentLockRetryMinutes } from "../../../../../../utils/Payment/paymentLock.util";
+import { voidActivePayments } from "../../../../../../utils/Payment/paymentState.util";
 
 interface OwnOrderRow extends RowDataPacket {
   id: string;
   order_number: string;
   order_status: OrderStatus;
   payment_status: PaymentStatus;
+  payment_lock_until?: string | null;
 }
 
 interface OpenRequestRow extends RowDataPacket {
@@ -97,7 +100,11 @@ function orderConflict(
  *              and `updated_at`, its payment lock is cleared, active
  *              `created`/`authorized` payment rows become `failed`, any open
  *              cancellation request is closed as `approved`, and an
- *              `ORDER_CANCELLED` audit entry is written. Once the studio
+ *              `ORDER_CANCELLED` audit entry is written. A live payment lock
+ *              (`orders.payment_lock_until` in the future) refuses a direct
+ *              cancel with 409 `PAYMENT_IN_PROGRESS` and `retryAfterMinutes`,
+ *              so a checkout still open is never closed under the shopper.
+ *              Once the studio
  *              accepts the order (`accepted`, `crafting_in_progress`,
  *              `slight_delay`, `almost_done`, `shipped`), the shopper can no
  *              longer cancel directly: a `cancel` action answers 409
@@ -134,6 +141,9 @@ function orderConflict(
  * @throws {409} `ORDER_NOT_PENDING` - Direct cancel was attempted, but the
  *               order is accepted or further along; the response carries
  *               `orderStatus` and `paymentStatus`
+ * @throws {409} `PAYMENT_IN_PROGRESS` - Direct cancel while the payment lock is
+ *               in the future; body carries `retryAfterMinutes`, `orderStatus`
+ *               and `paymentStatus`
  * @throws {409} `ORDER_NOT_REQUESTABLE` - The order is delivered, cancelled,
  *               rejected, paid while still pending, or already has an approved
  *               request
@@ -152,24 +162,30 @@ function orderConflict(
  *      answer 404 when missing
  *   4. Refuse a delivered, cancelled, or rejected order with
  *      `ORDER_NOT_REQUESTABLE` and the live statuses
- *   5. For a pending unpaid order, open a transaction and update `orders` to
- *      `cancelled` with `cancelled_at`, clear the payment lock and set
- *      `updated_at`. The update repeats `order_status = 'pending'` and
- *      `payment_status <> 'paid'` so an order that moved on is never cancelled
- *   6. When the guarded update affects no row, roll back, re-read the order and
- *      answer `ORDER_NOT_PENDING` (studio has it) or `ORDER_NOT_CANCELLABLE`
- *   7. In the same transaction, fail active `payments` rows
- *      (`created`/`authorized`) and close open `order_cancel_requests` rows as
- *      `approved`
- *   8. Commit, release the connection, and write the `ORDER_CANCELLED` audit
+ *   5. For a pending unpaid order, open a transaction, lock the order row with
+ *      `FOR UPDATE` (including `payment_lock_until`) and re-check status and
+ *      payment status inside the lock
+ *   6. Refuse with 409 `PAYMENT_IN_PROGRESS` (`retryAfterMinutes`) while the
+ *      payment lock is in the future, or with `ORDER_NOT_PENDING` /
+ *      `ORDER_NOT_REQUESTABLE` when the order moved on
+ *   7. Update `orders` to `cancelled` with `cancelled_at`, clear the payment
+ *      lock and set `updated_at`. The update repeats `order_status = 'pending'`
+ *      and `payment_status <> 'paid'`; when it affects no row, roll back,
+ *      re-read the order and answer `ORDER_NOT_PENDING` (studio has it) or
+ *      `ORDER_NOT_CANCELLABLE`
+ *   8. In the same transaction, mark active `payments` rows
+ *      (`created`/`authorized`) `failed` with reason "Order cancelled by
+ *      shopper" (`voidActivePayments`) and close open `order_cancel_requests`
+ *      rows as `approved`
+ *   9. Commit, release the connection, and write the `ORDER_CANCELLED` audit
  *      row in a try/catch
- *   9. For a started order, allow only a request: a direct-cancel attempt is
- *      refused with `ORDER_NOT_PENDING` and the status message
- *   10. Reject with `REQUEST_ALREADY_OPEN`, `REQUEST_ALREADY_REJECTED` or
+ *   10. For a started order, allow only a request: a direct-cancel attempt is
+ *       refused with `ORDER_NOT_PENDING` and the status message
+ *   11. Reject with `REQUEST_ALREADY_OPEN`, `REQUEST_ALREADY_REJECTED` or
  *       `ORDER_NOT_REQUESTABLE` when the order already has such a request
- *   11. Insert one `order_cancel_requests` row as `pending`, write the
+ *   12. Insert one `order_cancel_requests` row as `pending`, write the
  *       `ORDER_CANCEL_REQUESTED` audit row and return 201
- *   12. Roll back on error, release the connection in `finally`, and answer 500
+ *   13. Roll back on error, release the connection in `finally`, and answer 500
  *       when a database write fails
  */
 export async function POST(
@@ -271,10 +287,81 @@ export async function POST(
 
       const conn = await pool.getConnection();
       let cancelledAt = getCurrentDateTime();
+      let voidedPayments = 0;
 
       try {
         await conn.beginTransaction();
         cancelledAt = getCurrentDateTime();
+
+        /* Lock the order row first and decide against the locked row, so a
+           pay or status change cannot slip in between the check and the
+           update (same lock order as pay and cancel-payment). */
+        const [lockedRows] = await conn.query<OwnOrderRow[]>(
+          `SELECT id, order_number, order_status, payment_status,
+                  DATE_FORMAT(payment_lock_until, '%Y-%m-%d %H:%i:%s') AS payment_lock_until
+             FROM orders
+            WHERE id = ? AND user_id = ?
+            LIMIT 1
+            FOR UPDATE`,
+          [order.id, userId],
+        );
+        const locked = lockedRows[0];
+
+        if (!locked) {
+          await conn.rollback();
+          return apiError(404, "NOT_FOUND", "Order not found");
+        }
+
+        if (
+          !(ACTIVE_ORDER_STATUSES as readonly OrderStatus[]).includes(
+            locked.order_status,
+          )
+        ) {
+          await conn.rollback();
+          return orderConflict(
+            "ORDER_NOT_REQUESTABLE",
+            "This order can no longer be cancelled",
+            locked,
+          );
+        }
+
+        if (locked.order_status !== "pending") {
+          await conn.rollback();
+          return orderConflict(
+            "ORDER_NOT_PENDING",
+            directCancelRefusedMessage(locked.order_status),
+            locked,
+          );
+        }
+
+        if (locked.payment_status === "paid") {
+          await conn.rollback();
+          return orderConflict(
+            "ORDER_NOT_REQUESTABLE",
+            "This order can no longer be cancelled",
+            locked,
+          );
+        }
+
+        /* A live checkout blocks direct cancel until its lock expires, so the
+           order is never closed under a payment that may still complete. */
+        const retryAfterMinutes = paymentLockRetryMinutes(
+          locked.payment_lock_until ?? null,
+          cancelledAt,
+        );
+        if (retryAfterMinutes !== null) {
+          await conn.rollback();
+          return noStore(
+            {
+              error: `A payment is in progress for this order. Please try to cancel after ${retryAfterMinutes} minute(s).`,
+              code: "PAYMENT_IN_PROGRESS",
+              retryAfterMinutes,
+              orderStatus: locked.order_status,
+              paymentStatus: locked.payment_status,
+            },
+            { status: 409 },
+          );
+        }
 
         const [result] = await conn.query(
           `UPDATE orders
@@ -340,15 +427,11 @@ export async function POST(
           );
         }
 
-        await conn.query(
-          `UPDATE payments
-              SET status = 'failed',
-                  failure_reason = 'Order cancelled by shopper',
-                  updated_at = ?
-            WHERE order_id = ?
-              AND gateway = 'razorpay'
-              AND status IN ('created', 'authorized')`,
-          [cancelledAt, order.id],
+        voidedPayments = await voidActivePayments(
+          conn,
+          order.id,
+          "Order cancelled by shopper",
+          cancelledAt,
         );
 
         /* Close any open cancellation request too, so a closed order never shows
@@ -384,6 +467,7 @@ export async function POST(
             to: "cancelled",
             orderNumber: order.order_number,
             paymentStatus: order.payment_status,
+            voidedPayments,
           },
         });
       } catch {

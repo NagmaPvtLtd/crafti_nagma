@@ -119,6 +119,18 @@ above is disabled in the picker with the matching hint and the API refuses it
 too. A shopper-cancelled card has no **Change** button at all, and opening a
 picker for a cancelled order disables every row.
 
+Two payment guards apply on top of the status rules. A move to `rejected` is
+refused with 409 `PAYMENT_IN_PROGRESS` (`retryAfterMinutes` in the body, and a
+message saying to try again after that many minutes) while
+`orders.payment_lock_until` is in the future, so a live checkout is not closed
+under the shopper. A move to `rejected` or `pending` clears
+`orders.payment_lock_until` and marks every active (`created`/`authorized`)
+Razorpay payment row `failed` in the same transaction (`voidActivePayments`);
+captured and refunded rows are never touched, so a paid order waiting for its
+refund keeps its captured payment. The transaction locks the order row with
+`FOR UPDATE`, and the `ORDER_STATUS_CHANGED` audit metadata carries the
+`voidedPayments` count.
+
 A successful status change also writes an in-app notification for the order's
 shopper (`order_status_changed`, link `/dashboard/orders`), in a `try/catch` so
 a notification failure never fails the status change. See
@@ -198,7 +210,11 @@ The live order status decides who can cancel, and
 database on every call. Only a `pending` unpaid order can be cancelled directly:
 the card shows **Cancel order**, which sends `action: "cancel"`; the order
 becomes `cancelled`, its payment lock is cleared, active payment rows become
-`failed`, and open requests become `approved`.
+`failed` (reason "Order cancelled by shopper"), and open requests become
+`approved`. The route locks the order row with `FOR UPDATE` and refuses with
+409 `PAYMENT_IN_PROGRESS` (`retryAfterMinutes` in the body, message saying to
+try to cancel after that many minutes) while `orders.payment_lock_until` is in
+the future.
 
 Once the studio accepts the order (`accepted`, `crafting_in_progress`,
 `slight_delay`, `almost_done`, `shipped`), that page stops showing **Cancel
@@ -232,7 +248,13 @@ open the shared `ConfirmDialog` first and then send
   `cancelled_at` and `updated_at`. With refund, `orders.order_refunded` becomes
   `TRUE` and the order leaves the manager orders list for the cancellation
   refund page. Without refund, the card shows `rejected` at once and stays in
-  the list.
+  the list. Approval is refused with 409 `PAYMENT_IN_PROGRESS`
+  (`retryAfterMinutes`) while `orders.payment_lock_until` is in the future.
+  Approval clears the payment lock and marks active `created`/`authorized`
+  payment rows `failed` with reason "Order cancellation approved" in the same
+  transaction; captured rows of a paid order stay captured. The order row and
+the pending request are read with `FOR UPDATE`, and the request update needs
+one changed row that is still `pending`, so two decisions cannot both land.
 - **Reject** closes only the request. The order keeps its status, the reason stays
   on the row, and the shopper sees a "studio declined" note instead of the button,
   so the same order cannot be asked about again.

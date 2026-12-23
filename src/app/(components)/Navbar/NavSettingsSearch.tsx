@@ -87,7 +87,7 @@ export default function NavSettingsSearch({
       <div className="relative">
         <Search
           size={13}
-          className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-stone-400"
+          className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-stone-400 dark:text-stone-500"
         />
         <input
           type="search"
@@ -95,7 +95,7 @@ export default function NavSettingsSearch({
           onChange={(event) => onQueryChange(event.target.value)}
           placeholder={menu("settingsSearchPlaceholder")}
           aria-label={menu("settingsSearchPlaceholder")}
-          className="w-full rounded-lg border border-stone-200 bg-stone-50 py-1.5 pr-8 pl-8 text-xs text-stone-900 outline-none placeholder:text-stone-400 focus:border-rose-300 focus:bg-white focus:ring-2 focus:ring-rose-100"
+          className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 py-1.5 pr-8 pl-8 text-xs text-stone-900 dark:text-stone-100 outline-none placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-rose-300 dark:focus:border-rose-500/40 focus:bg-white dark:focus:bg-stone-800 focus:ring-2 focus:ring-rose-100 dark:focus:ring-rose-500/20"
         />
         {query && (
           <button
@@ -103,7 +103,7 @@ export default function NavSettingsSearch({
             onClick={() => onQueryChange("")}
             aria-label={menu("settingsSearchClear")}
             title={menu("settingsSearchClear")}
-            className="absolute top-1/2 right-2 flex h-5 w-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-stone-400 transition hover:bg-rose-50 hover:text-rose-600"
+            className="absolute top-1/2 right-2 flex h-5 w-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-stone-400 dark:text-stone-500 transition hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
           >
             <X size={12} />
           </button>
@@ -111,9 +111,9 @@ export default function NavSettingsSearch({
       </div>
 
       {tokens.length > 0 && (
-        <div className="mt-2 max-h-64 overflow-y-auto rounded-xl border border-stone-100 bg-white p-1">
+        <div className="mt-2 max-h-64 overflow-y-auto rounded-xl border border-stone-100 dark:border-stone-800 bg-white dark:bg-stone-900 p-1">
           {results.length === 0 ? (
-            <p className="px-2 py-2 text-xs text-stone-500">
+            <p className="px-2 py-2 text-xs text-stone-500 dark:text-stone-400">
               {menu("settingsSearchEmpty")}
             </p>
           ) : (
@@ -124,10 +124,10 @@ export default function NavSettingsSearch({
                   <Link
                     href={group.href}
                     onClick={onNavigate}
-                    className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-stone-700 transition hover:bg-rose-50/60 hover:text-rose-600"
+                    className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-stone-700 dark:text-stone-200 transition hover:bg-rose-50/60 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
                   >
                     {Icon && (
-                      <Icon size={14} className="shrink-0 text-stone-400" />
+                      <Icon size={14} className="shrink-0 text-stone-400 dark:text-stone-500" />
                     )}
                     <span className="truncate">{group.label}</span>
                   </Link>
@@ -138,7 +138,7 @@ export default function NavSettingsSearch({
                           key={child.href}
                           href={child.href}
                           onClick={onNavigate}
-                          className="block rounded-lg px-2 py-1.5 text-xs text-stone-600 transition hover:bg-rose-50/60 hover:text-rose-600"
+                          className="block rounded-lg px-2 py-1.5 text-xs text-stone-600 dark:text-stone-300 transition hover:bg-rose-50/60 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
                         >
                           {child.label}
                         </Link>

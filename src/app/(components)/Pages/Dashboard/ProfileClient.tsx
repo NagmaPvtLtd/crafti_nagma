@@ -135,12 +135,12 @@ export default function ProfileClient() {
       <PageWrapper variant="plain">
         <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 text-center">
           <div className="space-y-2">
-            <p className="text-sm text-rose-600">
+            <p className="text-sm text-rose-600 dark:text-rose-400">
               {loadError ?? t("unavailable")}
             </p>
             <Link
               href="/"
-              className="inline-block text-xs text-stone-500 hover:text-rose-600"
+              className="inline-block text-xs text-stone-500 dark:text-stone-400 hover:text-rose-600 dark:hover:text-rose-400"
             >
               {t("backHome")}
             </Link>
@@ -159,10 +159,10 @@ export default function ProfileClient() {
               <SectionEyebrow href="/dashboard">
                 {t("dashboard")}
               </SectionEyebrow>
-              <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
+              <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-3xl md:text-4xl">
                 {t("title")}
               </h1>
-              <p className="mt-0.5 text-sm text-stone-500">{t("subtitle")}</p>
+              <p className="mt-0.5 text-sm text-stone-500 dark:text-stone-400">{t("subtitle")}</p>
             </div>
 
             {!editing ? (
@@ -178,7 +178,7 @@ export default function ProfileClient() {
               <button
                 type="button"
                 onClick={() => setEditing(false)}
-                className="flex cursor-pointer items-center gap-1.5 rounded-full border border-stone-200 bg-white px-4 py-2 text-xs font-medium text-stone-700 transition hover:bg-stone-50"
+                className="flex cursor-pointer items-center gap-1.5 rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-4 py-2 text-xs font-medium text-stone-700 dark:text-stone-200 transition hover:bg-stone-50 dark:hover:bg-stone-800/60"
               >
                 <X size={13} />
                 {t("cancel")}
@@ -191,7 +191,7 @@ export default function ProfileClient() {
           {securityNotice && (
             <div
               role="status"
-              className="mb-6 flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800"
+              className="mb-6 flex items-start gap-2 rounded-2xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3 py-2.5 text-sm text-amber-800 dark:text-amber-300"
             >
               <ShieldAlert size={16} className="mt-0.5 shrink-0" />
               <div className="min-w-0 space-y-1">
@@ -199,7 +199,7 @@ export default function ProfileClient() {
                 <button
                   type="button"
                   onClick={() => setSecurityNotice(false)}
-                  className="cursor-pointer text-xs font-medium text-amber-900/70 underline underline-offset-2 transition-colors hover:text-amber-900"
+                  className="cursor-pointer text-xs font-medium text-amber-900/70 dark:text-amber-200/70 underline underline-offset-2 transition-colors hover:text-amber-900 dark:hover:text-amber-200"
                 >
                   {t("securityNoticeDismiss")}
                 </button>
@@ -237,13 +237,13 @@ function ViewMode({ profile }: { profile: ProfileResponse }) {
       <div className="flex items-center gap-4">
         <UserAvatar name={displayName} image={profile.image} size={56} />
         <div className="min-w-0">
-          <p className="truncate text-base font-medium text-stone-900">
+          <p className="truncate text-base font-medium text-stone-900 dark:text-stone-100">
             {displayName}
           </p>
-          <p className="flex items-center gap-2 truncate text-sm text-stone-500">
+          <p className="flex items-center gap-2 truncate text-sm text-stone-500 dark:text-stone-400">
             {profile.email}{" "}
             {profile.email_verified ? (
-              <span className="inline-flex items-center gap-1 rounded-full text-xs font-medium text-emerald-700">
+              <span className="inline-flex items-center gap-1 rounded-full text-xs font-medium text-emerald-700 dark:text-emerald-300">
                 <ShieldCheck size={14} />
               </span>
             ) : null}
@@ -259,11 +259,11 @@ function ViewMode({ profile }: { profile: ProfileResponse }) {
           value={formatIndianPhone(profile.phone)}
           badge={
             profile.phone && profile.phone_verified ? (
-              <span className="inline-flex items-center gap-1 rounded-full text-xs font-medium text-emerald-700">
+              <span className="inline-flex items-center gap-1 rounded-full text-xs font-medium text-emerald-700 dark:text-emerald-300">
                 <ShieldCheck size={14} />
               </span>
             ) : profile.phone ? (
-              <span className="inline-flex rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-500">
+              <span className="inline-flex rounded-full bg-stone-100 dark:bg-stone-800 px-2 py-0.5 text-xs font-medium text-stone-500 dark:text-stone-400">
                 {t("notVerified")}
               </span>
             ) : null
@@ -411,7 +411,7 @@ function EditForm({
   return (
     <form onSubmit={submit} className="space-y-6" noValidate>
       {generalError && (
-        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-700">
+        <div className="rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-3 py-2.5 text-sm text-rose-700 dark:text-rose-300">
           {generalError}
         </div>
       )}
@@ -596,7 +596,7 @@ function EditForm({
           </>
         ) : (
           <>
-            <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-600">
+            <p className="rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-3 py-2 text-xs text-rose-600 dark:text-rose-400">
               {t("googleNote")}
             </p>
             <div>
@@ -632,7 +632,7 @@ function EditForm({
           type="button"
           onClick={onCancel}
           disabled={saving}
-          className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-2 text-xs font-medium text-stone-700 transition hover:bg-stone-50 disabled:opacity-60"
+          className="cursor-pointer rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-4 py-2 text-xs font-medium text-stone-700 dark:text-stone-200 transition hover:bg-stone-50 dark:hover:bg-stone-800/60 disabled:opacity-60"
         >
           {t("cancel")}
         </button>
@@ -682,12 +682,12 @@ function Row({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex items-start justify-between gap-3 border-b border-stone-100 pb-2 last:border-0 last:pb-0">
-      <dt className="w-32 shrink-0 text-xs font-medium text-stone-500">
+    <div className="flex items-start justify-between gap-3 border-b border-stone-100 dark:border-stone-800 pb-2 last:border-0 last:pb-0">
+      <dt className="w-32 shrink-0 text-xs font-medium text-stone-500 dark:text-stone-400">
         {label}
       </dt>
-      <dd className="flex flex-1 flex-wrap items-center justify-end gap-2 text-sm text-stone-900">
-        <span className={value ? "" : "text-stone-400"}>{value || "—"}</span>
+      <dd className="flex flex-1 flex-wrap items-center justify-end gap-2 text-sm text-stone-900 dark:text-stone-100">
+        <span className={value ? "" : "text-stone-400 dark:text-stone-500"}>{value || "—"}</span>
         {badge}
         {action}
       </dd>

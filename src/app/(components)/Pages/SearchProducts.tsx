@@ -194,12 +194,12 @@ export default function SearchProducts() {
     <PageWrapper variant="hero" position="fixed">
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
         <SectionEyebrow>{t("eyebrow")}</SectionEyebrow>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-3xl md:text-4xl">
           {t("title")}
         </h1>
 
         <form onSubmit={submit} className="relative mt-4 w-full">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-stone-400" />
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-stone-400 dark:text-stone-500" />
           <input
             value={input}
             onChange={(event) => setInput(event.target.value)}
@@ -228,14 +228,14 @@ export default function SearchProducts() {
               aria-label={t("ariaOpenPriceFilter")}
               className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-colors ${
                 filtersActive
-                  ? "border-rose-300 bg-rose-50 text-rose-700"
-                  : "border-stone-200 bg-white text-stone-600 hover:border-rose-200 hover:text-rose-600"
+                  ? "border-rose-300 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300"
+                  : "border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 hover:border-rose-200 dark:hover:border-rose-500/30 hover:text-rose-600 dark:hover:text-rose-400"
               }`}
             >
               <SlidersHorizontal className="h-3 w-3 text-rose-400" />
               {t("price")}
               {price && (
-                <span className="font-medium tabular-nums text-rose-500">
+                <span className="font-medium tabular-nums text-rose-500 dark:text-rose-400">
                   {formatCurrency(price.min)} – {formatCurrency(price.max)}
                 </span>
               )}
@@ -245,7 +245,7 @@ export default function SearchProducts() {
               <button
                 type="button"
                 onClick={resetPrice}
-                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-semibold text-rose-600 transition-colors hover:bg-rose-100"
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-3 py-1.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:bg-rose-100 dark:hover:bg-rose-500/15"
               >
                 <X className="h-3 w-3" />
                 {t("resetFilters")}
@@ -256,20 +256,20 @@ export default function SearchProducts() {
 
         {query && (
           <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
-            <span className="text-stone-600">
+            <span className="text-stone-600 dark:text-stone-300">
               {t("searchedFor")}{" "}
-              <span className="font-semibold text-stone-900">“{query}”</span>
+              <span className="font-semibold text-stone-900 dark:text-stone-100">“{query}”</span>
             </span>
             <button
               type="button"
               onClick={clearQuery}
               aria-label={t("ariaClearSearch")}
-              className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border border-stone-200 bg-white text-stone-500 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+              className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-500 dark:text-stone-400 transition-colors hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
             >
               <X className="h-3 w-3" />
             </button>
             {!loading && (
-              <span className="text-[11px] text-stone-500">
+              <span className="text-[11px] text-stone-500 dark:text-stone-400">
                 · {t("results", { count: products.length })}
               </span>
             )}
@@ -279,21 +279,21 @@ export default function SearchProducts() {
         <SectionDivider className="my-6" size={11} />
 
         {!query ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 bg-white/70 px-6 py-14 text-center backdrop-blur-sm sm:rounded-3xl">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-500">
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 dark:border-rose-500/30 bg-white/70 dark:bg-stone-900/70 px-6 py-14 text-center backdrop-blur-sm sm:rounded-3xl">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-500 dark:text-rose-400">
               <Search className="h-5 w-5" />
             </div>
-            <h2 className="mt-3 text-base font-semibold text-stone-900">
+            <h2 className="mt-3 text-base font-semibold text-stone-900 dark:text-stone-100">
               {t("emptyTitle")}
             </h2>
-            <p className="mt-1 max-w-sm text-sm text-stone-600">
+            <p className="mt-1 max-w-sm text-sm text-stone-600 dark:text-stone-300">
               {t("emptyBody")}
             </p>
           </div>
         ) : (loading && data === null) || stale ? (
           <CustomLoader fullScreen={false} label={t("loading")} />
         ) : error ? (
-          <div className="rounded-2xl border border-rose-200 bg-rose-50/70 px-5 py-6 text-sm text-rose-700">
+          <div className="rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/70 dark:bg-rose-500/10 px-5 py-6 text-sm text-rose-700 dark:text-rose-300">
             {error}
           </div>
         ) : (
@@ -305,22 +305,22 @@ export default function SearchProducts() {
             {/* Desktop price filter */}
             {showPriceFilter && bounds && priceSlider && (
               <aside className="hidden lg:block">
-                <div className="sticky top-24 rounded-2xl border border-rose-100 bg-white/85 p-4 backdrop-blur-sm">
+                <div className="sticky top-24 rounded-2xl border border-rose-100 dark:border-rose-500/20 bg-white/85 dark:bg-stone-900/85 p-4 backdrop-blur-sm">
                   <div className="flex items-center gap-1.5">
                     <SlidersHorizontal className="h-3.5 w-3.5 text-rose-400" />
-                    <h2 className="text-xs font-semibold tracking-wider text-stone-700 uppercase">
+                    <h2 className="text-xs font-semibold tracking-wider text-stone-700 dark:text-stone-200 uppercase">
                       {t("price")}
                     </h2>
                   </div>
 
-                  <p className="mt-2 text-sm font-semibold tabular-nums text-stone-900">
+                  <p className="mt-2 text-sm font-semibold tabular-nums text-stone-900 dark:text-stone-100">
                     {formatCurrency(priceSlider.min)} –{" "}
                     {formatCurrency(priceSlider.max)}
                   </p>
 
                   <div className="mt-3 space-y-3">
                     <label className="block">
-                      <span className="text-[10px] font-medium text-stone-500 uppercase">
+                      <span className="text-[10px] font-medium text-stone-500 dark:text-stone-400 uppercase">
                         {t("minimumLabel")}
                       </span>
                       <input
@@ -340,7 +340,7 @@ export default function SearchProducts() {
                       />
                     </label>
                     <label className="block">
-                      <span className="text-[10px] font-medium text-stone-500 uppercase">
+                      <span className="text-[10px] font-medium text-stone-500 dark:text-stone-400 uppercase">
                         {t("maximumLabel")}
                       </span>
                       <input
@@ -365,7 +365,7 @@ export default function SearchProducts() {
                     <button
                       type="button"
                       onClick={resetPrice}
-                      className="mt-3 inline-flex cursor-pointer items-center gap-1 rounded-full border border-rose-200/70 bg-rose-50/60 px-2.5 py-1 text-[11px] font-semibold text-rose-600 transition-colors hover:bg-rose-100"
+                      className="mt-3 inline-flex cursor-pointer items-center gap-1 rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-rose-50/60 dark:bg-rose-500/10 px-2.5 py-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:bg-rose-100 dark:hover:bg-rose-500/15"
                     >
                       <X className="h-3 w-3" />
                       {t("resetPrice")}
@@ -377,14 +377,14 @@ export default function SearchProducts() {
 
             <div>
               {products.length === 0 ? (
-                <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 bg-white/70 px-6 py-12 text-center backdrop-blur-sm">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-500">
+                <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 dark:border-rose-500/30 bg-white/70 dark:bg-stone-900/70 px-6 py-12 text-center backdrop-blur-sm">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-full border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-500 dark:text-rose-400">
                     <Flower2 className="h-5 w-5" />
                   </div>
-                  <h2 className="mt-3 text-sm font-semibold text-stone-900">
+                  <h2 className="mt-3 text-sm font-semibold text-stone-900 dark:text-stone-100">
                     {t("noMatchTitle")}
                   </h2>
-                  <p className="mt-1 max-w-sm text-xs text-stone-600">
+                  <p className="mt-1 max-w-sm text-xs text-stone-600 dark:text-stone-300">
                     {t("noMatchBody")}
                   </p>
                 </div>

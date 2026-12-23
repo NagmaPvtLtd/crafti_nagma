@@ -157,7 +157,7 @@ export default function ReviewForm({
 
   if (alreadyReviewed) {
     return (
-      <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-sm leading-relaxed text-amber-900">
+      <div className="rounded-2xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/70 dark:bg-amber-500/10 p-4 text-sm leading-relaxed text-amber-900 dark:text-amber-200">
         {t("reviews.alreadyReviewed")}
       </div>
     );
@@ -168,10 +168,10 @@ export default function ReviewForm({
   return (
     <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
       <div>
-        <p className="text-xs font-semibold tracking-wide text-stone-700">
+        <p className="text-xs font-semibold tracking-wide text-stone-700 dark:text-stone-200">
           {t("reviews.ratingLabel")}
         </p>
-        <p className="mt-0.5 text-[11px] text-stone-500">
+        <p className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
           {t("reviews.ratingHint")}
         </p>
 
@@ -194,18 +194,18 @@ export default function ReviewForm({
                 onMouseEnter={() => setHoverRating(step)}
                 onFocus={() => setHoverRating(step)}
                 onBlur={() => setHoverRating(0)}
-                className="cursor-pointer rounded-md p-0.5 transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"
+                className="cursor-pointer rounded-md p-0.5 transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-300 dark:focus-visible:ring-rose-500/40"
               >
                 <Star
                   className={`h-8 w-8 ${
-                    active ? "fill-amber-400 text-amber-400" : "text-stone-300"
+                    active ? "fill-amber-400 text-amber-400" : "text-stone-300 dark:text-stone-500"
                   }`}
                   aria-hidden
                 />
               </button>
             );
           })}
-          <span className="ml-1 text-xs font-semibold tabular-nums text-stone-600">
+          <span className="ml-1 text-xs font-semibold tabular-nums text-stone-600 dark:text-stone-300">
             {rating} / 5
           </span>
         </div>
@@ -214,7 +214,7 @@ export default function ReviewForm({
       <div>
         <label
           htmlFor={titleId}
-          className="text-xs font-semibold tracking-wide text-stone-700"
+          className="text-xs font-semibold tracking-wide text-stone-700 dark:text-stone-200"
         >
           {t("reviews.titleLabel")}
         </label>
@@ -229,8 +229,8 @@ export default function ReviewForm({
         <p
           className={`mt-1 text-right text-[10px] tabular-nums ${
             title.length >= REVIEW_TITLE_MAX
-              ? "font-semibold text-rose-500"
-              : "text-stone-400"
+              ? "font-semibold text-rose-500 dark:text-rose-400"
+              : "text-stone-400 dark:text-stone-500"
           }`}
         >
           {title.length} / {REVIEW_TITLE_MAX}
@@ -240,7 +240,7 @@ export default function ReviewForm({
       <div>
         <label
           htmlFor={commentId}
-          className="text-xs font-semibold tracking-wide text-stone-700"
+          className="text-xs font-semibold tracking-wide text-stone-700 dark:text-stone-200"
         >
           {t("reviews.commentLabel")}
         </label>
@@ -256,8 +256,8 @@ export default function ReviewForm({
         <p
           className={`mt-1 text-right text-[10px] tabular-nums ${
             comment.length >= REVIEW_COMMENT_MAX
-              ? "font-semibold text-rose-500"
-              : "text-stone-400"
+              ? "font-semibold text-rose-500 dark:text-rose-400"
+              : "text-stone-400 dark:text-stone-500"
           }`}
         >
           {comment.length} / {REVIEW_COMMENT_MAX}
@@ -265,12 +265,12 @@ export default function ReviewForm({
       </div>
 
       <div>
-        <p className="text-xs font-semibold tracking-wide text-stone-700">
+        <p className="text-xs font-semibold tracking-wide text-stone-700 dark:text-stone-200">
           {t("reviews.photoLabel")}
         </p>
 
         {previewUrl ? (
-          <div className="mt-1.5 flex items-center gap-3 rounded-xl border border-stone-200 bg-stone-50/70 p-2">
+          <div className="mt-1.5 flex items-center gap-3 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50/70 dark:bg-stone-800/70 p-2">
             {/* A local object URL — Next cannot optimise it, and must not. */}
             <Image
               src={previewUrl}
@@ -281,10 +281,10 @@ export default function ReviewForm({
               className="h-16 w-16 rounded-lg object-cover"
             />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-medium text-stone-700">
+              <p className="truncate text-xs font-medium text-stone-700 dark:text-stone-200">
                 {photo?.name}
               </p>
-              <p className="text-[11px] text-stone-500">
+              <p className="text-[11px] text-stone-500 dark:text-stone-400">
                 {t("reviews.photoReady")}
               </p>
             </div>
@@ -292,7 +292,7 @@ export default function ReviewForm({
               type="button"
               onClick={clearPhoto}
               aria-label={t("reviews.removePhoto")}
-              className="cursor-pointer rounded-full p-1.5 text-stone-500 transition-colors hover:bg-stone-200 hover:text-stone-800"
+              className="cursor-pointer rounded-full p-1.5 text-stone-500 dark:text-stone-400 transition-colors hover:bg-stone-200 dark:hover:bg-stone-700 hover:text-stone-800 dark:hover:text-stone-100"
             >
               <X className="h-4 w-4" aria-hidden />
             </button>
@@ -300,9 +300,9 @@ export default function ReviewForm({
         ) : (
           <label
             htmlFor={photoId}
-            className="mt-1.5 flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-stone-300 bg-stone-50/60 px-3 py-3 text-stone-600 transition-colors hover:border-rose-300 hover:bg-rose-50/40"
+            className="mt-1.5 flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-stone-300 dark:border-stone-600 bg-stone-50/60 dark:bg-stone-800/60 px-3 py-3 text-stone-600 dark:text-stone-300 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50/40 dark:hover:bg-rose-500/10"
           >
-            <Camera className="h-5 w-5 shrink-0 text-rose-500" aria-hidden />
+            <Camera className="h-5 w-5 shrink-0 text-rose-500 dark:text-rose-400" aria-hidden />
             <span className="text-xs leading-relaxed">
               {t("reviews.photoHint", { limit: IMAGEKIT_MAX_FILE_LABEL })}
             </span>
@@ -320,7 +320,7 @@ export default function ReviewForm({
       </div>
 
       {error && (
-        <p role="alert" className="text-xs font-medium text-rose-600">
+        <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">
           {error}
         </p>
       )}
@@ -328,13 +328,13 @@ export default function ReviewForm({
       <button
         type="submit"
         disabled={submitting}
-        className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:bg-rose-300"
+        className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:bg-rose-300 dark:disabled:bg-rose-500/30"
       >
         {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
         {submitting ? t("reviews.submitting") : t("reviews.submit")}
       </button>
 
-      <p className="text-[11px] leading-relaxed text-stone-500">
+      <p className="text-[11px] leading-relaxed text-stone-500 dark:text-stone-400">
         {t("reviews.moderationNote")}
       </p>
     </form>

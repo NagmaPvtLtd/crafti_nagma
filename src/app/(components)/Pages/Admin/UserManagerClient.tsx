@@ -47,16 +47,16 @@ const ROLE_LABELS: Record<UserRole, string> = {
 };
 
 const ROLE_STYLES: Record<UserRole, string> = {
-  super_admin: "border-violet-200/70 bg-violet-50 text-violet-700",
-  admin: "border-rose-200/70 bg-rose-50 text-rose-700",
-  manager: "border-sky-200/70 bg-sky-50 text-sky-700",
-  customer: "border-stone-200/70 bg-stone-50 text-stone-600",
+  super_admin: "border-violet-200/70 dark:border-violet-500/30 bg-violet-50 dark:bg-violet-500/10 text-violet-700 dark:text-violet-300",
+  admin: "border-rose-200/70 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300",
+  manager: "border-sky-200/70 dark:border-sky-500/30 bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300",
+  customer: "border-stone-200/70 dark:border-stone-700/70 bg-stone-50 dark:bg-stone-800/60 text-stone-600 dark:text-stone-300",
 };
 
 const STATUS_STYLES: Record<UserStatus, string> = {
-  active: "border-emerald-200/70 bg-emerald-50 text-emerald-700",
-  inactive: "border-stone-200/70 bg-stone-50 text-stone-600",
-  banned: "border-rose-200/70 bg-rose-50 text-rose-700",
+  active: "border-emerald-200/70 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  inactive: "border-stone-200/70 dark:border-stone-700/70 bg-stone-50 dark:bg-stone-800/60 text-stone-600 dark:text-stone-300",
+  banned: "border-rose-200/70 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300",
 };
 
 type AdminUser = {
@@ -247,10 +247,10 @@ export default function UserManagerClient() {
             <SectionEyebrow href="/admin/dashboard">
               {t("eyebrow")}
             </SectionEyebrow>
-            <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
+            <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-3xl md:text-4xl">
               {t("title")}
             </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600">
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600 dark:text-stone-300">
               {t("desc")}
               {isSuperAdmin ? ` ${t("descSuper")}` : ` ${t("descAdmin")}`}
             </p>
@@ -264,7 +264,7 @@ export default function UserManagerClient() {
             type="button"
             onClick={() => setReloadToken((token) => token + 1)}
             disabled={loading}
-            className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-rose-200/70 bg-white/70 px-3 py-2 text-xs font-semibold text-rose-600 backdrop-blur-sm transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:justify-start sm:rounded-full sm:py-1.5"
+            className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-rose-200/70 dark:border-rose-500/30 bg-white/70 dark:bg-stone-900/70 px-3 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 backdrop-blur-sm transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:justify-start sm:rounded-full sm:py-1.5"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
@@ -276,17 +276,17 @@ export default function UserManagerClient() {
         {/* Summary + filters */}
         <div className="mt-5 rounded-2xl sm:rounded-3xl">
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2 rounded-full border border-rose-200/70 bg-rose-50/60 px-3 py-1 text-xs font-semibold text-rose-600">
+            <div className="flex items-center gap-2 rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-rose-50/60 dark:bg-rose-500/10 px-3 py-1 text-xs font-semibold text-rose-600 dark:text-rose-400">
               <UserCog className="h-3.5 w-3.5" />
               {data
                 ? t("accountsCount", { count: data.pagination.total })
                 : "—"}
             </div>
-            <div className="flex items-center gap-2 rounded-full border border-violet-200/70 bg-violet-50/60 px-3 py-1 text-xs font-semibold text-violet-700">
+            <div className="flex items-center gap-2 rounded-full border border-violet-200/70 dark:border-violet-500/30 bg-violet-50/60 dark:bg-violet-500/10 px-3 py-1 text-xs font-semibold text-violet-700 dark:text-violet-300">
               <ShieldCheck className="h-3.5 w-3.5" />
               {t("superAdminCount", { count: roleCount(data, "super_admin") })}
             </div>
-            <span className="text-[11px] text-stone-500">
+            <span className="text-[11px] text-stone-500 dark:text-stone-400">
               {t("adminManagerSplit", {
                 admins: roleCount(data, "admin"),
                 managers: roleCount(data, "manager"),
@@ -302,7 +302,7 @@ export default function UserManagerClient() {
               }}
               className="relative col-span-2 sm:flex-1"
             >
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-stone-400 dark:text-stone-500" />
               <input
                 value={searchInput}
                 onChange={(event) => {
@@ -311,7 +311,7 @@ export default function UserManagerClient() {
                 }}
                 placeholder={t("searchPlaceholder")}
                 aria-label={t("searchAria")}
-                className="w-full rounded-xl border border-stone-200 bg-white py-2 pr-12 pl-9 text-xs text-stone-900 placeholder:text-stone-400 transition-colors focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300"
+                className="w-full rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 py-2 pr-12 pl-9 text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 transition-colors focus:border-rose-300 dark:focus:border-rose-500/40 focus:outline-none focus:ring-1 focus:ring-rose-300 dark:focus:ring-rose-500/40"
               />
               <SearchCountdownButton
                 value={searchInput}
@@ -333,7 +333,7 @@ export default function UserManagerClient() {
                 setPage(1);
               }}
               aria-label={t("filterRole")}
-              className="w-full cursor-pointer rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-xs text-stone-700 transition-colors focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300 sm:w-auto"
+              className="w-full cursor-pointer rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-2 text-xs text-stone-700 dark:text-stone-200 transition-colors focus:border-rose-300 dark:focus:border-rose-500/40 focus:outline-none focus:ring-1 focus:ring-rose-300 dark:focus:ring-rose-500/40 sm:w-auto"
             >
               <option value="">{t("allRoles")}</option>
               {USER_ROLES.map((value) => (
@@ -350,7 +350,7 @@ export default function UserManagerClient() {
                 setPage(1);
               }}
               aria-label={t("filterStatus")}
-              className="w-full cursor-pointer rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-xs text-stone-700 transition-colors focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300 sm:w-auto"
+              className="w-full cursor-pointer rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-2 text-xs text-stone-700 dark:text-stone-200 transition-colors focus:border-rose-300 dark:focus:border-rose-500/40 focus:outline-none focus:ring-1 focus:ring-rose-300 dark:focus:ring-rose-500/40 sm:w-auto"
             >
               <option value="">{t("allStatuses")}</option>
               <option value="active">{t("status.active")}</option>
@@ -374,7 +374,7 @@ export default function UserManagerClient() {
 
         {data && !error && (
           <div className="space-y-3">
-            <div className="flex items-center justify-between px-1 text-xs text-stone-500">
+            <div className="flex items-center justify-between px-1 text-xs text-stone-500 dark:text-stone-400">
               <span>
                 {data.pagination.total === 0
                   ? t("noAccounts")
@@ -389,19 +389,19 @@ export default function UserManagerClient() {
             </div>
 
             {data.users.length === 0 ? (
-              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 bg-white/70 px-6 py-14 text-center backdrop-blur-sm sm:rounded-3xl">
-                <span className="flex h-12 w-12 items-center justify-center rounded-full border border-rose-200/70 bg-rose-50 text-rose-400">
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 dark:border-rose-500/30 bg-white/70 dark:bg-stone-900/70 px-6 py-14 text-center backdrop-blur-sm sm:rounded-3xl">
+                <span className="flex h-12 w-12 items-center justify-center rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-400">
                   <UserX className="h-5 w-5" />
                 </span>
-                <h3 className="mt-3 text-sm font-semibold text-stone-900">
+                <h3 className="mt-3 text-sm font-semibold text-stone-900 dark:text-stone-100">
                   {t("emptyTitle")}
                 </h3>
-                <p className="mt-1 max-w-sm text-xs leading-relaxed text-stone-600">
+                <p className="mt-1 max-w-sm text-xs leading-relaxed text-stone-600 dark:text-stone-300">
                   {t("emptyBody")}
                 </p>
               </div>
             ) : (
-              <ul className="divide-y divide-stone-100 overflow-hidden rounded-2xl border border-white/60 bg-white/85 backdrop-blur-sm sm:rounded-3xl">
+              <ul className="divide-y divide-stone-100 dark:divide-stone-800 overflow-hidden rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 backdrop-blur-sm sm:rounded-3xl">
                 {data.users.map((user) => {
                   const editable = canEdit(user);
                   const busy = savingId === user.id;
@@ -418,15 +418,15 @@ export default function UserManagerClient() {
                           size={36}
                         />
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-stone-900">
+                          <p className="truncate text-sm font-semibold text-stone-900 dark:text-stone-100">
                             {user.name}
                             {user.id === data.selfId && (
-                              <span className="ml-1.5 text-[10px] font-medium text-stone-400">
+                              <span className="ml-1.5 text-[10px] font-medium text-stone-400 dark:text-stone-500">
                                 {t("you")}
                               </span>
                             )}
                           </p>
-                          <p className="truncate text-[11px] text-stone-500">
+                          <p className="truncate text-[11px] text-stone-500 dark:text-stone-400">
                             {user.email}
                           </p>
                           {user.phone && (
@@ -439,7 +439,7 @@ export default function UserManagerClient() {
                                 })
                               }
                               aria-label={t("contactAria", { name: user.name })}
-                              className="cursor-pointer text-left text-[11px] text-stone-400 transition-colors hover:text-rose-600"
+                              className="cursor-pointer text-left text-[11px] text-stone-400 dark:text-stone-500 transition-colors hover:text-rose-600 dark:hover:text-rose-400"
                             >
                               {formatIndianPhone(user.phone)}
                             </button>
@@ -462,8 +462,8 @@ export default function UserManagerClient() {
                           <span
                             className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 font-semibold ${
                               user.profileCompleted
-                                ? "border-emerald-200/70 bg-emerald-50 text-emerald-700"
-                                : "border-amber-200/70 bg-amber-50 text-amber-700"
+                                ? "border-emerald-200/70 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                                : "border-amber-200/70 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300"
                             }`}
                           >
                             {user.profileCompleted ? (
@@ -478,7 +478,7 @@ export default function UserManagerClient() {
                           {user.hasPassword && (
                             <span
                               title={t("passwordOn")}
-                              className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-white px-1.5 py-0.5 text-stone-500"
+                              className="inline-flex items-center gap-1 rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-1.5 py-0.5 text-stone-500 dark:text-stone-400"
                             >
                               <KeyRound className="h-2.5 w-2.5" />
                               {t("password")}
@@ -487,12 +487,12 @@ export default function UserManagerClient() {
                         </div>
                         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[10px]">
                           {user.emailVerified && (
-                            <span className="inline-flex items-center gap-1 text-emerald-600">
+                            <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
                               <CheckCircle2 className="h-2.5 w-2.5" />
                               {t("verified")}
                             </span>
                           )}
-                          <span className="text-stone-400">
+                          <span className="text-stone-400 dark:text-stone-500">
                             {t("joined", {
                               date: formatDateTime(user.createdAt, {
                                 format: "date-long",
@@ -515,7 +515,7 @@ export default function UserManagerClient() {
                           }
                           disabled={!editable || busy || statusSaving}
                           aria-label={t("statusAria", { name: user.name })}
-                          className={`w-full cursor-pointer rounded-xl border px-2.5 py-1.5 text-xs font-semibold capitalize transition-colors focus:outline-none focus:ring-1 focus:ring-rose-300 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto ${STATUS_STYLES[user.status]}`}
+                          className={`w-full cursor-pointer rounded-xl border px-2.5 py-1.5 text-xs font-semibold capitalize transition-colors focus:outline-none focus:ring-1 focus:ring-rose-300 dark:focus:ring-rose-500/40 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto ${STATUS_STYLES[user.status]}`}
                         >
                           <option value="active">{t("status.active")}</option>
                           <option value="inactive">
@@ -534,7 +534,7 @@ export default function UserManagerClient() {
                           }
                           disabled={!editable || busy}
                           aria-label={t("roleAria", { name: user.name })}
-                          className="w-full cursor-pointer rounded-xl border border-stone-200 bg-white px-2.5 py-1.5 text-xs text-stone-700 transition-colors focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300 disabled:cursor-not-allowed disabled:bg-stone-50 disabled:text-stone-400 sm:w-auto"
+                          className="w-full cursor-pointer rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-1.5 text-xs text-stone-700 dark:text-stone-200 transition-colors focus:border-rose-300 dark:focus:border-rose-500/40 focus:outline-none focus:ring-1 focus:ring-rose-300 dark:focus:ring-rose-500/40 disabled:cursor-not-allowed disabled:bg-stone-50 dark:disabled:bg-stone-800/60 disabled:text-stone-400 dark:disabled:text-stone-500 sm:w-auto"
                         >
                           {USER_ROLES.filter(
                             (value) => isSuperAdmin || value !== "super_admin",
@@ -552,7 +552,7 @@ export default function UserManagerClient() {
                             !editable || busy || user.role === "customer"
                           }
                           title={t("removeAccessTitle")}
-                          className="inline-flex w-full cursor-pointer items-center justify-center gap-1 rounded-full border border-rose-200/70 bg-rose-50/60 px-2.5 py-1.5 text-[11px] font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
+                          className="inline-flex w-full cursor-pointer items-center justify-center gap-1 rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-rose-50/60 dark:bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-100 dark:hover:bg-rose-500/15 disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
                         >
                           <UserX className="h-3 w-3" />
                           {t("removeAccess")}
@@ -570,7 +570,7 @@ export default function UserManagerClient() {
                   type="button"
                   onClick={() => setPage((value) => Math.max(1, value - 1))}
                   disabled={page <= 1 || loading}
-                  className="cursor-pointer rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-600 transition-colors hover:border-rose-200 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="cursor-pointer rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-1.5 text-xs font-medium text-stone-600 dark:text-stone-300 transition-colors hover:border-rose-200 dark:hover:border-rose-500/30 hover:text-rose-600 dark:hover:text-rose-400 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {t("previous")}
                 </button>
@@ -582,7 +582,7 @@ export default function UserManagerClient() {
                     )
                   }
                   disabled={page >= data.pagination.totalPages || loading}
-                  className="cursor-pointer rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-600 transition-colors hover:border-rose-200 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="cursor-pointer rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-1.5 text-xs font-medium text-stone-600 dark:text-stone-300 transition-colors hover:border-rose-200 dark:hover:border-rose-500/30 hover:text-rose-600 dark:hover:text-rose-400 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {t("next")}
                 </button>
@@ -635,7 +635,7 @@ function ListSkeleton() {
       {Array.from({ length: 6 }).map((_, index) => (
         <div
           key={index}
-          className="h-16 animate-pulse rounded-2xl border border-white/60 bg-white/70 backdrop-blur-sm sm:rounded-3xl"
+          className="h-16 animate-pulse rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/70 dark:bg-stone-900/70 backdrop-blur-sm sm:rounded-3xl"
         />
       ))}
     </div>

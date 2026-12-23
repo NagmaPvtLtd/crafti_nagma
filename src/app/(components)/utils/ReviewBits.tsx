@@ -13,9 +13,9 @@ export function CountBadge({
   tone: "emerald" | "amber" | "stone";
 }) {
   const styles = {
-    emerald: "border-emerald-200/70 bg-emerald-50 text-emerald-700",
-    amber: "border-amber-200/70 bg-amber-50 text-amber-700",
-    stone: "border-stone-200/70 bg-stone-50 text-stone-500",
+    emerald: "border-emerald-200/70 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+    amber: "border-amber-200/70 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300",
+    stone: "border-stone-200/70 dark:border-stone-700/70 bg-stone-50 dark:bg-stone-800/60 text-stone-500 dark:text-stone-400",
   }[tone];
 
   return (
@@ -46,7 +46,7 @@ export function Stars({
           className={
             !muted && step <= rounded
               ? "fill-amber-400 text-amber-400"
-              : "text-stone-300"
+              : "text-stone-300 dark:text-stone-500"
           }
         />
       ))}

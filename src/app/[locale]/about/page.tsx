@@ -38,17 +38,17 @@ export default async function AboutPage() {
 
   return (
     <AboutLayout eyebrow={t("eyebrow")} title={t("title")} lead={t("lead")}>
-      <section className="grid grid-cols-2 gap-x-3 gap-y-5 rounded-2xl border border-white/60 bg-white/85 px-5 py-6 backdrop-blur-sm sm:grid-cols-4 sm:rounded-3xl sm:px-6 sm:py-8">
+      <section className="grid grid-cols-2 gap-x-3 gap-y-5 rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 px-5 py-6 backdrop-blur-sm sm:grid-cols-4 sm:rounded-3xl sm:px-6 sm:py-8">
         {STATS.map((stat) => (
           <div key={stat} className="text-center">
-            <p className="flex justify-center text-lg font-semibold text-stone-900 tabular-nums sm:text-xl">
+            <p className="flex justify-center text-lg font-semibold text-stone-900 dark:text-stone-100 tabular-nums sm:text-xl">
               {stat === "customers" ? (
                 <HappyCustomersValue />
               ) : (
                 t(`stats.${stat}.value`)
               )}
             </p>
-            <p className="mt-1 text-[11px] text-stone-500 sm:text-xs">
+            <p className="mt-1 text-[11px] text-stone-500 dark:text-stone-400 sm:text-xs">
               {t(`stats.${stat}.label`)}
             </p>
           </div>

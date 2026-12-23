@@ -1,8 +1,33 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   --background: #ffffff;
   --foreground: #171717;
+  --toast-background: #ffffff;
+  --toast-foreground: #1c1917;
+  --toast-border: #e7e5e4;
+  --scrollbar-track: #ffffff;
+  --scrollbar-thumb: #fb7185;
+  --scrollbar-thumb-hover: #f43f5e;
+  --chart-grid: #e7e5e4;
+  --chart-axis: #d6d3d1;
+  --chart-dot: #ffffff;
+}
+
+html.dark {
+  --background: #0c0a09;
+  --foreground: #f5f5f4;
+  --toast-background: #1c1917;
+  --toast-foreground: #f5f5f4;
+  --toast-border: #44403c;
+  --scrollbar-track: #1c1917;
+  --scrollbar-thumb: #fb7185;
+  --scrollbar-thumb-hover: #f43f5e;
+  --chart-grid: #44403c;
+  --chart-axis: #57534e;
+  --chart-dot: #1c1917;
 }
 
 @theme inline {
@@ -12,14 +37,6 @@
   --font-sans: var(--font-geist-sans), var(--font-noto-devanagari), sans-serif;
   --font-mono: var(--font-geist-mono), var(--font-noto-devanagari), monospace;
 }
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 
 body {
   background: var(--background);
@@ -74,7 +91,7 @@ body {
 /* Firefox + modern standards */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #fb7185 #ffffff;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
 /* IE / legacy Edge */
@@ -86,25 +103,25 @@ body {
 *::-webkit-scrollbar {
   width: 10px;
   height: 10px;
-  background: #ffffff;
+  background: var(--scrollbar-track);
 }
 
 *::-webkit-scrollbar-track {
-  background: #ffffff;
+  background: var(--scrollbar-track);
 }
 
 *::-webkit-scrollbar-thumb {
-  background-color: #fb7185;
-  border: 2px solid #ffffff;
+  background-color: var(--scrollbar-thumb);
+  border: 2px solid var(--scrollbar-track);
   border-radius: 9999px;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background-color: #f43f5e;
+  background-color: var(--scrollbar-thumb-hover);
 }
 
 *::-webkit-scrollbar-corner {
-  background: #ffffff;
+  background: var(--scrollbar-track);
 }
 
 /* ==========================================================================

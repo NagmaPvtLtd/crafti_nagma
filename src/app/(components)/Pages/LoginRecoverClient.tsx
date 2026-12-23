@@ -72,7 +72,7 @@ export default function LoginRecoverClient() {
       <div className="mx-auto w-full max-w-md px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
         <div className="min-w-0">
           <SectionEyebrow>{t("eyebrow")}</SectionEyebrow>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-3xl md:text-4xl">
             {t("title")}
           </h1>
         </div>
@@ -80,7 +80,7 @@ export default function LoginRecoverClient() {
         <SectionDivider className="my-6" size={11} />
 
         <div className="w-full rounded-3xl backdrop-blur-md">
-          <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
+          <div className="flex items-start gap-2 rounded-2xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3 py-2.5 text-sm text-amber-800 dark:text-amber-300">
             <ShieldAlert size={16} className="mt-0.5 shrink-0" />
             <p>{t("body")}</p>
           </div>
@@ -89,7 +89,7 @@ export default function LoginRecoverClient() {
             <div
               role="alert"
               aria-live="polite"
-              className="mt-3 flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-700"
+              className="mt-3 flex items-start gap-2 rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-3 py-2.5 text-sm text-rose-700 dark:text-rose-300"
             >
               <AlertCircle size={16} className="mt-0.5 shrink-0" />
               <p>{t("failed")}</p>
@@ -133,7 +133,7 @@ export default function LoginRecoverClient() {
           <button
             type="button"
             onClick={() => router.push(locale === "en" ? "/login" : `/${locale}/login`)}
-            className="mt-4 w-full cursor-pointer text-center text-xs font-medium text-stone-600 transition-colors hover:text-stone-800"
+            className="mt-4 w-full cursor-pointer text-center text-xs font-medium text-stone-600 dark:text-stone-300 transition-colors hover:text-stone-800 dark:hover:text-stone-100"
           >
             {t("back")}
           </button>

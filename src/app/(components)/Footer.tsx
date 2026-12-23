@@ -2,7 +2,7 @@ import Image from "next/image";
 import { Heart, Mail } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { Link } from "../../i18n/routing";
-import CraftiNagmaLogo from "../../assets/images/logo_v1.png";
+import CraftiNagmaLogo from "../../assets/images/logo_png_v1.png";
 import {
   instagramLink,
   itsmeprinceWebsiteLink,
@@ -106,10 +106,10 @@ export default async function Footer() {
   const t = await getTranslations("footer");
 
   return (
-    <footer className="relative w-full bg-white px-4 pb-6 pt-10">
+    <footer className="relative w-full bg-white dark:bg-stone-900 px-4 pb-6 pt-10">
       <div
         aria-hidden
-        className="pointer-events-none absolute -top-8 right-10 h-16 w-64 rounded-full bg-linear-to-t from-rose-200 to-white blur-3xl"
+        className="pointer-events-none absolute -top-8 right-10 h-16 w-64 rounded-full bg-linear-to-t from-rose-200 dark:from-rose-500/20 to-white dark:to-stone-950 blur-3xl"
       />
 
       <div className="relative mx-auto max-w-7xl overflow-hidden px-5 py-8 backdrop-blur-sm sm:rounded-3xl sm:px-8 sm:py-12">
@@ -122,17 +122,17 @@ export default async function Footer() {
                 width={140}
                 height={36}
                 loading={"eager"}
-                className="h-7 w-auto object-contain sm:h-8"
+                className="h-7 w-auto object-contain dark:brightness-0 dark:invert sm:h-8"
               />
             </Link>
 
-            <p className="mt-3 max-w-xs text-sm leading-relaxed text-stone-600">
+            <p className="mt-3 max-w-xs text-sm leading-relaxed text-stone-600 dark:text-stone-300">
               {t("tagline")}
             </p>
 
             <a
               href={`mailto:${supportMail}`}
-              className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-100 hover:text-rose-700"
+              className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-3 py-1 text-xs font-medium text-rose-600 dark:text-rose-400 transition-colors hover:bg-rose-100 dark:hover:bg-rose-500/15 hover:text-rose-700 dark:hover:text-rose-300"
             >
               <Mail className="h-3.5 w-3.5" />
               {supportMail}
@@ -149,7 +149,7 @@ export default async function Footer() {
                     aria-label={s.label}
                     target={external ? "_blank" : undefined}
                     rel={external ? "noopener noreferrer" : undefined}
-                    className="flex h-9 w-9 items-center justify-center rounded-full border border-rose-200 bg-rose-50/60 text-rose-500 transition-colors hover:border-rose-300 hover:bg-rose-100 hover:text-rose-600"
+                    className="flex h-9 w-9 items-center justify-center rounded-full border border-rose-200 dark:border-rose-500/30 bg-rose-50/60 dark:bg-rose-500/10 text-rose-500 dark:text-rose-400 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-100 dark:hover:bg-rose-500/15 hover:text-rose-600 dark:hover:text-rose-400"
                   >
                     <Icon className="h-4 w-4" />
                   </Link>
@@ -160,7 +160,7 @@ export default async function Footer() {
 
           {FOOTER_CONTENT.columns.map((col) => (
             <div key={col.titleKey}>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-stone-900">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-stone-900 dark:text-stone-100">
                 {t(col.titleKey)}
               </h3>
               <ul className="mt-3 space-y-2">
@@ -170,7 +170,7 @@ export default async function Footer() {
                      handles them. */
                   const isInternal = link.href.startsWith("/");
                   const linkClass =
-                    "text-sm text-stone-600 transition-colors hover:text-rose-600";
+                    "text-sm text-stone-600 dark:text-stone-300 transition-colors hover:text-rose-600 dark:hover:text-rose-400";
 
                   return (
                     <li key={link.href}>
@@ -194,28 +194,28 @@ export default async function Footer() {
         <SectionDivider className="mt-10 sm:mt-12" />
 
         <div className="mt-6 flex flex-col items-center gap-3 text-center sm:flex-row sm:justify-between sm:text-left">
-          <p className="text-xs text-stone-500">
+          <p className="text-xs text-stone-500 dark:text-stone-400">
             © {year}{" "}
             <Link
               href="/"
-              className="font-medium text-stone-600 transition-colors hover:text-rose-600"
+              className="font-medium text-stone-600 dark:text-stone-300 transition-colors hover:text-rose-600 dark:hover:text-rose-400"
             >
               Crafti Nagma
             </Link>
             . {t("rights")}
           </p>
 
-          <p className="flex items-center gap-1.5 text-xs text-stone-500">
+          <p className="flex items-center gap-1.5 text-xs text-stone-500 dark:text-stone-400">
             {t("madeWith")}
             <Heart
               aria-hidden
-              className="h-3 w-3 fill-rose-500 text-rose-500"
+              className="h-3 w-3 fill-rose-500 text-rose-500 dark:text-rose-400"
             />
             <Link
               href={FOOTER_CONTENT.madeWith.authorHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-mono font-medium text-rose-500 underline decoration-rose-300 decoration-dashed underline-offset-4 transition-colors hover:text-rose-600"
+              className="font-mono font-medium text-rose-500 dark:text-rose-400 underline decoration-rose-300 dark:decoration-rose-500 decoration-dashed underline-offset-4 transition-colors hover:text-rose-600 dark:hover:text-rose-400"
             >
               {FOOTER_CONTENT.madeWith.authorHandle}
             </Link>

@@ -58,7 +58,7 @@ export default function SearchCountdownButton({
       type="submit"
       aria-label={label}
       title={title}
-      className={`inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-stone-400 transition-colors hover:text-rose-600 focus-visible:ring-2 focus-visible:ring-rose-200 focus-visible:outline-none ${className}`}
+      className={`inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-stone-400 dark:text-stone-500 transition-colors hover:text-rose-600 dark:hover:text-rose-400 focus-visible:ring-2 focus-visible:ring-rose-200 dark:focus-visible:ring-rose-500/30 focus-visible:outline-none ${className}`}
     >
       {/*
        * The arrow carries the ring: the wrapper is the positioning context, so
@@ -83,7 +83,7 @@ export default function SearchCountdownButton({
               r={RING_RADIUS}
               fill="none"
               strokeWidth={1.5}
-              className="stroke-rose-100"
+              className="stroke-rose-100 dark:stroke-rose-500/30"
             />
             <circle
               cx={RING_SIZE / 2}

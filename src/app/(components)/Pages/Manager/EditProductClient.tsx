@@ -548,10 +548,10 @@ export default function EditProductClient({
           {t("eyebrow")}
         </SectionEyebrow>
 
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-3xl md:text-4xl">
           {t("title")}
         </h1>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600 sm:text-base">
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600 dark:text-stone-300 sm:text-base">
           {t("subtitle")}
         </p>
 
@@ -606,7 +606,7 @@ export default function EditProductClient({
                     readOnly
                     title={t("codeLocked")}
                     aria-readonly
-                    className="cursor-not-allowed bg-stone-100 font-mono text-stone-500"
+                    className="cursor-not-allowed bg-stone-100 dark:bg-stone-800 font-mono text-stone-500 dark:text-stone-400"
                   />
                 </Field>
 
@@ -764,10 +764,10 @@ export default function EditProductClient({
                     return (
                       <div
                         key={root.id}
-                        className={`overflow-hidden rounded-xl border bg-white transition-colors ${
+                        className={`overflow-hidden rounded-xl border bg-white dark:bg-stone-900 transition-colors ${
                           selectedCategoryIds.includes(root.id)
-                            ? "border-rose-200"
-                            : "border-stone-200"
+                            ? "border-rose-200 dark:border-rose-500/30"
+                            : "border-stone-200 dark:border-stone-700"
                         }`}
                       >
                         <CategoryRow
@@ -779,7 +779,7 @@ export default function EditProductClient({
                         />
 
                         {subcategories.length > 0 && (
-                          <div className="border-t border-dashed border-stone-200 bg-stone-50/50 py-1 pr-2">
+                          <div className="border-t border-dashed border-stone-200 dark:border-stone-700 bg-stone-50/50 dark:bg-stone-800/50 py-1 pr-2">
                             {subcategories.map((sub) => (
                               <CategoryRow
                                 key={sub.id}
@@ -795,7 +795,7 @@ export default function EditProductClient({
                     );
                   })}
 
-                  <p className="pt-1 text-[11px] text-stone-500">
+                  <p className="pt-1 text-[11px] text-stone-500 dark:text-stone-400">
                     {selectedCategoryIds.length === 0
                       ? t("nothingSelected")
                       : t("categoriesSelected", {
@@ -814,7 +814,7 @@ export default function EditProductClient({
               error={errors.tagIds}
             >
               <TagInput value={selectedTags} onChange={setSelectedTags} />
-              <p className="mt-2 text-[11px] text-stone-500">{t("tagsNote")}</p>
+              <p className="mt-2 text-[11px] text-stone-500 dark:text-stone-400">{t("tagsNote")}</p>
             </SectionCard>
 
             <SectionCard
@@ -846,7 +846,7 @@ export default function EditProductClient({
                     return (
                       <div
                         key={option.id}
-                        className="rounded-xl border border-stone-200 bg-white p-3"
+                        className="rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-3"
                       >
                         <label className="flex cursor-pointer items-start gap-2.5">
                           <input
@@ -856,29 +856,29 @@ export default function EditProductClient({
                             className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-rose-500"
                           />
                           <span className="min-w-0 flex-1">
-                            <span className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-stone-800">
+                            <span className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-stone-800 dark:text-stone-100">
                               {option.name}
-                              <span className="text-[10px] font-normal text-stone-400">
+                              <span className="text-[10px] font-normal text-stone-400 dark:text-stone-500">
                                 {t("valueCount", {
                                   count: option.valueCount,
                                 })}
                               </span>
                             </span>
-                            <span className="mt-0.5 block text-[11px] text-stone-500">
+                            <span className="mt-0.5 block text-[11px] text-stone-500 dark:text-stone-400">
                               {option.description || t("noDescription")}
                             </span>
                           </span>
                           {included && (
-                            <span className="shrink-0 rounded-full border border-rose-200/70 bg-rose-50/60 px-2 py-0.5 text-[10px] font-medium text-rose-600">
+                            <span className="shrink-0 rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-rose-50/60 dark:bg-rose-500/10 px-2 py-0.5 text-[10px] font-medium text-rose-600 dark:text-rose-400">
                               {t("picked", { count: chosen.length })}
                             </span>
                           )}
                         </label>
 
                         {included && (
-                          <div className="mt-2 flex flex-wrap gap-1.5 border-t border-dashed border-stone-100 pt-2">
+                          <div className="mt-2 flex flex-wrap gap-1.5 border-t border-dashed border-stone-100 dark:border-stone-800 pt-2">
                             {option.values.length === 0 ? (
-                              <p className="text-[11px] text-amber-700">
+                              <p className="text-[11px] text-amber-700 dark:text-amber-300">
                                 {t("optionNoValues")}
                               </p>
                             ) : (
@@ -894,8 +894,8 @@ export default function EditProductClient({
                                     }
                                     className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                                       active
-                                        ? "border-rose-300 bg-rose-50 text-rose-700"
-                                        : "border-stone-200 bg-white text-stone-600 hover:border-rose-200 hover:text-stone-900"
+                                        ? "border-rose-300 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300"
+                                        : "border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 hover:border-rose-200 dark:hover:border-rose-500/30 hover:text-stone-900 dark:hover:text-stone-100"
                                     }`}
                                   >
                                     {active && <Check className="h-3 w-3" />}
@@ -911,7 +911,7 @@ export default function EditProductClient({
                   })}
 
                   {removedChoices.length > 0 && (
-                    <p className="pt-1 text-[11px] font-medium text-rose-600">
+                    <p className="pt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400">
                       {t("removedWarning", {
                         count: removedChoices.length,
                         list: removedChoices.join(", "),
@@ -962,7 +962,7 @@ export default function EditProductClient({
                   <div className="mb-1 flex items-center gap-1.5">
                     <label
                       htmlFor="product-status"
-                      className="text-xs font-semibold tracking-wider text-stone-700 uppercase"
+                      className="text-xs font-semibold tracking-wider text-stone-700 dark:text-stone-200 uppercase"
                     >
                       {t("statusLabel")}
                     </label>
@@ -1001,7 +1001,7 @@ export default function EditProductClient({
             >
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                 <div>
-                  <p className="mb-1.5 text-xs font-semibold tracking-wider text-stone-700 uppercase">
+                  <p className="mb-1.5 text-xs font-semibold tracking-wider text-stone-700 dark:text-stone-200 uppercase">
                     {t("features")}
                   </p>
                   <ListEditor
@@ -1014,7 +1014,7 @@ export default function EditProductClient({
                 </div>
 
                 <div>
-                  <p className="mb-1.5 text-xs font-semibold tracking-wider text-stone-700 uppercase">
+                  <p className="mb-1.5 text-xs font-semibold tracking-wider text-stone-700 dark:text-stone-200 uppercase">
                     {t("care")}
                   </p>
                   <ListEditor
@@ -1053,15 +1053,15 @@ export default function EditProductClient({
             </SectionCard>
 
             {formError && (
-              <div className="flex items-start gap-2 rounded-2xl border border-rose-200/70 bg-rose-50 px-4 py-3 text-xs text-rose-700 sm:rounded-3xl">
+              <div className="flex items-start gap-2 rounded-2xl border border-rose-200/70 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-xs text-rose-700 dark:text-rose-300 sm:rounded-3xl">
                 <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <span>{formError}</span>
               </div>
             )}
 
-            <div className="sticky bottom-4 z-20 rounded-2xl border border-white/70 bg-white/95 px-3 py-3 shadow-lg shadow-rose-100/60 sm:rounded-3xl sm:px-4">
+            <div className="sticky bottom-4 z-20 rounded-2xl border border-white/70 dark:border-stone-700/70 bg-white/95 dark:bg-stone-900/95 px-3 py-3 shadow-lg shadow-rose-100/60 dark:shadow-black/40 sm:rounded-3xl sm:px-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-[11px] text-stone-500">
+                <p className="text-[11px] text-stone-500 dark:text-stone-400">
                   {t("summaryCategories", {
                     count: selectedCategoryIds.length,
                   })}{" "}
@@ -1074,14 +1074,14 @@ export default function EditProductClient({
                 <div className="flex items-center gap-2">
                   <Link
                     href={`/manager/product-studio/products/${productKey}`}
-                    className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-1.5 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50"
+                    className="cursor-pointer rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-4 py-1.5 text-xs font-semibold text-stone-600 dark:text-stone-300 transition-colors hover:bg-stone-50 dark:hover:bg-stone-800/60"
                   >
                     {t("cancel")}
                   </Link>
                   <button
                     type="submit"
                     disabled={!canSubmit}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-stone-900 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-stone-900 dark:bg-stone-700 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-stone-800 dark:hover:bg-stone-600 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {saving ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1163,7 +1163,7 @@ function CopyButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="cursor-pointer rounded-full border border-rose-200/70 bg-rose-50/60 px-2.5 py-0.5 text-[10px] font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40"
+      className="cursor-pointer rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-rose-50/60 dark:bg-rose-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10 disabled:cursor-not-allowed disabled:opacity-40"
     >
       {label}
     </button>
@@ -1188,15 +1188,15 @@ function SectionCard({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-5">
+    <section className="rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-5">
       <header className="mb-4 flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
-          <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-stone-200 bg-white text-[11px] font-semibold text-stone-500">
+          <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-[11px] font-semibold text-stone-500 dark:text-stone-400">
             {step}
           </span>
           <div className="min-w-0">
             <SectionEyebrow>{eyebrow}</SectionEyebrow>
-            <h2 className="mt-1 flex flex-wrap items-center gap-1.5 text-base font-semibold text-stone-900">
+            <h2 className="mt-1 flex flex-wrap items-center gap-1.5 text-base font-semibold text-stone-900 dark:text-stone-100">
               {title}
               {hint && <Hint text={hint} />}
             </h2>
@@ -1208,7 +1208,7 @@ function SectionCard({
       {children}
 
       {error && (
-        <p className="mt-2 flex items-center gap-1.5 text-xs text-rose-600">
+        <p className="mt-2 flex items-center gap-1.5 text-xs text-rose-600 dark:text-rose-400">
           <AlertCircle className="h-3.5 w-3.5" />
           {error}
         </p>
@@ -1245,13 +1245,13 @@ function ListEditor({
   return (
     <div className="space-y-2">
       {items.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-stone-200 px-3 py-3 text-[11px] leading-relaxed text-stone-500">
+        <p className="rounded-xl border border-dashed border-stone-200 dark:border-stone-700 px-3 py-3 text-[11px] leading-relaxed text-stone-500 dark:text-stone-400">
           {emptyLabel}
         </p>
       ) : (
         items.map((value, index) => (
           <div key={index} className="flex items-start gap-2">
-            <span className="mt-2.5 w-4 shrink-0 text-right text-[11px] font-semibold tabular-nums text-stone-400">
+            <span className="mt-2.5 w-4 shrink-0 text-right text-[11px] font-semibold tabular-nums text-stone-400 dark:text-stone-500">
               {index + 1}
             </span>
             <div className="min-w-0 flex-1">
@@ -1264,8 +1264,8 @@ function ListEditor({
               <p
                 className={`mt-0.5 text-right text-[10px] tabular-nums ${
                   value.length >= maxLength
-                    ? "font-semibold text-rose-500"
-                    : "text-stone-400"
+                    ? "font-semibold text-rose-500 dark:text-rose-400"
+                    : "text-stone-400 dark:text-stone-500"
                 }`}
               >
                 {value.length}/{maxLength}
@@ -1275,7 +1275,7 @@ function ListEditor({
               type="button"
               onClick={() => onChange(items.filter((_, i) => i !== index))}
               aria-label={t("removeLine")}
-              className="mt-1.5 inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-stone-200 bg-white text-stone-400 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+              className="mt-1.5 inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-400 dark:text-stone-500 transition-colors hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -1288,7 +1288,7 @@ function ListEditor({
         onClick={() => onChange([...items, ""])}
         disabled={!canAdd}
         title={canAdd ? addLabel : t("fillLast")}
-        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-medium text-stone-500 transition-colors hover:border-rose-200 hover:bg-rose-50/50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-stone-200 disabled:hover:bg-white disabled:hover:text-stone-500"
+        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-1 text-[11px] font-medium text-stone-500 dark:text-stone-400 transition-colors hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-rose-50/50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-stone-200 dark:disabled:hover:border-stone-700 disabled:hover:bg-white dark:disabled:hover:bg-stone-800 disabled:hover:text-stone-500 dark:disabled:hover:text-stone-400"
       >
         <Plus className="h-3 w-3" />
         {addLabel}
@@ -1305,13 +1305,13 @@ function Hint({ text }: { text: string }) {
         type="button"
         aria-label={t("hintAria")}
         onClick={(e) => e.preventDefault()}
-        className="inline-flex h-4 w-4 cursor-help items-center justify-center rounded-full text-stone-400 transition-colors hover:text-rose-500 focus-visible:text-rose-500 focus-visible:outline-none"
+        className="inline-flex h-4 w-4 cursor-help items-center justify-center rounded-full text-stone-400 dark:text-stone-500 transition-colors hover:text-rose-500 dark:hover:text-rose-400 focus-visible:text-rose-500 dark:focus-visible:text-rose-400 focus-visible:outline-none"
       >
         <Info className="h-3.5 w-3.5" />
       </button>
       <span
         role="tooltip"
-        className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-1.5 w-60 max-w-[80vw] -translate-x-1/2 rounded-xl border border-stone-200 bg-white px-3 py-2 text-[11px] leading-relaxed font-normal text-stone-600 opacity-0 shadow-xl shadow-stone-900/10 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+        className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-1.5 w-60 max-w-[80vw] -translate-x-1/2 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-2 text-[11px] leading-relaxed font-normal text-stone-600 dark:text-stone-300 opacity-0 shadow-xl shadow-stone-900/10 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
       >
         {text}
       </span>
@@ -1336,7 +1336,7 @@ function RefreshButton({
       disabled={disabled}
       title={t("refreshTitle")}
       aria-label={t("refreshTitle")}
-      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-medium whitespace-nowrap text-stone-500 transition-colors hover:border-rose-200 hover:bg-rose-50/50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-50"
+      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-1 text-[11px] font-medium whitespace-nowrap text-stone-500 dark:text-stone-400 transition-colors hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-rose-50/50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 disabled:cursor-not-allowed disabled:opacity-50"
     >
       {busy ? (
         <Loader2 className="h-3 w-3 animate-spin" />
@@ -1358,11 +1358,11 @@ function PoolHint({
   text: string;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-stone-200 px-3 py-3 text-[11px] text-stone-500">
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-stone-200 dark:border-stone-700 px-3 py-3 text-[11px] text-stone-500 dark:text-stone-400">
       <span>{text}</span>
       <Link
         href={href}
-        className="rounded-full border border-rose-200/70 bg-rose-50/60 px-3 py-1 font-semibold text-rose-600 transition-colors hover:border-rose-300"
+        className="rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-rose-50/60 dark:bg-rose-500/10 px-3 py-1 font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40"
       >
         {label}
       </Link>
@@ -1392,17 +1392,17 @@ function CategoryRow({
         <>
           <span
             aria-hidden
-            className="pointer-events-none absolute top-0 bottom-0 left-2 border-l border-dashed border-stone-300"
+            className="pointer-events-none absolute top-0 bottom-0 left-2 border-l border-dashed border-stone-300 dark:border-stone-600"
           />
           <span
             aria-hidden
-            className="pointer-events-none absolute top-0 left-2 h-1/2 w-3 rounded-bl-md border-b border-dashed border-stone-300"
+            className="pointer-events-none absolute top-0 left-2 h-1/2 w-3 rounded-bl-md border-b border-dashed border-stone-300 dark:border-stone-600"
           />
         </>
       )}
 
       <label
-        className={`flex cursor-pointer items-center gap-2 py-1.5 pr-2.5 transition-colors hover:bg-rose-50/50 ${
+        className={`flex cursor-pointer items-center gap-2 py-1.5 pr-2.5 transition-colors hover:bg-rose-50/50 dark:hover:bg-rose-500/10 ${
           isMain ? "pl-2.5" : "pl-2"
         }`}
       >
@@ -1420,15 +1420,15 @@ function CategoryRow({
         <span
           className={`min-w-0 flex-1 truncate ${
             isMain
-              ? "text-sm font-semibold text-stone-800"
-              : "text-[12.5px] font-medium text-stone-600"
+              ? "text-sm font-semibold text-stone-800 dark:text-stone-100"
+              : "text-[12.5px] font-medium text-stone-600 dark:text-stone-300"
           }`}
         >
           {name}
         </span>
 
         {isMain && childCount > 0 && (
-          <span className="shrink-0 text-[10px] font-medium text-stone-400">
+          <span className="shrink-0 text-[10px] font-medium text-stone-400 dark:text-stone-500">
             {childCount}
           </span>
         )}
@@ -1436,8 +1436,8 @@ function CategoryRow({
         <span
           className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold tracking-wider uppercase ${
             isMain
-              ? "bg-stone-100 text-stone-500"
-              : "bg-white text-stone-400 ring-1 ring-stone-200"
+              ? "bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400"
+              : "bg-white dark:bg-stone-900 text-stone-400 dark:text-stone-500 ring-1 ring-stone-200 dark:ring-stone-700"
           }`}
         >
           {isMain ? t("main") : t("sub")}
@@ -1461,7 +1461,7 @@ function CheckboxRow({
   description: string;
 }) {
   return (
-    <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-stone-200 bg-white px-3 py-2.5 transition-colors hover:border-rose-200">
+    <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-2.5 transition-colors hover:border-rose-200 dark:hover:border-rose-500/30">
       <input
         type="checkbox"
         checked={checked}
@@ -1469,11 +1469,11 @@ function CheckboxRow({
         className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-rose-500"
       />
       <span className="min-w-0">
-        <span className="flex items-center gap-1.5 text-sm font-medium text-stone-800">
+        <span className="flex items-center gap-1.5 text-sm font-medium text-stone-800 dark:text-stone-100">
           {label}
           <Hint text={hint} />
         </span>
-        <span className="mt-0.5 block text-[11px] leading-relaxed text-stone-500">
+        <span className="mt-0.5 block text-[11px] leading-relaxed text-stone-500 dark:text-stone-400">
           {description}
         </span>
       </span>

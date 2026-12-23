@@ -183,12 +183,12 @@ function CheckoutProfilePanel({
       role="dialog"
       aria-modal="true"
       aria-label={step === "name" ? t("titleName") : t("titleAddress")}
-      className="fixed inset-0 z-80 flex items-center justify-center bg-white/80 p-4"
+      className="fixed inset-0 z-80 flex items-center justify-center bg-white/80 dark:bg-stone-900/80 p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="max-h-[calc(100vh-2rem)] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl shadow-stone-900/20 ring-1 ring-stone-200 sm:p-6">
+      <div className="max-h-[calc(100vh-2rem)] w-full max-w-md overflow-y-auto rounded-3xl bg-white dark:bg-stone-900 p-5 shadow-2xl shadow-stone-900/20 ring-1 ring-stone-200 dark:ring-stone-700 sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-[10px] font-semibold tracking-wider text-rose-400 uppercase">
@@ -197,10 +197,10 @@ function CheckoutProfilePanel({
                 total: detailsMissing.length === 0 ? 1 : 2,
               })}
             </p>
-            <h2 className="mt-1 text-sm font-semibold text-stone-900">
+            <h2 className="mt-1 text-sm font-semibold text-stone-900 dark:text-stone-100">
               {step === "name" ? t("titleName") : t("titleAddress")}
             </h2>
-            <p className="mt-1 text-xs leading-relaxed text-stone-500">
+            <p className="mt-1 text-xs leading-relaxed text-stone-500 dark:text-stone-400">
               {step === "name"
                 ? namesMissing
                   ? t("bodyNameMissing")
@@ -212,14 +212,14 @@ function CheckoutProfilePanel({
             type="button"
             onClick={onClose}
             aria-label={common("close")}
-            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-stone-400 transition-colors hover:bg-stone-100 hover:text-stone-700"
+            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-stone-400 dark:text-stone-500 transition-colors hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-700 dark:hover:text-stone-200"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {generalError && (
-          <p className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+          <p className="mt-4 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
             {generalError}
           </p>
         )}
@@ -257,7 +257,7 @@ function CheckoutProfilePanel({
                   type="button"
                   onClick={nextFromName}
                   disabled={saving}
-                  className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-2 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="cursor-pointer rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-4 py-2 text-xs font-semibold text-stone-600 dark:text-stone-300 transition-colors hover:bg-stone-50 dark:hover:bg-stone-800/60 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {t("noChange")}
                 </button>
@@ -397,7 +397,7 @@ function CheckoutProfilePanel({
                 type="button"
                 onClick={() => setStep("name")}
                 disabled={saving}
-                className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-2 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-60"
+                className="cursor-pointer rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-4 py-2 text-xs font-semibold text-stone-600 dark:text-stone-300 transition-colors hover:bg-stone-50 dark:hover:bg-stone-800/60 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {t("back")}
               </button>

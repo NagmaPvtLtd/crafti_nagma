@@ -23,13 +23,13 @@ export async function generateMetadata({
   });
 }
 
-const h2 = "text-base font-semibold text-stone-900 sm:text-lg";
-const p = "text-[15px] leading-7 text-stone-600";
+const h2 = "text-base font-semibold text-stone-900 dark:text-stone-100 sm:text-lg";
+const p = "text-[15px] leading-7 text-stone-600 dark:text-stone-300";
 const ul =
-  "mt-3 list-disc space-y-1.5 pl-5 text-[15px] leading-7 text-stone-600 marker:text-rose-300";
-const strong = "font-medium text-stone-900";
+  "mt-3 list-disc space-y-1.5 pl-5 text-[15px] leading-7 text-stone-600 dark:text-stone-300 marker:text-rose-300";
+const strong = "font-medium text-stone-900 dark:text-stone-100";
 const link =
-  "font-medium text-rose-500 underline decoration-rose-300 decoration-dashed underline-offset-4 transition-colors hover:text-rose-600";
+  "font-medium text-rose-500 dark:text-rose-400 underline decoration-rose-300 dark:decoration-rose-500 decoration-dashed underline-offset-4 transition-colors hover:text-rose-600 dark:hover:text-rose-400";
 
 function Section({
   index,
@@ -43,7 +43,7 @@ function Section({
   return (
     <section className="relative">
       <div className="mb-3 flex items-center gap-3">
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-[11px] font-semibold text-rose-500">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-[11px] font-semibold text-rose-500 dark:text-rose-400">
           {String(index).padStart(2, "0")}
         </span>
         <h2 className={h2}>{title}</h2>
@@ -59,10 +59,10 @@ export default function PrivacyPolicyPage() {
       <div className="relative">
         <div
           aria-hidden
-          className="pointer-events-none absolute -top-6 right-0 h-24 w-64 rounded-full bg-rose-200/30 blur-3xl"
+          className="pointer-events-none absolute -top-6 right-0 h-24 w-64 rounded-full bg-rose-200/30 dark:bg-rose-500/20 blur-3xl"
         />
 
-        <div className="relative overflow-hidden rounded-2xl border border-white/60 bg-white/85 px-5 py-7 backdrop-blur-sm sm:rounded-3xl sm:px-8 sm:py-9">
+        <div className="relative overflow-hidden rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 px-5 py-7 backdrop-blur-sm sm:rounded-3xl sm:px-8 sm:py-9">
           <p className={p}>
             This Privacy Policy explains how{" "}
             <span className={strong}>Crafti Nagma</span> (&ldquo;we&rdquo;,
