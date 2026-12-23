@@ -264,6 +264,8 @@
     "personalizeCancel": "Cancel",
     "personalizeSave": "Save customization",
     "personalizeRequiredError": "Add your personalization before adding this item to the cart.",
+    "personalizeTextRequiredError": "Enter your personalization text before adding this item to the cart.",
+    "personalizeDateRequiredError": "Pick your personalization date and time before adding this item to the cart.",
     "personalizeTextTooLong": "Keep personalization under 500 characters.",
     "personalizeInvalidDate": "Pick a valid date and time.",
     "personalizeDone": "Personalization saved",
@@ -1397,7 +1399,16 @@
       "confirmRemoveOrder": "Delete order",
       "keepItem": "Keep item",
       "orderDeleted": "Order deleted",
-      "orderDeleteFailed": "Could not delete the order"
+      "orderDeleteFailed": "Could not delete the order",
+      "collectedOffline": "Payment collected?",
+      "offlineMarking": "Marking paid…",
+      "offlineConfirmTitle": "Collected payment offline?",
+      "offlineConfirmAmountLabel": "Full invoice amount",
+      "offlineConfirmAmountHint": "Please confirm that you have collected this amount.",
+      "offlineConfirmYes": "Yes, I have collected",
+      "offlineConfirmNo": "No",
+      "offlineMarked": "Order marked as paid",
+      "offlineMarkFailed": "Could not mark the order as paid"
     },
     "cancellationRefunds": {
       "eyebrow": "Store Manager",

@@ -12,6 +12,8 @@ type Props = {
   cancelLabel?: string;
   tone?: "danger" | "neutral";
   loading?: boolean;
+  /** Hide the warning icon and title row; `title` stays as the aria-label. */
+  hideHeader?: boolean;
   onConfirm: () => void;
   onClose: () => void;
 };
@@ -58,6 +60,7 @@ function ConfirmDialogPanel({
   cancelLabel = "Cancel",
   tone = "danger",
   loading = false,
+  hideHeader = false,
   onConfirm,
   onClose,
 }: Props) {
@@ -72,26 +75,36 @@ function ConfirmDialogPanel({
       }}
     >
       <div className="w-full max-w-md rounded-3xl bg-white dark:bg-stone-900 p-5 shadow-2xl shadow-stone-900/20 ring-1 ring-stone-200 dark:ring-stone-700 sm:p-6">
-        <div className="flex items-start gap-3">
-          <span
-            className={`mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
-              tone === "danger"
-                ? "bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400"
-                : "bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300"
-            }`}
-          >
-            <AlertTriangle className="h-4 w-4" />
-          </span>
+        {hideHeader ? (
+          description && (
+            <div className="text-xs leading-relaxed text-stone-500 dark:text-stone-400">
+              {description}
+            </div>
+          )
+        ) : (
+          <div className="flex items-start gap-3">
+            <span
+              className={`mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+                tone === "danger"
+                  ? "bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400"
+                  : "bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300"
+              }`}
+            >
+              <AlertTriangle className="h-4 w-4" />
+            </span>
 
-          <div className="min-w-0">
-            <h2 className="text-base font-semibold text-stone-900 dark:text-stone-100">{title}</h2>
-            {description && (
-              <div className="mt-1 text-xs leading-relaxed text-stone-500 dark:text-stone-400">
-                {description}
-              </div>
-            )}
+            <div className="min-w-0 flex-1">
+              <h2 className="text-base font-semibold text-stone-900 dark:text-stone-100">
+                {title}
+              </h2>
+              {description && (
+                <div className="mt-1 text-xs leading-relaxed text-stone-500 dark:text-stone-400">
+                  {description}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
           <button

@@ -264,6 +264,8 @@
     "personalizeCancel": "रद्द करें",
     "personalizeSave": "कस्टमाइज़ेशन सेव करें",
     "personalizeRequiredError": "कार्ट में जोड़ने से पहले अपना पर्सनलाइज़ेशन भरें।",
+    "personalizeTextRequiredError": "कार्ट में जोड़ने से पहले अपना पर्सनलाइज़ेशन टेक्स्ट लिखें।",
+    "personalizeDateRequiredError": "कार्ट में जोड़ने से पहले अपनी पर्सनलाइज़ेशन तारीख़ और समय चुनें।",
     "personalizeTextTooLong": "पर्सनलाइज़ेशन 500 अक्षरों से कम रखें।",
     "personalizeInvalidDate": "सही तारीख़ और समय चुनें।",
     "personalizeDone": "पर्सनलाइज़ेशन सेव हो गया",
@@ -1397,7 +1399,16 @@
       "confirmRemoveOrder": "ऑर्डर हटाओ",
       "keepItem": "आइटम रखो",
       "orderDeleted": "ऑर्डर हट गया",
-      "orderDeleteFailed": "ऑर्डर हटाया नहीं जा सका"
+      "orderDeleteFailed": "ऑर्डर हटाया नहीं जा सका",
+      "collectedOffline": "भुगतान मिला?",
+      "offlineMarking": "भुगतान दर्ज हो रहा है…",
+      "offlineConfirmTitle": "भुगतान ऑफ़लाइन मिला?",
+      "offlineConfirmAmountLabel": "पूरी इनवॉइस राशि",
+      "offlineConfirmAmountHint": "कृपया पुष्टि करें कि आपको यह पूरी राशि मिली है।",
+      "offlineConfirmYes": "हाँ, मिल गया",
+      "offlineConfirmNo": "नहीं",
+      "offlineMarked": "ऑर्डर का भुगतान दर्ज हो गया",
+      "offlineMarkFailed": "ऑर्डर को भुगतान हो चुका नहीं दिखाया जा सका"
     },
     "cancellationRefunds": {
       "eyebrow": "स्टोर प्रबंधक",

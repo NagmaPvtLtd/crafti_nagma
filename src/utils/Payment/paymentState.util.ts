@@ -3,6 +3,8 @@ import type { Pool, PoolConnection, RowDataPacket } from "mysql2/promise";
 import { auditLog } from "../../services/AuditLog.service";
 import type { PaymentStatus } from "../../types/Order/Order.types";
 import { getCurrentDateTime } from "../ValueFetcher/getDateTime.util";
+import { generateULID } from "../generateULID.util";
+import { paymentLockRetryMinutes } from "./paymentLock.util";
 
 interface PaymentOrderRow extends RowDataPacket {
   id: string;
@@ -467,6 +469,254 @@ export async function voidActivePayments(
     "affectedRows" in result
     ? Number((result as { affectedRows?: number }).affectedRows ?? 0)
     : 0;
+}
+
+interface OfflineOrderRow extends RowDataPacket {
+  id: string;
+  order_number: string;
+  user_id: string | null;
+  order_status: string;
+  payment_status: PaymentStatus;
+  order_refunded: boolean | number;
+  grand_total_fee_included: number | string;
+  payment_lock_until: string | null;
+}
+
+export type ApplyOfflinePaymentInput = {
+  orderId: string;
+  /** Staff user id who confirmed the offline collection. */
+  collectedByUserId: string | null;
+};
+
+export type OfflinePaymentResult = {
+  handled: boolean;
+  changed: boolean;
+  /** True when the order was already paid before this call. */
+  alreadyPaid?: boolean;
+  /** Why the offline payment was refused. */
+  reason?:
+    | "not_found"
+    | "refunded"
+    | "order_not_payable"
+    | "payment_in_progress"
+    | "invalid_amount";
+  /** Minutes left on a live payment lock when reason is `payment_in_progress`. */
+  retryAfterMinutes?: number;
+  orderId: string | null;
+  orderNumber: string | null;
+  orderStatus: string | null;
+  orderPaymentStatus: PaymentStatus | null;
+  paymentId?: string | null;
+  paymentReference?: string | null;
+  paidAt?: string | null;
+};
+
+/**
+ * Records an offline payment (UPI transfer to the manager) and marks the order
+ * paid. Runs in one short transaction with the order row locked first.
+ *
+ * The inserted `payments` row is already `captured`: gateway `cash`, method
+ * `cash`, and cash-prefixed gateway ids made with `generateULID("cash")` in
+ * place of Razorpay ids. The invoice snapshot reads the newest captured payment,
+ * so it prints `Method: Cash` and a `cash_...` reference. No Razorpay call and
+ * no webhook take part.
+ *
+ * Guards: a refunded payment or order is refused, an unpaid order must be
+ * `accepted`, and a live `payment_lock_until` is refused with the minutes left.
+ * An already-paid order returns `handled: true, changed: false, alreadyPaid:
+ * true` with no new row. Stale active Razorpay rows are marked `failed` in the
+ * same transaction. One `PAYMENT_CAPTURED` audit row records the offline
+ * collection after commit.
+ */
+export async function applyOfflinePayment(
+  pool: Pool,
+  input: ApplyOfflinePaymentInput,
+): Promise<OfflinePaymentResult> {
+  const conn = await pool.getConnection();
+
+  try {
+    await conn.beginTransaction();
+
+    const [orderRows] = await conn.query<OfflineOrderRow[]>(
+      `SELECT id, order_number, user_id, order_status, payment_status,
+              order_refunded, grand_total_fee_included,
+              DATE_FORMAT(payment_lock_until, '%Y-%m-%d %H:%i:%s') AS payment_lock_until
+         FROM orders
+        WHERE id = ?
+        LIMIT 1
+        FOR UPDATE`,
+      [input.orderId],
+    );
+    const order = orderRows[0];
+
+    if (!order) {
+      await conn.rollback();
+      return {
+        handled: false,
+        changed: false,
+        reason: "not_found",
+        orderId: null,
+        orderNumber: null,
+        orderStatus: null,
+        orderPaymentStatus: null,
+      };
+    }
+
+    const base = {
+      orderId: order.id,
+      orderNumber: order.order_number,
+      orderStatus: order.order_status,
+      orderPaymentStatus: order.payment_status,
+    };
+
+    if (order.payment_status === "paid") {
+      await conn.rollback();
+      return { handled: true, changed: false, alreadyPaid: true, ...base };
+    }
+
+    if (
+      order.payment_status === "refunded" ||
+      Boolean(order.order_refunded)
+    ) {
+      await conn.rollback();
+      return { handled: true, changed: false, reason: "refunded", ...base };
+    }
+
+    if (order.order_status !== "accepted") {
+      await conn.rollback();
+      return {
+        handled: true,
+        changed: false,
+        reason: "order_not_payable",
+        ...base,
+      };
+    }
+
+    const now = getCurrentDateTime();
+    const retryAfterMinutes = paymentLockRetryMinutes(
+      order.payment_lock_until,
+      now,
+    );
+    if (retryAfterMinutes !== null) {
+      await conn.rollback();
+      return {
+        handled: true,
+        changed: false,
+        reason: "payment_in_progress",
+        retryAfterMinutes,
+        ...base,
+      };
+    }
+
+    const amount = Number(
+      Number(order.grand_total_fee_included ?? 0).toFixed(2),
+    );
+    if (!Number.isFinite(amount) || amount <= 0) {
+      await conn.rollback();
+      return {
+        handled: false,
+        changed: false,
+        reason: "invalid_amount",
+        ...base,
+      };
+    }
+
+    /* The manager confirmed the money arrived offline, so any stale active
+       Razorpay attempt is released. */
+    await voidActivePayments(
+      conn,
+      order.id,
+      "Collected offline by manager",
+      now,
+    );
+
+    const paymentId = generateULID("pay");
+    const gatewayOrderId = generateULID("cash");
+    const gatewayPaymentId = generateULID("cash");
+    const rawJson = JSON.stringify({
+      source: "offline",
+      gateway: "cash",
+      orderNumber: order.order_number,
+      collectedBy: input.collectedByUserId,
+      collectedAt: now,
+    });
+
+    await conn.query(
+      `INSERT INTO payments
+              (id, order_id, gateway, gateway_order_id, gateway_payment_id,
+               amount, currency, status, method, raw_response, paid_at,
+               created_at, updated_at)
+       VALUES (?, ?, 'cash', ?, ?, ?, 'INR', 'captured', 'cash', ?, ?, ?, ?)`,
+      [
+        paymentId,
+        order.id,
+        gatewayOrderId,
+        gatewayPaymentId,
+        amount,
+        rawJson,
+        now,
+        now,
+        now,
+      ],
+    );
+
+    await conn.query(
+      `UPDATE orders
+          SET payment_status = 'paid',
+              payment_lock_until = NULL,
+              updated_at = ?
+        WHERE id = ?`,
+      [now, order.id],
+    );
+
+    await conn.commit();
+
+    try {
+      await auditLog.log(pool, {
+        userId: input.collectedByUserId,
+        action: "PAYMENT_CAPTURED",
+        entityType: "PAYMENT",
+        entityId: paymentId,
+        description: `Offline payment ${gatewayPaymentId} collected for order ${order.order_number}`,
+        metadata: {
+          orderId: order.id,
+          orderNumber: order.order_number,
+          orderUserId: order.user_id,
+          paymentId,
+          gatewayOrderId,
+          gatewayPaymentId,
+          amount,
+          source: "offline",
+          method: "cash",
+          collectedBy: input.collectedByUserId,
+        },
+      });
+    } catch {
+      /* audit must never break the response */
+    }
+
+    return {
+      handled: true,
+      changed: true,
+      alreadyPaid: false,
+      orderId: order.id,
+      orderNumber: order.order_number,
+      orderStatus: order.order_status,
+      orderPaymentStatus: "paid",
+      paymentId,
+      paymentReference: gatewayPaymentId,
+      paidAt: now,
+    };
+  } catch (err) {
+    try {
+      await conn.rollback();
+    } catch {
+      /* the transaction may already be closed */
+    }
+    throw err;
+  } finally {
+    conn.release();
+  }
 }
 
 export type ApplyFailedInput = {

@@ -41,6 +41,7 @@ import getApiErrorMessage from "../../../../utils/Auth/Auth.axiosErrorHelper.uti
 import { formatCurrency } from "../../../../utils/Formator/formatCurrency.util";
 import { formatDateTime } from "../../../../utils/Formator/formatDateTime.util";
 import type {
+  MarkOrderPaidOfflineResponse,
   OrderItemView,
   OrderStatus,
   OrdersResponse,
@@ -357,8 +358,8 @@ function OrderItemRow({
                         aria-pressed={item.personalizationStatus === "accepted"}
                         className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
                           item.personalizationStatus === "accepted"
-                            ? "border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                            : "cursor-pointer border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-500 dark:text-stone-400 hover:border-emerald-300 dark:hover:border-emerald-500/40 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 hover:text-emerald-700 dark:hover:text-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
+                            ? "border-green-200 dark:border-green-500/30 bg-green-50 dark:bg-green-500/10 text-green-600"
+                            : "cursor-pointer border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-500 dark:text-stone-400 hover:border-green-300 dark:hover:border-green-500/40 hover:bg-green-50 dark:hover:bg-green-500/10 hover:text-green-600 disabled:cursor-not-allowed disabled:opacity-50"
                         }`}
                       >
                         <Check className="h-3.5 w-3.5" aria-hidden />
@@ -435,6 +436,7 @@ export function ManagerOrderCard({
   order,
   mode = "orders",
   onOpenStatus,
+  onMarkPaidOffline,
   onDecideCancel,
   onMarkRefunded,
   onSaveItemQuantity,
@@ -442,11 +444,13 @@ export function ManagerOrderCard({
   onOpenExtraCharge,
   onSetPersonalizationStatus,
   itemBusy = false,
+  markingOffline = false,
   refunding = false,
 }: {
   order: OrderView;
   mode?: "orders" | "refunds";
   onOpenStatus?: (order: OrderView) => void;
+  onMarkPaidOffline?: (order: OrderView) => void;
   onDecideCancel?: (
     order: OrderView,
     decision: "approved" | "rejected",
@@ -465,6 +469,7 @@ export function ManagerOrderCard({
     status: "accepted" | "rejected",
   ) => void;
   itemBusy?: boolean;
+  markingOffline?: boolean;
   refunding?: boolean;
 }) {
   const t = useTranslations("dashboard.orders");
@@ -623,6 +628,22 @@ export function ManagerOrderCard({
                   {t(`payment.${order.paymentStatus}`)}
                 </span>
               )}
+              {!isRefundMode &&
+                onMarkPaidOffline &&
+                order.orderStatus === "accepted" &&
+                order.paymentStatus !== "paid" &&
+                order.paymentStatus !== "refunded" && (
+                  <button
+                    type="button"
+                    onClick={() => onMarkPaidOffline(order)}
+                    disabled={markingOffline}
+                    className="inline-flex cursor-pointer items-center gap-0.5 text-[10px] font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:text-rose-700 dark:hover:text-rose-300 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {markingOffline
+                      ? tm("offlineMarking")
+                      : tm("collectedOffline")}
+                  </button>
+                )}
             </p>
             {!isRefundMode && order.paidAt && (
               <p className="flex flex-wrap items-center gap-2">
@@ -984,6 +1005,9 @@ export default function ManagerOrdersClient() {
   const [savingStatus, setSavingStatus] = useState<OrderStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
 
+  const [offlineOrder, setOfflineOrder] = useState<OrderView | null>(null);
+  const [markingOffline, setMarkingOffline] = useState(false);
+
   const [decisionOrder, setDecisionOrder] = useState<OrderView | null>(null);
   const [decision, setDecision] = useState<"approved" | "rejected" | null>(
     null,
@@ -1042,6 +1066,40 @@ export default function ManagerOrdersClient() {
       toast.error(message);
     } finally {
       setSavingStatus(null);
+    }
+  }
+
+  /* The manager collected the money outside the website: record the offline
+     payment through the same capture rules and let the invoice job run. */
+  async function markPaidOffline() {
+    if (!offlineOrder || markingOffline) return;
+
+    const order = offlineOrder;
+    setMarkingOffline(true);
+
+    try {
+      const { data } = await axios.post<MarkOrderPaidOfflineResponse>(
+        `/api/manager/orders/${order.id}/mark-paid-offline`,
+      );
+
+      setOrders((prev) =>
+        prev.map((item) =>
+          item.id === order.id
+            ? {
+                ...item,
+                paymentStatus: data.paymentStatus,
+                paidAt: data.paidAt ?? item.paidAt,
+                hasInvoice: data.hasInvoice || item.hasInvoice,
+              }
+            : item,
+        ),
+      );
+      setOfflineOrder(null);
+      toast.success(tm("offlineMarked"));
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, tm("offlineMarkFailed")));
+    } finally {
+      setMarkingOffline(false);
     }
   }
 
@@ -1363,6 +1421,8 @@ export default function ManagerOrdersClient() {
         setStatusError(null);
         setStatusOrder(picked);
       }}
+      onMarkPaidOffline={(picked) => setOfflineOrder(picked)}
+      markingOffline={markingOffline && offlineOrder?.id === order.id}
       onDecideCancel={(picked, answer) => {
         setDecisionError(null);
         if (answer === "approved" && picked.paymentStatus === "paid") {
@@ -1525,6 +1585,36 @@ export default function ManagerOrdersClient() {
           }}
           onPick={(order, nextStatus) => {
             void changeStatus(order, nextStatus);
+          }}
+        />
+
+        <ConfirmDialog
+          open={offlineOrder !== null}
+          title={tm("offlineConfirmTitle")}
+          description={
+            <div className="w-full rounded-2xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 px-4 py-3 text-center">
+              <p className="text-[10px] font-semibold tracking-wider text-stone-500 dark:text-stone-400 uppercase">
+                {tm("offlineConfirmAmountLabel")}
+              </p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-stone-900 dark:text-stone-100">
+                {formatCurrency(offlineOrder?.grandTotalFeeIncluded ?? 0)}
+              </p>
+              <p className="mt-1 text-[11px] text-stone-500 dark:text-stone-400">
+                {tm("offlineConfirmAmountHint")}
+              </p>
+            </div>
+          }
+          confirmLabel={tm("offlineConfirmYes")}
+          cancelLabel={tm("offlineConfirmNo")}
+          tone="neutral"
+          hideHeader
+          loading={markingOffline}
+          onConfirm={() => {
+            void markPaidOffline();
+          }}
+          onClose={() => {
+            if (markingOffline) return;
+            setOfflineOrder(null);
           }}
         />
 

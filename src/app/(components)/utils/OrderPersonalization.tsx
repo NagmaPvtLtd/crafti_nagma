@@ -46,7 +46,7 @@ export default function OrderPersonalization({
       ? {
           label: t("statusAccepted"),
           Icon: Check,
-          className: "border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+          className: "border-green-200 dark:border-green-500/30 bg-green-50 dark:bg-green-500/10 text-green-600",
         }
       : status === "rejected"
         ? {

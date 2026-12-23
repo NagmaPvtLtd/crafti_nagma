@@ -53,6 +53,7 @@ user.
 | `POST /api/user/orders/[orderId]/verify` | Checkout success handler. Verifies the signature, fetches and captures the payment with Razorpay, checks amount/currency and marks `payments.captured` and `orders.payment_status = 'paid'`. Before any Razorpay call it refuses a refunded payment/order (`409 PAYMENT_REFUNDED`) and an unpaid order that is not `accepted` (`409 ORDER_NOT_PAYABLE`). Ensures the invoice job exists with `queueOrderInvoiceJob()` (also on the early idempotent return) and runs one `JobQueueCheckJobs()` pass. Idempotent with the webhook. A second captured payment for an already-paid order is recorded on its own row and audited as `PAYMENT_DUPLICATE_CAPTURED` for manual refund; verify returns the normal 200 paid response and skips the invoice job. |
 | `POST /api/user/orders/[orderId]/cancel-payment` | Called when Checkout closes. Marks matching `created`/`authorized` payments `failed`, and marks the remaining active rows `failed` (reason "Payment session timed out") only when the order payment lock has expired. Clears the order lock and moves `orders.payment_status` from `pending` to `failed` when no active payment remains. Never changes a captured payment. Idempotent. |
 | `POST /api/public/webhooks/razorpay` | Independent Razorpay confirmation for captured and failed events. On capture it also calls `queueOrderInvoiceJob()`, so the invoice job is queued even when the webhook wins the race with verify. Refund events are ignored; refunds are manual UPI refunds. See `README_RAZORPAY_WEBHOOKS.md`. |
+| `POST /api/manager/orders/[orderId]/mark-paid-offline` | Manager-only offline collection (UPI transfer to the manager). Behind `requireManager()`. Calls `applyOfflinePayment()` in one transaction with the order row locked first: refuses refunded orders/payments, unpaid orders that are not `accepted`, and a live `payment_lock_until` (`409 PAYMENT_IN_PROGRESS`); an already-paid order returns `200` with no new row. Inserts one `payments` row already `captured` with gateway `cash`, method `cash`, `gateway_order_id`/`gateway_payment_id` from `generateULID("cash")` (`cash_...`), amount `grand_total_fee_included`, currency `INR` and `paid_at = now`; marks `orders.payment_status = 'paid'`, clears the lock and voids stale active Razorpay rows (reason "Collected offline by manager"); writes one `PAYMENT_CAPTURED` audit row with `source: "offline"`. Then queues the invoice job and runs one `JobQueueCheckJobs()` pass. No Razorpay call and no webhook. The invoice prints **Method: Cash** and **Reference: cash_...**. See `README_MANAGER_ORDERS.md`. |
 
 ## Capture state guard
 
@@ -228,6 +229,12 @@ PDF layout:
   them as UTC and prints them in India time (IST) with the " IST" suffix.
 - Long orders flow onto new pages row by row; totals move to a new page when
   they do not fit.
+
+An offline payment recorded by a manager (`POST /api/manager/orders/[orderId]/mark-paid-offline`)
+stores a captured `payments` row with `gateway = 'cash'`, `method = 'cash'`
+and `cash_...` gateway ids instead of Razorpay ids. The invoice snapshot reads
+that newest captured row, so the PDF prints **Method: Cash** and
+**Reference: cash_...**.
 
 Invoices already stored in ImageKit keep the layout used when they were built;
 new jobs use the current layout. `InvoiceCompany.whatsapp` falls back to

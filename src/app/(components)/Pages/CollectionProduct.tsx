@@ -62,7 +62,10 @@ import {
   addToWishlist,
   removeFromWishlist,
 } from "../../../utils/Wishlist/wishlistStore";
-import { PERSONALIZATION_TEXT_MAX } from "../../../utils/Order/personalization.util";
+import {
+  isPersonalizationComplete,
+  PERSONALIZATION_TEXT_MAX,
+} from "../../../utils/Order/personalization.util";
 import type {
   CollectionOption,
   CollectionPersonalization,
@@ -1155,12 +1158,23 @@ ${whatsappProductUrl}`;
       ? personalizationText.trim()
       : "";
     const rawDate = personalizationConfig.dateEnabled
-      ? personalizationDate
+      ? personalizationDate.trim()
       : "";
 
     if (text.length > PERSONALIZATION_TEXT_MAX) {
       setPersonalizationError(t("personalizeTextTooLong"));
       return;
+    }
+
+    if (personalizationConfig.required) {
+      if (personalizationConfig.textEnabled && !text) {
+        setPersonalizationError(t("personalizeTextRequiredError"));
+        return;
+      }
+      if (personalizationConfig.dateEnabled && !rawDate) {
+        setPersonalizationError(t("personalizeDateRequiredError"));
+        return;
+      }
     }
 
     let dateIso: string | null = null;
@@ -1204,7 +1218,11 @@ ${whatsappProductUrl}`;
     const config = currentVariant.personalization ?? NO_PERSONALIZATION;
     const draft = personalizationDrafts[currentVariant.id] ?? null;
 
-    if (config.enabled && config.required && !draft) {
+    if (
+      config.enabled &&
+      config.required &&
+      !isPersonalizationComplete(draft, config)
+    ) {
       openPersonalizationModal();
       return;
     }
