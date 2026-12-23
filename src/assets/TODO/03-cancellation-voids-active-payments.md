@@ -8,7 +8,14 @@
   - `src/app/api/manager/orders/[orderId]/route.ts` (manager direct status PATCH to `rejected` around lines 278–284 — related close path)
   - Related: `src/utils/Payment/paymentState.util.ts` (`applyCapturedPayment` guard in ticket 02)
 - **Related tickets:** `02-refunded-closed-order-capture-guard.md`, `04-razorpay-order-creation-outside-transaction.md`, `09-duplicate-captured-payments.md`
-- **Status:** Open
+- **Status:** Open — verified against code on 2026-12-23
+
+## Code verification (2026-12-23)
+
+- **Result: REAL.** Manager approval in `src/app/api/manager/orders/[orderId]/cancel-request/route.ts` (`cancelOrder()`) sets `order_status = 'rejected'` and clears `payment_lock_until` but does not mark active `created`/`authorized` payment rows `failed`. The manager direct PATCH in `src/app/api/manager/orders/[orderId]/route.ts` also sets `rejected` without clearing the lock or failing active payment rows.
+- The shopper direct-cancel route already marks active payment rows `failed` (`src/app/api/user/orders/[orderId]/cancel/route.ts`), as this ticket says.
+- Admin Q1 decision (cancel must be blocked while a payment lock is active) is not implemented: no cancel route checks `orders.payment_lock_until` or an active payment row. Admin Q2 (a paid order cannot move back to `pending`) is already enforced by `orderStatusRules.util.ts` (`PAID_ORDER_CANNOT_BE_PENDING`).
+- Still to do: void active payments on every close path, block cancellation while a payment is in progress, lock/read inside the transaction safely, and update docs.
 
 ## Summary
 
@@ -127,6 +134,7 @@ UPDATE payments
 ```
 
 and return `affectedRows` so callers can include it in audit/logs.
+
 - In `cancel-request/route.ts`:
   - Begin the transaction earlier (or take a fresh connection and `beginTransaction`), then `SELECT ... FROM orders WHERE id = ? FOR UPDATE`.
   - Perform the existing "finished / not paid / not requestable" checks against the locked row.
@@ -178,16 +186,7 @@ and return `affectedRows` so callers can include it in audit/logs.
 > Write your answer directly after each `Answer:` line. If left blank, the implementer should use the recommended option.
 
 1. Should cancellation be **blocked** while a payment is locked/in-flight, or always allowed while voiding the active payment attempt? (Recommended: allow cancellation, void active rows, and refuse late capture per ticket 02; blocking risks trapping shoppers when a checkout tab died.)
-   **Answer:**
+   **Answer:** If the status is in accepted status mode and the user tries to click on the pay button and a Razor P checkout opens. So the order table kind of locks that the payment is active for this order. So, update any API which you feel like. So, for example, the cancel API, which in this case it will delete, it will cancel their own order, won't get triggered and it will show a message that payment is pending for this order. Please try to cancel after. X minutes.
 
-2. What `failure_reason` text should failed-by-cancellation rows use? Existing shopper cancel uses `"Order cancelled by shopper"`. Suggested manager reasons: `"Order cancelled by studio"` / `"Order cancellation approved"` — pick exact wording.
-   **Answer:**
-
-3. In the race where Razorpay actually captured money before the cancellation DB commit, what should happen operationally: should the order be marked `order_refunded = true` for the manual UPI refund queue (while staying cancelled/rejected and not flipping to paid), or should staff handle it from Razorpay dashboard/logs? (Coordinate with question 2 in ticket 02.)
-   **Answer:**
-
-4. Should manager direct status PATCH to `rejected` be included in this fix? (Recommended: yes — it is another close path that currently leaves lock/payments active.)
-   **Answer:**
-
-5. Should manager moving an unpaid order from `accepted` back to `pending` also void any active payment attempt / clear lock? (Currently allowed by status rules; it creates the “pending order with open checkout” scenario.) Recommended: void active payment rows and clear lock when leaving `accepted` for `pending` too, or block that transition while payment lock is active — please decide.
-   **Answer:**
+2. Should manager moving an unpaid order from `accepted` back to `pending` also void any active payment attempt / clear lock? (Currently allowed by status rules; it creates the “pending order with open checkout” scenario.) Recommended: void active payment rows and clear lock when leaving `accepted` for `pending` too, or block that transition while payment lock is active — please decide.
+   **Answer:** If the user has paid for the order and order status was accepted, then manager is also will not able to change the status to pending because the payment exists and payment has been made.

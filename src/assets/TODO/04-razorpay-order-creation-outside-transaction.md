@@ -8,7 +8,13 @@
   - `src/app/api/user/orders/[orderId]/verify/route.ts` (uses `razorpayRequest` for fetch/capture)
   - Related docs: `src/assets/docs/README_KEEP_IN_MIND_TIDB_DB.md` §9
 - **Related tickets:** `01-payment-retry-duplicate-receipt.md`, `08-payment-lock-shorter-than-checkout.md`
-- **Status:** Open
+- **Status:** Open — verified against code on 2026-12-23
+
+## Code verification (2026-12-23)
+
+- **Result: REAL.** `POST /pay` opens a transaction and holds `SELECT ... FOR UPDATE` on the order row while awaiting `razorpayRequest("/orders")`. `razorpayRequest()` in `src/utils/Payment/razorpay.util.ts` calls `fetch` with no timeout/`AbortSignal`, and network errors are not wrapped in `RazorpayApiError`, so they fall through to `500 SERVER_ERROR`.
+- No reservation, timeout or orphan handling exists yet.
+- Per admin answers: pick the timeout yourself and return `502 RAZORPAY_ERROR`, ignore orphan Razorpay orders (no reconciliation tool), allow immediate retry (the webhook settles paid state), and reserve the attempt/lock before the external call.
 
 ## Summary
 
@@ -21,7 +27,7 @@ Problems:
    - `cancel-payment` (`SELECT ... FOR UPDATE` on the order),
    - manager cancellation approval,
    - webhook/verify `applyCapturedPayment()` (locks payment/order rows).
-   TiDB Cloud has transaction duration limits, and `README_KEEP_IN_MIND_TIDB_DB.md` explicitly says: *Never span an external API call, a payment provider, a file upload or a user interaction with an open transaction.* Pool exhaustion can follow if many Pay clicks hang.
+     TiDB Cloud has transaction duration limits, and `README_KEEP_IN_MIND_TIDB_DB.md` explicitly says: _Never span an external API call, a payment provider, a file upload or a user interaction with an open transaction._ Pool exhaustion can follow if many Pay clicks hang.
 2. **Orphaned Razorpay order:** If Razorpay successfully creates the order but any later step in the transaction fails (order update, payment insert, validation, commit / transient TiDB error), the route rolls back and returns `502`/`500`, leaving a real Razorpay order with no local `payments` row. Combined with ticket 01 (reused receipt), future retries also fail; even after ticket 01, repeated attempts accumulate unreferenced Razorpay orders.
 3. **No timeout:** `razorpayRequest()` has no `AbortSignal`/timeout; a hung TCP connection can hold the request (and currently the DB lock) indefinitely until platform timeout.
 
@@ -99,7 +105,7 @@ Also note the 5-minute lock (`orders.payment_lock_until`) is only written **afte
     - payment row still `created` (not marked `failed` by cancel/cancel-payment),
     - order still `accepted` and not `paid`,
     - lock still belongs to this attempt / not superseded by a newer attempt (compare stored lock timestamp / active attempt).
-    If cancelled/closed or superseded: rollback or mark this payment row failed, log the orphan Razorpay order, and return an appropriate conflict (e.g. `409 ORDER_NOT_PAYABLE` / `PAYMENT_IN_PROGRESS`); do **not** return checkout config.
+      If cancelled/closed or superseded: rollback or mark this payment row failed, log the orphan Razorpay order, and return an appropriate conflict (e.g. `409 ORDER_NOT_PAYABLE` / `PAYMENT_IN_PROGRESS`); do **not** return checkout config.
 13. Update `payments` row with `gateway_order_id = razorpayOrder.id`.
 14. Update order: set final `payment_lock_until` (coordinate ticket 08: must be measured from now/response time and outlive checkout timeout + buffer), set `payment_status` `failed → pending` if still failed, `updated_at`.
 15. `commit()`, release connection, return existing `InitiatePaymentResponse`.
@@ -163,16 +169,13 @@ Also note the 5-minute lock (`orders.payment_lock_until`) is only written **afte
 > Write your answer directly after each `Answer:` line. If left blank, the implementer should use the recommended option.
 
 1. What timeout should `razorpayRequest` use (e.g. 10s, 15s, env-configurable)? And on timeout should the API return `502 RAZORPAY_ERROR` (consistent with current errors) or a distinct `504`/timeout error? (Recommended: env default 15s, map to `502 RAZORPAY_ERROR` unless you want distinct code.)
-   **Answer:**
+   **Answer:** When the user tries to click on the pay now button, I have given 5 minutes for the user to complete the transaction. So consider this and then decide yourself what the timeout should be and then use that timeout to show the 502 razor pay error. Okay, I will leave this up to you which whatever you want to whatever time you want to use
 
-2. Is it acceptable to insert the `payments` row before calling Razorpay, with `gateway_order_id = NULL` until Phase B (no schema change), and use `paymentId` as receipt? (Recommended: yes; alternative is adding a new status/column via TiDB-safe migration, which is more work.)
-   **Answer:**
+2. For orphan Razorpay orders (created but no active local checkout returned), do you want only structured logs + `paymentId` in notes for manual reconciliation, or a dedicated reconciliation/admin tool/table? (Recommended: logs + notes now; add tooling later if volume warrants.)
+   **Answer:** When the user click on pay now button, and then abandons that payment for example closes the browser. So that will have a orphan raiser pay order okay. So we will not do anything about it to be honest. We will just leave it as it is. So yeah do not do anything. And yeah if it comes to that. I will personally look it up into the database myself. That how many orphan orders there are don't do anything.
 
-3. For orphan Razorpay orders (created but no active local checkout returned), do you want only structured logs + `paymentId` in notes for manual reconciliation, or a dedicated reconciliation/admin tool/table? (Recommended: logs + notes now; add tooling later if volume warrants.)
-   **Answer:**
+3. If a Razorpay call times out, is the shopper allowed to immediately retry Pay Now after the lock is released (which may create another Razorpay order if the first request actually succeeded), or should we keep a short cooldown? (Recommended: release lock promptly; ticket 01 unique receipt handles retry; ticket 09 detects duplicate captures if both somehow paid.)
+   **Answer:** Why the timeout thing is very concerning because if I have indicated a webhook as well so the webhook is also returning the status that it has been paid and if it has been paid then we will mark the order as paid. Then we do not care about if the lock is released or not or shit has happened or not. What is the cooldown or stuff it does not fucking matter
 
-4. If a Razorpay call times out, is the shopper allowed to immediately retry Pay Now after the lock is released (which may create another Razorpay order if the first request actually succeeded), or should we keep a short cooldown? (Recommended: release lock promptly; ticket 01 unique receipt handles retry; ticket 09 detects duplicate captures if both somehow paid.)
-   **Answer:**
-
-5. Is it okay that the Phase A reservation briefly sets `payment_lock_until` before Razorpay responds (so a concurrent click gets `409 PAYMENT_IN_PROGRESS`)? (Recommended: yes.)
-   **Answer:**
+4. Is it okay that the Phase A reservation briefly sets `payment_lock_until` before Razorpay responds (so a concurrent click gets `409 PAYMENT_IN_PROGRESS`)? (Recommended: yes.)
+   **Answer:** yes

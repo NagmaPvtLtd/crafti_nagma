@@ -9,7 +9,12 @@
   - Reference/accounting: `src/app/api/admin/payments/route.ts` (summary counts `captured` + `refunded`; list shows all payment rows)
   - Schema: `src/lib/Database/Dump/LATEST_SCHEMA.sql` (`payments` lines ~523+; no unique index on `gateway_order_id` / `gateway_payment_id`)
 - **Related tickets:** `02-refunded-closed-order-capture-guard.md`, `03-cancellation-voids-active-payments.md`, `04-razorpay-order-creation-outside-transaction.md`, `08-payment-lock-shorter-than-checkout.md`, `12-duplicate-invoice-jobs-race.md`
-- **Status:** Open
+- **Status:** Open — verified against code on 2026-12-23
+
+## Code verification (2026-12-23)
+
+- **Result: REAL.** `applyCapturedPayment()` locks only the payment row matching `gateway_order_id` and the joined order row; it never checks for another `captured`/`refunded` payment row on the same order. A second captured payment for a different `gateway_order_id` is updated to `captured` and the order is set to `paid` again with `changed = false`, no warning, no duplicate result. Callers cannot distinguish it from a normal idempotent retry.
+- Still to do: detect sibling captured/refunded rows, return a duplicate flag/result, log structured details, avoid a second invoice, and answer the policy questions.
 
 ## Summary
 

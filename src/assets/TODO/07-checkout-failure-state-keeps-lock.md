@@ -7,7 +7,12 @@
   - Server reference: `src/app/api/user/orders/[orderId]/cancel-payment/route.ts` (clears lock when checkout closes)
   - Server reference: `src/app/api/user/orders/[orderId]/verify/route.ts` (`409 PAYMENT_FAILED`, `409 PAYMENT_NOT_APPLIED`, 502/500 responses)
 - **Related tickets:** `01-payment-retry-duplicate-receipt.md`, `04-razorpay-order-creation-outside-transaction.md`, `08-payment-lock-shorter-than-checkout.md`, `09-duplicate-captured-payments.md`
-- **Status:** Open
+- **Status:** Open — verified against code on 2026-12-23
+
+## Code verification (2026-12-23)
+
+- **Result: REAL.** In `OrdersClient.tsx`, `verifyPayment()` sets `paymentDoneRef.current = true` before the `/verify` call and never resets it in `catch`. `ondismiss` skips `cancelPendingPayment()` when `paymentDoneRef.current` is true, so a failed verify leaves the server lock and `created`/`authorized` row until lock expiry. `checkout.on("payment.failed", ...)` still calls `setPaying(false)` while the Checkout modal is open.
+- Still to do: reset `paymentDoneRef` / trigger `/cancel-payment` on verify failure, keep `paying` true while Checkout is open, update comments/docs.
 
 ## Summary
 

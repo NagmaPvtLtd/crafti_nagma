@@ -7,7 +7,12 @@
   - Callers: `src/app/api/public/webhooks/razorpay/route.ts` (lines 146–163), `src/app/api/user/orders/[orderId]/verify/route.ts` (lines 225–241)
   - Reference: `src/utils/Payment/paymentState.util.ts` `applyCapturedPayment` (ticket 02 adds order-status guard)
 - **Related tickets:** `02-refunded-closed-order-capture-guard.md`, `03-cancellation-voids-active-payments.md`
-- **Status:** Open
+- **Status:** Open — verified against code on 2026-12-23
+
+## Code verification (2026-12-23)
+
+- **Result: REAL.** `applyFailedPayment()` in `paymentState.util.ts` runs `UPDATE orders SET payment_status = 'pending' ... WHERE id = ? AND payment_status = 'failed'` with no `order_status` guard. A late `payment.failed` for a `cancelled`/`rejected` order whose `payment_status` is `failed` resets it to `pending`.
+- Still to do: add the `order_status IN ('pending', 'accepted')` guard, keep the actual status in the return value, update docs.
 
 ## Summary
 

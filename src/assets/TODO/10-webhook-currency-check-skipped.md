@@ -7,7 +7,12 @@
   - `src/utils/Payment/paymentState.util.ts` (`ApplyCapturedInput.currency?: string | null` line 22; currency check line 95 `if (input.currency && input.currency !== row.currency)`)
   - `src/app/api/user/orders/[orderId]/verify/route.ts` (explicit currency check lines 260–266 — reference for correct strictness)
 - **Related tickets:** `06-order-paid-webhook-assumes-captured.md`, `02-refunded-closed-order-capture-guard.md`, `09-duplicate-captured-payments.md`
-- **Status:** Open
+- **Status:** Open — verified against code on 2026-12-23
+
+## Code verification (2026-12-23)
+
+- **Result: REAL (defensive gap).** `applyCapturedPayment()` checks currency only with `if (input.currency && input.currency !== row.currency)`, so a missing/null/empty currency skips the check. The webhook passes `currency: payment.currency ?? null`. Real Razorpay payloads normally include currency, but a missing value is not rejected.
+- Still to do: reject missing/empty/mismatched currency in the helper and guard in the webhook, update docs.
 
 ## Summary
 

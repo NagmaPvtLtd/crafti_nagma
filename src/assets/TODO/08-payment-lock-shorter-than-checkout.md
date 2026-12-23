@@ -10,7 +10,12 @@
   - `src/app/api/user/orders/[orderId]/cancel-payment/route.ts` (expiry cutoff from `PAYMENT_LOCK_MS`, lines 132–135)
   - Docs: `src/assets/docs/Project_Based/README_PAYMENTS.md` lines 56–83
 - **Related tickets:** `01-payment-retry-duplicate-receipt.md`, `04-razorpay-order-creation-outside-transaction.md`, `07-checkout-failure-state-keeps-lock.md`, `09-duplicate-captured-payments.md`
-- **Status:** Open
+- **Status:** Open — verified against code on 2026-12-23
+
+## Code verification (2026-12-23)
+
+- **Result: REAL.** `src/utils/Payment/paymentLock.util.ts` sets `PAYMENT_LOCK_MINUTES = 5` and `PAYMENT_LOCK_SECONDS = 300`; `razorpayCheckout.util.ts` sets `RAZORPAY_CHECKOUT_TIMEOUT_SECONDS = PAYMENT_LOCK_SECONDS` (300s). `pay/route.ts` writes `payment_lock_until` only after the Razorpay call returns. There is no buffer, so the server lock expires before/alongside the Checkout timeout. `cancel-payment/route.ts` uses `PAYMENT_LOCK_MS` for its stale-row cutoff.
+- Still to do: split checkout timeout and server lock with a buffer, set the lock at finalization, keep `cancel-payment` aligned, update docs.
 
 ## Summary
 

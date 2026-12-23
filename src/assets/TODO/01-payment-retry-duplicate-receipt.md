@@ -6,7 +6,13 @@
   - `src/app/api/user/orders/[orderId]/pay/route.ts` (`POST`, Razorpay call around line 222–234, `receipt` at line 227)
   - `src/utils/Payment/razorpay.util.ts` (`razorpayRequest`)
 - **Related tickets:** `04-razorpay-order-creation-outside-transaction.md`
-- **Status:** Open
+- **Status:** Open — verified against code on 2026-12-23
+
+## Code verification (2026-12-23)
+
+- **Result: REAL.** `src/app/api/user/orders/[orderId]/pay/route.ts` still sends `receipt: order.order_number` on every call. The order number is generated once in `src/app/api/user/orders/route.ts` (`generateULID({ prefix: "ORD", monotonic: true })`), so every retry sends the same receipt. Razorpay docs confirm `receipt` must be unique and a second create with the same value returns `400 Duplicate request`.
+- Already working: the 5-minute lock, the one-open-checkout rule (`409 PAYMENT_IN_PROGRESS`), marking old `created`/`authorized` rows `failed`, and the `order_status === "accepted"` check are already in the pay route. That part is fine and does not fix the duplicate receipt.
+- Still to do: generate the local `paymentId` before the Razorpay call, use it as the unique receipt (max 40 ASCII chars), add `paymentId` to notes, and update JSDoc / `README_PAYMENTS.md`.
 
 ## Summary
 
@@ -117,10 +123,10 @@ Ticket 04 moves the Razorpay HTTP call out of the DB transaction using two short
 > Write your answer directly after each `Answer:` line. If left blank, the implementer should use the recommended option.
 
 1. Should every retry create a **new** Razorpay order with a new unique receipt (recommended), or should retries reuse the same Razorpay order id where possible?
-   **Answer:**
+   **Answer:** The answer is pretty simple. Whenever the user clicks on the pay button, a new razor pay entry should be created and when the payment is done that same entry will be marked as paid. And the order thing also has that log thing. So if a request has generated reserve payment order has been created under five minutes it will show to the other user in the other tab that the payment is in progress or we are checking the progress. So check after five minutes. So I think the problem is already solved, I guess. There is nothing to solve, but I don't know why you have created this ticket. But yeah, my answer is that only one single Razor Pay payment checkout should be open. That is why I have added that lock to check. So if there is another Razor Pay payment going on and the timeout is 5 minutes, so under that 5 minutes, if someone opens that same account in another account and tries to make the payment, then it will not let it because the five minutes have not passed and it will show that currently checking payment.
 
 2. Is `receipt = paymentId` (`pay_<ULID>`, 30 chars) acceptable for Razorpay dashboard/reconciliation, or do you want a specific receipt format tied to `order_number`?
-   **Answer:**
+   **Answer:** I guess yes, but I will leave this for your own thing. Just do what you think you are right you think is right at this point, at this second question.
 
 3. Any reporting/accounting expectation that the Razorpay receipt must show the order number? (If yes, we can use a short prefix of `order_number` + attempt suffix, still <= 40 chars.)
-   **Answer:**
+   **Answer:** no

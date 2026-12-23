@@ -6,7 +6,12 @@
   - `src/utils/Payment/razorpayCheckout.util.ts` (`loadRazorpayCheckout`, lines 9–44)
   - `src/app/(components)/Pages/Dashboard/OrdersClient.tsx` (`handlePay`, lines 357–439)
 - **Related tickets:** `07-checkout-failure-state-keeps-lock.md`
-- **Status:** Open
+- **Status:** Open — verified against code on 2026-12-23
+
+## Code verification (2026-12-23)
+
+- **Result: REAL.** `loadRazorpayCheckout()` in `src/utils/Payment/razorpayCheckout.util.ts` never removes the `<script>` on error or on missing `window.Razorpay`, never resets a shared load promise, and when an existing script tag is found it only attaches `load`/`error` listeners. A dead tag that already fired its event leaves the promise pending forever, so `OrdersClient.tsx` keeps `paying` true.
+- Still to do: shared in-flight promise, timeout, remove failed script, retry works without reload.
 
 ## Summary
 
@@ -40,8 +45,7 @@ return new Promise((resolve, reject) => {
 
   const script = document.createElement("script");
   // ...
-  script.onerror = () =>
-    reject(new Error("Could not load Razorpay checkout"));
+  script.onerror = () => reject(new Error("Could not load Razorpay checkout"));
   document.body.appendChild(script);
 });
 ```
@@ -146,7 +150,7 @@ In `razorpayCheckout.util.ts`:
 > Write your answer directly after each `Answer:` line. If left blank, the implementer should use the recommended option.
 
 1. What timeout should the client script loader use before rejecting (recommended: 10–15 seconds)? Should slow networks get a longer timeout or same?
-   **Answer:**
+   **Answer:** decide yourself
 
 2. Do you want a dedicated shopper-facing error message for “could not load payment provider script” (new i18n key) or is the existing generic `payFailed` toast fine? (Recommended: existing generic toast unless you want a translation change.)
-   **Answer:**
+   **Answer:** decide yourself

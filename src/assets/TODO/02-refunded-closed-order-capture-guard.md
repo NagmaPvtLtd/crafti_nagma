@@ -9,7 +9,15 @@
   - Reference: `src/app/api/manager/cancellation-refunds/[orderId]/route.ts` (manual refund completion sets refunded state)
   - Reference: `src/app/api/admin/payments/route.ts` (summary counts captured/refunded)
 - **Related tickets:** `03-cancellation-voids-active-payments.md`, `09-duplicate-captured-payments.md`
-- **Status:** Open
+- **Status:** Open — verified against code on 2026-12-23
+
+## Code verification (2026-12-23)
+
+- **Result: REAL (state guard missing).** `applyCapturedPayment()` in `src/utils/Payment/paymentState.util.ts` never reads `o.order_status` or `o.order_refunded` and never checks whether the matched payment row is already `refunded`. It always updates the payment to `captured` and the order to `paid`.
+- `verify/route.ts` loads `order_status` but never rejects a `cancelled`/`rejected` order and never checks `refunded` before calling Razorpay or `applyCapturedPayment()`.
+- The webhook route passes `payment.captured` / `order.paid` straight to `applyCapturedPayment()` with no order-state guard.
+- Admin Q3 decision: only `accepted` (or already paid) orders may be paid. `POST /pay` already enforces `order.order_status === "accepted"` (`409 ORDER_NOT_PAYABLE`). `verify`, the webhook and `applyCapturedPayment` do not enforce this yet.
+- Still to do: add the refunded/closed-order guard in `applyCapturedPayment` and the `accepted`/already-paid guard in `verify` and the webhook, then update docs.
 
 ## Summary
 
@@ -157,19 +165,13 @@ In `src/utils/Payment/paymentState.util.ts`:
 > Write your answer directly after each `Answer:` line. If left blank, the implementer should use the recommended option.
 
 1. What exact response should `POST /verify` give for a refunded/closed order? (Recommended: `409` with code e.g. `ORDER_NOT_PAYABLE` or `PAYMENT_REFUNDED`; please specify if frontend needs a particular code/message.)
-   **Answer:**
+   **Answer:** Are you really fucking stupid or something? The post verify is something when the user is paying and that payment is being verified. The cancellation refund thing is a different thing. When the user has paid for the order and they want to cancel their order after the payment is done, the timeline is very vast in the spectrum. So it won't matter that what Verify is doing, it will be able to manually do shit. It won't do any shit. The user has to, after the payment is done, the user has to request for the cancellation and when the manager will accept the cancellation, then only that cancellation request will be generated. Otherwise, it will not get generated. So after that, a lot of time has been passed so it does not matter the ma there is no way for the user to flip data or trigger the verify thing again. Are you fucking stupid?
 
 2. If Razorpay genuinely captured money for a closed (cancelled/rejected) order — e.g. payment completed during the cancellation race — should the system:
    - (a) ignore the capture completely and rely on manual Razorpay dashboard refund (recommended: never flip order to paid; log for admin), or
    - (b) record the payment as captured for reconciliation and mark the order for manual refund (`order_refunded = true`) without setting order paid, or
    - (c) another flow?
-   **Answer:**
+     **Answer:** This question is also fucking stupid. You do not know what is going on. Read the question one answer and you will know.
 
 3. Should an unpaid order in `pending` status (e.g. manager moved an accepted order back to `pending`) accept a completed payment, or only `accepted`? (Recommended: only `accepted` unless already paid; confirm.)
-   **Answer:**
-
-4. Confirm webhook should return `200` (not `500`) when a valid capture event is deliberately ignored because the order is refunded/closed. (Recommended: 200 + log, so Razorpay stops retrying.)
-   **Answer:**
-
-5. Should blocked capture attempts be tracked in `audit_logs`? If yes, should we add a new audit action (requires migration/enum change) or reuse an existing action with metadata? (Recommended: console warning + reuse existing action only if state changes; no new enum unless needed.)
-   **Answer:**
+   **Answer:** Update this so that the payment create the pay API is only run when the order is accepted. If the order is not accepted then the user cannot pay for that order when the order status is in accepted state status. Then only the user can pay. So implement this in any API for a guard or something.

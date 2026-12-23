@@ -12,7 +12,12 @@
   - Schema: `src/lib/Database/Dump/LATEST_SCHEMA.sql` (`job_queue` ~lines 711+, `imagekit_files` ~lines 323+; no unique constraint for one active invoice job per order/order invoice row)
   - Docs: `src/assets/docs/Project_Based/README_PAYMENTS.md` "Invoice PDF" lines 85–115
 - **Related tickets:** `02-refunded-closed-order-capture-guard.md`, `06-order-paid-webhook-assumes-captured.md`, `09-duplicate-captured-payments.md`
-- **Status:** Open
+- **Status:** Open — verified against code on 2026-12-23
+
+## Code verification (2026-12-23)
+
+- **Result: REAL.** `queueOrderInvoiceJob()` in `src/utils/Invoice/invoiceQueue.util.ts` runs two separate autocommit `pool.query` checks (invoice row, active job), then `buildOrderInvoiceSnapshot()` + `insertJob()` (autocommit insert in `JobInsert.util.ts`). No transaction/order lock wraps check-and-insert, so verify and webhook can both insert jobs. The worker `runCreateUserOrderInvoice()` in `JobRunner.util.ts` also checks `imagekit_files` before upload and inserts after upload without a post-upload recheck/lock.
+- Still to do: serialized order-locked queue insert, worker post-upload guard, refresh coordination, docs.
 
 ## Summary
 
