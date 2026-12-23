@@ -58,7 +58,7 @@ export default function WhatsAppFloat() {
           type="button"
           aria-label="Close WhatsApp button"
           onClick={handleClose}
-          className="absolute -right-1.5 -top-1.5 z-20 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border border-rose-200 bg-white text-rose-500 shadow-md shadow-rose-200/50 transition-colors hover:bg-rose-50 hover:text-rose-600"
+          className="absolute -right-1.5 -top-1.5 z-20 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border border-rose-200 dark:border-rose-500/30 bg-white dark:bg-stone-900 text-rose-500 dark:text-rose-400 shadow-md shadow-rose-200/50 dark:shadow-black/40 transition-colors hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
         >
           <X className="h-3 w-3" strokeWidth={2.5} />
         </button>
@@ -68,7 +68,7 @@ export default function WhatsAppFloat() {
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Chat on WhatsApp"
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-rose-200 bg-white/90 text-rose-500 shadow-lg shadow-rose-200/40 backdrop-blur-sm transition-all duration-300 hover:bg-rose-50 hover:text-rose-600 active:scale-[0.96]"
+          className="flex h-10 w-10 items-center justify-center rounded-full border border-rose-200 dark:border-rose-500/30 bg-white/90 dark:bg-stone-900/90 text-rose-500 dark:text-rose-400 shadow-lg shadow-rose-200/40 dark:shadow-black/40 backdrop-blur-sm transition-all duration-300 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 active:scale-[0.96]"
         >
           <WhatsAppIcon className="h-4 w-4" />
         </a>

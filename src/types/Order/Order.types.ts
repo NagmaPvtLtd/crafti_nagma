@@ -208,6 +208,20 @@ export type VerifyPaymentResponse = {
   orderStatus: OrderStatus;
 };
 
+/** `POST /api/manager/orders/[orderId]/mark-paid-offline` — offline payment recorded. */
+export type MarkOrderPaidOfflineResponse = {
+  ok: true;
+  paymentStatus: PaymentStatus;
+  orderStatus: OrderStatus;
+  /** When the offline payment was recorded, or the existing paid time. */
+  paidAt: string | null;
+  /** Local `payments.id` of the offline payment row, when created here. */
+  paymentId: string | null;
+  /** Cash-prefixed gateway payment id shown as the invoice reference. */
+  paymentReference: string | null;
+  hasInvoice: boolean;
+};
+
 /** `POST /api/user/orders` — 409 while the profile is still missing fields. */
 export type ProfileIncompleteResponse = {
   error: string;

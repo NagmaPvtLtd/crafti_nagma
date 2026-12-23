@@ -55,24 +55,24 @@ export default function MetricChartCard({
   const TrendIcon = trend === "down" ? TrendingDown : TrendingUp;
   const trendColor =
     trend === "up"
-      ? "text-emerald-600"
+      ? "text-emerald-600 dark:text-emerald-400"
       : trend === "down"
-        ? "text-rose-600"
-        : "text-stone-400";
+        ? "text-rose-600 dark:text-rose-400"
+        : "text-stone-400 dark:text-stone-500";
 
   return (
     <div className="w-full">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="flex min-w-0 items-center gap-2">
           <BarChart3 color={color} size={18} className="shrink-0" />
-          <h3 className="truncate text-sm font-medium text-stone-600">
+          <h3 className="truncate text-sm font-medium text-stone-600 dark:text-stone-300">
             {title.trim()} ({RANGE_LABELS[range] ?? range})
           </h3>
         </div>
         {chartPoints.length > 0 && (
-          <div className="flex items-center gap-1.5 rounded-full border border-stone-100 bg-stone-50 px-2.5 py-1 text-xs text-stone-600">
+          <div className="flex items-center gap-1.5 rounded-full border border-stone-100 dark:border-stone-800 bg-stone-50 dark:bg-stone-800/60 px-2.5 py-1 text-xs text-stone-600 dark:text-stone-300">
             <TrendIcon size={12} className={trendColor} />
-            <span className="font-semibold text-stone-800">
+            <span className="font-semibold text-stone-800 dark:text-stone-100">
               {formatCount(total)}
             </span>
           </div>
@@ -87,7 +87,7 @@ export default function MetricChartCard({
         axisWidthClassName="w-8 sm:w-10"
         emptyState={
           <>
-            <BarChart3 className="mb-2 h-8 w-8 text-stone-300" />
+            <BarChart3 className="mb-2 h-8 w-8 text-stone-300 dark:text-stone-500" />
             No data for the selected range
           </>
         }

@@ -91,9 +91,24 @@ export function normalizePersonalizationData(
 }
 
 /**
+ * True when the payload fills every style the variant requires.
+ * Optional personalization may stay empty; a required variant needs each
+ * enabled style (text, date, or both).
+ */
+export function isPersonalizationComplete(
+  data: PersonalizationData | null | undefined,
+  config: PersonalizationConfig,
+): boolean {
+  if (!config.enabled || !config.required) return true;
+  if (config.textEnabled && !data?.text?.trim()) return false;
+  if (config.dateEnabled && !data?.date?.trim()) return false;
+  return config.textEnabled || config.dateEnabled;
+}
+
+/**
  * Validates a shopper's personalization payload for one variant.
  *
- * - Required variants need at least one value.
+ * - Required variants need every enabled style: text, date, or both.
  * - Only styles enabled on the variant are accepted.
  * - Text is trimmed and capped at 500 characters.
  * - Date must be a valid date-time string.
@@ -144,6 +159,25 @@ export function validatePersonalizationForVariant(
         return invalid("Personalization is not valid");
       }
       date = record.date.trim() || null;
+    }
+  }
+
+  if (config.enabled && config.required) {
+    if (config.textEnabled && !text) {
+      return {
+        ok: false,
+        code: "PERSONALIZATION_REQUIRED",
+        error:
+          "Enter your personalization text before adding this item to the cart",
+      };
+    }
+    if (config.dateEnabled && !date) {
+      return {
+        ok: false,
+        code: "PERSONALIZATION_REQUIRED",
+        error:
+          "Pick your personalization date and time before adding this item to the cart",
+      };
     }
   }
 

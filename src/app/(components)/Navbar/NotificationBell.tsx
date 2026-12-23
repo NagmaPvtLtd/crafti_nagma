@@ -33,10 +33,10 @@ const TYPE_ICON: Record<NotificationType, React.ElementType> = {
 };
 
 const TYPE_ICON_STYLE: Record<NotificationType, string> = {
-  order_placed: "bg-rose-50 text-rose-500",
-  order_status_changed: "bg-blue-50 text-blue-500",
-  cancel_request_approved: "bg-green-50 text-green-600",
-  cancel_request_rejected: "bg-stone-100 text-stone-500",
+  order_placed: "bg-rose-50 dark:bg-rose-500/10 text-rose-500 dark:text-rose-400",
+  order_status_changed: "bg-blue-50 dark:bg-blue-500/10 text-blue-500 dark:text-blue-400",
+  cancel_request_approved: "bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400",
+  cancel_request_rejected: "bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400",
 };
 
 /**
@@ -258,7 +258,7 @@ export default function NotificationBell() {
             : t("openMenu")
         }
         title={t("title")}
-        className="relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-stone-600 transition hover:bg-rose-50/60 hover:text-rose-600"
+        className="relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-stone-600 dark:text-stone-300 transition hover:bg-rose-50/60 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
       >
         <Bell size={17} />
         {unreadCount > 0 && (
@@ -283,12 +283,12 @@ export default function NotificationBell() {
             }
             className={
               isMobile
-                ? "fixed inset-x-0 top-[calc(4rem+var(--promo-bar-height,0px))] bottom-0 z-50 flex flex-col bg-white"
-                : "fixed z-50 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-rose-100 bg-white shadow-xl shadow-rose-100/50"
+                ? "fixed inset-x-0 top-[calc(4rem+var(--promo-bar-height,0px))] bottom-0 z-50 flex flex-col bg-white dark:bg-stone-900"
+                : "fixed z-50 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-rose-100 dark:border-rose-500/20 bg-white dark:bg-stone-900 shadow-xl shadow-rose-100/50 dark:shadow-black/40"
             }
           >
-            <div className="flex items-center justify-between gap-2 border-b border-stone-100 px-4 py-3">
-              <p className="text-sm font-semibold text-stone-900">
+            <div className="flex items-center justify-between gap-2 border-b border-stone-100 dark:border-stone-800 px-4 py-3">
+              <p className="text-sm font-semibold text-stone-900 dark:text-stone-100">
                 {t("title")}
               </p>
               <div className="flex items-center gap-3">
@@ -296,7 +296,7 @@ export default function NotificationBell() {
                   <button
                     type="button"
                     onClick={() => void handleMarkAll()}
-                    className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-rose-600 transition hover:text-rose-700"
+                    className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400 transition hover:text-rose-700 dark:hover:text-rose-300"
                   >
                     <CheckCheck size={13} />
                     {t("markAllRead")}
@@ -307,7 +307,7 @@ export default function NotificationBell() {
                     type="button"
                     onClick={() => setOpen(false)}
                     aria-label={t("close")}
-                    className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-stone-500 transition hover:bg-rose-50/60 hover:text-rose-600"
+                    className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-stone-500 dark:text-stone-400 transition hover:bg-rose-50/60 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
                   >
                     <X size={18} />
                   </button>
@@ -323,30 +323,30 @@ export default function NotificationBell() {
               }
             >
               {loading ? (
-                <div className="flex items-center justify-center gap-2 px-4 py-8 text-xs text-stone-500">
+                <div className="flex items-center justify-center gap-2 px-4 py-8 text-xs text-stone-500 dark:text-stone-400">
                   <Loader2 className="h-4 w-4 animate-spin text-rose-400" />
                   {t("loading")}
                 </div>
               ) : error ? (
                 <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
-                  <p className="text-xs text-stone-500">{t("loadFailed")}</p>
+                  <p className="text-xs text-stone-500 dark:text-stone-400">{t("loadFailed")}</p>
                   <button
                     type="button"
                     onClick={() => void loadList()}
-                    className="cursor-pointer text-[11px] font-semibold text-rose-600 hover:text-rose-700"
+                    className="cursor-pointer text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300"
                   >
                     {t("retry")}
                   </button>
                 </div>
               ) : items.length === 0 ? (
                 <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-rose-50 text-rose-400">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-rose-50 dark:bg-rose-500/10 text-rose-400">
                     <Bell size={16} />
                   </span>
-                  <p className="text-xs text-stone-500">{t("empty")}</p>
+                  <p className="text-xs text-stone-500 dark:text-stone-400">{t("empty")}</p>
                 </div>
               ) : (
-                <ul className="divide-y divide-stone-100">
+                <ul className="divide-y divide-stone-100 dark:divide-stone-800">
                   {items.map((item) => {
                     const Icon = TYPE_ICON[item.type] ?? Bell;
                     return (
@@ -354,14 +354,14 @@ export default function NotificationBell() {
                         <button
                           type="button"
                           onClick={() => handleItemClick(item)}
-                          className={`flex w-full cursor-pointer items-start gap-2.5 px-4 py-3 text-left transition hover:bg-rose-50/60 ${
-                            item.readAt ? "bg-white" : "bg-rose-50/40"
+                          className={`flex w-full cursor-pointer items-start gap-2.5 px-4 py-3 text-left transition hover:bg-rose-50/60 dark:hover:bg-rose-500/10 ${
+                            item.readAt ? "bg-white dark:bg-stone-900" : "bg-rose-50/40 dark:bg-rose-500/10"
                           }`}
                         >
                           <span
                             className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
                               TYPE_ICON_STYLE[item.type] ??
-                              "bg-stone-100 text-stone-500"
+                              "bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400"
                             }`}
                           >
                             <Icon size={14} />
@@ -370,16 +370,16 @@ export default function NotificationBell() {
                             <span
                               className={`block truncate text-xs ${
                                 item.readAt
-                                  ? "font-medium text-stone-700"
-                                  : "font-semibold text-stone-900"
+                                  ? "font-medium text-stone-700 dark:text-stone-200"
+                                  : "font-semibold text-stone-900 dark:text-stone-100"
                               }`}
                             >
                               {item.title}
                             </span>
-                            <span className="mt-0.5 line-clamp-2 block text-[11px] leading-snug text-stone-500">
+                            <span className="mt-0.5 line-clamp-2 block text-[11px] leading-snug text-stone-500 dark:text-stone-400">
                               {item.body}
                             </span>
-                            <span className="mt-1 block text-[10px] text-stone-400">
+                            <span className="mt-1 block text-[10px] text-stone-400 dark:text-stone-500">
                               {formatWhen(item.createdAt, now)}
                             </span>
                           </span>

@@ -171,7 +171,7 @@ export default function InstallBanner() {
     <>
       <div className="fixed inset-x-3 bottom-24 z-20 md:hidden">
         <div
-          className={`relative flex items-center gap-3 rounded-2xl border border-rose-100 bg-white/95 p-3 shadow-xl shadow-stone-900/10 backdrop-blur-sm transition-all duration-300 ${motionClass}`}
+          className={`relative flex items-center gap-3 rounded-2xl border border-rose-100 dark:border-rose-500/20 bg-white/95 dark:bg-stone-900/95 p-3 shadow-xl shadow-stone-900/10 backdrop-blur-sm transition-all duration-300 ${motionClass}`}
         >
           <Image
             src={PWA_ICON_PATH}
@@ -181,10 +181,10 @@ export default function InstallBanner() {
             className="h-11 w-11 shrink-0 rounded-xl"
           />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-stone-900">
+            <p className="truncate text-sm font-semibold text-stone-900 dark:text-stone-100">
               {t("title")}
             </p>
-            <p className="mt-0.5 text-[11px] leading-snug text-stone-500">
+            <p className="mt-0.5 text-[11px] leading-snug text-stone-500 dark:text-stone-400">
               {t("subtitle")}
             </p>
           </div>
@@ -199,7 +199,7 @@ export default function InstallBanner() {
             type="button"
             onClick={handleDismiss}
             aria-label={t("close")}
-            className="absolute -top-2 -right-2 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-rose-200 bg-white text-rose-500 shadow-md shadow-rose-200/50 transition-colors hover:bg-rose-50 hover:text-rose-600"
+            className="absolute -top-2 -right-2 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-rose-200 dark:border-rose-500/30 bg-white dark:bg-stone-900 text-rose-500 dark:text-rose-400 shadow-md shadow-rose-200/50 dark:shadow-black/40 transition-colors hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
           >
             <X className="h-3.5 w-3.5" strokeWidth={2.5} />
           </button>
@@ -214,12 +214,12 @@ export default function InstallBanner() {
           aria-labelledby="install-sheet-title"
         >
           <div
-            className={`w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl transition-all duration-300 ${motionClass}`}
+            className={`w-full max-w-sm rounded-2xl bg-white dark:bg-stone-900 p-5 shadow-2xl transition-all duration-300 ${motionClass}`}
           >
             <div className="flex items-start justify-between gap-3">
               <h2
                 id="install-sheet-title"
-                className="text-base font-semibold text-stone-900"
+                className="text-base font-semibold text-stone-900 dark:text-stone-100"
               >
                 {t("ios.title")}
               </h2>
@@ -227,7 +227,7 @@ export default function InstallBanner() {
                 type="button"
                 onClick={closeSheet}
                 aria-label={t("close")}
-                className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-rose-200 bg-white text-rose-500 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-rose-200 dark:border-rose-500/30 bg-white dark:bg-stone-900 text-rose-500 dark:text-rose-400 transition-colors hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
               >
                 <X className="h-4 w-4" strokeWidth={2.5} />
               </button>
@@ -235,26 +235,26 @@ export default function InstallBanner() {
 
             <ol className="mt-4 space-y-3">
               <li className="flex items-start gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-500">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-50 dark:bg-rose-500/10 text-rose-500 dark:text-rose-400">
                   <Share className="h-4 w-4" />
                 </span>
-                <p className="pt-1.5 text-sm leading-snug text-stone-700">
+                <p className="pt-1.5 text-sm leading-snug text-stone-700 dark:text-stone-200">
                   {t("ios.stepShare")}
                 </p>
               </li>
               <li className="flex items-start gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-500">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-50 dark:bg-rose-500/10 text-rose-500 dark:text-rose-400">
                   <SquarePlus className="h-4 w-4" />
                 </span>
-                <p className="pt-1.5 text-sm leading-snug text-stone-700">
+                <p className="pt-1.5 text-sm leading-snug text-stone-700 dark:text-stone-200">
                   {t("ios.stepAddToHome")}
                 </p>
               </li>
               <li className="flex items-start gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-500">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-50 dark:bg-rose-500/10 text-rose-500 dark:text-rose-400">
                   <Check className="h-4 w-4" />
                 </span>
-                <p className="pt-1.5 text-sm leading-snug text-stone-700">
+                <p className="pt-1.5 text-sm leading-snug text-stone-700 dark:text-stone-200">
                   {t("ios.stepConfirm")}
                 </p>
               </li>

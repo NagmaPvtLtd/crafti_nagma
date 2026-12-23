@@ -567,6 +567,7 @@ CREATE TABLE audit_logs (
         'PAYMENT_CAPTURED',
         'PAYMENT_FAILED',
         'PAYMENT_REFUNDED',
+        'PAYMENT_DUPLICATE_CAPTURED',
         'CART_CONVERTED',
         'FILE_UPLOADED',
         'FILE_DELETED',

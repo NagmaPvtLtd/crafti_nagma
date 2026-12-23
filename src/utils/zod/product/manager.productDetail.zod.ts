@@ -239,7 +239,7 @@ export const variantUpdateSchema = z
     personalizationTextEnabled: z.boolean().default(false),
     /** Date and time picker style. */
     personalizationDateEnabled: z.boolean().default(false),
-    /** At least one personalization value must be filled before add to cart. */
+    /** Every enabled personalization field must be filled before add to cart. */
     personalizationRequired: z.boolean().default(false),
 
     /** Smallest order the shopper may place. Empty means 1. */

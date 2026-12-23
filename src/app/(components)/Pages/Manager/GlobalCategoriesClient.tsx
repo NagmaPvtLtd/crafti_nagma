@@ -186,10 +186,10 @@ export default function GlobalCategoriesClient() {
         </SectionEyebrow>
         <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
+            <h1 className="text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-3xl md:text-4xl">
               {t("title")}
             </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600 sm:text-base">
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600 dark:text-stone-300 sm:text-base">
               {t("desc")}
             </p>
           </div>
@@ -198,7 +198,7 @@ export default function GlobalCategoriesClient() {
             <button
               onClick={() => void load()}
               disabled={loading}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-rose-200/70 bg-white/70 px-3 py-1.5 text-xs font-semibold text-rose-600 backdrop-blur-sm transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-white/70 dark:bg-stone-900/70 px-3 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 backdrop-blur-sm transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
@@ -208,7 +208,7 @@ export default function GlobalCategoriesClient() {
 
             <button
               onClick={() => setModal({ mode: "create", parentId: null })}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-stone-900 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-stone-800"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-stone-900 dark:bg-stone-700 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-stone-800 dark:hover:bg-stone-600"
             >
               <Plus className="h-3.5 w-3.5" />
               {t("newCategory")}
@@ -247,11 +247,11 @@ export default function GlobalCategoriesClient() {
                 <div className="mb-1 flex items-end justify-between gap-3">
                   <div>
                     <SectionEyebrow>{t("yourTree")}</SectionEyebrow>
-                    <h2 className="mt-2 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
+                    <h2 className="mt-2 text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-2xl">
                       {t("heading")}
                     </h2>
                   </div>
-                  <p className="hidden text-xs text-stone-500 sm:block">
+                  <p className="hidden text-xs text-stone-500 dark:text-stone-400 sm:block">
                     {t("entries", { count: categories.length })}
                   </p>
                 </div>
@@ -272,7 +272,7 @@ export default function GlobalCategoriesClient() {
                 </div>
 
                 {orphanSubs.length > 0 && (
-                  <div className="rounded-2xl border border-amber-200/70 bg-amber-50/70 p-4 text-xs text-amber-800 backdrop-blur-sm sm:rounded-3xl">
+                  <div className="rounded-2xl border border-amber-200/70 dark:border-amber-500/30 bg-amber-50/70 dark:bg-amber-500/10 p-4 text-xs text-amber-800 dark:text-amber-300 backdrop-blur-sm sm:rounded-3xl">
                     <p className="font-semibold">
                       {t("orphanTitle", { count: orphanSubs.length })}
                     </p>
@@ -361,18 +361,18 @@ function StatStrip({ counts }: { counts: GlobalCategoriesResponse["counts"] }) {
       {items.map((it) => (
         <div
           key={it.label}
-          className="rounded-2xl border border-white/60 bg-white/85 px-3 py-3 backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-rose-200 hover:bg-white hover:shadow-lg hover:shadow-rose-100/60 sm:rounded-3xl sm:px-4 sm:py-3.5"
+          className="rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 px-3 py-3 backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-white dark:hover:bg-stone-800 hover:shadow-lg hover:shadow-rose-100/60 dark:hover:shadow-black/40 sm:rounded-3xl sm:px-4 sm:py-3.5"
         >
           <div className="flex items-center gap-1.5">
-            <span className="text-stone-900">{it.icon}</span>
-            <p className="truncate text-[10px] font-semibold uppercase tracking-wider text-rose-500/80">
+            <span className="text-stone-900 dark:text-stone-100">{it.icon}</span>
+            <p className="truncate text-[10px] font-semibold uppercase tracking-wider text-rose-500/80 dark:text-rose-400/80">
               {it.label}
             </p>
           </div>
-          <p className="mt-1.5 truncate text-base font-semibold tabular-nums text-stone-900 sm:text-lg">
+          <p className="mt-1.5 truncate text-base font-semibold tabular-nums text-stone-900 dark:text-stone-100 sm:text-lg">
             {it.value.toLocaleString("en-IN")}
           </p>
-          <p className="mt-0.5 truncate text-[10px] text-stone-400">
+          <p className="mt-0.5 truncate text-[10px] text-stone-400 dark:text-stone-500">
             {it.hint}
           </p>
         </div>
@@ -400,17 +400,17 @@ function CategoryCard({
 }) {
   const t = useTranslations("manager.categories");
   return (
-    <div className="flex flex-col rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm transition-all hover:border-rose-200 hover:bg-white hover:shadow-lg hover:shadow-rose-100/60 sm:rounded-3xl sm:p-5">
+    <div className="flex flex-col rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 p-4 backdrop-blur-sm transition-all hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-white dark:hover:bg-stone-800 hover:shadow-lg hover:shadow-rose-100/60 dark:hover:shadow-black/40 sm:rounded-3xl sm:p-5">
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-start gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-stone-200 bg-white text-stone-900">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100">
             <FolderTree className="h-4 w-4" />
           </div>
           <div className="min-w-0">
-            <h3 className="truncate text-sm font-semibold text-stone-900">
+            <h3 className="truncate text-sm font-semibold text-stone-900 dark:text-stone-100">
               {category.name}
             </h3>
-            <p className="truncate font-mono text-[10px] text-stone-400">
+            <p className="truncate font-mono text-[10px] text-stone-400 dark:text-stone-500">
               /{category.slug}
             </p>
           </div>
@@ -438,20 +438,20 @@ function CategoryCard({
 
       <div className="mt-4 flex-1 space-y-1.5">
         {subcategories.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-stone-200 px-3 py-2.5 text-[11px] text-stone-400">
+          <p className="rounded-xl border border-dashed border-stone-200 dark:border-stone-700 px-3 py-2.5 text-[11px] text-stone-400 dark:text-stone-500">
             {t("noSubs")}
           </p>
         ) : (
           subcategories.map((sub) => (
             <div
               key={sub.id}
-              className="group flex items-center justify-between gap-2 rounded-xl border border-stone-100 bg-white px-3 py-2 transition-colors hover:border-rose-200"
+              className="group flex items-center justify-between gap-2 rounded-xl border border-stone-100 dark:border-stone-800 bg-white dark:bg-stone-900 px-3 py-2 transition-colors hover:border-rose-200 dark:hover:border-rose-500/30"
             >
               <div className="min-w-0">
-                <p className="truncate text-xs font-medium text-stone-800">
+                <p className="truncate text-xs font-medium text-stone-800 dark:text-stone-100">
                   {sub.name}
                 </p>
-                <p className="truncate font-mono text-[10px] text-stone-400">
+                <p className="truncate font-mono text-[10px] text-stone-400 dark:text-stone-500">
                   /{sub.slug} · {t("productCount", { count: sub.productCount })}
                 </p>
               </div>
@@ -475,7 +475,7 @@ function CategoryCard({
 
       <button
         onClick={() => onAddSub(category.id)}
-        className="mt-3 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-rose-200/70 bg-rose-50/60 px-3 py-1.5 text-[11px] font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50"
+        className="mt-3 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-rose-50/60 dark:bg-rose-500/10 px-3 py-1.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10"
       >
         <Plus className="h-3 w-3" />
         {t("addSub")}
@@ -486,7 +486,7 @@ function CategoryCard({
 
 function Chip({ children }: { children: React.ReactNode }) {
   return (
-    <span className="rounded-full border border-rose-200/70 bg-rose-50/60 px-2 py-0.5 text-[10px] font-medium text-rose-600">
+    <span className="rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-rose-50/60 dark:bg-rose-500/10 px-2 py-0.5 text-[10px] font-medium text-rose-600 dark:text-rose-400">
       {children}
     </span>
   );
@@ -509,10 +509,10 @@ function IconButton({
       onClick={onClick}
       aria-label={label}
       title={label}
-      className={`inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border bg-white transition-colors ${
+      className={`inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border bg-white dark:bg-stone-900 transition-colors ${
         danger
-          ? "border-stone-200 text-stone-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
-          : "border-stone-200 text-stone-500 hover:border-stone-300 hover:bg-stone-50 hover:text-stone-900"
+          ? "border-stone-200 dark:border-stone-700 text-stone-500 dark:text-stone-400 hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
+          : "border-stone-200 dark:border-stone-700 text-stone-500 dark:text-stone-400 hover:border-stone-300 dark:hover:border-stone-600 hover:bg-stone-50 dark:hover:bg-stone-800/60 hover:text-stone-900 dark:hover:text-stone-100"
       }`}
     >
       {icon}
@@ -586,9 +586,9 @@ function CategoryModal({
     <Overlay onClose={saving ? undefined : onClose}>
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl shadow-stone-900/20 sm:rounded-3xl"
+        className="w-full max-w-lg overflow-hidden rounded-2xl bg-white dark:bg-stone-900 shadow-2xl shadow-stone-900/20 sm:rounded-3xl"
       >
-        <div className="flex items-start justify-between gap-3 border-b border-stone-100 px-5 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-stone-100 dark:border-stone-800 px-5 py-4">
           <div>
             <SectionEyebrow>
               {editing
@@ -599,7 +599,7 @@ function CategoryModal({
                   ? t("eyebrowNewSub")
                   : t("eyebrowNew")}
             </SectionEyebrow>
-            <h2 className="mt-1.5 text-lg font-semibold tracking-tight text-stone-900">
+            <h2 className="mt-1.5 text-lg font-semibold tracking-tight text-stone-900 dark:text-stone-100">
               {editing ? t("editTitle") : t("createTitle")}
             </h2>
           </div>
@@ -608,7 +608,7 @@ function CategoryModal({
             onClick={onClose}
             disabled={saving}
             aria-label={t("close")}
-            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-stone-200 text-stone-500 transition-colors hover:bg-stone-50 disabled:cursor-not-allowed"
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-stone-200 dark:border-stone-700 text-stone-500 dark:text-stone-400 transition-colors hover:bg-stone-50 dark:hover:bg-stone-800/60 disabled:cursor-not-allowed"
           >
             <X className="h-4 w-4" />
           </button>
@@ -647,7 +647,7 @@ function CategoryModal({
           <div>
             <label
               htmlFor="category-parent"
-              className="mb-1 block text-xs font-semibold tracking-wider text-stone-700 uppercase"
+              className="mb-1 block text-xs font-semibold tracking-wider text-stone-700 dark:text-stone-200 uppercase"
             >
               {t("parentLabel")}
             </label>
@@ -665,32 +665,32 @@ function CategoryModal({
                 </option>
               ))}
             </select>
-            <p className="mt-1 text-xs text-stone-500">
+            <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
               {parentLocked ? t("parentLockedHint") : t("parentHint")}
             </p>
           </div>
 
           {formError && (
-            <div className="flex items-start gap-2 rounded-xl border border-rose-200/70 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+            <div className="flex items-start gap-2 rounded-xl border border-rose-200/70 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
               <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <span>{formError}</span>
             </div>
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-stone-100 px-5 py-3.5">
+        <div className="flex items-center justify-end gap-2 border-t border-stone-100 dark:border-stone-800 px-5 py-3.5">
           <button
             type="button"
             onClick={onClose}
             disabled={saving}
-            className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-1.5 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50 disabled:cursor-not-allowed"
+            className="cursor-pointer rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-4 py-1.5 text-xs font-semibold text-stone-600 dark:text-stone-300 transition-colors hover:bg-stone-50 dark:hover:bg-stone-800/60 disabled:cursor-not-allowed"
           >
             {t("cancel")}
           </button>
           <button
             type="submit"
             disabled={saving || name.trim().length < 2}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-stone-900 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-stone-900 dark:bg-stone-700 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-stone-800 dark:hover:bg-stone-600 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {saving ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -730,22 +730,22 @@ function ConfirmDelete({
 
   return (
     <Overlay onClose={busy ? undefined : onCancel}>
-      <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl shadow-stone-900/20 sm:rounded-3xl">
+      <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white dark:bg-stone-900 shadow-2xl shadow-stone-900/20 sm:rounded-3xl">
         <div className="px-5 py-5">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-600">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400">
               <Trash2 className="h-4 w-4" />
             </div>
-            <h2 className="min-w-0 text-lg font-semibold tracking-tight text-stone-900">
+            <h2 className="min-w-0 text-lg font-semibold tracking-tight text-stone-900 dark:text-stone-100">
               {t("deleteTitle", { name: category.name })}
             </h2>
           </div>
-          <p className="mt-3 text-sm leading-relaxed text-stone-600">
+          <p className="mt-3 text-sm leading-relaxed text-stone-600 dark:text-stone-300">
             {t("deleteBody")}
           </p>
 
           {(category.subcategoryCount > 0 || blocked) && (
-            <div className="mt-3 space-y-1 rounded-xl border border-amber-200/70 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            <div className="mt-3 space-y-1 rounded-xl border border-amber-200/70 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
               {category.subcategoryCount > 0 && (
                 <p>
                   {t("deleteChildrenBlocked", {
@@ -762,12 +762,12 @@ function ConfirmDelete({
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-stone-100 px-5 py-3.5">
+        <div className="flex items-center justify-end gap-2 border-t border-stone-100 dark:border-stone-800 px-5 py-3.5">
           <button
             type="button"
             onClick={onCancel}
             disabled={busy}
-            className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-1.5 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50 disabled:cursor-not-allowed"
+            className="cursor-pointer rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-4 py-1.5 text-xs font-semibold text-stone-600 dark:text-stone-300 transition-colors hover:bg-stone-50 dark:hover:bg-stone-800/60 disabled:cursor-not-allowed"
           >
             {t("cancel")}
           </button>
@@ -798,7 +798,7 @@ function Overlay({
   onClose?: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-white/80 px-4 py-8">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-white/80 dark:bg-stone-900/80 px-4 py-8">
       <div
         aria-hidden
         className="absolute inset-0"
@@ -819,19 +819,19 @@ function Overlay({
 function EmptyState({ onCreate }: { onCreate: () => void }) {
   const t = useTranslations("manager.categories");
   return (
-    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 bg-white/70 px-6 py-12 text-center backdrop-blur-sm sm:rounded-3xl">
-      <div className="flex h-12 w-12 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-500">
+    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 dark:border-rose-500/30 bg-white/70 dark:bg-stone-900/70 px-6 py-12 text-center backdrop-blur-sm sm:rounded-3xl">
+      <div className="flex h-12 w-12 items-center justify-center rounded-full border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-500 dark:text-rose-400">
         <FolderTree className="h-5 w-5" />
       </div>
-      <h2 className="mt-3 text-base font-semibold text-stone-900">
+      <h2 className="mt-3 text-base font-semibold text-stone-900 dark:text-stone-100">
         {t("emptyTitle")}
       </h2>
-      <p className="mt-1 max-w-sm text-sm text-stone-600">
+      <p className="mt-1 max-w-sm text-sm text-stone-600 dark:text-stone-300">
         {t("emptyBody")}
       </p>
       <button
         onClick={onCreate}
-        className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-stone-900 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-stone-800"
+        className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-stone-900 dark:bg-stone-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-stone-800 dark:hover:bg-stone-600"
       >
         <Plus className="h-3.5 w-3.5" />
         {t("emptyAction")}

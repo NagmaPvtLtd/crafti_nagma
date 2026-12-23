@@ -218,10 +218,10 @@ export default function SuggestionFormClient({
         </SectionEyebrow>
 
         <header className="mt-2">
-          <h1 className="text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
+          <h1 className="text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-3xl md:text-4xl">
             {t("title")}
           </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600">
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600 dark:text-stone-300">
             {isSignedIn ? t("lead") : t("guestLead")}
           </p>
         </header>
@@ -232,15 +232,15 @@ export default function SuggestionFormClient({
           <section
             role="status"
             aria-live="polite"
-            className="rounded-2xl border border-emerald-200/70 bg-white/85 p-6 text-center backdrop-blur-sm sm:rounded-3xl sm:p-10"
+            className="rounded-2xl border border-emerald-200/70 dark:border-emerald-500/30 bg-white/85 dark:bg-stone-900/85 p-6 text-center backdrop-blur-sm sm:rounded-3xl sm:p-10"
           >
-            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-emerald-200/70 bg-emerald-50 text-emerald-600">
+            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-emerald-200/70 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
               <CheckCircle2 className="h-7 w-7" />
             </span>
-            <h2 className="mt-4 text-lg font-semibold text-stone-900 sm:text-xl">
+            <h2 className="mt-4 text-lg font-semibold text-stone-900 dark:text-stone-100 sm:text-xl">
               {t("successTitle")}
             </h2>
-            <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-stone-600">
+            <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-stone-600 dark:text-stone-300">
               {t("successBody")}
             </p>
             <button
@@ -249,7 +249,7 @@ export default function SuggestionFormClient({
                 setSent(false);
                 setError(null);
               }}
-              className="mt-6 inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border border-rose-200/70 bg-white/70 px-4 py-2 text-xs font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50"
+              className="mt-6 inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-white/70 dark:bg-stone-900/70 px-4 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10"
             >
               <Lightbulb className="h-3.5 w-3.5" />
               {t("sendAnother")}
@@ -258,11 +258,11 @@ export default function SuggestionFormClient({
         ) : (
           <form
             onSubmit={handleSubmit}
-            className="rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-6"
+            className="rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-6"
           >
             <label
               htmlFor="suggestion-message"
-              className="text-[11px] font-semibold tracking-widest text-stone-500 uppercase"
+              className="text-[11px] font-semibold tracking-widest text-stone-500 dark:text-stone-400 uppercase"
             >
               {t("label")}
             </label>
@@ -284,11 +284,11 @@ export default function SuggestionFormClient({
 
             <div
               id="suggestion-message-help"
-              className="mt-2 flex justify-end text-[11px] text-stone-500"
+              className="mt-2 flex justify-end text-[11px] text-stone-500 dark:text-stone-400"
             >
               <span
                 className={
-                  overLimit ? "font-semibold text-rose-600" : "tabular-nums"
+                  overLimit ? "font-semibold text-rose-600 dark:text-rose-400" : "tabular-nums"
                 }
               >
                 {t("counter", {
@@ -301,7 +301,7 @@ export default function SuggestionFormClient({
             {error && (
               <p
                 role="alert"
-                className="mt-3 rounded-xl border border-rose-200/70 bg-rose-50/70 px-3 py-2 text-xs leading-relaxed text-rose-700"
+                className="mt-3 rounded-xl border border-rose-200/70 dark:border-rose-500/30 bg-rose-50/70 dark:bg-rose-500/10 px-3 py-2 text-xs leading-relaxed text-rose-700 dark:text-rose-300"
               >
                 {error}
               </p>

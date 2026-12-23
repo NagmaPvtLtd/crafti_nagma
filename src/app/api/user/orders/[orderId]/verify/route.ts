@@ -63,7 +63,11 @@ interface PaymentRow extends RowDataPacket {
  *              an `authorized` payment is captured before it is accepted. On
  *              success the same `payments` row becomes `captured` and
  *              `orders.payment_status` becomes `paid`. The call is idempotent
- *              when the webhook already marked the order paid. After the
+ *              when the webhook already marked the order paid. A second
+ *              captured payment for an already-paid order is still recorded
+ *              on its own row and audited as `PAYMENT_DUPLICATE_CAPTURED`
+ *              for manual refund; verify skips the invoice job and returns the
+ *              normal `200` paid response (no shopper UI change). After the
  *              payment is applied, `queueOrderInvoiceJob(pool, orderId)`
  *              ensures the invoice snapshot is queued with
  *              `insertJob(CREATE_USER_ORDER_INVOICE, payload)` and one
@@ -91,6 +95,8 @@ interface PaymentRow extends RowDataPacket {
  * @throws {401} Unauthorized - no active session or no session user id
  * @throws {404} `NOT_FOUND` - no order with this id belongs to this shopper
  * @throws {404} `PAYMENT_NOT_FOUND` - no `payments` row matches this order and Razorpay order id
+ * @throws {409} `PAYMENT_REFUNDED` - the payment or order is already refunded
+ * @throws {409} `ORDER_NOT_PAYABLE` - the order is unpaid and not in `accepted` status
  * @throws {409} `PAYMENT_FAILED` - Razorpay reports the payment as `failed` (payment and unpaid order marked failed)
  * @throws {409} `PAYMENT_MISMATCH` - Razorpay payment belongs to a different order id
  * @throws {409} `PAYMENT_AMOUNT_MISMATCH` - Razorpay amount in paise differs from the stored payment amount
@@ -107,20 +113,21 @@ interface PaymentRow extends RowDataPacket {
  *   4. Verify the checkout HMAC signature with `verifyCheckoutSignature(razorpayOrderId, razorpayPaymentId, razorpaySignature)` using `RAZORPAY_KEY_SECRET`; answer 400 `INVALID_SIGNATURE` on mismatch
  *   5. Initialize the database pool with `getPool()`
  *   6. Select the user's order; answer 404 `NOT_FOUND` when missing
- *   7. Select the `payments` row by `order_id` and `gateway_order_id = razorpayOrderId`; answer 404 `PAYMENT_NOT_FOUND` when missing
+ *   7. Select the `payments` row by `order_id` and `gateway_order_id = razorpayOrderId`; answer 404 `PAYMENT_NOT_FOUND` when missing, 409 `PAYMENT_REFUNDED` when the payment or order is already refunded, and 409 `ORDER_NOT_PAYABLE` when the order is unpaid and not `accepted`
  *   8. Return 200 immediately when the payment is already `captured` and the order `payment_status = 'paid'`
  *   9. Fetch the payment from Razorpay `GET /payments/{razorpayPaymentId}`
- *   10. When Razorpay status is `failed`, mark the payment failed and keep the unpaid order `pending` with `applyFailedPayment`, then answer 409 `PAYMENT_FAILED`
+ *   10. When Razorpay status is `failed`, mark only the payment failed with `applyFailedPayment` (the order row is not changed), then answer 409 `PAYMENT_FAILED`
  *   11. Validate Razorpay `order_id`, amount in paise and currency against the stored payment; answer 409 on each mismatch
  *   12. When Razorpay status is `authorized`, capture it with `POST /payments/{id}/capture` for the same amount and currency
  *   13. Refuse with 409 `PAYMENT_NOT_CAPTURED` when the final status is not `captured`
- *   14. Call `applyCapturedPayment` inside its transaction: mark the same `payments` row `captured` with gateway payment id, signature, method, raw response and `paid_at`, set `orders.payment_status = 'paid'`, and write `PAYMENT_CAPTURED` audit when the order changed
- *   15. Refuse with 409 `PAYMENT_NOT_APPLIED` when the update did not land or the order is not paid
- *   16. Ensure the invoice job exists with `queueOrderInvoiceJob(pool, orderId)` (idempotent: skips an existing invoice or pending/processing job); failures are logged without failing the verified payment
- *   17. Run one `JobQueueCheckJobs()` worker pass so the invoice job starts at once; log a worker failure without failing the response
- *   18. Return 200 `no-store` JSON with `paymentStatus = "paid"` and the current `order_status`
- *   19. Return 502 `RAZORPAY_ERROR` on Razorpay API errors and 500 `SERVER_ERROR` on database errors
- *   20. Note: the early idempotent return (step 8) also calls `queueOrderInvoiceJob()` before returning, because the webhook may have marked the order paid before any invoice job was queued
+ *   14. Call `applyCapturedPayment` inside its transaction (locks the order row first, then the payment row): mark the same `payments` row `captured` with gateway payment id, signature, method, raw response and `paid_at`, set `orders.payment_status = 'paid'`, and write `PAYMENT_CAPTURED` audit when the order changed. A second captured payment for an already-paid order is stored as `captured` on its own row, leaves the order row alone, logs and audits `PAYMENT_DUPLICATE_CAPTURED` once for manual refund, and returns `duplicate: true`
+ *   15. Refuse with 409 `PAYMENT_REFUNDED` / `ORDER_NOT_PAYABLE` when a state guard ignored the update, or 409 `PAYMENT_NOT_APPLIED` when the update did not land or the order is not paid
+ *   16. When the capture is a duplicate (`result.duplicate`), skip the invoice job and return the normal 200 paid response
+ *   17. Ensure the invoice job exists with `queueOrderInvoiceJob(pool, orderId)` (idempotent: skips an existing invoice or pending/processing job); failures are logged without failing the verified payment
+ *   18. Run one `JobQueueCheckJobs()` worker pass so the invoice job starts at once; log a worker failure without failing the response
+ *   19. Return 200 `no-store` JSON with `paymentStatus = "paid"` and the current `order_status`
+ *   20. Return 502 `RAZORPAY_ERROR` on Razorpay API errors and 500 `SERVER_ERROR` on database errors
+ *   21. Note: the early idempotent return (step 8) also calls `queueOrderInvoiceJob()` before returning, because the webhook may have marked the order paid before any invoice job was queued
  */
 export async function POST(
   req: NextRequest,
@@ -192,6 +199,24 @@ export async function POST(
         404,
         "PAYMENT_NOT_FOUND",
         "No payment is pending for this order",
+      );
+    }
+
+    /* A refunded payment must never be revived by a stale verify call. */
+    if (payment.status === "refunded" || order.payment_status === "refunded") {
+      return apiError(409, "PAYMENT_REFUNDED", "This payment has been refunded");
+    }
+
+    /* Only an `accepted` order (or one already paid) can be paid. Closed and
+       other non-accepted orders are refused before any Razorpay call. */
+    if (
+      order.payment_status !== "paid" &&
+      order.order_status !== "accepted"
+    ) {
+      return apiError(
+        409,
+        "ORDER_NOT_PAYABLE",
+        "This order is not ready for payment",
       );
     }
 
@@ -298,12 +323,36 @@ export async function POST(
       source: "verify",
     });
 
+    if (result.reason === "refunded") {
+      return apiError(409, "PAYMENT_REFUNDED", "This payment has been refunded");
+    }
+
+    if (result.reason === "order_not_payable") {
+      return apiError(
+        409,
+        "ORDER_NOT_PAYABLE",
+        "This order is not ready for payment",
+      );
+    }
+
     if (!result.handled || result.orderPaymentStatus !== "paid") {
       return apiError(
         409,
         "PAYMENT_NOT_APPLIED",
         "Could not verify the payment for this order",
       );
+    }
+
+    /* Duplicate capture on an already-paid order: the money is recorded on
+       its own payment row and audit log for admin reconciliation, but no
+       second invoice is queued. The shopper sees the normal paid response. */
+    if (result.duplicate) {
+      const duplicatePayload: VerifyPaymentResponse = {
+        ok: true,
+        paymentStatus: "paid",
+        orderStatus: order.order_status as VerifyPaymentResponse["orderStatus"],
+      };
+      return noStore(duplicatePayload);
     }
 
     /* Payment is captured: ensure the invoice snapshot and queue job exist

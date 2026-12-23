@@ -40,9 +40,9 @@ const VARIANT_DEFAULTS: Record<
 };
 
 const SOFTEN_GRADIENTS: Record<"light" | "medium" | "heavy", string> = {
-  light: "from-white/30 via-white/10 to-white/40",
-  medium: "from-white/55 via-white/35 to-white/60",
-  heavy: "from-white/80 via-white/65 to-white/85",
+  light: "from-white/30 dark:from-stone-950/30 via-white/10 dark:via-stone-950/10 to-white/40 dark:to-stone-950/40",
+  medium: "from-white/55 dark:from-stone-950/55 via-white/35 dark:via-stone-950/35 to-white/60 dark:to-stone-950/60",
+  heavy: "from-white/80 dark:from-stone-950/80 via-white/65 dark:via-stone-950/65 to-white/85 dark:to-stone-950/85",
 };
 
 export default function PageWrapper({
@@ -61,7 +61,7 @@ export default function PageWrapper({
   const showImage = bgImage && finalOpacity > 0;
 
   return (
-    <div className={`relative min-h-screen bg-white ${className}`}>
+    <div className={`relative min-h-screen bg-white dark:bg-stone-950 ${className}`}>
       {/* ---- Background layer ------------------------------------ */}
       {showImage && (
         <div

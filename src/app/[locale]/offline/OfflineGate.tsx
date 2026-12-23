@@ -69,7 +69,7 @@ export default function OfflineGate({ label }: { label: string }) {
       id="offline-gate"
       role="status"
       aria-live="polite"
-      className="fixed inset-0 z-50 overflow-y-auto bg-white"
+      className="fixed inset-0 z-50 overflow-y-auto bg-white dark:bg-stone-900"
     >
       <style>{`#offline-gate{animation:offline-gate-hide 0s linear 9s forwards}@keyframes offline-gate-hide{to{visibility:hidden;opacity:0}}`}</style>
       <CustomLoader label={label} variant="content" />

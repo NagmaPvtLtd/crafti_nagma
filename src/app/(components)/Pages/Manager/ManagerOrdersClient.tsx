@@ -41,6 +41,7 @@ import getApiErrorMessage from "../../../../utils/Auth/Auth.axiosErrorHelper.uti
 import { formatCurrency } from "../../../../utils/Formator/formatCurrency.util";
 import { formatDateTime } from "../../../../utils/Formator/formatDateTime.util";
 import type {
+  MarkOrderPaidOfflineResponse,
   OrderItemView,
   OrderStatus,
   OrdersResponse,
@@ -189,7 +190,7 @@ function OrderItemRow({
 
   const body = (
     <>
-      <div className="relative h-18 w-18 shrink-0 overflow-hidden rounded-xl border border-stone-100 bg-linear-to-br from-rose-50 via-white to-amber-50 sm:h-20 sm:w-20">
+      <div className="relative h-18 w-18 shrink-0 overflow-hidden rounded-xl border border-stone-100 dark:border-stone-800 bg-linear-to-br from-rose-50 dark:from-rose-500/10 via-white dark:via-stone-950 to-amber-50 dark:to-amber-500/10 sm:h-20 sm:w-20">
         {item.imageUrl ? (
           <Image
             src={item.imageUrl}
@@ -200,7 +201,7 @@ function OrderItemRow({
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center">
-            <ImageOff className="h-7 w-7 text-stone-300" />
+            <ImageOff className="h-7 w-7 text-stone-300 dark:text-stone-500" />
           </div>
         )}
       </div>
@@ -211,27 +212,27 @@ function OrderItemRow({
             {editable && item.href ? (
               <Link
                 href={item.href}
-                className="text-sm leading-snug font-semibold wrap-break-word text-stone-900 transition-colors hover:text-rose-600"
+                className="text-sm leading-snug font-semibold wrap-break-word text-stone-900 dark:text-stone-100 transition-colors hover:text-rose-600 dark:hover:text-rose-400"
               >
                 {item.productName}
               </Link>
             ) : (
-              <p className="text-sm leading-snug font-semibold wrap-break-word text-stone-900">
+              <p className="text-sm leading-snug font-semibold wrap-break-word text-stone-900 dark:text-stone-100">
                 {item.productName}
               </p>
             )}
             {item.variantName?.trim() && (
-              <p className="text-[11px] wrap-break-word text-stone-500">
+              <p className="text-[11px] wrap-break-word text-stone-500 dark:text-stone-400">
                 {item.variantName}
               </p>
             )}
-            <p className="mt-0.5 text-[10px] text-stone-400">
+            <p className="mt-0.5 text-[10px] text-stone-400 dark:text-stone-500">
               {t("productId")}{" "}
-              <span className="font-medium text-stone-500">{item.sku}</span>
+              <span className="font-medium text-stone-500 dark:text-stone-400">{item.sku}</span>
             </p>
 
             {item.state !== "available" && (
-              <p className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-stone-200 bg-stone-100 px-2 py-0.5 text-[10px] font-semibold text-stone-600">
+              <p className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-stone-200 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 px-2 py-0.5 text-[10px] font-semibold text-stone-600 dark:text-stone-300">
                 <AlertCircle className="h-3 w-3" />
                 {item.state === "deleted"
                   ? t("itemDeleted")
@@ -241,7 +242,7 @@ function OrderItemRow({
           </div>
 
           <div className="flex shrink-0 flex-col items-end gap-1 text-right">
-            <p className="text-sm font-semibold tabular-nums text-stone-900">
+            <p className="text-sm font-semibold tabular-nums text-stone-900 dark:text-stone-100">
               {formatCurrency(item.total)}
             </p>
             {editable && editing ? (
@@ -262,13 +263,13 @@ function OrderItemRow({
                   disabled={locked}
                   onChange={(event) => setDraft(event.target.value)}
                   aria-label={tm("editQuantity")}
-                  className="w-16 rounded-lg border border-rose-200 bg-white px-1.5 py-0.5 text-center text-[11px] font-semibold tabular-nums text-stone-800 focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300 disabled:opacity-60"
+                  className="w-16 rounded-lg border border-rose-200 dark:border-rose-500/30 bg-white dark:bg-stone-900 px-1.5 py-0.5 text-center text-[11px] font-semibold tabular-nums text-stone-800 dark:text-stone-100 focus:border-rose-300 dark:focus:border-rose-500/40 focus:outline-none focus:ring-1 focus:ring-rose-300 dark:focus:ring-rose-500/40 disabled:opacity-60"
                 />
                 <button
                   type="submit"
                   disabled={locked}
                   aria-label={tm("saveQuantity")}
-                  className="inline-flex cursor-pointer items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 p-1 text-emerald-700 transition-colors hover:border-emerald-300 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex cursor-pointer items-center justify-center rounded-full border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 p-1 text-emerald-700 dark:text-emerald-300 transition-colors hover:border-emerald-300 dark:hover:border-emerald-500/40 hover:bg-emerald-100 dark:hover:bg-emerald-500/15 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <Check className="h-3 w-3" aria-hidden />
                 </button>
@@ -281,7 +282,7 @@ function OrderItemRow({
                   }}
                   disabled={locked}
                   aria-label={tm("cancelEdit")}
-                  className="inline-flex cursor-pointer items-center justify-center rounded-full border border-stone-200 bg-white p-1 text-stone-500 transition-colors hover:border-rose-200 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex cursor-pointer items-center justify-center rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-1 text-stone-500 dark:text-stone-400 transition-colors hover:border-rose-200 dark:hover:border-rose-500/30 hover:text-rose-600 dark:hover:text-rose-400 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <X className="h-3 w-3" aria-hidden />
                 </button>
@@ -297,20 +298,20 @@ function OrderItemRow({
                 disabled={locked}
                 title={tm("editQuantity")}
                 aria-label={tm("editQuantity")}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-stone-200 bg-white px-2 py-0.5 text-[11px] tabular-nums text-stone-500 transition-colors hover:border-rose-200 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2 py-0.5 text-[11px] tabular-nums text-stone-500 dark:text-stone-400 transition-colors hover:border-rose-200 dark:hover:border-rose-500/30 hover:text-rose-600 dark:hover:text-rose-400 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {t("qty", { count: item.quantity })} ×{" "}
                 {formatCurrency(item.price)}
                 <Pencil className="h-3 w-3" aria-hidden />
               </button>
             ) : (
-              <p className="text-[11px] tabular-nums text-stone-400">
+              <p className="text-[11px] tabular-nums text-stone-400 dark:text-stone-500">
                 {t("qty", { count: item.quantity })} ×{" "}
                 {formatCurrency(item.price)}
               </p>
             )}
             {item.extraCharges > 0 && (
-              <p className="text-[11px] font-semibold tabular-nums text-emerald-600">
+              <p className="text-[11px] font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
                 +{formatCurrency(item.extraCharges)}
               </p>
             )}
@@ -319,14 +320,14 @@ function OrderItemRow({
                 type="button"
                 onClick={() => onRemove(item)}
                 disabled={locked}
-                className="inline-flex cursor-pointer items-center gap-1 text-[10px] font-medium text-stone-400 transition-colors hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex cursor-pointer items-center gap-1 text-[10px] font-medium text-stone-400 dark:text-stone-500 transition-colors hover:text-rose-600 dark:hover:text-rose-400 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <Trash2 className="h-3 w-3" aria-hidden />
                 {tm("removeItem")}
               </button>
             )}
             {quantityError && (
-              <p className="max-w-44 text-[10px] leading-tight text-rose-600">
+              <p className="max-w-44 text-[10px] leading-tight text-rose-600 dark:text-rose-400">
                 {quantityError}
               </p>
             )}
@@ -357,8 +358,8 @@ function OrderItemRow({
                         aria-pressed={item.personalizationStatus === "accepted"}
                         className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
                           item.personalizationStatus === "accepted"
-                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                            : "cursor-pointer border-stone-200 bg-white text-stone-500 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                            ? "border-green-200 dark:border-green-500/30 bg-green-50 dark:bg-green-500/10 text-green-600"
+                            : "cursor-pointer border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-500 dark:text-stone-400 hover:border-green-300 dark:hover:border-green-500/40 hover:bg-green-50 dark:hover:bg-green-500/10 hover:text-green-600 disabled:cursor-not-allowed disabled:opacity-50"
                         }`}
                       >
                         <Check className="h-3.5 w-3.5" aria-hidden />
@@ -378,8 +379,8 @@ function OrderItemRow({
                         aria-pressed={item.personalizationStatus === "rejected"}
                         className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
                           item.personalizationStatus === "rejected"
-                            ? "border-rose-200 bg-rose-50 text-rose-700"
-                            : "cursor-pointer border-stone-200 bg-white text-stone-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+                            ? "border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300"
+                            : "cursor-pointer border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-500 dark:text-stone-400 hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-300 disabled:cursor-not-allowed disabled:opacity-50"
                         }`}
                       >
                         <X className="h-3.5 w-3.5" aria-hidden />
@@ -397,7 +398,7 @@ function OrderItemRow({
                       disabled={locked}
                       title={tm("extraChargeAction")}
                       aria-label={tm("extraChargeAction")}
-                      className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-rose-200 bg-white text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-rose-200 dark:border-rose-500/30 bg-white dark:bg-stone-900 text-rose-600 dark:text-rose-400 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <IndianRupee className="h-3.5 w-3.5" aria-hidden />
                     </button>
@@ -416,7 +417,7 @@ function OrderItemRow({
       {!editable && item.href ? (
         <Link
           href={item.href}
-          className="flex gap-3 px-4 py-3.5 transition-colors hover:bg-rose-50/50 sm:gap-4 sm:px-5"
+          className="flex gap-3 px-4 py-3.5 transition-colors hover:bg-rose-50/50 dark:hover:bg-rose-500/10 sm:gap-4 sm:px-5"
         >
           {body}
         </Link>
@@ -435,6 +436,7 @@ export function ManagerOrderCard({
   order,
   mode = "orders",
   onOpenStatus,
+  onMarkPaidOffline,
   onDecideCancel,
   onMarkRefunded,
   onSaveItemQuantity,
@@ -442,11 +444,13 @@ export function ManagerOrderCard({
   onOpenExtraCharge,
   onSetPersonalizationStatus,
   itemBusy = false,
+  markingOffline = false,
   refunding = false,
 }: {
   order: OrderView;
   mode?: "orders" | "refunds";
   onOpenStatus?: (order: OrderView) => void;
+  onMarkPaidOffline?: (order: OrderView) => void;
   onDecideCancel?: (
     order: OrderView,
     decision: "approved" | "rejected",
@@ -465,6 +469,7 @@ export function ManagerOrderCard({
     status: "accepted" | "rejected",
   ) => void;
   itemBusy?: boolean;
+  markingOffline?: boolean;
   refunding?: boolean;
 }) {
   const t = useTranslations("dashboard.orders");
@@ -507,7 +512,7 @@ export function ManagerOrderCard({
   const addressText = addressLines.join(", ");
 
   return (
-    <article className="overflow-hidden rounded-2xl border border-rose-100 bg-white/90 backdrop-blur-sm sm:rounded-3xl">
+    <article className="overflow-hidden rounded-2xl border border-rose-100 dark:border-rose-500/20 bg-white/90 dark:bg-stone-900/90 backdrop-blur-sm sm:rounded-3xl">
       <div className="relative overflow-hidden">
         <div
           aria-hidden
@@ -520,23 +525,23 @@ export function ManagerOrderCard({
             sizes="288px"
             className="h-full w-full object-cover object-top-right opacity-50"
           />
-          <div className="absolute inset-0 bg-linear-to-r from-white via-white/50 to-transparent" />
+          <div className="absolute inset-0 bg-linear-to-r from-white dark:from-stone-900 via-white/50 dark:via-stone-900/50 to-transparent" />
         </div>
 
         {/* pr reserves the picture's width, so no text runs under it. */}
         <div className="relative p-4 pr-[42%] sm:p-5 sm:pr-80">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 space-y-0.5">
-              <p className="text-[11px] text-stone-500">
-                <span className="font-semibold text-stone-700">
+              <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                <span className="font-semibold text-stone-700 dark:text-stone-200">
                   {t("orderId")}:{" "}
                 </span>
-                <span className="font-mono break-all text-stone-600">
+                <span className="font-mono break-all text-stone-600 dark:text-stone-300">
                   {order.orderNumber}
                 </span>
               </p>
-              <p className="text-[11px] text-stone-500">
-                <span className="font-semibold text-stone-700">
+              <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                <span className="font-semibold text-stone-700 dark:text-stone-200">
                   {t("orderedAt")}:{" "}
                 </span>
                 {formatDateTime(order.placedAt, { format: "long" })}
@@ -544,28 +549,28 @@ export function ManagerOrderCard({
             </div>
           </div>
 
-          <h2 className="mt-4 text-lg leading-snug font-semibold tracking-tight text-stone-900 sm:text-xl">
+          <h2 className="mt-4 text-lg leading-snug font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-xl">
             {t("shipTo", { name: shipping.name })}
           </h2>
 
-          <p className="mt-1 flex items-start gap-1.5 text-sm leading-relaxed text-stone-600">
+          <p className="mt-1 flex items-start gap-1.5 text-sm leading-relaxed text-stone-600 dark:text-stone-300">
             <MapPin
-              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-stone-400"
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-stone-400 dark:text-stone-500"
               aria-hidden
             />
             <span className="min-w-0 flex-1">{addressText}</span>
           </p>
 
           {shipping.phone && (
-            <p className="mt-0.5 flex items-center gap-1.5 text-sm text-stone-600">
+            <p className="mt-0.5 flex items-center gap-1.5 text-sm text-stone-600 dark:text-stone-300">
               <Phone
-                className="h-3.5 w-3.5 shrink-0 text-stone-400"
+                className="h-3.5 w-3.5 shrink-0 text-stone-400 dark:text-stone-500"
                 aria-hidden
               />
               <PhoneContactButton
                 phone={shipping.phone}
                 contactName={shipping.name}
-                className="cursor-pointer text-left transition-colors hover:text-rose-600"
+                className="cursor-pointer text-left transition-colors hover:text-rose-600 dark:hover:text-rose-400"
               >
                 {shipping.phone}
               </PhoneContactButton>
@@ -575,7 +580,7 @@ export function ManagerOrderCard({
           <div className="mt-3 space-y-1">
             {!isRefundMode && (
               <p className="flex flex-wrap items-center gap-2">
-                <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+                <span className="text-[10px] font-semibold tracking-wider text-stone-400 dark:text-stone-500 uppercase">
                   {t("orderStatus")}:{" "}
                 </span>
                 <span
@@ -588,7 +593,7 @@ export function ManagerOrderCard({
                     type="button"
                     onClick={() => onOpenStatus(order)}
                     aria-label={tm("changeStatus")}
-                    className="inline-flex cursor-pointer items-center gap-0.5 text-[10px] font-semibold text-rose-600 transition-colors hover:text-rose-700"
+                    className="inline-flex cursor-pointer items-center gap-0.5 text-[10px] font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:text-rose-700 dark:hover:text-rose-300"
                   >
                     {tm("changeStatus")}
                     <ChevronDown className="h-3 w-3" aria-hidden />
@@ -597,7 +602,7 @@ export function ManagerOrderCard({
               </p>
             )}
             <p className="flex flex-wrap items-center gap-2">
-              <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+              <span className="text-[10px] font-semibold tracking-wider text-stone-400 dark:text-stone-500 uppercase">
                 {isRefundMode ? tr("refundStatus") : t("orderPayment")}:{" "}
               </span>
               {isRefundMode ? (
@@ -605,7 +610,7 @@ export function ManagerOrderCard({
                   className={`text-xs font-semibold ${
                     order.paymentStatus === "refunded"
                       ? ORDER_STATUS_TEXT_STYLES.accepted
-                      : "text-amber-600"
+                      : "text-amber-600 dark:text-amber-400"
                   }`}
                 >
                   {order.paymentStatus === "refunded"
@@ -617,42 +622,58 @@ export function ManagerOrderCard({
                   className={`text-xs font-semibold ${
                     order.paymentStatus === "paid"
                       ? ORDER_STATUS_TEXT_STYLES.accepted
-                      : "text-stone-700"
+                      : "text-stone-700 dark:text-stone-200"
                   }`}
                 >
                   {t(`payment.${order.paymentStatus}`)}
                 </span>
               )}
+              {!isRefundMode &&
+                onMarkPaidOffline &&
+                order.orderStatus === "accepted" &&
+                order.paymentStatus !== "paid" &&
+                order.paymentStatus !== "refunded" && (
+                  <button
+                    type="button"
+                    onClick={() => onMarkPaidOffline(order)}
+                    disabled={markingOffline}
+                    className="inline-flex cursor-pointer items-center gap-0.5 text-[10px] font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:text-rose-700 dark:hover:text-rose-300 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {markingOffline
+                      ? tm("offlineMarking")
+                      : tm("collectedOffline")}
+                  </button>
+                )}
             </p>
             {!isRefundMode && order.paidAt && (
               <p className="flex flex-wrap items-center gap-2">
-                <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+                <span className="text-[10px] font-semibold tracking-wider text-stone-400 dark:text-stone-500 uppercase">
                   {t("paymentDoneAt")}:{" "}
                 </span>
-                <span className="text-xs font-semibold text-stone-700">
+                <span className="text-xs font-semibold text-stone-700 dark:text-stone-200">
                   {formatDateTime(order.paidAt, { format: "long" })}
                 </span>
               </p>
             )}
             <p className="flex flex-wrap items-center gap-2">
-              <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+              <span className="text-[10px] font-semibold tracking-wider text-stone-400 dark:text-stone-500 uppercase">
                 {isRefundMode ? tr("refundAmount") : t("totalAmount")}:{" "}
               </span>
-              <span className="text-xs font-semibold tabular-nums text-stone-700">
+              <span className="text-xs font-semibold tabular-nums text-stone-700 dark:text-stone-200">
                 {formatCurrency(isRefundMode ? order.totalBeforeFee : payable)}
               </span>
             </p>
 
             {isRefundMode && (
               <p className="flex flex-wrap items-center gap-2">
-                <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+                <span className="text-[10px] font-semibold tracking-wider text-stone-400 dark:text-stone-500 uppercase">
                   UPI ID:{" "}
                 </span>
                 <button
                   type="button"
                   onClick={() => void copyUpiId()}
                   disabled={!order.upiId}
-                  className="inline-flex cursor-pointer items-center gap-1 font-mono text-xs font-semibold text-stone-700 transition-colors hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex cursor-pointer items-center gap-1 font-mono text-xs font-semibold text-stone-700 dark:text-stone-200 transition-colors hover:text-rose-600 dark:hover:text-rose-400 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {order.upiId || "—"}
                   <Copy className="h-3.5 w-3.5" aria-hidden />
@@ -683,12 +704,12 @@ export function ManagerOrderCard({
 
       {/* The shopper asked to cancel a started order: one answer closes it. */}
       {!isRefundMode && order.cancelRequest?.status === "pending" && (
-        <div className="border-t border-stone-200 bg-white px-4 py-3 sm:px-5">
-          <p className="flex items-center gap-1.5 text-[11px] font-semibold text-rose-600">
+        <div className="border-t border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-4 py-3 sm:px-5">
+          <p className="flex items-center gap-1.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400">
             <Clock className="h-3.5 w-3.5" aria-hidden />
             {tm("cancelRequestTitle")}
           </p>
-          <p className="mt-1 text-[11px] leading-relaxed text-stone-600">
+          <p className="mt-1 text-[11px] leading-relaxed text-stone-600 dark:text-stone-300">
             {order.cancelRequest.reason?.trim() ? (
               <>
                 {tm("cancelRequestReasonLabel")}{" "}
@@ -700,7 +721,7 @@ export function ManagerOrderCard({
               tm("cancelRequestNoReason")
             )}
           </p>
-          <p className="mt-0.5 text-[10px] text-stone-400">
+          <p className="mt-0.5 text-[10px] text-stone-400 dark:text-stone-500">
             {tm("cancelRequestAt", {
               time: formatDateTime(order.cancelRequest.requestedAt, {
                 format: "long",
@@ -719,7 +740,7 @@ export function ManagerOrderCard({
               <button
                 type="button"
                 onClick={() => onDecideCancel?.(order, "rejected")}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-stone-600 transition-colors hover:bg-stone-50"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3.5 py-1.5 text-[11px] font-semibold text-stone-600 dark:text-stone-300 transition-colors hover:bg-stone-50 dark:hover:bg-stone-800/60"
               >
                 {tm("rejectCancel")}
               </button>
@@ -728,7 +749,7 @@ export function ManagerOrderCard({
         </div>
       )}
 
-      <ul className="divide-y divide-stone-100 border-t border-stone-100">
+      <ul className="divide-y divide-stone-100 dark:divide-stone-800 border-t border-stone-100 dark:border-stone-800">
         {order.items.map((item) => (
           <OrderItemRow
             key={item.id}
@@ -766,14 +787,14 @@ export function ManagerOrderCard({
 function EmptyState() {
   const tm = useTranslations("manager.orders");
   return (
-    <div className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-dashed border-rose-200 bg-white/70 px-6 py-14 text-center backdrop-blur-sm sm:rounded-3xl">
-      <span className="flex h-14 w-14 items-center justify-center rounded-full border border-rose-200/70 bg-rose-50 text-rose-400">
+    <div className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-dashed border-rose-200 dark:border-rose-500/30 bg-white/70 dark:bg-stone-900/70 px-6 py-14 text-center backdrop-blur-sm sm:rounded-3xl">
+      <span className="flex h-14 w-14 items-center justify-center rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-400">
         <Package aria-hidden className="h-6 w-6" strokeWidth={1.5} />
       </span>
-      <h3 className="text-base font-semibold text-stone-900">
+      <h3 className="text-base font-semibold text-stone-900 dark:text-stone-100">
         {tm("emptyTitle")}
       </h3>
-      <p className="max-w-xs text-sm leading-relaxed text-stone-500">
+      <p className="max-w-xs text-sm leading-relaxed text-stone-500 dark:text-stone-400">
         {tm("emptyBody")}
       </p>
     </div>
@@ -846,10 +867,10 @@ function StatusPickerModal({
           onClick={() => onPick(order, info.status)}
           className={`relative flex w-full items-stretch overflow-hidden rounded-2xl border text-left transition-colors ${
             isCurrent
-              ? "border-rose-300 bg-white ring-2 ring-rose-200"
+              ? "border-rose-300 dark:border-rose-500/40 bg-white dark:bg-stone-900 ring-2 ring-rose-200 dark:ring-rose-500/30"
               : isPassed
-                ? "border-rose-200 bg-linear-to-r from-rose-100 via-white to-white"
-                : "border-stone-200 bg-white hover:border-rose-200"
+                ? "border-rose-200 dark:border-rose-500/30 bg-linear-to-r from-rose-100 dark:from-rose-500/15 via-white dark:via-stone-950 to-white dark:to-stone-950"
+                : "border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 hover:border-rose-200 dark:hover:border-rose-500/30"
           } ${locked ? "cursor-not-allowed opacity-70" : "cursor-pointer"}`}
         >
           <div className="flex min-w-0 flex-1 items-center gap-3 p-2.5 sm:p-3">
@@ -859,8 +880,8 @@ function StatusPickerModal({
                   isCurrent
                     ? "bg-rose-500 text-white"
                     : isPassed
-                      ? "bg-rose-100 text-rose-600"
-                      : "bg-stone-100 text-stone-500"
+                      ? "bg-rose-100 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400"
+                      : "bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400"
                 }`}
               >
                 {isPassed ? (
@@ -873,19 +894,19 @@ function StatusPickerModal({
 
             <span className="min-w-0">
               <span className="flex flex-wrap items-center gap-1.5">
-                <span className="text-sm font-semibold text-stone-900">
+                <span className="text-sm font-semibold text-stone-900 dark:text-stone-100">
                   {t(`status.${info.status}`)}
                 </span>
                 {isCurrent && (
                   <CircleCheck
                     role="img"
                     aria-label={tm("currentStatus")}
-                    className="h-5 w-5 shrink-0 text-rose-600"
+                    className="h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400"
                   />
                 )}
               </span>
               {(hasStep || isSaving || blockedByRule) && (
-                <span className="mt-0.5 block text-[10px] text-stone-400">
+                <span className="mt-0.5 block text-[10px] text-stone-400 dark:text-stone-500">
                   {isSaving
                     ? tm("statusSaving")
                     : blockedByRule && ruleViolation
@@ -909,7 +930,7 @@ function StatusPickerModal({
                 isSaving ? "animate-pulse" : ""
               }`}
             />
-            <div className="pointer-events-none absolute inset-0 bg-linear-to-r from-white via-white/50 to-transparent" />
+            <div className="pointer-events-none absolute inset-0 bg-linear-to-r from-white dark:from-stone-900 via-white/50 dark:via-stone-900/50 to-transparent" />
           </div>
         </button>
       </li>
@@ -927,14 +948,14 @@ function StatusPickerModal({
           {order.paymentStatus === "paid"
             ? tm("statusModalHint")
             : tm("statusModalUnpaidHint")}{" "}
-          <span className="font-mono font-semibold text-stone-900">
+          <span className="font-mono font-semibold text-stone-900 dark:text-stone-100">
             {order.orderNumber}
           </span>
         </>
       }
     >
       {error && (
-        <p className="mb-3 flex items-start gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+        <p className="mb-3 flex items-start gap-1.5 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
           <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
           {error}
         </p>
@@ -948,8 +969,8 @@ function StatusPickerModal({
         ).map(renderRow)}
       </ol>
 
-      <div className="mt-4 border-t border-stone-100 pt-3">
-        <p className="mb-2 px-1 text-[11px] font-semibold tracking-wider text-stone-400 uppercase">
+      <div className="mt-4 border-t border-stone-100 dark:border-stone-800 pt-3">
+        <p className="mb-2 px-1 text-[11px] font-semibold tracking-wider text-stone-400 dark:text-stone-500 uppercase">
           {tm("extraSectionTitle")}
         </p>
         <ol className="space-y-2">
@@ -983,6 +1004,9 @@ export default function ManagerOrdersClient() {
   const [statusOrder, setStatusOrder] = useState<OrderView | null>(null);
   const [savingStatus, setSavingStatus] = useState<OrderStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
+
+  const [offlineOrder, setOfflineOrder] = useState<OrderView | null>(null);
+  const [markingOffline, setMarkingOffline] = useState(false);
 
   const [decisionOrder, setDecisionOrder] = useState<OrderView | null>(null);
   const [decision, setDecision] = useState<"approved" | "rejected" | null>(
@@ -1042,6 +1066,40 @@ export default function ManagerOrdersClient() {
       toast.error(message);
     } finally {
       setSavingStatus(null);
+    }
+  }
+
+  /* The manager collected the money outside the website: record the offline
+     payment through the same capture rules and let the invoice job run. */
+  async function markPaidOffline() {
+    if (!offlineOrder || markingOffline) return;
+
+    const order = offlineOrder;
+    setMarkingOffline(true);
+
+    try {
+      const { data } = await axios.post<MarkOrderPaidOfflineResponse>(
+        `/api/manager/orders/${order.id}/mark-paid-offline`,
+      );
+
+      setOrders((prev) =>
+        prev.map((item) =>
+          item.id === order.id
+            ? {
+                ...item,
+                paymentStatus: data.paymentStatus,
+                paidAt: data.paidAt ?? item.paidAt,
+                hasInvoice: data.hasInvoice || item.hasInvoice,
+              }
+            : item,
+        ),
+      );
+      setOfflineOrder(null);
+      toast.success(tm("offlineMarked"));
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, tm("offlineMarkFailed")));
+    } finally {
+      setMarkingOffline(false);
     }
   }
 
@@ -1363,6 +1421,8 @@ export default function ManagerOrdersClient() {
         setStatusError(null);
         setStatusOrder(picked);
       }}
+      onMarkPaidOffline={(picked) => setOfflineOrder(picked)}
+      markingOffline={markingOffline && offlineOrder?.id === order.id}
       onDecideCancel={(picked, answer) => {
         setDecisionError(null);
         if (answer === "approved" && picked.paymentStatus === "paid") {
@@ -1390,10 +1450,10 @@ export default function ManagerOrdersClient() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <SectionEyebrow>{tm("eyebrow")}</SectionEyebrow>
-            <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
+            <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-3xl md:text-4xl">
               {tm("title")}
             </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600 sm:text-base">
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600 dark:text-stone-300 sm:text-base">
               {tm("subtitle")}
             </p>
           </div>
@@ -1402,7 +1462,7 @@ export default function ManagerOrdersClient() {
             type="button"
             onClick={() => setReloadKey((key) => key + 1)}
             disabled={loading}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-rose-200/70 bg-white/70 px-3.5 py-2 text-xs font-semibold text-rose-600 backdrop-blur-sm transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-white/70 dark:bg-stone-900/70 px-3.5 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 backdrop-blur-sm transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
@@ -1414,7 +1474,7 @@ export default function ManagerOrdersClient() {
 
         <SectionDivider className="my-6" size={11} />
 
-        <div className="mt-5 rounded-2xl border border-white/60 backdrop-blur-sm sm:rounded-3xl">
+        <div className="mt-5 rounded-2xl border border-white/60 dark:border-stone-700/60 backdrop-blur-sm sm:rounded-3xl">
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
             <form
               onSubmit={(event) => {
@@ -1423,20 +1483,20 @@ export default function ManagerOrdersClient() {
               }}
               className="relative flex-1"
             >
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-stone-400 dark:text-stone-500" />
               <input
                 value={searchInput}
                 onChange={(event) => setSearchInput(event.target.value)}
                 placeholder={tm("searchPlaceholder")}
                 aria-label={tm("searchAria")}
-                className="w-full rounded-xl border border-stone-200 bg-white py-2 pr-20 pl-9 text-xs text-stone-900 placeholder:text-stone-400 transition-colors focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300"
+                className="w-full rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 py-2 pr-20 pl-9 text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 transition-colors focus:border-rose-300 dark:focus:border-rose-500/40 focus:outline-none focus:ring-1 focus:ring-rose-300 dark:focus:ring-rose-500/40"
               />
               {searchInput && (
                 <button
                   type="button"
                   onClick={() => setSearchInput("")}
                   aria-label={tm("clearSearch")}
-                  className="absolute top-1/2 right-10 -translate-y-1/2 cursor-pointer rounded p-1 text-stone-400 hover:bg-rose-50 hover:text-rose-600"
+                  className="absolute top-1/2 right-10 -translate-y-1/2 cursor-pointer rounded p-1 text-stone-400 dark:text-stone-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -1458,7 +1518,7 @@ export default function ManagerOrdersClient() {
               <button
                 type="button"
                 onClick={resetFilters}
-                className="cursor-pointer rounded-xl border border-rose-200/70 bg-rose-50/60 px-2.5 py-2 text-xs font-semibold text-rose-600 backdrop-blur-sm transition-colors hover:border-rose-300 hover:bg-rose-100"
+                className="cursor-pointer rounded-xl border border-rose-200/70 dark:border-rose-500/30 bg-rose-50/60 dark:bg-rose-500/10 px-2.5 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 backdrop-blur-sm transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-100 dark:hover:bg-rose-500/15"
               >
                 {tm("clearFilters")}
               </button>
@@ -1469,7 +1529,7 @@ export default function ManagerOrdersClient() {
         <SectionDivider className="my-6" size={11} />
 
         {decisionError && (
-          <p className="mb-4 flex items-start gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+          <p className="mb-4 flex items-start gap-1.5 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
             <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
             {decisionError}
           </p>
@@ -1478,13 +1538,13 @@ export default function ManagerOrdersClient() {
         {loading ? (
           <CustomLoader fullScreen={false} label={tm("loading")} />
         ) : error ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-rose-200/70 bg-white/85 px-6 py-12 text-center backdrop-blur-sm sm:rounded-3xl">
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-rose-200/70 dark:border-rose-500/30 bg-white/85 dark:bg-stone-900/85 px-6 py-12 text-center backdrop-blur-sm sm:rounded-3xl">
             <AlertCircle className="h-6 w-6 text-rose-400" aria-hidden />
-            <p className="mt-3 text-sm text-stone-600">{error}</p>
+            <p className="mt-3 text-sm text-stone-600 dark:text-stone-300">{error}</p>
             <button
               type="button"
               onClick={() => setReloadKey((key) => key + 1)}
-              className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-rose-200/70 bg-white px-4 py-2 text-xs font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50"
+              className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-white dark:bg-stone-900 px-4 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10"
             >
               {t("tryAgain")}
             </button>
@@ -1498,8 +1558,8 @@ export default function ManagerOrdersClient() {
                 {matchingOrders.map(renderOrderCard)}
               </div>
             ) : (
-              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 bg-white/70 px-6 py-10 text-center backdrop-blur-sm sm:rounded-3xl">
-                <p className="text-sm text-stone-600">{tm("noMatches")}</p>
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 dark:border-rose-500/30 bg-white/70 dark:bg-stone-900/70 px-6 py-10 text-center backdrop-blur-sm sm:rounded-3xl">
+                <p className="text-sm text-stone-600 dark:text-stone-300">{tm("noMatches")}</p>
               </div>
             )}
             {otherOrders.length > 0 && (
@@ -1525,6 +1585,36 @@ export default function ManagerOrdersClient() {
           }}
           onPick={(order, nextStatus) => {
             void changeStatus(order, nextStatus);
+          }}
+        />
+
+        <ConfirmDialog
+          open={offlineOrder !== null}
+          title={tm("offlineConfirmTitle")}
+          description={
+            <div className="w-full rounded-2xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 px-4 py-3 text-center">
+              <p className="text-[10px] font-semibold tracking-wider text-stone-500 dark:text-stone-400 uppercase">
+                {tm("offlineConfirmAmountLabel")}
+              </p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-stone-900 dark:text-stone-100">
+                {formatCurrency(offlineOrder?.grandTotalFeeIncluded ?? 0)}
+              </p>
+              <p className="mt-1 text-[11px] text-stone-500 dark:text-stone-400">
+                {tm("offlineConfirmAmountHint")}
+              </p>
+            </div>
+          }
+          confirmLabel={tm("offlineConfirmYes")}
+          cancelLabel={tm("offlineConfirmNo")}
+          tone="neutral"
+          hideHeader
+          loading={markingOffline}
+          onConfirm={() => {
+            void markPaidOffline();
+          }}
+          onClose={() => {
+            if (markingOffline) return;
+            setOfflineOrder(null);
           }}
         />
 
@@ -1627,7 +1717,7 @@ export default function ManagerOrdersClient() {
                   setExtraChargeError(null);
                 }}
                 disabled={savingExtraCharge}
-                className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-2 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-60"
+                className="cursor-pointer rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-4 py-2 text-xs font-semibold text-stone-600 dark:text-stone-300 transition-colors hover:bg-stone-50 dark:hover:bg-stone-800/60 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {tm("cancelEdit")}
               </button>
@@ -1659,13 +1749,13 @@ export default function ManagerOrdersClient() {
             <div>
               <label
                 htmlFor="extra-charge-amount"
-                className="text-xs font-semibold text-stone-700"
+                className="text-xs font-semibold text-stone-700 dark:text-stone-200"
               >
                 {tm("extraChargeLabel")}
               </label>
               <div className="relative mt-1.5">
                 <IndianRupee
-                  className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-stone-400"
+                  className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-stone-400 dark:text-stone-500"
                   aria-hidden
                 />
                 <input
@@ -1683,15 +1773,15 @@ export default function ManagerOrdersClient() {
                     if (extraChargeError) setExtraChargeError(null);
                   }}
                   placeholder="0"
-                  className="w-full rounded-xl border border-stone-200 bg-white py-2 pr-3 pl-8 text-sm font-semibold tabular-nums text-stone-900 transition-colors focus:border-rose-300 focus:ring-2 focus:ring-rose-100 focus:outline-none disabled:opacity-60"
+                  className="w-full rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 py-2 pr-3 pl-8 text-sm font-semibold tabular-nums text-stone-900 dark:text-stone-100 transition-colors focus:border-rose-300 dark:focus:border-rose-500/40 focus:ring-2 focus:ring-rose-100 dark:focus:ring-rose-500/20 focus:outline-none disabled:opacity-60"
                 />
               </div>
-              <p className="mt-1.5 text-[11px] leading-relaxed whitespace-pre-line text-stone-500">
+              <p className="mt-1.5 text-[11px] leading-relaxed whitespace-pre-line text-stone-500 dark:text-stone-400">
                 {tm("extraChargeHint")}
               </p>
             </div>
             {extraChargeError && (
-              <p className="flex items-start gap-1.5 text-xs text-rose-600">
+              <p className="flex items-start gap-1.5 text-xs text-rose-600 dark:text-rose-400">
                 <AlertCircle
                   className="mt-0.5 h-3.5 w-3.5 shrink-0"
                   aria-hidden
@@ -1721,7 +1811,7 @@ export default function ManagerOrdersClient() {
                 type="button"
                 onClick={() => setRefundOrder(null)}
                 disabled={deciding}
-                className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-2 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-60"
+                className="cursor-pointer rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-4 py-2 text-xs font-semibold text-stone-600 dark:text-stone-300 transition-colors hover:bg-stone-50 dark:hover:bg-stone-800/60 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {tm("cancelDecision")}
               </button>
@@ -1733,7 +1823,7 @@ export default function ManagerOrdersClient() {
                   }
                 }}
                 disabled={deciding}
-                className="cursor-pointer rounded-full border border-rose-200 bg-white px-4 py-2 text-xs font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60"
+                className="cursor-pointer rounded-full border border-rose-200 dark:border-rose-500/30 bg-white dark:bg-stone-900 px-4 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {tm("cancelWithoutRefund")}
               </button>
@@ -1752,7 +1842,7 @@ export default function ManagerOrdersClient() {
             </>
           }
         >
-          <p className="text-xs leading-relaxed text-stone-600">
+          <p className="text-xs leading-relaxed text-stone-600 dark:text-stone-300">
             {tm("refundChoiceNote")}
           </p>
         </StudioModal>

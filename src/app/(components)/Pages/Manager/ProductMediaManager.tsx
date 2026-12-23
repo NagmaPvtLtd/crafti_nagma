@@ -89,10 +89,10 @@ export function MediaGallery({
   if (images.length === 0) {
     return (
       <div
-        className={`flex aspect-square w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-stone-200 bg-stone-50/60 text-center ${className}`}
+        className={`flex aspect-square w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-stone-200 dark:border-stone-700 bg-stone-50/60 dark:bg-stone-800/60 text-center ${className}`}
       >
-        <ImagePlus className="h-5 w-5 text-stone-300" />
-        <p className="text-xs text-stone-500">
+        <ImagePlus className="h-5 w-5 text-stone-300 dark:text-stone-500" />
+        <p className="text-xs text-stone-500 dark:text-stone-400">
           {emptyLabel ?? t("emptyLabel")}
         </p>
       </div>
@@ -101,7 +101,7 @@ export function MediaGallery({
 
   return (
     <div className={className}>
-      <div className="relative overflow-hidden rounded-2xl border border-stone-200 bg-stone-50">
+      <div className="relative overflow-hidden rounded-2xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60">
         <div className="overflow-hidden" ref={emblaRef}>
           <div className="flex touch-pan-y select-none">
             {images.map((image, i) => (
@@ -135,7 +135,7 @@ export function MediaGallery({
           type="button"
           onClick={() => setViewerOpen(true)}
           aria-label={t("viewFull")}
-          className="absolute top-2 right-2 z-10 cursor-pointer rounded-full bg-white/90 p-1.5 text-stone-700 shadow-md ring-1 ring-stone-200/60 transition-colors hover:bg-white"
+          className="absolute top-2 right-2 z-10 cursor-pointer rounded-full bg-white/90 dark:bg-stone-900/90 p-1.5 text-stone-700 dark:text-stone-200 shadow-md ring-1 ring-stone-200/60 dark:ring-stone-700/60 transition-colors hover:bg-white dark:hover:bg-stone-800"
         >
           <Maximize2 className="h-3.5 w-3.5" />
         </button>
@@ -146,7 +146,7 @@ export function MediaGallery({
               type="button"
               aria-label={t("prevImage")}
               onClick={() => emblaApi?.scrollPrev()}
-              className="absolute top-1/2 left-2 z-10 -translate-y-1/2 cursor-pointer rounded-full bg-white/90 p-1.5 text-stone-700 shadow-md transition-colors hover:bg-white"
+              className="absolute top-1/2 left-2 z-10 -translate-y-1/2 cursor-pointer rounded-full bg-white/90 dark:bg-stone-900/90 p-1.5 text-stone-700 dark:text-stone-200 shadow-md transition-colors hover:bg-white dark:hover:bg-stone-800"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
@@ -154,7 +154,7 @@ export function MediaGallery({
               type="button"
               aria-label={t("nextImage")}
               onClick={() => emblaApi?.scrollNext()}
-              className="absolute top-1/2 right-2 z-10 -translate-y-1/2 cursor-pointer rounded-full bg-white/90 p-1.5 text-stone-700 shadow-md transition-colors hover:bg-white"
+              className="absolute top-1/2 right-2 z-10 -translate-y-1/2 cursor-pointer rounded-full bg-white/90 dark:bg-stone-900/90 p-1.5 text-stone-700 dark:text-stone-200 shadow-md transition-colors hover:bg-white dark:hover:bg-stone-800"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -179,7 +179,7 @@ export function MediaGallery({
                 aria-pressed={i === safeIndex}
                 aria-label={t("showPhoto", { index: i + 1 })}
                 className={`relative h-12 w-12 shrink-0 cursor-pointer overflow-hidden rounded-xl border-2 transition-colors ${
-                  i === safeIndex ? "border-rose-400" : "border-transparent"
+                  i === safeIndex ? "border-rose-400 dark:border-rose-500/50" : "border-transparent"
                 }`}
               >
                 <Image
@@ -237,36 +237,36 @@ function UploadRow({ item }: { item: UploadItem }) {
         width={26}
         height={26}
         unoptimized
-        className="h-[26px] w-[26px] shrink-0 rounded-lg object-cover ring-1 ring-stone-200"
+        className="h-[26px] w-[26px] shrink-0 rounded-lg object-cover ring-1 ring-stone-200 dark:ring-stone-700"
       />
-      <span className="min-w-0 flex-1 truncate text-[11px] text-stone-600">
+      <span className="min-w-0 flex-1 truncate text-[11px] text-stone-600 dark:text-stone-300">
         {item.name}
       </span>
 
       {item.status === "uploading" ? (
         <span className="flex shrink-0 items-center gap-1.5">
-          <span className="h-1 w-14 overflow-hidden rounded-full bg-rose-100">
+          <span className="h-1 w-14 overflow-hidden rounded-full bg-rose-100 dark:bg-rose-500/15">
             <span
               className="block h-full rounded-full bg-rose-400 transition-[width] duration-200 ease-out"
               style={{ width: `${item.progress}%` }}
             />
           </span>
-          <span className="w-7 text-right text-[10px] font-semibold tabular-nums text-rose-600">
+          <span className="w-7 text-right text-[10px] font-semibold tabular-nums text-rose-600 dark:text-rose-400">
             {item.progress}%
           </span>
         </span>
       ) : item.status === "done" ? (
-        <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold text-emerald-600">
+        <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
           <CheckCircle2 className="h-3 w-3" />
           {t("uploadStatusDone")}
         </span>
       ) : item.status === "failed" ? (
-        <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold text-rose-600">
+        <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold text-rose-600 dark:text-rose-400">
           <AlertCircle className="h-3 w-3" />
           {t("uploadStatusFailed")}
         </span>
       ) : (
-        <span className="shrink-0 text-[10px] text-stone-400">
+        <span className="shrink-0 text-[10px] text-stone-400 dark:text-stone-500">
           {t("uploadWaiting")}
         </span>
       )}
@@ -516,8 +516,8 @@ export default function ProductMediaManager({
             disabled={busy}
             className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors ${
               busy
-                ? "cursor-not-allowed border-stone-200 bg-stone-50 text-stone-400"
-                : "cursor-pointer border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
+                ? "cursor-not-allowed border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 text-stone-400 dark:text-stone-500"
+                : "cursor-pointer border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800/60"
             }`}
           >
             {uploadBusy && (
@@ -528,7 +528,7 @@ export default function ProductMediaManager({
         }
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-stone-500">
+          <p className="text-xs text-stone-500 dark:text-stone-400">
             {t("count", { count: images.length })}
             {images.some((image) => image.isLinked)
               ? t("linkedSuffix", {
@@ -541,7 +541,7 @@ export default function ProductMediaManager({
             aria-disabled={uploading}
             className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors ${
               uploading
-                ? "cursor-not-allowed bg-rose-300"
+                ? "cursor-not-allowed bg-rose-300 dark:bg-rose-500/30"
                 : "cursor-pointer bg-rose-500 hover:bg-rose-600"
             }`}
           >
@@ -568,14 +568,14 @@ export default function ProductMediaManager({
             role="status"
             aria-live="polite"
             aria-busy={uploading}
-            className="mt-3 rounded-2xl border border-rose-100 bg-rose-50/60 p-3"
+            className="mt-3 rounded-2xl border border-rose-100 dark:border-rose-500/20 bg-rose-50/60 dark:bg-rose-500/10 p-3"
           >
             <div className="flex items-center justify-between gap-3">
-              <p className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-stone-800">
+              <p className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-stone-800 dark:text-stone-100">
                 {uploading ? (
-                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-rose-500" />
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-rose-500 dark:text-rose-400" />
                 ) : (
-                  <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-500" />
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-500 dark:text-rose-400" />
                 )}
                 <span className="truncate">
                   {uploading
@@ -583,19 +583,19 @@ export default function ProductMediaManager({
                     : t("uploadFailedSummary", { count: failedCount })}
                 </span>
               </p>
-              <span className="shrink-0 text-[11px] font-semibold tabular-nums text-rose-600">
+              <span className="shrink-0 text-[11px] font-semibold tabular-nums text-rose-600 dark:text-rose-400">
                 {overallPercent}%
               </span>
             </div>
 
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-rose-100">
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-rose-100 dark:bg-rose-500/15">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-rose-300 via-rose-400 to-rose-500 transition-[width] duration-300 ease-out"
+                className="h-full rounded-full bg-gradient-to-r from-rose-300 dark:from-rose-500/30 via-rose-400 to-rose-500 transition-[width] duration-300 ease-out"
                 style={{ width: `${overallPercent}%` }}
               />
             </div>
 
-            <p className="mt-1.5 text-[11px] leading-relaxed text-stone-500">
+            <p className="mt-1.5 text-[11px] leading-relaxed text-stone-500 dark:text-stone-400">
               {t("uploadProgressLine", {
                 done: finishedCount,
                 total: queue.length,
@@ -613,7 +613,7 @@ export default function ProductMediaManager({
               <button
                 type="button"
                 onClick={clearQueue}
-                className="mt-2 cursor-pointer rounded-full border border-stone-200 bg-white px-3 py-1 text-[11px] font-semibold text-stone-600 transition-colors hover:bg-stone-50"
+                className="mt-2 cursor-pointer rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-1 text-[11px] font-semibold text-stone-600 dark:text-stone-300 transition-colors hover:bg-stone-50 dark:hover:bg-stone-800/60"
               >
                 {t("uploadDismiss")}
               </button>
@@ -621,22 +621,22 @@ export default function ProductMediaManager({
           </section>
         )}
 
-        <p className="mt-2 text-[11px] text-stone-500">{t("ratioHint")}</p>
+        <p className="mt-2 text-[11px] text-stone-500 dark:text-stone-400">{t("ratioHint")}</p>
 
         {images.length === 0 ? (
-          <div className="mt-4 flex flex-col items-center gap-2 rounded-2xl border border-dashed border-stone-200 bg-stone-50/60 py-10 text-center">
-            <ImagePlus className="h-5 w-5 text-stone-300" />
-            <p className="text-xs font-medium text-stone-600">
+          <div className="mt-4 flex flex-col items-center gap-2 rounded-2xl border border-dashed border-stone-200 dark:border-stone-700 bg-stone-50/60 dark:bg-stone-800/60 py-10 text-center">
+            <ImagePlus className="h-5 w-5 text-stone-300 dark:text-stone-500" />
+            <p className="text-xs font-medium text-stone-600 dark:text-stone-300">
               {t("emptyTitle")}
             </p>
-            <p className="text-[11px] text-stone-500">{t("emptyBody")}</p>
+            <p className="text-[11px] text-stone-500 dark:text-stone-400">{t("emptyBody")}</p>
           </div>
         ) : (
           <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
             {images.map((image, index) => (
               <li
                 key={image.id}
-                className={`group relative aspect-square overflow-hidden rounded-2xl border border-stone-200 bg-stone-50 transition-opacity ${
+                className={`group relative aspect-square overflow-hidden rounded-2xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 transition-opacity ${
                   movingId === image.id ? "opacity-60" : ""
                 }`}
               >
@@ -654,7 +654,7 @@ export default function ProductMediaManager({
                   </span>
                 )}
                 {image.isLinked && image.ownerSku && (
-                  <span className="absolute bottom-1.5 left-1.5 max-w-[80%] truncate rounded bg-white/90 px-1.5 py-0.5 font-mono text-[9px] text-stone-600">
+                  <span className="absolute bottom-1.5 left-1.5 max-w-[80%] truncate rounded bg-white/90 dark:bg-stone-900/90 px-1.5 py-0.5 font-mono text-[9px] text-stone-600 dark:text-stone-300">
                     {image.ownerSku}
                   </span>
                 )}
@@ -665,7 +665,7 @@ export default function ProductMediaManager({
                   aria-label={
                     image.isLinked ? t("removeLinkedAria") : t("deleteAria")
                   }
-                  className="absolute top-1.5 right-1.5 cursor-pointer rounded-full bg-white/90 p-1.5 text-stone-500 shadow-md transition-colors hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="absolute top-1.5 right-1.5 cursor-pointer rounded-full bg-white/90 dark:bg-stone-900/90 p-1.5 text-stone-500 dark:text-stone-400 shadow-md transition-colors hover:text-rose-600 dark:hover:text-rose-400 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {deletingId === image.id ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -682,7 +682,7 @@ export default function ProductMediaManager({
                       disabled={index === 0 || busy}
                       aria-label={t("moveEarlierAria")}
                       title={t("moveEarlier")}
-                      className="cursor-pointer rounded-full bg-white/90 p-1.5 text-stone-600 shadow-md transition-colors hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="cursor-pointer rounded-full bg-white/90 dark:bg-stone-900/90 p-1.5 text-stone-600 dark:text-stone-300 shadow-md transition-colors hover:text-rose-600 dark:hover:text-rose-400 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       {movingId === image.id ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -696,7 +696,7 @@ export default function ProductMediaManager({
                       disabled={index === images.length - 1 || busy}
                       aria-label={t("moveLaterAria")}
                       title={t("moveLater")}
-                      className="cursor-pointer rounded-full bg-white/90 p-1.5 text-stone-600 shadow-md transition-colors hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="cursor-pointer rounded-full bg-white/90 dark:bg-stone-900/90 p-1.5 text-stone-600 dark:text-stone-300 shadow-md transition-colors hover:text-rose-600 dark:hover:text-rose-400 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <ChevronRight className="h-3.5 w-3.5" />
                     </button>

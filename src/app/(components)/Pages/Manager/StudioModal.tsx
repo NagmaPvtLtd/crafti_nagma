@@ -46,22 +46,22 @@ export default function StudioModal({
       aria-modal="true"
       aria-label={title}
       aria-busy={busy}
-      className="fixed inset-0 z-70 flex items-center justify-center overflow-hidden bg-white/80 p-3 sm:p-6"
+      className="fixed inset-0 z-70 flex items-center justify-center overflow-hidden bg-white/80 dark:bg-stone-900/80 p-3 sm:p-6"
       onMouseDown={(e) => {
         if (busy) return;
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
-        className={`flex max-h-[calc(100dvh-1.5rem)] w-full flex-col overflow-hidden rounded-3xl bg-white shadow-2xl shadow-stone-900/20 ring-1 ring-stone-200 sm:max-h-[calc(100dvh-3rem)] ${
+        className={`flex max-h-[calc(100dvh-1.5rem)] w-full flex-col overflow-hidden rounded-3xl bg-white dark:bg-stone-900 shadow-2xl shadow-stone-900/20 ring-1 ring-stone-200 dark:ring-stone-700 sm:max-h-[calc(100dvh-3rem)] ${
           wide ? "max-w-3xl" : "max-w-lg"
         }`}
       >
-        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-stone-100 px-5 py-4 sm:px-6">
+        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-stone-100 dark:border-stone-800 px-5 py-4 sm:px-6">
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-stone-900">{title}</h2>
+            <h2 className="text-base font-semibold text-stone-900 dark:text-stone-100">{title}</h2>
             {subtitle && (
-              <p className="mt-0.5 text-xs leading-relaxed text-stone-500">
+              <p className="mt-0.5 text-xs leading-relaxed text-stone-500 dark:text-stone-400">
                 {subtitle}
               </p>
             )}
@@ -73,8 +73,8 @@ export default function StudioModal({
             aria-label={t("close")}
             className={`shrink-0 rounded-full p-1.5 transition-colors ${
               busy
-                ? "cursor-not-allowed text-stone-300"
-                : "cursor-pointer text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+                ? "cursor-not-allowed text-stone-300 dark:text-stone-500"
+                : "cursor-pointer text-stone-400 dark:text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-700 dark:hover:text-stone-200"
             }`}
           >
             <X className="h-4 w-4" />
@@ -86,7 +86,7 @@ export default function StudioModal({
         </div>
 
         {footer && (
-          <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-stone-100 px-5 py-3.5 sm:px-6">
+          <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-stone-100 dark:border-stone-800 px-5 py-3.5 sm:px-6">
             {footer}
           </footer>
         )}

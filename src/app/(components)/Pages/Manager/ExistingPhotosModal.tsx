@@ -110,7 +110,7 @@ export default function ExistingPhotosModal({
           <button
             type="button"
             onClick={onClose}
-            className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-1.5 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50"
+            className="cursor-pointer rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-4 py-1.5 text-xs font-semibold text-stone-600 dark:text-stone-300 transition-colors hover:bg-stone-50 dark:hover:bg-stone-800/60"
           >
             {t("cancel")}
           </button>
@@ -133,44 +133,44 @@ export default function ExistingPhotosModal({
       }
     >
       {loading ? (
-        <div className="flex items-center justify-center gap-2 py-12 text-xs text-stone-500">
+        <div className="flex items-center justify-center gap-2 py-12 text-xs text-stone-500 dark:text-stone-400">
           <Loader2 className="h-4 w-4 animate-spin" />
           {t("loading")}
         </div>
       ) : error ? (
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-rose-200/70 bg-rose-50 py-9 text-center">
-          <p className="text-xs font-medium text-rose-700">{error}</p>
+        <div className="flex flex-col items-center gap-3 rounded-2xl border border-rose-200/70 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 py-9 text-center">
+          <p className="text-xs font-medium text-rose-700 dark:text-rose-300">{error}</p>
           <button
             type="button"
             onClick={onClose}
-            className="cursor-pointer rounded-full border border-rose-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100"
+            className="cursor-pointer rounded-full border border-rose-300 dark:border-rose-500/40 bg-white dark:bg-stone-900 px-3.5 py-1.5 text-xs font-semibold text-rose-700 dark:text-rose-300 transition-colors hover:bg-rose-100 dark:hover:bg-rose-500/15"
           >
             {t("close")}
           </button>
         </div>
       ) : groups.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-stone-200 bg-stone-50/60 py-12 text-center">
-          <ImagePlus className="h-5 w-5 text-stone-300" />
-          <p className="text-sm font-semibold text-stone-800">
+        <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-stone-200 dark:border-stone-700 bg-stone-50/60 dark:bg-stone-800/60 py-12 text-center">
+          <ImagePlus className="h-5 w-5 text-stone-300 dark:text-stone-500" />
+          <p className="text-sm font-semibold text-stone-800 dark:text-stone-100">
             {t("emptyTitle")}
           </p>
-          <p className="max-w-sm text-[11px] leading-relaxed text-stone-500">
+          <p className="max-w-sm text-[11px] leading-relaxed text-stone-500 dark:text-stone-400">
             {t("emptyBody")}
           </p>
         </div>
       ) : (
         <div className="space-y-5">
-          <p className="text-xs text-stone-500">
+          <p className="text-xs text-stone-500 dark:text-stone-400">
             {t("summary", { photos: photoCount, groups: groups.length })}
           </p>
 
           {groups.map((group) => (
             <section key={group.variantId}>
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="text-xs font-semibold text-stone-800">
+                <p className="text-xs font-semibold text-stone-800 dark:text-stone-100">
                   {group.variantName || group.sku}
                 </p>
-                <p className="font-mono text-[10px] text-stone-400">
+                <p className="font-mono text-[10px] text-stone-400 dark:text-stone-500">
                   {group.sku}
                 </p>
               </div>
@@ -186,10 +186,10 @@ export default function ExistingPhotosModal({
                         aria-pressed={isSelected || image.alreadyLinked}
                         className={`group relative block aspect-square w-full cursor-pointer overflow-hidden rounded-xl border-2 transition-colors ${
                           image.alreadyLinked
-                            ? "cursor-not-allowed border-emerald-300"
+                            ? "cursor-not-allowed border-emerald-300 dark:border-emerald-500/40"
                             : isSelected
-                              ? "border-rose-400"
-                              : "border-transparent hover:border-rose-200"
+                              ? "border-rose-400 dark:border-rose-500/50"
+                              : "border-transparent hover:border-rose-200 dark:hover:border-rose-500/30"
                         }`}
                       >
                         <Image
@@ -211,7 +211,7 @@ export default function ExistingPhotosModal({
                             className={`absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded-full border-2 transition-colors ${
                               isSelected
                                 ? "border-rose-500 bg-rose-500 text-white"
-                                : "border-white/90 bg-white/70 text-transparent"
+                                : "border-white/90 dark:border-stone-700/90 bg-white/70 dark:bg-stone-900/70 text-transparent"
                             }`}
                           >
                             <Check className="h-3 w-3" />

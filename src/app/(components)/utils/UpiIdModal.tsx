@@ -102,22 +102,22 @@ function UpiIdPanel({ profile, onClose, onComplete }: Props) {
       role="dialog"
       aria-modal="true"
       aria-label={t("upiGateTitle")}
-      className="fixed inset-0 z-80 flex items-center justify-center bg-white/80 p-4"
+      className="fixed inset-0 z-80 flex items-center justify-center bg-white/80 dark:bg-stone-900/80 p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-md rounded-3xl bg-white p-5 shadow-2xl shadow-stone-900/20 ring-1 ring-stone-200 sm:p-6">
+      <div className="w-full max-w-md rounded-3xl bg-white dark:bg-stone-900 p-5 shadow-2xl shadow-stone-900/20 ring-1 ring-stone-200 dark:ring-stone-700 sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <p className="text-[10px] font-semibold tracking-wider text-rose-400 uppercase">
               {t("upiGateEyebrow")}
             </p>
-            <h2 className="mt-1 text-sm font-semibold text-stone-900">
+            <h2 className="mt-1 text-sm font-semibold text-stone-900 dark:text-stone-100">
               {saved ? t("upiGateSavedTitle") : t("upiGateTitle")}
             </h2>
             {!saved && (
-              <p className="mt-1 text-xs leading-relaxed text-stone-500">
+              <p className="mt-1 text-xs leading-relaxed text-stone-500 dark:text-stone-400">
                 {t("upiGateBody")}
               </p>
             )}
@@ -126,21 +126,21 @@ function UpiIdPanel({ profile, onClose, onComplete }: Props) {
             type="button"
             onClick={onClose}
             aria-label={common("close")}
-            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-stone-400 transition-colors hover:bg-stone-100 hover:text-stone-700"
+            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-stone-400 dark:text-stone-500 transition-colors hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-700 dark:hover:text-stone-200"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {generalError && (
-          <p className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+          <p className="mt-4 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
             {generalError}
           </p>
         )}
 
         {saved ? (
           <div className="mt-5 space-y-4">
-            <p className="flex w-full items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">
+            <p className="flex w-full items-center gap-2 rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
               <Check className="h-4 w-4 shrink-0" aria-hidden />
               <span className="min-w-0 flex-1">{t("upiGateSuccess")}</span>
             </p>

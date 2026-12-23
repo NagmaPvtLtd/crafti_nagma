@@ -1,0 +1,25 @@
+ALTER TABLE audit_logs
+MODIFY COLUMN action ENUM(
+        'CREATE',
+        'UPDATE',
+        'DELETE',
+        'LOGIN',
+        'LOGOUT',
+        'ROLE_CHANGED',
+        'STATUS_CHANGED',
+        'ORDER_CREATED',
+        'ORDER_STATUS_CHANGED',
+        'ORDER_CANCELLED',
+        'ORDER_CANCEL_REQUESTED',
+        'ORDER_CANCEL_APPROVED',
+        'ORDER_CANCEL_REJECTED',
+        'PAYMENT_CAPTURED',
+        'PAYMENT_FAILED',
+        'PAYMENT_REFUNDED',
+        'PAYMENT_DUPLICATE_CAPTURED',
+        'CART_CONVERTED',
+        'FILE_UPLOADED',
+        'FILE_DELETED',
+        'FILE_DELETION_STARTED',
+        'FILE_DELETION_FAILED'
+    ) NOT NULL;

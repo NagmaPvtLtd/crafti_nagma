@@ -73,6 +73,10 @@ async function requestMessages(): Promise<Record<string, string>> {
 const siteDescription =
   "Shop handmade crochet gifts, embroidery hoops, and custom decor. Made with love by Crafti Nagma";
 
+/* Runs before paint so the saved theme (or system preference) is on <html>
+   before the first frame. The toggle in the profile menu writes the same key. */
+const themeInitScript = `(function(){try{var t=localStorage.getItem("theme");if(t!=="dark"&&t!=="light"){t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}var r=document.documentElement;if(t==="dark"){r.classList.add("dark");}r.style.colorScheme=t;}catch(e){}})();`;
+
 /*
  * Document-level defaults. The canonical URL and its hreflang twins are absent
  * on purpose: a layout cannot see the pathname, so a blanket `canonical: "/"`
@@ -187,8 +191,12 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang={locale}
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} ${notoDevanagari.variable} h-full antialiased`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
       <body className="min-h-full">
         {googleClientId && (
           <Script
@@ -227,10 +235,10 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           toastOptions={{
             duration: 3000,
             style: {
-              /* Matches the studio's white cards, stone borders and rose accent. */
-              background: "#ffffff",
-              color: "#1c1917",
-              border: "1px solid #e7e5e4",
+              /* Matches the studio's cards, borders and rose accent in both themes. */
+              background: "var(--toast-background, #ffffff)",
+              color: "var(--toast-foreground, #1c1917)",
+              border: "1px solid var(--toast-border, #e7e5e4)",
               fontSize: "13px",
               fontWeight: 500,
               lineHeight: 1.45,

@@ -45,15 +45,15 @@ const STATUS_ORDER: readonly SuggestionStatus[] = [
  * values are peers, any of them can replace any other.
  */
 const STATUS_STYLES: Record<SuggestionStatus, string> = {
-  pending: "border-amber-200/70 bg-amber-50 text-amber-700",
-  considered: "border-sky-200/70 bg-sky-50 text-sky-700",
-  approved: "border-emerald-200/70 bg-emerald-50 text-emerald-700",
-  completed: "border-violet-200/70 bg-violet-50 text-violet-700",
+  pending: "border-amber-200/70 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  considered: "border-sky-200/70 dark:border-sky-500/30 bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300",
+  approved: "border-emerald-200/70 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  completed: "border-violet-200/70 dark:border-violet-500/30 bg-violet-50 dark:bg-violet-500/10 text-violet-700 dark:text-violet-300",
 };
 
 /** Idle chip: plain white, stone text. */
 const STATUS_IDLE_CLASS =
-  "border-stone-200 bg-white/70 text-stone-500 hover:border-stone-300 hover:text-stone-700";
+  "border-stone-200 dark:border-stone-700 bg-white/70 dark:bg-stone-900/70 text-stone-500 dark:text-stone-400 hover:border-stone-300 dark:hover:border-stone-600 hover:text-stone-700 dark:hover:text-stone-200";
 
 /* ------------------------------------------------------------------ */
 /*  Local state helpers                                                */
@@ -309,10 +309,10 @@ export default function SuggestionManagerClient() {
             <SectionEyebrow href="/admin/dashboard">
               {t("eyebrow")}
             </SectionEyebrow>
-            <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
+            <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-3xl md:text-4xl">
               {t("title")}
             </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600">
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600 dark:text-stone-300">
               {t("desc")}
             </p>
           </div>
@@ -321,7 +321,7 @@ export default function SuggestionManagerClient() {
             type="button"
             onClick={() => setReloadToken((token) => token + 1)}
             disabled={loading}
-            className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-rose-200/70 bg-white/70 px-3 py-2 text-xs font-semibold text-rose-600 backdrop-blur-sm transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:rounded-full sm:py-1.5"
+            className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-rose-200/70 dark:border-rose-500/30 bg-white/70 dark:bg-stone-900/70 px-3 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 backdrop-blur-sm transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:rounded-full sm:py-1.5"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
@@ -331,7 +331,7 @@ export default function SuggestionManagerClient() {
         </div>
 
         {/* Filters card */}
-        <div className="mt-5 rounded-2xl border border-white/60 backdrop-blur-sm sm:rounded-3xl">
+        <div className="mt-5 rounded-2xl border border-white/60 dark:border-stone-700/60 backdrop-blur-sm sm:rounded-3xl">
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
             <form
               onSubmit={(event) => {
@@ -340,20 +340,20 @@ export default function SuggestionManagerClient() {
               }}
               className="relative flex-1"
             >
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-stone-400 dark:text-stone-500" />
               <input
                 value={searchInput}
                 onChange={(event) => setSearchInput(event.target.value)}
                 placeholder={t("searchPlaceholder")}
                 aria-label={t("searchAria")}
-                className="w-full rounded-xl border border-stone-200 bg-white py-2 pr-20 pl-9 text-xs text-stone-900 placeholder:text-stone-400 transition-colors focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300"
+                className="w-full rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 py-2 pr-20 pl-9 text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 transition-colors focus:border-rose-300 dark:focus:border-rose-500/40 focus:outline-none focus:ring-1 focus:ring-rose-300 dark:focus:ring-rose-500/40"
               />
               {searchInput && (
                 <button
                   type="button"
                   onClick={() => setSearchInput("")}
                   aria-label={t("clearSearch")}
-                  className="absolute top-1/2 right-10 -translate-y-1/2 cursor-pointer rounded p-1 text-stone-400 hover:bg-rose-50 hover:text-rose-600"
+                  className="absolute top-1/2 right-10 -translate-y-1/2 cursor-pointer rounded p-1 text-stone-400 dark:text-stone-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -378,7 +378,7 @@ export default function SuggestionManagerClient() {
                 setPage(1);
               }}
               aria-label={t("filterStatus")}
-              className="w-full cursor-pointer rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-xs text-stone-700 transition-colors focus:border-rose-300 focus:outline-none focus:ring-1 focus:ring-rose-300 sm:w-auto"
+              className="w-full cursor-pointer rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-2 text-xs text-stone-700 dark:text-stone-200 transition-colors focus:border-rose-300 dark:focus:border-rose-500/40 focus:outline-none focus:ring-1 focus:ring-rose-300 dark:focus:ring-rose-500/40 sm:w-auto"
             >
               <option value="">{t("filterAll")}</option>
               {STATUS_ORDER.map((value) => (
@@ -392,7 +392,7 @@ export default function SuggestionManagerClient() {
               <button
                 type="button"
                 onClick={resetFilters}
-                className="cursor-pointer rounded-xl border border-rose-200/70 bg-rose-50/60 px-2.5 py-2 text-xs font-semibold text-rose-600 backdrop-blur-sm transition-colors hover:border-rose-300 hover:bg-rose-100"
+                className="cursor-pointer rounded-xl border border-rose-200/70 dark:border-rose-500/30 bg-rose-50/60 dark:bg-rose-500/10 px-2.5 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 backdrop-blur-sm transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-100 dark:hover:bg-rose-500/15"
               >
                 {t("clearFilters")}
               </button>
@@ -414,7 +414,7 @@ export default function SuggestionManagerClient() {
 
         {data && !error && (
           <div className="space-y-3">
-            <div className="flex items-center justify-between px-1 text-xs text-stone-500">
+            <div className="flex items-center justify-between px-1 text-xs text-stone-500 dark:text-stone-400">
               <span>
                 {data.pagination.total === 0
                   ? t("noResults")
@@ -429,16 +429,16 @@ export default function SuggestionManagerClient() {
             </div>
 
             {data.suggestions.length === 0 ? (
-              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 bg-white/70 px-6 py-14 text-center backdrop-blur-sm sm:rounded-3xl">
-                <span className="flex h-12 w-12 items-center justify-center rounded-full border border-rose-200/70 bg-rose-50 text-rose-400">
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 dark:border-rose-500/30 bg-white/70 dark:bg-stone-900/70 px-6 py-14 text-center backdrop-blur-sm sm:rounded-3xl">
+                <span className="flex h-12 w-12 items-center justify-center rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-400">
                   <Inbox className="h-5 w-5" />
                 </span>
-                <h3 className="mt-3 text-sm font-semibold text-stone-900">
+                <h3 className="mt-3 text-sm font-semibold text-stone-900 dark:text-stone-100">
                   {status === "" && !search
                     ? t("emptyTitle")
                     : t("emptyFilteredTitle")}
                 </h3>
-                <p className="mt-1 max-w-sm text-xs leading-relaxed text-stone-600">
+                <p className="mt-1 max-w-sm text-xs leading-relaxed text-stone-600 dark:text-stone-300">
                   {status === "" && !search
                     ? t("emptyBody")
                     : t("emptyFilteredBody")}
@@ -452,14 +452,14 @@ export default function SuggestionManagerClient() {
                       setSearchInput("");
                       setPage(1);
                     }}
-                    className="mt-4 inline-flex cursor-pointer items-center justify-center rounded-full border border-rose-200/70 bg-white/70 px-3 py-1.5 text-xs font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50"
+                    className="mt-4 inline-flex cursor-pointer items-center justify-center rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-white/70 dark:bg-stone-900/70 px-3 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10"
                   >
                     {t("clearFilters")}
                   </button>
                 )}
               </div>
             ) : (
-              <ul className="divide-y divide-stone-100 overflow-hidden rounded-2xl border border-white/60 bg-white/85 backdrop-blur-sm sm:rounded-3xl">
+              <ul className="divide-y divide-stone-100 dark:divide-stone-800 overflow-hidden rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 backdrop-blur-sm sm:rounded-3xl">
                 {data.suggestions.map((suggestion) => (
                   <SuggestionRow
                     key={suggestion.id}
@@ -482,7 +482,7 @@ export default function SuggestionManagerClient() {
                   type="button"
                   onClick={() => setPage((value) => Math.max(1, value - 1))}
                   disabled={page <= 1 || loading}
-                  className="cursor-pointer rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-600 transition-colors hover:border-rose-200 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="cursor-pointer rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-1.5 text-xs font-medium text-stone-600 dark:text-stone-300 transition-colors hover:border-rose-200 dark:hover:border-rose-500/30 hover:text-rose-600 dark:hover:text-rose-400 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {t("previous")}
                 </button>
@@ -494,7 +494,7 @@ export default function SuggestionManagerClient() {
                     )
                   }
                   disabled={page >= data.pagination.totalPages || loading}
-                  className="cursor-pointer rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-600 transition-colors hover:border-rose-200 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="cursor-pointer rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-1.5 text-xs font-medium text-stone-600 dark:text-stone-300 transition-colors hover:border-rose-200 dark:hover:border-rose-500/30 hover:text-rose-600 dark:hover:text-rose-400 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {t("next")}
                 </button>
@@ -557,32 +557,32 @@ function SuggestionRow({
         <div className="flex min-w-0 items-center gap-3">
           <UserAvatar name={submitter.name} image={submitter.image} size={36} />
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-stone-900">
+            <p className="truncate text-sm font-semibold text-stone-900 dark:text-stone-100">
               {submitter.name}
             </p>
-            <p className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-stone-500">
+            <p className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-stone-500 dark:text-stone-400">
               <a
                 href={`mailto:${submitter.email}`}
-                className="truncate underline-offset-2 transition-colors hover:text-rose-600 hover:underline"
+                className="truncate underline-offset-2 transition-colors hover:text-rose-600 dark:hover:text-rose-400 hover:underline"
               >
                 {submitter.email}
               </a>
               {submitter.phone ? (
                 <>
-                  <span aria-hidden className="text-stone-300">
+                  <span aria-hidden className="text-stone-300 dark:text-stone-500">
                     ·
                   </span>
                   <PhoneContactButton
                     phone={submitter.phone}
                     contactName={submitter.name}
-                    className="cursor-pointer transition-colors hover:text-rose-600"
+                    className="cursor-pointer transition-colors hover:text-rose-600 dark:hover:text-rose-400"
                   >
                     {formatIndianPhone(submitter.phone)}
                   </PhoneContactButton>
                 </>
               ) : (
                 <>
-                  <span aria-hidden className="text-stone-300">
+                  <span aria-hidden className="text-stone-300 dark:text-stone-500">
                     ·
                   </span>
                   <span className="italic">{t("noPhone")}</span>
@@ -602,7 +602,7 @@ function SuggestionRow({
             aria-haspopup="dialog"
             aria-expanded={sheetOpen}
             aria-label={t("changeStatus")}
-            className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors focus:ring-1 focus:ring-rose-300 focus:outline-none disabled:cursor-not-allowed disabled:opacity-70 sm:hidden ${STATUS_STYLES[suggestion.status]}`}
+            className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors focus:ring-1 focus:ring-rose-300 dark:focus:ring-rose-500/40 focus:outline-none disabled:cursor-not-allowed disabled:opacity-70 sm:hidden ${STATUS_STYLES[suggestion.status]}`}
           >
             {t(`status.${suggestion.status}`)}
             <ChevronDown aria-hidden className="h-3 w-3" />
@@ -614,7 +614,7 @@ function SuggestionRow({
             disabled={busy}
             aria-label={t("deleteAria")}
             title={t("deleteTitle")}
-            className="inline-flex cursor-pointer items-center justify-center rounded-full border border-rose-200/70 bg-rose-50/60 p-1.5 text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex cursor-pointer items-center justify-center rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-rose-50/60 dark:bg-rose-500/10 p-1.5 text-rose-600 dark:text-rose-400 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-100 dark:hover:bg-rose-500/15 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Trash2 className="h-3.5 w-3.5" />
           </button>
@@ -622,7 +622,7 @@ function SuggestionRow({
       </div>
 
       <p
-        className={`mt-3 wrap-break-word whitespace-pre-wrap text-sm leading-relaxed text-stone-700 ${
+        className={`mt-3 wrap-break-word whitespace-pre-wrap text-sm leading-relaxed text-stone-700 dark:text-stone-200 ${
           longMessage && !expanded ? "line-clamp-3" : ""
         }`}
       >
@@ -633,7 +633,7 @@ function SuggestionRow({
           type="button"
           onClick={onToggleExpanded}
           aria-expanded={expanded}
-          className="mt-1.5 inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-rose-600 transition-colors hover:text-rose-700"
+          className="mt-1.5 inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:text-rose-700 dark:hover:text-rose-300"
         >
           {expanded ? (
             <ChevronUp className="h-3.5 w-3.5" />
@@ -644,7 +644,7 @@ function SuggestionRow({
         </button>
       )}
 
-      <p className="mt-2 flex flex-wrap items-center gap-x-2 text-[11px] text-stone-400">
+      <p className="mt-2 flex flex-wrap items-center gap-x-2 text-[11px] text-stone-400 dark:text-stone-500">
         <span
           title={formatDateTime(suggestion.createdAt, { format: "long" })}
         >
@@ -678,7 +678,7 @@ function SuggestionRow({
               {index > 0 && (
                 <MoveRight
                   aria-hidden
-                  className="h-3.5 w-3.5 shrink-0 text-stone-300"
+                  className="h-3.5 w-3.5 shrink-0 text-stone-300 dark:text-stone-500"
                 />
               )}
               <button
@@ -686,7 +686,7 @@ function SuggestionRow({
                 onClick={() => onStatusChange(value)}
                 disabled={busy || active}
                 aria-pressed={active}
-                className={`inline-flex shrink-0 cursor-pointer items-center rounded-full border px-2.5 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors focus:outline-none focus:ring-1 focus:ring-rose-300 disabled:cursor-not-allowed disabled:opacity-70 sm:px-3 sm:py-1 ${
+                className={`inline-flex shrink-0 cursor-pointer items-center rounded-full border px-2.5 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors focus:outline-none focus:ring-1 focus:ring-rose-300 dark:focus:ring-rose-500/40 disabled:cursor-not-allowed disabled:opacity-70 sm:px-3 sm:py-1 ${
                   active
                     ? STATUS_STYLES[value]
                     : STATUS_IDLE_CLASS
@@ -756,11 +756,11 @@ function StatusModal({
   }, [onClose]);
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-80 flex items-center justify-center bg-white/80 p-4 sm:hidden" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="w-full max-w-md rounded-3xl bg-white p-5 shadow-2xl shadow-stone-900/20 ring-1 ring-stone-200 sm:p-6">
+    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-80 flex items-center justify-center bg-white/80 dark:bg-stone-900/80 p-4 sm:hidden" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="w-full max-w-md rounded-3xl bg-white dark:bg-stone-900 p-5 shadow-2xl shadow-stone-900/20 ring-1 ring-stone-200 dark:ring-stone-700 sm:p-6">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold text-stone-900">{title}</h2>
-          <button type="button" onClick={onClose} aria-label={closeLabel} className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-stone-400 transition-colors hover:bg-stone-100 hover:text-stone-700"><X className="h-4 w-4" /></button>
+          <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">{title}</h2>
+          <button type="button" onClick={onClose} aria-label={closeLabel} className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-stone-400 dark:text-stone-500 transition-colors hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-700 dark:hover:text-stone-200"><X className="h-4 w-4" /></button>
         </div>
         <div className="mt-4 grid grid-cols-2 gap-2">
           {STATUS_ORDER.map((value) => {
@@ -772,7 +772,7 @@ function StatusModal({
               </button>
             );
           })}
-          <button type="button" disabled={busy} onClick={onDelete} className="col-span-2 flex cursor-pointer items-center justify-center gap-2 rounded-2xl border border-rose-200/70 bg-rose-50/60 px-3 py-3.5 text-sm font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50">
+          <button type="button" disabled={busy} onClick={onDelete} className="col-span-2 flex cursor-pointer items-center justify-center gap-2 rounded-2xl border border-rose-200/70 dark:border-rose-500/30 bg-rose-50/60 dark:bg-rose-500/10 px-3 py-3.5 text-sm font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-100 dark:hover:bg-rose-500/15 disabled:cursor-not-allowed disabled:opacity-50">
             <Trash2 aria-hidden className="h-4 w-4 shrink-0" />
             {deleteLabel}
           </button>
@@ -792,7 +792,7 @@ function ListSkeleton() {
       {Array.from({ length: 4 }).map((_, index) => (
         <div
           key={index}
-          className="h-28 animate-pulse rounded-2xl border border-white/60 bg-white/70 backdrop-blur-sm sm:rounded-3xl"
+          className="h-28 animate-pulse rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/70 dark:bg-stone-900/70 backdrop-blur-sm sm:rounded-3xl"
         />
       ))}
     </div>

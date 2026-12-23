@@ -25,7 +25,7 @@ export default function UserAvatar({
     return (
       <span
         style={{ width: size, height: size }}
-        className={`flex shrink-0 items-center justify-center rounded-full border border-rose-200/70 bg-rose-50 font-semibold text-rose-600 uppercase ${textSize} ${className}`}
+        className={`flex shrink-0 items-center justify-center rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 font-semibold text-rose-600 dark:text-rose-400 uppercase ${textSize} ${className}`}
       >
         {initial}
       </span>
@@ -41,7 +41,7 @@ export default function UserAvatar({
       sizes={`${size}px`}
       loading="eager"
       onError={() => setFailedImage(image)}
-      className={`shrink-0 rounded-full border border-rose-200/70 object-cover ${className}`}
+      className={`shrink-0 rounded-full border border-rose-200/70 dark:border-rose-500/30 object-cover ${className}`}
       style={{ width: size, height: size }}
     />
   );

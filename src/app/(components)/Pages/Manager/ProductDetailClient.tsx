@@ -157,11 +157,11 @@ export default function ProductDetailClient({
                 {t("eyebrow")}
               </SectionEyebrow>
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <h1 className="text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
+                <h1 className="text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-3xl md:text-4xl">
                   {data.product.name}
                 </h1>
               </div>
-              <p className="mt-1 font-mono text-[11px] text-stone-400">
+              <p className="mt-1 font-mono text-[11px] text-stone-400 dark:text-stone-500">
                 {data.product.code} · /{data.product.slug}
               </p>
             </div>
@@ -170,7 +170,7 @@ export default function ProductDetailClient({
               <button
                 onClick={() => void load()}
                 disabled={loading}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-rose-200/70 bg-white/70 px-3 py-1.5 text-xs font-semibold text-rose-600 backdrop-blur-sm transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-white/70 dark:bg-stone-900/70 px-3 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 backdrop-blur-sm transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <RefreshCw
                   className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
@@ -179,7 +179,7 @@ export default function ProductDetailClient({
               </button>
               <Link
                 href={`/manager/product-studio/products/${data.product.code || data.product.id}/edit`}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-stone-700 transition-colors hover:border-stone-300 hover:bg-stone-50"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3.5 py-1.5 text-xs font-semibold text-stone-700 dark:text-stone-200 transition-colors hover:border-stone-300 dark:hover:border-stone-600 hover:bg-stone-50 dark:hover:bg-stone-800/60"
               >
                 <Pencil className="h-3.5 w-3.5" />
                 {t("editProduct")}
@@ -193,7 +193,7 @@ export default function ProductDetailClient({
               </button>
               <button
                 onClick={() => void openDelete()}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-rose-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-rose-200 dark:border-rose-500/30 bg-white dark:bg-stone-900 px-3.5 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 {t("deleteProduct")}
@@ -201,7 +201,7 @@ export default function ProductDetailClient({
             </div>
           </div>
         ) : (
-          <div className="mt-2 h-9 w-64 animate-pulse rounded-full bg-stone-200/70" />
+          <div className="mt-2 h-9 w-64 animate-pulse rounded-full bg-stone-200/70 dark:bg-stone-700/70" />
         )}
 
         <SectionDivider className="my-6" size={11} />
@@ -211,17 +211,17 @@ export default function ProductDetailClient({
         )}
 
         {error && !loading && (
-          <div className="flex items-start gap-3 rounded-2xl border border-rose-200/70 bg-rose-50 px-4 py-3.5 sm:rounded-3xl sm:px-5 sm:py-4">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+          <div className="flex items-start gap-3 rounded-2xl border border-rose-200/70 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-4 py-3.5 sm:rounded-3xl sm:px-5 sm:py-4">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
             <div className="flex-1">
-              <p className="text-sm font-semibold text-rose-800">
+              <p className="text-sm font-semibold text-rose-800 dark:text-rose-300">
                 {t("errorTitle")}
               </p>
-              <p className="mt-0.5 text-xs text-rose-700">{error}</p>
+              <p className="mt-0.5 text-xs text-rose-700 dark:text-rose-300">{error}</p>
             </div>
             <button
               onClick={() => void load()}
-              className="shrink-0 cursor-pointer rounded-full border border-rose-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100"
+              className="shrink-0 cursor-pointer rounded-full border border-rose-300 dark:border-rose-500/40 bg-white dark:bg-stone-900 px-3.5 py-1.5 text-xs font-semibold text-rose-700 dark:text-rose-300 transition-colors hover:bg-rose-100 dark:hover:bg-rose-500/15"
             >
               {t("retry")}
             </button>
@@ -350,18 +350,18 @@ function StatsStrip({ stats }: { stats: ProductDetailResponse["stats"] }) {
       {items.map((item) => (
         <div
           key={item.label}
-          className="rounded-2xl border border-white/60 bg-white/85 px-3 py-3 backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-rose-200 hover:bg-white hover:shadow-lg hover:shadow-rose-100/60 sm:rounded-3xl sm:px-4 sm:py-3.5"
+          className="rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 px-3 py-3 backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-white dark:hover:bg-stone-800 hover:shadow-lg hover:shadow-rose-100/60 dark:hover:shadow-black/40 sm:rounded-3xl sm:px-4 sm:py-3.5"
         >
           <div className="flex items-center gap-1.5">
-            <span className="text-stone-900">{item.icon}</span>
-            <p className="text-[10px] font-semibold tracking-wider wrap-break-word text-rose-500/80 uppercase">
+            <span className="text-stone-900 dark:text-stone-100">{item.icon}</span>
+            <p className="text-[10px] font-semibold tracking-wider wrap-break-word text-rose-500/80 dark:text-rose-400/80 uppercase">
               {item.label}
             </p>
           </div>
-          <p className="mt-1.5 text-sm font-semibold wrap-break-word tabular-nums text-stone-900 sm:text-base">
+          <p className="mt-1.5 text-sm font-semibold wrap-break-word tabular-nums text-stone-900 dark:text-stone-100 sm:text-base">
             {item.value}
           </p>
-          <p className="mt-0.5 text-[10px] wrap-break-word text-stone-400">
+          <p className="mt-0.5 text-[10px] wrap-break-word text-stone-400 dark:text-stone-500">
             {item.hint}
           </p>
         </div>
@@ -393,36 +393,36 @@ function BaseDetails({ data }: { data: ProductDetailResponse }) {
     data.categories.filter((category) => category.parentId === parentId);
 
   return (
-    <div className="h-full rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-5">
+    <div className="h-full rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-5">
       <SectionEyebrow>{t("baseEyebrow")}</SectionEyebrow>
-      <h2 className="mt-1 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
+      <h2 className="mt-1 text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-2xl">
         {t("about")}
       </h2>
 
-      <p className="mt-3 text-sm leading-relaxed text-stone-700">
+      <p className="mt-3 text-sm leading-relaxed text-stone-700 dark:text-stone-200">
         {product.briefDescription || t("noShortDesc")}
       </p>
 
       {product.description && (
-        <p className="mt-2 text-xs leading-relaxed whitespace-pre-line text-stone-500">
+        <p className="mt-2 text-xs leading-relaxed whitespace-pre-line text-stone-500 dark:text-stone-400">
           {product.description}
         </p>
       )}
 
       <div className="mt-4">
         <div className="flex items-baseline justify-between gap-2">
-          <p className="text-[10px] font-semibold tracking-wider text-stone-500 uppercase">
+          <p className="text-[10px] font-semibold tracking-wider text-stone-500 dark:text-stone-400 uppercase">
             {t("categories")}
           </p>
           {data.categories.length > 0 && (
-            <span className="text-[10px] font-medium text-stone-400">
+            <span className="text-[10px] font-medium text-stone-400 dark:text-stone-500">
               {t("assigned", { count: data.categories.length })}
             </span>
           )}
         </div>
 
         {data.categories.length === 0 ? (
-          <p className="mt-1 text-xs text-stone-400">{t("noCategories")}</p>
+          <p className="mt-1 text-xs text-stone-400 dark:text-stone-500">{t("noCategories")}</p>
         ) : (
           <div className="mt-1.5 space-y-1.5">
             {rootCategories.map((root) => {
@@ -431,25 +431,25 @@ function BaseDetails({ data }: { data: ProductDetailResponse }) {
               return (
                 <div
                   key={root.id}
-                  className="overflow-hidden rounded-xl border border-stone-200 bg-white"
+                  className="overflow-hidden rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900"
                 >
                   <div className="flex items-center gap-1.5 px-2.5 py-1.5">
                     <FolderTree className="h-3 w-3 shrink-0 text-rose-400" />
-                    <span className="min-w-0 flex-1 text-[11.5px] font-semibold wrap-break-word text-stone-800">
+                    <span className="min-w-0 flex-1 text-[11.5px] font-semibold wrap-break-word text-stone-800 dark:text-stone-100">
                       {root.name}
                     </span>
                     {children.length > 0 && (
-                      <span className="shrink-0 text-[10px] font-medium text-stone-400">
+                      <span className="shrink-0 text-[10px] font-medium text-stone-400 dark:text-stone-500">
                         {children.length}
                       </span>
                     )}
-                    <span className="shrink-0 rounded-full bg-stone-100 px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-stone-500 uppercase">
+                    <span className="shrink-0 rounded-full bg-stone-100 dark:bg-stone-800 px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-stone-500 dark:text-stone-400 uppercase">
                       {t("main")}
                     </span>
                   </div>
 
                   {children.length > 0 && (
-                    <div className="border-t border-dashed border-stone-200 bg-stone-50/50 py-1 pr-2.5">
+                    <div className="border-t border-dashed border-stone-200 dark:border-stone-700 bg-stone-50/50 dark:bg-stone-800/50 py-1 pr-2.5">
                       {children.map((sub) => (
                         <div
                           key={sub.id}
@@ -457,16 +457,16 @@ function BaseDetails({ data }: { data: ProductDetailResponse }) {
                         >
                           <span
                             aria-hidden
-                            className="pointer-events-none absolute top-0 bottom-0 left-3 border-l border-dashed border-stone-300"
+                            className="pointer-events-none absolute top-0 bottom-0 left-3 border-l border-dashed border-stone-300 dark:border-stone-600"
                           />
                           <span
                             aria-hidden
-                            className="pointer-events-none absolute top-1/2 left-3 w-2 border-b border-dashed border-stone-300"
+                            className="pointer-events-none absolute top-1/2 left-3 w-2 border-b border-dashed border-stone-300 dark:border-stone-600"
                           />
-                          <span className="min-w-0 flex-1 py-0.5 text-[11px] wrap-break-word text-stone-600">
+                          <span className="min-w-0 flex-1 py-0.5 text-[11px] wrap-break-word text-stone-600 dark:text-stone-300">
                             {sub.name}
                           </span>
-                          <span className="ml-2 shrink-0 rounded-full bg-white px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-stone-400 uppercase ring-1 ring-stone-200">
+                          <span className="ml-2 shrink-0 rounded-full bg-white dark:bg-stone-900 px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-stone-400 dark:text-stone-500 uppercase ring-1 ring-stone-200 dark:ring-stone-700">
                             {t("sub")}
                           </span>
                         </div>
@@ -478,23 +478,23 @@ function BaseDetails({ data }: { data: ProductDetailResponse }) {
             })}
 
             {orphans.length > 0 && (
-              <div className="overflow-hidden rounded-xl border border-dashed border-stone-200 bg-white">
+              <div className="overflow-hidden rounded-xl border border-dashed border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900">
                 <div className="flex items-center gap-1.5 px-2.5 py-1.5">
-                  <FolderTree className="h-3 w-3 shrink-0 text-stone-300" />
-                  <span className="min-w-0 flex-1 text-[11px] font-medium wrap-break-word text-stone-500">
+                  <FolderTree className="h-3 w-3 shrink-0 text-stone-300 dark:text-stone-500" />
+                  <span className="min-w-0 flex-1 text-[11px] font-medium wrap-break-word text-stone-500 dark:text-stone-400">
                     {t("orphans")}
                   </span>
                 </div>
-                <div className="border-t border-dashed border-stone-200 py-1 pr-2.5">
+                <div className="border-t border-dashed border-stone-200 dark:border-stone-700 py-1 pr-2.5">
                   {orphans.map((sub) => (
                     <div
                       key={sub.id}
                       className="flex items-center gap-1.5 pl-6"
                     >
-                      <span className="min-w-0 flex-1 py-0.5 text-[11px] wrap-break-word text-stone-600">
+                      <span className="min-w-0 flex-1 py-0.5 text-[11px] wrap-break-word text-stone-600 dark:text-stone-300">
                         {sub.name}
                       </span>
-                      <span className="ml-2 shrink-0 rounded-full bg-white px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-stone-400 uppercase ring-1 ring-stone-200">
+                      <span className="ml-2 shrink-0 rounded-full bg-white dark:bg-stone-900 px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-stone-400 dark:text-stone-500 uppercase ring-1 ring-stone-200 dark:ring-stone-700">
                         Sub
                       </span>
                     </div>
@@ -507,11 +507,11 @@ function BaseDetails({ data }: { data: ProductDetailResponse }) {
       </div>
 
       <div className="mt-4">
-        <p className="text-[10px] font-semibold tracking-wider text-stone-500 uppercase">
+        <p className="text-[10px] font-semibold tracking-wider text-stone-500 dark:text-stone-400 uppercase">
           Options
         </p>
         {data.options.length === 0 ? (
-          <p className="mt-1 text-xs text-stone-400">{t("noOptions")}</p>
+          <p className="mt-1 text-xs text-stone-400 dark:text-stone-500">{t("noOptions")}</p>
         ) : (
           <div className="mt-1.5 space-y-2">
             {data.options.map((option) => (
@@ -519,14 +519,14 @@ function BaseDetails({ data }: { data: ProductDetailResponse }) {
                 key={option.id}
                 className="flex flex-wrap items-center gap-1.5"
               >
-                <span className="text-[11px] font-semibold text-stone-700">
+                <span className="text-[11px] font-semibold text-stone-700 dark:text-stone-200">
                   {option.name}
                 </span>
-                <span className="text-stone-300">·</span>
+                <span className="text-stone-300 dark:text-stone-500">·</span>
                 {option.values.map((value) => (
                   <span
                     key={value.id}
-                    className="rounded-full border border-stone-200 bg-white px-2 py-0.5 text-[10px] text-stone-600"
+                    className="rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2 py-0.5 text-[10px] text-stone-600 dark:text-stone-300"
                   >
                     {value.value}
                   </span>
@@ -538,17 +538,17 @@ function BaseDetails({ data }: { data: ProductDetailResponse }) {
       </div>
 
       <div className="mt-4">
-        <p className="text-[10px] font-semibold tracking-wider text-stone-500 uppercase">
+        <p className="text-[10px] font-semibold tracking-wider text-stone-500 dark:text-stone-400 uppercase">
           {t("productTags")}
         </p>
         {data.tags.length === 0 ? (
-          <p className="mt-1 text-xs text-stone-400">{t("noTags")}</p>
+          <p className="mt-1 text-xs text-stone-400 dark:text-stone-500">{t("noTags")}</p>
         ) : (
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             {data.tags.map((tag) => (
               <span
                 key={tag.id}
-                className="rounded-full border border-rose-200/70 bg-rose-50/60 px-2 py-0.5 text-[10px] font-medium text-rose-600"
+                className="rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-rose-50/60 dark:bg-rose-500/10 px-2 py-0.5 text-[10px] font-medium text-rose-600 dark:text-rose-400"
               >
                 {tag.name}
               </span>
@@ -558,19 +558,19 @@ function BaseDetails({ data }: { data: ProductDetailResponse }) {
       </div>
 
       {(data.features.length > 0 || data.careInstructions.length > 0) && (
-        <div className="mt-5 grid grid-cols-1 gap-5 border-t border-stone-100 pt-4 lg:grid-cols-2">
+        <div className="mt-5 grid grid-cols-1 gap-5 border-t border-stone-100 dark:border-stone-800 pt-4 lg:grid-cols-2">
           {data.features.length > 0 && (
             <div>
-              <h3 className="text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
+              <h3 className="text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-2xl">
                 {t("features")}
               </h3>
               <ul className="mt-2 space-y-1.5">
                 {data.features.map((item) => (
                   <li
                     key={item.id}
-                    className="flex items-center gap-2 text-xs leading-snug text-stone-600"
+                    className="flex items-center gap-2 text-xs leading-snug text-stone-600 dark:text-stone-300"
                   >
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500 dark:text-emerald-400" />
                     {item.value}
                   </li>
                 ))}
@@ -580,16 +580,16 @@ function BaseDetails({ data }: { data: ProductDetailResponse }) {
 
           {data.careInstructions.length > 0 && (
             <div>
-              <h3 className="text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
+              <h3 className="text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-2xl">
                 {t("care")}
               </h3>
               <ul className="mt-2 space-y-1.5">
                 {data.careInstructions.map((item) => (
                   <li
                     key={item.id}
-                    className="flex items-center gap-2 text-xs leading-snug text-stone-600"
+                    className="flex items-center gap-2 text-xs leading-snug text-stone-600 dark:text-stone-300"
                   >
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500 dark:text-emerald-400" />
                     {item.value}
                   </li>
                 ))}
@@ -599,8 +599,8 @@ function BaseDetails({ data }: { data: ProductDetailResponse }) {
         </div>
       )}
 
-      <div className="mt-5 border-t border-stone-100 pt-4">
-        <h3 className="text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
+      <div className="mt-5 border-t border-stone-100 dark:border-stone-800 pt-4">
+        <h3 className="text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-2xl">
           {t("specs")}
         </h3>
       </div>
@@ -643,17 +643,17 @@ function BaseDetails({ data }: { data: ProductDetailResponse }) {
       </div>
 
       {(product.metaTitle || product.metaDescription) && (
-        <div className="mt-5 border-t border-stone-100 pt-4">
-          <h3 className="text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
+        <div className="mt-5 border-t border-stone-100 dark:border-stone-800 pt-4">
+          <h3 className="text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-2xl">
             {t("seo")}
           </h3>
           {product.metaTitle && (
-            <p className="mt-2 text-sm font-medium text-stone-800">
+            <p className="mt-2 text-sm font-medium text-stone-800 dark:text-stone-100">
               {product.metaTitle}
             </p>
           )}
           {product.metaDescription && (
-            <p className="mt-1 text-xs leading-relaxed text-stone-500">
+            <p className="mt-1 text-xs leading-relaxed text-stone-500 dark:text-stone-400">
               {product.metaDescription}
             </p>
           )}
@@ -688,11 +688,11 @@ function DetailRow({
 }) {
   return (
     <div className="flex items-baseline justify-between gap-2">
-      <dt className="shrink-0 text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+      <dt className="shrink-0 text-[10px] font-semibold tracking-wider text-stone-400 dark:text-stone-500 uppercase">
         {label}
       </dt>
       <dd
-        className={`min-w-0 text-right text-[11px] font-medium wrap-break-word text-stone-700 ${
+        className={`min-w-0 text-right text-[11px] font-medium wrap-break-word text-stone-700 dark:text-stone-200 ${
           capitalize ? "capitalize" : ""
         }`}
       >
@@ -726,17 +726,17 @@ function VariantsSection({
   );
 
   return (
-    <section className="rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-5">
+    <section className="rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <SectionEyebrow>{t("variantsEyebrow")}</SectionEyebrow>
-          <h2 className="mt-1 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
+          <h2 className="mt-1 text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-2xl">
             {t("variantsTitle")}{" "}
-            <span className="font-normal text-stone-400">
+            <span className="font-normal text-stone-400 dark:text-stone-500">
               ({variants.length})
             </span>
           </h2>
-          <p className="mt-0.5 text-[11px] text-stone-500">
+          <p className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
             {t("variantsHint")}
           </p>
         </div>
@@ -750,12 +750,12 @@ function VariantsSection({
       </div>
 
       {variants.length === 0 ? (
-        <div className="mt-3 flex flex-col items-center gap-2 rounded-2xl border border-dashed border-rose-200/70 bg-rose-50/30 py-9 text-center">
+        <div className="mt-3 flex flex-col items-center gap-2 rounded-2xl border border-dashed border-rose-200/70 dark:border-rose-500/30 bg-rose-50/30 dark:bg-rose-500/10 py-9 text-center">
           <Layers className="h-5 w-5 text-rose-400" />
-          <p className="text-sm font-semibold text-stone-800">
+          <p className="text-sm font-semibold text-stone-800 dark:text-stone-100">
             {t("noVariants")}
           </p>
-          <p className="max-w-sm text-[11px] leading-relaxed text-stone-500">
+          <p className="max-w-sm text-[11px] leading-relaxed text-stone-500 dark:text-stone-400">
             {t("noVariantsBody")}
           </p>
         </div>
@@ -811,26 +811,26 @@ function VariantGroup({
   return (
     <div>
       <div className="flex flex-wrap items-baseline justify-between gap-1.5">
-        <h3 className="flex items-center gap-1.5 text-[10px] font-semibold tracking-wider text-stone-500 uppercase">
+        <h3 className="flex items-center gap-1.5 text-[10px] font-semibold tracking-wider text-stone-500 dark:text-stone-400 uppercase">
           <span
             className={`h-1.5 w-1.5 rounded-full ${
               tone === "active"
                 ? "bg-emerald-500"
                 : tone === "outdated"
                   ? "bg-amber-500"
-                  : "bg-stone-400"
+                  : "bg-stone-400 dark:bg-stone-600"
             }`}
           />
           {title}
-          <span className="font-normal text-stone-400">
+          <span className="font-normal text-stone-400 dark:text-stone-500">
             ({variants.length})
           </span>
         </h3>
-        <p className="text-[10px] text-stone-400">{hint}</p>
+        <p className="text-[10px] text-stone-400 dark:text-stone-500">{hint}</p>
       </div>
 
       {variants.length === 0 ? (
-        <p className="mt-1.5 rounded-xl border border-dashed border-stone-200 px-3 py-3 text-[11px] leading-relaxed text-stone-400">
+        <p className="mt-1.5 rounded-xl border border-dashed border-stone-200 dark:border-stone-700 px-3 py-3 text-[11px] leading-relaxed text-stone-400 dark:text-stone-500">
           {empty}
         </p>
       ) : (
@@ -860,9 +860,9 @@ function VariantRow({
     <li>
       <Link
         href={`/manager/product-studio/products/${productRef}/variants/${variant.sku || variant.id}`}
-        className="group flex items-start gap-3 rounded-2xl border border-stone-200/70 bg-white/85 p-3 backdrop-blur-sm transition-all hover:border-rose-200 hover:bg-white hover:shadow-lg hover:shadow-rose-100/60 sm:items-center sm:gap-4"
+        className="group flex items-start gap-3 rounded-2xl border border-stone-200/70 dark:border-stone-700/70 bg-white/85 dark:bg-stone-900/85 p-3 backdrop-blur-sm transition-all hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-white dark:hover:bg-stone-800 hover:shadow-lg hover:shadow-rose-100/60 dark:hover:shadow-black/40 sm:items-center sm:gap-4"
       >
-        <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-stone-100 sm:h-11 sm:w-11">
+        <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-stone-100 dark:bg-stone-800 sm:h-11 sm:w-11">
           {variant.imageUrl ? (
             <Image
               src={variant.imageUrl}
@@ -873,21 +873,21 @@ function VariantRow({
               className="object-cover"
             />
           ) : (
-            <div className="flex h-full w-full items-center justify-center text-stone-300">
+            <div className="flex h-full w-full items-center justify-center text-stone-300 dark:text-stone-500">
               <Layers className="h-3.5 w-3.5" />
             </div>
           )}
         </div>
 
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold wrap-break-word text-stone-900">
+          <p className="text-xs font-semibold wrap-break-word text-stone-900 dark:text-stone-100">
             {variant.name || variant.sku}
           </p>
           <div className="mt-0.5 flex flex-wrap items-center gap-1">
             {variant.optionValues.map((value) => (
               <span
                 key={`${value.option}-${value.value}`}
-                className="rounded-full border border-stone-200 bg-white px-1.5 py-0.5 text-[9px] text-stone-500"
+                className="rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-1.5 py-0.5 text-[9px] text-stone-500 dark:text-stone-400"
               >
                 {value.value}
               </span>
@@ -895,7 +895,7 @@ function VariantRow({
             {variant.hideStock && (
               <span
                 title={t("hiddenTitle")}
-                className="rounded-full border border-amber-200/70 bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700"
+                className="rounded-full border border-amber-200/70 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700 dark:text-amber-300"
               >
                 {t("hidden")}
               </span>
@@ -903,13 +903,13 @@ function VariantRow({
             {variant.stockSynced && (
               <span
                 title={t("stockSyncedTitle")}
-                className="rounded-full border border-emerald-200/70 bg-emerald-50 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-700"
+                className="rounded-full border border-emerald-200/70 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-700 dark:text-emerald-300"
               >
                 {t("stockSyncedBadge")}
               </span>
             )}
             {variant.isOutdated && (
-              <span className="rounded-full border border-amber-200/70 bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700">
+              <span className="rounded-full border border-amber-200/70 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700 dark:text-amber-300">
                 {t("outdatedBadge")}
               </span>
             )}
@@ -922,21 +922,21 @@ function VariantRow({
               title={t("wishlistTitle", { count: variant.wishlistCount })}
               className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold tabular-nums ${
                 variant.status === "active"
-                  ? "border-rose-200/70 bg-rose-50 text-rose-600"
-                  : "border-stone-200/70 bg-stone-50 text-stone-500"
+                  ? "border-rose-200/70 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400"
+                  : "border-stone-200/70 dark:border-stone-700/70 bg-stone-50 dark:bg-stone-800/60 text-stone-500 dark:text-stone-400"
               }`}
             >
               <Heart
                 aria-hidden
                 className={`h-2.5 w-2.5 ${
                   variant.status === "active"
-                    ? "fill-rose-500 text-rose-500"
-                    : "text-stone-400"
+                    ? "fill-rose-500 text-rose-500 dark:text-rose-400"
+                    : "text-stone-400 dark:text-stone-500"
                 }`}
               />
               {variant.wishlistCount.toLocaleString("en-IN")}
             </span>
-            <span className="font-mono text-[9px] break-all text-stone-400">
+            <span className="font-mono text-[9px] break-all text-stone-400 dark:text-stone-500">
               {variant.sku}
             </span>
           </div>
@@ -944,17 +944,17 @@ function VariantRow({
           {/* Mobile: price, stock and status sit under the name, so a long
               variant name wraps instead of being cut off. */}
           <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 sm:hidden">
-            <span className="text-[11px] font-semibold tabular-nums text-stone-900">
+            <span className="text-[11px] font-semibold tabular-nums text-stone-900 dark:text-stone-100">
               {formatCurrency(variant.price)}
             </span>
-            <span className="text-[10px] text-stone-500">
+            <span className="text-[10px] text-stone-500 dark:text-stone-400">
               · {variant.stock} {t("inStock")}
             </span>
             <span
               className={`rounded-full border px-1.5 py-0.5 text-[9px] font-semibold capitalize ${
                 variant.status === "active"
-                  ? "border-emerald-200/70 bg-emerald-50 text-emerald-700"
-                  : "border-stone-200/70 bg-stone-50 text-stone-600"
+                  ? "border-emerald-200/70 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                  : "border-stone-200/70 dark:border-stone-700/70 bg-stone-50 dark:bg-stone-800/60 text-stone-600 dark:text-stone-300"
               }`}
             >
               {t(`state.${variant.status}`)}
@@ -963,10 +963,10 @@ function VariantRow({
         </div>
 
         <div className="hidden shrink-0 text-right sm:block">
-          <p className="text-xs font-semibold tabular-nums text-stone-900">
+          <p className="text-xs font-semibold tabular-nums text-stone-900 dark:text-stone-100">
             {formatCurrency(variant.price)}
           </p>
-          <p className="text-[10px] text-stone-500">
+          <p className="text-[10px] text-stone-500 dark:text-stone-400">
             {variant.stock} {t("inStock")}
           </p>
         </div>
@@ -974,14 +974,14 @@ function VariantRow({
         <span
           className={`hidden shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold capitalize sm:inline ${
             variant.status === "active"
-              ? "border-emerald-200/70 bg-emerald-50 text-emerald-700"
-              : "border-stone-200/70 bg-stone-50 text-stone-600"
+              ? "border-emerald-200/70 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+              : "border-stone-200/70 dark:border-stone-700/70 bg-stone-50 dark:bg-stone-800/60 text-stone-600 dark:text-stone-300"
           }`}
         >
           {t(`state.${variant.status}`)}
         </span>
 
-        <ChevronRight className="h-4 w-4 shrink-0 text-stone-300 transition-transform group-hover:translate-x-0.5 group-hover:text-rose-500" />
+        <ChevronRight className="h-4 w-4 shrink-0 text-stone-300 dark:text-stone-500 transition-transform group-hover:translate-x-0.5 group-hover:text-rose-500 dark:group-hover:text-rose-400" />
       </Link>
     </li>
   );
@@ -1004,7 +1004,7 @@ function Stars({ rating }: { rating: number }) {
           className={`h-3 w-3 ${
             i < Math.round(rating)
               ? "fill-amber-400 text-amber-400"
-              : "text-stone-200"
+              : "text-stone-200 dark:text-stone-600"
           }`}
         />
       ))}
@@ -1040,21 +1040,21 @@ function ReviewsSection({
 
   return (
     <>
-      <section className="rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-5">
+      <section className="rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-5">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <SectionEyebrow>{t("reviewsEyebrow")}</SectionEyebrow>
-            <h2 className="mt-1 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
+            <h2 className="mt-1 text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-2xl">
               {t("reviewsTitle")}{" "}
-              <span className="font-normal text-stone-400">
+              <span className="font-normal text-stone-400 dark:text-stone-500">
                 ({reviewCount})
               </span>
             </h2>
           </div>
           {averageRating !== null && (
-            <span className="inline-flex items-center gap-1.5 text-xs text-stone-600">
+            <span className="inline-flex items-center gap-1.5 text-xs text-stone-600 dark:text-stone-300">
               <Stars rating={averageRating} />
-              <span className="font-semibold tabular-nums text-stone-900">
+              <span className="font-semibold tabular-nums text-stone-900 dark:text-stone-100">
                 {formatRating(averageRating)}
               </span>
             </span>
@@ -1062,21 +1062,21 @@ function ReviewsSection({
         </div>
 
         {reviews.length === 0 ? (
-          <div className="mt-3 flex flex-col items-center gap-2 rounded-2xl border border-dashed border-stone-200 bg-stone-50/60 py-9 text-center">
-            <Star className="h-5 w-5 text-stone-300" />
-            <p className="text-sm font-semibold text-stone-800">
+          <div className="mt-3 flex flex-col items-center gap-2 rounded-2xl border border-dashed border-stone-200 dark:border-stone-700 bg-stone-50/60 dark:bg-stone-800/60 py-9 text-center">
+            <Star className="h-5 w-5 text-stone-300 dark:text-stone-500" />
+            <p className="text-sm font-semibold text-stone-800 dark:text-stone-100">
               {t("noReviews")}
             </p>
-            <p className="max-w-sm text-[11px] leading-relaxed text-stone-500">
+            <p className="max-w-sm text-[11px] leading-relaxed text-stone-500 dark:text-stone-400">
               {t("noReviewsBody")}
             </p>
           </div>
         ) : (
-          <ul className="mt-3 divide-y divide-stone-100">
+          <ul className="mt-3 divide-y divide-stone-100 dark:divide-stone-800">
             {reviews.map((review) => (
               <li key={review.id} className="py-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-xs font-semibold text-stone-900">
+                  <p className="text-xs font-semibold text-stone-900 dark:text-stone-100">
                     {review.reviewerName}
                   </p>
                   <UserAvatar
@@ -1086,21 +1086,21 @@ function ReviewsSection({
                   />
                   <Stars rating={review.rating} />
                   {!review.isApproved && (
-                    <span className="rounded-full border border-amber-200/70 bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700 uppercase">
+                    <span className="rounded-full border border-amber-200/70 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700 dark:text-amber-300 uppercase">
                       {t("pending")}
                     </span>
                   )}
-                  <span className="ml-auto text-[10px] text-stone-400">
+                  <span className="ml-auto text-[10px] text-stone-400 dark:text-stone-500">
                     {formatDateTime(review.createdAt, { format: "date-long" })}
                   </span>
                 </div>
                 {review.title && (
-                  <p className="mt-1 text-xs font-medium text-stone-800">
+                  <p className="mt-1 text-xs font-medium text-stone-800 dark:text-stone-100">
                     {review.title}
                   </p>
                 )}
                 {review.comment && (
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-stone-600">
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-stone-600 dark:text-stone-300">
                     {review.comment}
                   </p>
                 )}
@@ -1114,7 +1114,7 @@ function ReviewsSection({
                       setViewerPhoto(index >= 0 ? index : 0);
                     }}
                     aria-label={t("openPhoto")}
-                    className="mt-1.5 cursor-pointer overflow-hidden rounded-lg border border-stone-200 transition-opacity hover:opacity-90"
+                    className="mt-1.5 cursor-pointer overflow-hidden rounded-lg border border-stone-200 dark:border-stone-700 transition-opacity hover:opacity-90"
                   >
                     <Image
                       src={review.photoUrl}
@@ -1351,7 +1351,7 @@ function GenerateVariantsModal({
             <button
               type="button"
               onClick={onClose}
-              className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-1.5 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50"
+              className="cursor-pointer rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-4 py-1.5 text-xs font-semibold text-stone-600 dark:text-stone-300 transition-colors hover:bg-stone-50 dark:hover:bg-stone-800/60"
             >
               {t("cancel")}
             </button>
@@ -1374,18 +1374,18 @@ function GenerateVariantsModal({
         }
       >
         {product.options.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-rose-200/70 bg-rose-50/30 px-4 py-8 text-center">
-            <p className="text-sm font-semibold text-stone-800">
+          <div className="rounded-2xl border border-dashed border-rose-200/70 dark:border-rose-500/30 bg-rose-50/30 dark:bg-rose-500/10 px-4 py-8 text-center">
+            <p className="text-sm font-semibold text-stone-800 dark:text-stone-100">
               {t("noOptionsModal")}
             </p>
-            <p className="mt-1 text-[11px] leading-relaxed text-stone-500">
+            <p className="mt-1 text-[11px] leading-relaxed text-stone-500 dark:text-stone-400">
               {t("noOptionsModalBody")}
             </p>
           </div>
         ) : (
           <div className="space-y-3">
             {recreate ? (
-              <div className="flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-[11px] leading-relaxed text-rose-800">
+              <div className="flex items-start gap-2 rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-3.5 py-3 text-[11px] leading-relaxed text-rose-800 dark:text-rose-300">
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <span>
                   <span className="font-semibold">
@@ -1398,7 +1398,7 @@ function GenerateVariantsModal({
                 </span>
               </div>
             ) : (
-              <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-[11px] leading-relaxed text-amber-800">
+              <div className="flex items-start gap-2 rounded-2xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3.5 py-3 text-[11px] leading-relaxed text-amber-800 dark:text-amber-300">
                 <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <span>
                   <span className="font-semibold">{t("warningStrong")}</span>{" "}
@@ -1407,12 +1407,12 @@ function GenerateVariantsModal({
               </div>
             )}
 
-            <div className="rounded-2xl border border-stone-200 bg-white px-3.5 py-3">
+            <div className="rounded-2xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3.5 py-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-[10px] font-semibold tracking-wider text-stone-500 uppercase">
+                <p className="text-[10px] font-semibold tracking-wider text-stone-500 dark:text-stone-400 uppercase">
                   {t("combinations")}
                 </p>
-                <p className="text-[11px] text-stone-500">
+                <p className="text-[11px] text-stone-500 dark:text-stone-400">
                   {recreate
                     ? t("recreateAllCount", { count: combos.length })
                     : t("selectedOf", {
@@ -1423,7 +1423,7 @@ function GenerateVariantsModal({
               </div>
 
               {!recreate && (
-                <label className="mt-2 flex cursor-pointer items-center gap-2 rounded-xl border border-stone-200 bg-stone-50/70 px-3 py-2 text-xs font-semibold text-stone-800">
+                <label className="mt-2 flex cursor-pointer items-center gap-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50/70 dark:bg-stone-800/70 px-3 py-2 text-xs font-semibold text-stone-800 dark:text-stone-100">
                   <input
                     type="checkbox"
                     checked={allSelected}
@@ -1439,7 +1439,7 @@ function GenerateVariantsModal({
                   {combos.map((combo) => (
                     <li
                       key={combo.key}
-                      className="rounded-xl border border-stone-200 bg-stone-50/70 px-3 py-2 text-xs font-medium wrap-break-word text-stone-600"
+                      className="rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50/70 dark:bg-stone-800/70 px-3 py-2 text-xs font-medium wrap-break-word text-stone-600 dark:text-stone-300"
                     >
                       {combo.label}
                     </li>
@@ -1455,8 +1455,8 @@ function GenerateVariantsModal({
                           <label
                             className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs transition-colors ${
                               checked
-                                ? "border-rose-300 bg-rose-50/60 text-stone-900"
-                                : "border-stone-200 bg-white text-stone-600 hover:border-rose-200"
+                                ? "border-rose-300 dark:border-rose-500/40 bg-rose-50/60 dark:bg-rose-500/10 text-stone-900 dark:text-stone-100"
+                                : "border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 hover:border-rose-200 dark:hover:border-rose-500/30"
                             }`}
                           >
                             <input
@@ -1474,7 +1474,7 @@ function GenerateVariantsModal({
                     })}
                   </ul>
 
-                  <p className="mt-2 text-[11px] leading-relaxed text-stone-500">
+                  <p className="mt-2 text-[11px] leading-relaxed text-stone-500 dark:text-stone-400">
                     {t("skipsHint")}
                   </p>
                 </>
@@ -1518,12 +1518,12 @@ function GenerateVariantsModal({
               </Field>
             </div>
 
-            <p className="text-[11px] leading-relaxed text-stone-500">
+            <p className="text-[11px] leading-relaxed text-stone-500 dark:text-stone-400">
               {t("copyHint", { code: product.product.code })}
             </p>
 
             {formError && (
-              <p className="flex items-start gap-1.5 text-xs text-rose-600">
+              <p className="flex items-start gap-1.5 text-xs text-rose-600 dark:text-rose-400">
                 <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 {formError}
               </p>

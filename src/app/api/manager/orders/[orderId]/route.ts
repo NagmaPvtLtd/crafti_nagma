@@ -21,6 +21,8 @@ import {
   getOrderStatusChangeRuleViolation,
   type OrderStatusChangeRuleCode,
 } from "../../../../../utils/Order/orderStatusRules.util";
+import { paymentLockRetryMinutes } from "../../../../../utils/Payment/paymentLock.util";
+import { voidActivePayments } from "../../../../../utils/Payment/paymentState.util";
 
 /**
  * Manager order status rules: read
@@ -37,6 +39,7 @@ interface OrderRow extends RowDataPacket {
   shipped_at: string | null;
   delivered_at: string | null;
   cancelled_at: string | null;
+  payment_lock_until: string | null;
 }
 
 interface PendingPersonalizationRow extends RowDataPacket {
@@ -122,7 +125,14 @@ function isOrderStatus(value: unknown): value is OrderStatus {
  *              order is locked; the shared status rules return 409
  *              `SHOPPER_CANCELLED_ORDER_LOCKED`. Asking for `cancelled` returns
  *              409 `MANAGER_CANNOT_SET_CANCELLED`, and a paid order cannot move
- *              back to `pending` (409 `PAID_ORDER_CANNOT_BE_PENDING`). An unpaid
+ *              back to `pending` (409 `PAID_ORDER_CANNOT_BE_PENDING`). A move
+ *              to `rejected` is refused with 409 `PAYMENT_IN_PROGRESS`
+ *              (`retryAfterMinutes`) while `orders.payment_lock_until` is in
+ *              the future, so a live checkout is not closed under the shopper.
+ *              Moves to `rejected` or `pending` clear `payment_lock_until` and
+ *              mark active `created`/`authorized` Razorpay payment rows
+ *              `failed` (`voidActivePayments`); captured and refunded rows are
+ *              never touched. An unpaid
  *              order can only move to `pending`, `accepted` or `rejected`; any
  *              later fulfilment status returns 409
  *              `UNPAID_ORDER_STATUS_RESTRICTED`. Moving an order to `accepted`
@@ -156,27 +166,38 @@ function isOrderStatus(value: unknown): value is OrderStatus {
  *               managers must use `rejected`
  * @throws {409} `PENDING_PERSONALIZATION_EXISTS` - The new status is `accepted`
  *               and a personalized item still has a `pending` decision
+ * @throws {409} `PAYMENT_IN_PROGRESS` - The new status is `rejected` while
+ *               `orders.payment_lock_until` is in the future; body carries
+ *               `retryAfterMinutes`
  * @throws {500} Database failure while reading or updating `orders`
  *
  * @description Workflow:
  *   1. Run `requireManager()`
  *   2. Validate the order id and the body status
- *   3. Read the order; 404 when missing
- *   4. Check the shared status-change rules: a shopper-cancelled order is
- *      locked, `cancelled` cannot be chosen by a manager, a paid order cannot
- *      move back to `pending`, and an unpaid order can only move to `pending`,
- *      `accepted` or `rejected`
+ *   3. Take a connection and begin a transaction; lock the order row with
+ *      `FOR UPDATE` (including `payment_lock_until`); 404 when missing
+ *   4. Check the shared status-change rules against the locked row: a
+ *      shopper-cancelled order is locked, `cancelled` cannot be chosen by a
+ *      manager, a paid order cannot move back to `pending`, and an unpaid order
+ *      can only move to `pending`, `accepted` or `rejected`
  *   5. Return early when the status is already the same
  *   5a. When the new status is `accepted`, refuse with 409
  *       `PENDING_PERSONALIZATION_EXISTS` if any personalized item is `pending`
+ *   5b. When the new status is `rejected`, refuse with 409
+ *       `PAYMENT_IN_PROGRESS` (`retryAfterMinutes`) while the payment lock is
+ *       in the future
  *   6. Fill the milestone timestamps that this move starts
- *   7. Update the row with `updated_at`
- *   8. Close the open `order_cancel_requests` rows: `approved` when the new
+ *   7. Update the row with `updated_at`; a move to `rejected` or `pending`
+ *      clears `payment_lock_until`
+ *   8. On `rejected` or `pending`, mark active `created`/`authorized` payment
+ *      rows `failed` (`voidActivePayments`); captured rows stay captured
+ *   9. Close the open `order_cancel_requests` rows: `approved` when the new
  *      status is `rejected`, `rejected` when the status cannot hold a request
- *   9. Write the `ORDER_STATUS_CHANGED` audit entry
- *   10. Create the `order_status_changed` notification for the shopper in a
- *       try/catch
- *   11. Return 200 `no-store` with the new status; answer 500 on database failure
+ *  10. Commit, write the `ORDER_STATUS_CHANGED` audit entry (metadata includes
+ *      `voidedPayments`) and create the `order_status_changed` notification for
+ *      the shopper in a try/catch
+ *  11. Return 200 `no-store` with the new status; roll back and answer 500 on
+ *      database failure
  */
 export async function PATCH(
   req: NextRequest,
@@ -206,159 +227,232 @@ export async function PATCH(
 
   try {
     const p = await getPool();
+    const conn = await p.getConnection();
 
-    const [rows] = await p.query<OrderRow[]>(
-      `SELECT id, order_number, user_id, order_status, payment_status,
-              shipped_at, delivered_at, cancelled_at
-       FROM orders
-       WHERE id = ?
-       LIMIT 1`,
-      [orderId],
-    );
-    const order = rows[0];
+    try {
+      await conn.beginTransaction();
 
-    if (!order) {
-      return apiError(404, "NOT_FOUND", "Order not found");
-    }
+      const [rows] = await conn.query<OrderRow[]>(
+        `SELECT id, order_number, user_id, order_status, payment_status,
+                shipped_at, delivered_at, cancelled_at,
+                DATE_FORMAT(payment_lock_until, '%Y-%m-%d %H:%i:%s') AS payment_lock_until
+         FROM orders
+         WHERE id = ?
+         LIMIT 1
+         FOR UPDATE`,
+        [orderId],
+      );
+      const order = rows[0];
 
-    const ruleViolation = getOrderStatusChangeRuleViolation(
-      {
-        orderStatus: order.order_status,
-        paymentStatus: order.payment_status,
-      },
-      nextStatus,
-    );
-    if (ruleViolation) {
-      return apiError(409, ruleViolation, STATUS_RULE_MESSAGES[ruleViolation]);
-    }
+      if (!order) {
+        await conn.rollback();
+        return apiError(404, "NOT_FOUND", "Order not found");
+      }
 
-    if (order.order_status === nextStatus) {
+      const ruleViolation = getOrderStatusChangeRuleViolation(
+        {
+          orderStatus: order.order_status,
+          paymentStatus: order.payment_status,
+        },
+        nextStatus,
+      );
+      if (ruleViolation) {
+        await conn.rollback();
+        return apiError(409, ruleViolation, STATUS_RULE_MESSAGES[ruleViolation]);
+      }
+
+      if (order.order_status === nextStatus) {
+        await conn.rollback();
+        return noStore({
+          ok: true,
+          order: {
+            id: order.id,
+            orderNumber: order.order_number,
+            orderStatus: order.order_status,
+          },
+        });
+      }
+
+      if (nextStatus === "accepted") {
+        const [pendingRows] = await conn.query<PendingPersonalizationRow[]>(
+          `SELECT COUNT(*) AS total
+             FROM order_items
+            WHERE order_id = ?
+              AND personalization_data IS NOT NULL
+              AND personalization_status = 'pending'`,
+          [order.id],
+        );
+        if (Number(pendingRows[0]?.total ?? 0) > 0) {
+          await conn.rollback();
+          return apiError(
+            409,
+            "PENDING_PERSONALIZATION_EXISTS",
+            PENDING_PERSONALIZATION_ERROR,
+          );
+        }
+      }
+
+      const now = getCurrentDateTime();
+
+      /* A live checkout blocks a rejection until its lock expires, so the
+         order is never closed under a payment that may still complete. */
+      if (nextStatus === "rejected") {
+        const retryAfterMinutes = paymentLockRetryMinutes(
+          order.payment_lock_until,
+          now,
+        );
+        if (retryAfterMinutes !== null) {
+          await conn.rollback();
+          return noStore(
+            {
+              error: `A payment is in progress for this order. Please try again after ${retryAfterMinutes} minute(s).`,
+              code: "PAYMENT_IN_PROGRESS",
+              retryAfterMinutes,
+            },
+            { status: 409 },
+          );
+        }
+      }
+
+      /* First arrival only: going back and forth must not move the milestone. */
+      const shippedAt =
+        nextStatus === "shipped" && !order.shipped_at ? now : order.shipped_at;
+      const deliveredAt =
+        nextStatus === "delivered" && !order.delivered_at
+          ? now
+          : order.delivered_at;
+      const cancelledAt =
+        nextStatus === "rejected" && !order.cancelled_at
+          ? now
+          : order.cancelled_at;
+
+      /* `rejected` closes the order and `pending` leaves the accepted state:
+         both clear the payment lock and void active payment attempts. */
+      const clearLock = nextStatus === "rejected" || nextStatus === "pending";
+
+      await conn.query(
+        `UPDATE orders
+         SET order_status = ?, shipped_at = ?, delivered_at = ?, cancelled_at = ?,
+             payment_lock_until = CASE WHEN ? = 1 THEN NULL ELSE payment_lock_until END,
+             updated_at = ?
+         WHERE id = ?`,
+        [
+          nextStatus,
+          shippedAt,
+          deliveredAt,
+          cancelledAt,
+          clearLock ? 1 : 0,
+          now,
+          orderId,
+        ],
+      );
+
+      let voidedPayments = 0;
+      if (nextStatus === "rejected") {
+        voidedPayments = await voidActivePayments(
+          conn,
+          order.id,
+          "Order rejected",
+          now,
+        );
+      } else if (nextStatus === "pending") {
+        voidedPayments = await voidActivePayments(
+          conn,
+          order.id,
+          "Order moved back to pending",
+          now,
+        );
+      }
+
+      /* A manager-side rejection answers the open request as approved too, so
+         the shopper stops seeing "waiting for the studio" on a closed order.
+         Moving the order to any other non-requestable status (delivered,
+         pending, ...) closes an open request as rejected, since the order can no
+         longer be cancelled. */
+      const requestable = (
+        CANCEL_REQUEST_ORDER_STATUSES as readonly OrderStatus[]
+      ).includes(nextStatus);
+
+      if (nextStatus === "rejected") {
+        await conn.query(
+          `UPDATE order_cancel_requests
+              SET status = 'approved', decided_by = ?, decided_at = ?, updated_at = ?
+            WHERE order_id = ? AND status = 'pending'`,
+          [guard.session.user.id ?? null, now, now, order.id],
+        );
+      } else if (!requestable) {
+        await conn.query(
+          `UPDATE order_cancel_requests
+              SET status = 'rejected', decided_by = ?, decided_at = ?, updated_at = ?
+            WHERE order_id = ? AND status = 'pending'`,
+          [guard.session.user.id ?? null, now, now, order.id],
+        );
+      }
+
+      await conn.commit();
+
+      /* The landing counter shows delivered orders only. */
+      if (nextStatus === "delivered") {
+        await invalidateLandingCache();
+      }
+
+      await auditLog.log(p, {
+        userId: guard.session.user.id ?? null,
+        action: "ORDER_STATUS_CHANGED",
+        entityType: "ORDER",
+        entityId: order.id,
+        description: `Changed status of order ${order.order_number} from ${order.order_status} to ${nextStatus}`,
+        metadata: {
+          from: order.order_status,
+          to: nextStatus,
+          orderNumber: order.order_number,
+          voidedPayments,
+        },
+      });
+
+      /* Only the shopper who placed the order receives the status update. */
+      if (order.user_id) {
+        try {
+          await notificationService.create(p, {
+            audience: { userId: order.user_id },
+            type: "order_status_changed",
+            title: "Order status updated",
+            body: `Order ${order.order_number} is now ${ORDER_STATUS_LABELS[nextStatus]}.`,
+            link: "/dashboard/orders",
+            metadata: {
+              orderId: order.id,
+              orderNumber: order.order_number,
+              from: order.order_status,
+              to: nextStatus,
+            },
+          });
+        } catch (err) {
+          /* a notification failure must never break the status response */
+          console.error(
+            "[MANAGER ORDER STATUS - PATCH] notification failed:",
+            err,
+          );
+        }
+      }
+
       return noStore({
         ok: true,
         order: {
           id: order.id,
           orderNumber: order.order_number,
-          orderStatus: order.order_status,
+          orderStatus: nextStatus,
         },
       });
-    }
-
-    if (nextStatus === "accepted") {
-      const [pendingRows] = await p.query<PendingPersonalizationRow[]>(
-        `SELECT COUNT(*) AS total
-           FROM order_items
-          WHERE order_id = ?
-            AND personalization_data IS NOT NULL
-            AND personalization_status = 'pending'`,
-        [order.id],
-      );
-      if (Number(pendingRows[0]?.total ?? 0) > 0) {
-        return apiError(
-          409,
-          "PENDING_PERSONALIZATION_EXISTS",
-          PENDING_PERSONALIZATION_ERROR,
-        );
-      }
-    }
-
-    const now = getCurrentDateTime();
-
-    /* First arrival only: going back and forth must not move the milestone. */
-    const shippedAt =
-      nextStatus === "shipped" && !order.shipped_at ? now : order.shipped_at;
-    const deliveredAt =
-      nextStatus === "delivered" && !order.delivered_at
-        ? now
-        : order.delivered_at;
-    const cancelledAt =
-      nextStatus === "rejected" && !order.cancelled_at
-        ? now
-        : order.cancelled_at;
-
-    await p.query(
-      `UPDATE orders
-       SET order_status = ?, shipped_at = ?, delivered_at = ?, cancelled_at = ?,
-           updated_at = ?
-       WHERE id = ?`,
-      [nextStatus, shippedAt, deliveredAt, cancelledAt, now, orderId],
-    );
-
-    /* A manager-side rejection answers the open request as approved too, so
-       the shopper stops seeing "waiting for the studio" on a closed order.
-       Moving the order to any other non-requestable status (delivered,
-       pending, ...) closes an open request as rejected, since the order can no
-       longer be cancelled. */
-    const requestable = (
-      CANCEL_REQUEST_ORDER_STATUSES as readonly OrderStatus[]
-    ).includes(nextStatus);
-
-    if (nextStatus === "rejected") {
-      await p.query(
-        `UPDATE order_cancel_requests
-            SET status = 'approved', decided_by = ?, decided_at = ?, updated_at = ?
-          WHERE order_id = ? AND status = 'pending'`,
-        [guard.session.user.id ?? null, now, now, order.id],
-      );
-    } else if (!requestable) {
-      await p.query(
-        `UPDATE order_cancel_requests
-            SET status = 'rejected', decided_by = ?, decided_at = ?, updated_at = ?
-          WHERE order_id = ? AND status = 'pending'`,
-        [guard.session.user.id ?? null, now, now, order.id],
-      );
-    }
-
-    /* The landing counter shows delivered orders only. */
-    if (nextStatus === "delivered") {
-      await invalidateLandingCache();
-    }
-
-    await auditLog.log(p, {
-      userId: guard.session.user.id ?? null,
-      action: "ORDER_STATUS_CHANGED",
-      entityType: "ORDER",
-      entityId: order.id,
-      description: `Changed status of order ${order.order_number} from ${order.order_status} to ${nextStatus}`,
-      metadata: {
-        from: order.order_status,
-        to: nextStatus,
-        orderNumber: order.order_number,
-      },
-    });
-
-    /* Only the shopper who placed the order receives the status update. */
-    if (order.user_id) {
+    } catch (err) {
       try {
-        await notificationService.create(p, {
-          audience: { userId: order.user_id },
-          type: "order_status_changed",
-          title: "Order status updated",
-          body: `Order ${order.order_number} is now ${ORDER_STATUS_LABELS[nextStatus]}.`,
-          link: "/dashboard/orders",
-          metadata: {
-            orderId: order.id,
-            orderNumber: order.order_number,
-            from: order.order_status,
-            to: nextStatus,
-          },
-        });
-      } catch (err) {
-        /* a notification failure must never break the status response */
-        console.error(
-          "[MANAGER ORDER STATUS - PATCH] notification failed:",
-          err,
-        );
+        await conn.rollback();
+      } catch {
+        /* the transaction may already be closed */
       }
+      throw err;
+    } finally {
+      conn.release();
     }
-
-    return noStore({
-      ok: true,
-      order: {
-        id: order.id,
-        orderNumber: order.order_number,
-        orderStatus: nextStatus,
-      },
-    });
   } catch (err) {
     console.error("[MANAGER ORDER STATUS - PATCH]", err);
     return apiError(500, "SERVER_ERROR", "Could not change the order status");

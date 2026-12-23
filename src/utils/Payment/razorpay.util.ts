@@ -46,19 +46,62 @@ type RazorpayErrorBody = {
   };
 };
 
+/** Default timeout for one Razorpay API call (well inside the 330 s payment lock). */
+export const DEFAULT_RAZORPAY_REQUEST_TIMEOUT_MS = 15_000;
+
+/** Timeout for one Razorpay API call; `RAZORPAY_REQUEST_TIMEOUT_MS` overrides. */
+export function getRazorpayRequestTimeoutMs(): number {
+  const raw = Number(process.env.RAZORPAY_REQUEST_TIMEOUT_MS);
+  return Number.isFinite(raw) && raw > 0
+    ? raw
+    : DEFAULT_RAZORPAY_REQUEST_TIMEOUT_MS;
+}
+
+/** `RequestInit` plus an optional per-call timeout in milliseconds. */
+export type RazorpayRequestInit = RequestInit & { timeoutMs?: number };
+
 export async function razorpayRequest<T>(
   path: string,
-  init: RequestInit = {},
+  init: RazorpayRequestInit = {},
 ): Promise<T> {
-  const response = await fetch(`${RAZORPAY_API_BASE}${path}`, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: authorizationHeader(),
-      ...(init.headers ?? {}),
-    },
-    cache: "no-store",
-  });
+  const { timeoutMs, signal: callerSignal, ...requestInit } = init;
+  const timeout = timeoutMs ?? getRazorpayRequestTimeoutMs();
+  const controller = new AbortController();
+  const onCallerAbort = () => controller.abort();
+
+  if (callerSignal) {
+    if (callerSignal.aborted) controller.abort();
+    else callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+  }
+
+  const timer = setTimeout(() => controller.abort(), timeout);
+
+  let response: Response;
+  try {
+    response = await fetch(`${RAZORPAY_API_BASE}${path}`, {
+      ...requestInit,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: authorizationHeader(),
+        ...(requestInit.headers ?? {}),
+      },
+      cache: "no-store",
+      signal: controller.signal,
+    });
+  } catch (err) {
+    const timedOut =
+      controller.signal.aborted && !(callerSignal?.aborted ?? false);
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new RazorpayApiError(
+      timedOut ? 504 : 502,
+      timedOut
+        ? `Razorpay request timed out after ${timeout} ms`
+        : `Razorpay request failed: ${detail}`,
+    );
+  } finally {
+    clearTimeout(timer);
+    callerSignal?.removeEventListener("abort", onCallerAbort);
+  }
 
   const data = (await response.json().catch(() => null)) as
     | RazorpayErrorBody

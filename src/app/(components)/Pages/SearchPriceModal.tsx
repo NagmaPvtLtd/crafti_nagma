@@ -167,35 +167,35 @@ function SearchPricePanel({
 
   /* Moving reused class lists out of the markup keeps the sheet readable. */
   const thumbClass =
-    "absolute top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none rounded-full border-2 border-rose-400 bg-white shadow-md shadow-rose-500/30 transition-transform hover:scale-110 focus-visible:ring-4 focus-visible:ring-rose-200 focus-visible:outline-none active:scale-110 active:cursor-grabbing";
+    "absolute top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none rounded-full border-2 border-rose-400 dark:border-rose-500/50 bg-white dark:bg-stone-900 shadow-md shadow-rose-500/30 transition-transform hover:scale-110 focus-visible:ring-4 focus-visible:ring-rose-200 dark:focus-visible:ring-rose-500/30 focus-visible:outline-none active:scale-110 active:cursor-grabbing";
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={t("priceRangeTitle")}
-      className="fixed inset-0 z-80 flex items-center justify-center p-4 bg-white/80"
+      className="fixed inset-0 z-80 flex items-center justify-center p-4 bg-white/80 dark:bg-stone-900/80"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-md rounded-3xl bg-white p-5 shadow-2xl shadow-stone-900/20 ring-1 ring-stone-200 sm:p-6">
+      <div className="w-full max-w-md rounded-3xl bg-white dark:bg-stone-900 p-5 shadow-2xl shadow-stone-900/20 ring-1 ring-stone-200 dark:ring-stone-700 sm:p-6">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold text-stone-900">
+          <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
             {t("priceRangeTitle")}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label={common("close")}
-            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-stone-400 transition-colors hover:bg-stone-100 hover:text-stone-700"
+            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-stone-400 dark:text-stone-500 transition-colors hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-700 dark:hover:text-stone-200"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="mt-4 rounded-2xl border border-rose-100 bg-rose-50/70 px-4 py-3 text-center">
-          <p className="text-lg font-semibold tabular-nums text-stone-900">
+        <div className="mt-4 rounded-2xl border border-rose-100 dark:border-rose-500/20 bg-rose-50/70 dark:bg-rose-500/10 px-4 py-3 text-center">
+          <p className="text-lg font-semibold tabular-nums text-stone-900 dark:text-stone-100">
             {formatCurrency(draft.min)}
             <span className="mx-1.5 font-normal text-rose-300">–</span>
             {formatCurrency(draft.max)}
@@ -211,9 +211,9 @@ function SearchPricePanel({
             onPointerCancel={handlePointerUp}
             className="relative h-9 touch-none select-none"
           >
-            <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-stone-200" />
+            <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-stone-200 dark:bg-stone-700" />
             <div
-              className="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-linear-to-r from-rose-300 via-rose-400 to-rose-500 shadow-[0_0_12px_rgba(244,63,94,0.35)]"
+              className="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-linear-to-r from-rose-300 dark:from-rose-500/30 via-rose-400 to-rose-500 shadow-[0_0_12px_rgba(244,63,94,0.35)]"
               style={{
                 left: `${startPercent}%`,
                 right: `${100 - endPercent}%`,
@@ -247,7 +247,7 @@ function SearchPricePanel({
             })}
           </div>
 
-          <div className="mt-1 flex items-center justify-between text-[10px] font-medium tabular-nums text-stone-400">
+          <div className="mt-1 flex items-center justify-between text-[10px] font-medium tabular-nums text-stone-400 dark:text-stone-500">
             <span>{formatCurrency(bounds.min)}</span>
             <span>{formatCurrency(bounds.max)}</span>
           </div>
@@ -258,7 +258,7 @@ function SearchPricePanel({
             <button
               type="button"
               onClick={() => setDraft(bounds)}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-stone-200 bg-white px-4 py-2 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-4 py-2 text-xs font-semibold text-stone-600 dark:text-stone-300 transition-colors hover:bg-stone-50 dark:hover:bg-stone-800/60"
             >
               {t("reset")}
             </button>

@@ -60,11 +60,11 @@ export default function Field({
       <div className="mb-1 flex items-baseline justify-between gap-2">
         <label
           htmlFor={id}
-          className="block text-xs font-semibold tracking-wider text-stone-700 uppercase"
+          className="block text-xs font-semibold tracking-wider text-stone-700 dark:text-stone-200 uppercase"
         >
           {label}
           {required && (
-            <span aria-hidden className="ml-0.5 text-rose-500">
+            <span aria-hidden className="ml-0.5 text-rose-500 dark:text-rose-400">
               *
             </span>
           )}
@@ -76,7 +76,7 @@ export default function Field({
         <div className="relative">
           <span
             aria-hidden
-            className="pointer-events-none absolute inset-y-0 left-3 flex items-center font-mono text-sm text-stone-400 select-none"
+            className="pointer-events-none absolute inset-y-0 left-3 flex items-center font-mono text-sm text-stone-400 dark:text-stone-500 select-none"
           >
             {prefix}
           </span>
@@ -87,11 +87,11 @@ export default function Field({
       )}
 
       {error ? (
-        <p id={errorId} role="alert" className="mt-1 text-xs text-rose-600">
+        <p id={errorId} role="alert" className="mt-1 text-xs text-rose-600 dark:text-rose-400">
           {error}
         </p>
       ) : hint ? (
-        <p id={hintId} className="mt-1 text-xs text-stone-500">
+        <p id={hintId} className="mt-1 text-xs text-stone-500 dark:text-stone-400">
           {hint}
         </p>
       ) : null}

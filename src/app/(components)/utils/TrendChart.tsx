@@ -201,7 +201,7 @@ export default function TrendChart({
   if (!hasData) {
     return (
       <div
-        className={`flex flex-col items-center justify-center text-sm text-stone-500 ${heightClassName}`}
+        className={`flex flex-col items-center justify-center text-sm text-stone-500 dark:text-stone-400 ${heightClassName}`}
       >
         {emptyState}
       </div>
@@ -217,7 +217,7 @@ export default function TrendChart({
   return (
     <div className="flex w-full gap-2 sm:gap-3">
       <div
-        className={`relative ${axisWidthClassName} ${heightClassName} shrink-0 text-[10px] tabular-nums text-stone-400 sm:text-xs`}
+        className={`relative ${axisWidthClassName} ${heightClassName} shrink-0 text-[10px] tabular-nums text-stone-400 dark:text-stone-500 sm:text-xs`}
       >
         {ready && (
           <>
@@ -276,7 +276,7 @@ export default function TrendChart({
                 y1={PAD_TOP}
                 x2={size.w - PAD_X}
                 y2={PAD_TOP}
-                stroke="rgb(231 229 228)"
+                stroke="var(--chart-grid)"
                 strokeDasharray="4 6"
                 strokeWidth={1}
               />
@@ -285,7 +285,7 @@ export default function TrendChart({
                 y1={midY}
                 x2={size.w - PAD_X}
                 y2={midY}
-                stroke="rgb(231 229 228)"
+                stroke="var(--chart-grid)"
                 strokeDasharray="4 6"
                 strokeWidth={1}
               />
@@ -294,7 +294,7 @@ export default function TrendChart({
                 y1={baseY}
                 x2={size.w - PAD_X}
                 y2={baseY}
-                stroke="rgb(214 211 209)"
+                stroke="var(--chart-axis)"
                 strokeWidth={1}
               />
 
@@ -340,7 +340,7 @@ export default function TrendChart({
                       cx={p.x}
                       cy={p.y}
                       r={isActive ? 5.5 : 3.5}
-                      fill="#fff"
+                      fill="var(--chart-dot)"
                       stroke={color}
                       strokeWidth={2.5}
                       className="transition-all duration-150"
@@ -353,7 +353,7 @@ export default function TrendChart({
 
           {ready && active && (
             <div
-              className="pointer-events-none absolute z-20 whitespace-nowrap rounded-2xl border border-stone-100 bg-white px-3 py-2 shadow-lg"
+              className="pointer-events-none absolute z-20 whitespace-nowrap rounded-2xl border border-stone-100 dark:border-stone-800 bg-white dark:bg-stone-900 px-3 py-2 shadow-lg"
               style={{
                 left: tooltipLeft,
                 top: active.y,
@@ -367,11 +367,11 @@ export default function TrendChart({
                   className="h-2 w-2 shrink-0 rounded-full"
                   style={{ backgroundColor: color }}
                 />
-                <span className="text-xs font-bold text-stone-800">
+                <span className="text-xs font-bold text-stone-800 dark:text-stone-100">
                   {active.tooltipTitle ?? formatValue(active.value)}
                 </span>
               </div>
-              <div className="mt-0.5 text-[10px] text-stone-500">
+              <div className="mt-0.5 text-[10px] text-stone-500 dark:text-stone-400">
                 {active.tooltipSubtitle ?? active.label}
               </div>
             </div>
@@ -397,7 +397,7 @@ export default function TrendChart({
                 <span
                   key={p.key}
                   className={`absolute top-0 whitespace-nowrap text-[9px] transition-colors sm:text-[10px] ${align} ${
-                    isActive ? "font-semibold" : "text-stone-500"
+                    isActive ? "font-semibold" : "text-stone-500 dark:text-stone-400"
                   }`}
                   style={{
                     left: p.x,

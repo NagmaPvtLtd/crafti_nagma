@@ -44,15 +44,15 @@ export default async function CareGuidePage() {
         {QUICK_RULES.map((rule) => (
           <div
             key={rule.key}
-            className="rounded-2xl border border-white/60 bg-white/85 px-5 py-4 backdrop-blur-sm"
+            className="rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 px-5 py-4 backdrop-blur-sm"
           >
             <div className="flex items-center gap-2">
               <rule.icon className="h-4 w-4 shrink-0 text-rose-400" />
-              <h2 className="text-sm font-semibold text-stone-900">
+              <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
                 {t(`quick.${rule.key}.label`)}
               </h2>
             </div>
-            <p className="mt-1.5 text-[13px] leading-6 text-stone-600">
+            <p className="mt-1.5 text-[13px] leading-6 text-stone-600 dark:text-stone-300">
               {t(`quick.${rule.key}.body`)}
             </p>
           </div>
@@ -88,7 +88,7 @@ export default async function CareGuidePage() {
           {t("repair.before")}{" "}
           <a
             href={`mailto:${supportMail}`}
-            className="font-medium text-rose-500 underline decoration-rose-300 decoration-dashed underline-offset-4 transition-colors hover:text-rose-600"
+            className="font-medium text-rose-500 dark:text-rose-400 underline decoration-rose-300 dark:decoration-rose-500 decoration-dashed underline-offset-4 transition-colors hover:text-rose-600 dark:hover:text-rose-400"
           >
             {supportMail}
           </a>{" "}

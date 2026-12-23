@@ -16,7 +16,7 @@ const ROTATE_MS = 1800;
 function YarnBall({ className = "" }: { className?: string }) {
   return (
     <div className={`relative ${className}`}>
-      <div className="animate-cl-squish origin-[50%_58%] motion-reduce:animate-none absolute inset-0 overflow-hidden rounded-full bg-linear-to-br from-rose-300 via-rose-400 to-rose-500 shadow-lg shadow-rose-300/50">
+      <div className="animate-cl-squish origin-[50%_58%] motion-reduce:animate-none absolute inset-0 overflow-hidden rounded-full bg-linear-to-br from-rose-300 dark:from-rose-500/30 via-rose-400 to-rose-500 shadow-lg shadow-rose-300/50 dark:shadow-black/40">
         <svg
           viewBox="0 0 56 56"
           className="h-full w-full text-white/45"
@@ -35,7 +35,7 @@ function YarnBall({ className = "" }: { className?: string }) {
           </g>
         </svg>
       </div>
-      <div className="pointer-events-none absolute left-[24%] top-[15%] h-[16%] w-[27%] rounded-full bg-white/60 blur-[2px]" />
+      <div className="pointer-events-none absolute left-[24%] top-[15%] h-[16%] w-[27%] rounded-full bg-white/60 dark:bg-stone-900/60 blur-[2px]" />
     </div>
   );
 }
@@ -112,7 +112,7 @@ export default function CustomLoader({
       <div className="flex flex-col items-center justify-center gap-3 py-12">
         <div className="relative flex h-12 w-12 items-center justify-center">
           <div
-            className="animate-cl-glow motion-reduce:animate-none absolute inset-1 rounded-full bg-rose-300/35 blur-md"
+            className="animate-cl-glow motion-reduce:animate-none absolute inset-1 rounded-full bg-rose-300/35 dark:bg-rose-500/30 blur-md"
             aria-hidden
           />
           <svg
@@ -137,13 +137,13 @@ export default function CustomLoader({
         {activeLabel && (
           <p
             key={activeLabel}
-            className="animate-in fade-in text-xs font-medium tracking-wide text-stone-600 duration-300"
+            className="animate-in fade-in text-xs font-medium tracking-wide text-stone-600 dark:text-stone-300 duration-300"
           >
             {activeLabel}
           </p>
         )}
 
-        {hint && <p className="text-[11px] text-stone-500">{hint}</p>}
+        {hint && <p className="text-[11px] text-stone-500 dark:text-stone-400">{hint}</p>}
       </div>
     );
   }
@@ -151,7 +151,7 @@ export default function CustomLoader({
   return (
     <PageWrapper variant={variant} bgImage={bgImage}>
       <div className="flex min-h-screen flex-col items-center justify-center px-4 py-12">
-        <div className="relative flex w-full max-w-sm flex-col items-center gap-4 overflow-hidden rounded-2xl border border-white/60 bg-white/85 px-6 py-8 text-center backdrop-blur-sm sm:rounded-3xl sm:px-8 sm:py-10">
+        <div className="relative flex w-full max-w-sm flex-col items-center gap-4 overflow-hidden rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 px-6 py-8 text-center backdrop-blur-sm sm:rounded-3xl sm:px-8 sm:py-10">
           <div
             className="pointer-events-none absolute -top-16 left-1/2 h-36 w-36 -translate-x-1/2 rounded-full"
             aria-hidden
@@ -159,7 +159,7 @@ export default function CustomLoader({
 
           <div className="relative flex h-24 w-24 items-center justify-center">
             <div
-              className="animate-cl-glow motion-reduce:animate-none absolute inset-2 rounded-full bg-rose-300/35 blur-xl"
+              className="animate-cl-glow motion-reduce:animate-none absolute inset-2 rounded-full bg-rose-300/35 dark:bg-rose-500/30 blur-xl"
               aria-hidden
             />
 
@@ -217,14 +217,14 @@ export default function CustomLoader({
           {activeLabel && (
             <p
               key={activeLabel}
-              className="animate-in fade-in font-mono text-sm tracking-tight text-stone-400 duration-300"
+              className="animate-in fade-in font-mono text-sm tracking-tight text-stone-400 dark:text-stone-500 duration-300"
             >
               {activeLabel}
             </p>
           )}
 
           {hint && (
-            <p className="text-xs leading-relaxed text-stone-600">{hint}</p>
+            <p className="text-xs leading-relaxed text-stone-600 dark:text-stone-300">{hint}</p>
           )}
 
           <div className="mt-1 flex items-end gap-1.5" aria-hidden>

@@ -40,26 +40,26 @@ export default async function HowItIsMadePage() {
         {STEPS.map((step) => (
           <div
             key={step.step}
-            className="relative flex gap-4 rounded-2xl border border-white/60 bg-white/85 px-5 py-5 backdrop-blur-sm sm:rounded-3xl sm:px-6"
+            className="relative flex gap-4 rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 px-5 py-5 backdrop-blur-sm sm:rounded-3xl sm:px-6"
           >
             <div className="flex flex-col items-center">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-[11px] font-semibold text-rose-500">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-[11px] font-semibold text-rose-500 dark:text-rose-400">
                 {step.step}
               </span>
               <span
                 aria-hidden
-                className="mt-2 hidden w-px flex-1 border-l border-dashed border-rose-200 sm:block"
+                className="mt-2 hidden w-px flex-1 border-l border-dashed border-rose-200 dark:border-rose-500/30 sm:block"
               />
             </div>
 
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <step.icon className="h-4 w-4 shrink-0 text-rose-400" />
-                <h2 className="text-sm font-semibold text-stone-900 sm:text-base">
+                <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100 sm:text-base">
                   {t(`steps.${step.key}.title`)}
                 </h2>
               </div>
-              <p className="mt-2 text-[15px] leading-7 text-stone-600">
+              <p className="mt-2 text-[15px] leading-7 text-stone-600 dark:text-stone-300">
                 {t(`steps.${step.key}.body`)}
               </p>
             </div>

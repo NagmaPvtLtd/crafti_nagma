@@ -88,13 +88,13 @@ function OrderItemRow({
     Boolean(item.href);
 
   const reviewLinkClass =
-    "items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-700 transition-colors hover:border-amber-300 hover:bg-amber-100";
+    "items-center gap-1.5 rounded-full border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3 py-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300 transition-colors hover:border-amber-300 dark:hover:border-amber-500/40 hover:bg-amber-100 dark:hover:bg-amber-500/15";
 
   /* The photo and the product name stay clickable; the rest of the line is
      plain, so the review button can sit beside the bold product name on
      desktop (and under the Product ID on mobile) without nesting links. */
   const photo = (
-    <div className="relative h-18 w-18 shrink-0 overflow-hidden rounded-xl border border-stone-100 bg-linear-to-br from-rose-50 via-white to-amber-50 sm:h-20 sm:w-20">
+    <div className="relative h-18 w-18 shrink-0 overflow-hidden rounded-xl border border-stone-100 dark:border-stone-800 bg-linear-to-br from-rose-50 dark:from-rose-500/10 via-white dark:via-stone-950 to-amber-50 dark:to-amber-500/10 sm:h-20 sm:w-20">
       {item.imageUrl ? (
         <Image
           src={item.imageUrl}
@@ -105,14 +105,14 @@ function OrderItemRow({
         />
       ) : (
         <div className="flex h-full w-full items-center justify-center">
-          <ImageOff className="h-7 w-7 text-stone-300" />
+          <ImageOff className="h-7 w-7 text-stone-300 dark:text-stone-500" />
         </div>
       )}
     </div>
   );
 
   const productNameClass =
-    "min-w-0 text-sm leading-snug font-semibold wrap-break-word text-stone-900";
+    "min-w-0 text-sm leading-snug font-semibold wrap-break-word text-stone-900 dark:text-stone-100";
 
   /* Desktop: the review button sits beside the bold top line (the product
      name). Mobile: it drops under the Product ID instead. */
@@ -129,7 +129,7 @@ function OrderItemRow({
   return (
     <li>
       <div
-        className={`flex gap-3 px-4 py-3.5 sm:gap-4 sm:px-5 ${item.href ? "transition-colors hover:bg-rose-50/50" : ""}`}
+        className={`flex gap-3 px-4 py-3.5 sm:gap-4 sm:px-5 ${item.href ? "transition-colors hover:bg-rose-50/50 dark:hover:bg-rose-500/10" : ""}`}
       >
         {item.href ? (
           <Link href={item.href} aria-label={item.productName}>
@@ -156,14 +156,14 @@ function OrderItemRow({
               </div>
 
               {item.variantName?.trim() && (
-                <p className="text-[11px] wrap-break-word text-stone-500">
+                <p className="text-[11px] wrap-break-word text-stone-500 dark:text-stone-400">
                   {item.variantName}
                 </p>
               )}
 
-              <p className="mt-0.5 text-[10px] text-stone-400">
+              <p className="mt-0.5 text-[10px] text-stone-400 dark:text-stone-500">
                 {t("productId")}{" "}
-                <span className="font-medium text-stone-500">{item.sku}</span>
+                <span className="font-medium text-stone-500 dark:text-stone-400">{item.sku}</span>
               </p>
 
               {/* Mobile: under the Product ID. */}
@@ -181,7 +181,7 @@ function OrderItemRow({
               )}
 
               {item.state !== "available" && (
-                <p className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-stone-200 bg-stone-100 px-2 py-0.5 text-[10px] font-semibold text-stone-600">
+                <p className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-stone-200 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 px-2 py-0.5 text-[10px] font-semibold text-stone-600 dark:text-stone-300">
                   <AlertCircle className="h-3 w-3" />
                   {item.state === "deleted"
                     ? t("itemDeleted")
@@ -191,15 +191,15 @@ function OrderItemRow({
             </div>
 
             <div className="shrink-0 text-right">
-              <p className="text-sm font-semibold tabular-nums text-stone-900">
+              <p className="text-sm font-semibold tabular-nums text-stone-900 dark:text-stone-100">
                 {formatCurrency(item.total)}
               </p>
-              <p className="text-[11px] tabular-nums text-stone-400">
+              <p className="text-[11px] tabular-nums text-stone-400 dark:text-stone-500">
                 {t("qty", { count: item.quantity })} ×{" "}
                 {formatCurrency(item.price)}
               </p>
               {item.extraCharges > 0 && (
-                <p className="text-[11px] font-semibold tabular-nums text-emerald-600">
+                <p className="text-[11px] font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
                   +{formatCurrency(item.extraCharges)}
                 </p>
               )}
@@ -245,7 +245,13 @@ function OrderCard({
   const [profileForUpi, setProfileForUpi] = useState<ProfileResponse | null>(
     null,
   );
+  /* True only when the server confirmed this checkout as paid. It suppresses
+     the ondismiss cleanup while verify is in flight; a failed verify resets it
+     and runs the cleanup itself. */
   const paymentDoneRef = useRef(false);
+  /* True while the Razorpay Checkout modal is open. Keeps `paying` true across
+     payment.failed retries, and lets verify know whether ondismiss already ran. */
+  const checkoutOpenRef = useRef(false);
 
   const payable = order.grandTotalFeeIncluded;
   const showPaymentLine =
@@ -310,7 +316,7 @@ function OrderCard({
     }
   }
 
-  /* Tells the server to release the 5-minute lock and fail the unfinished
+  /* Tells the server to release the payment lock and fail the unfinished
      payment when Razorpay closes checkout. */
   async function cancelPendingPayment(gatewayOrderId: string) {
     try {
@@ -322,14 +328,17 @@ function OrderCard({
         onChange(order.id, { paymentStatus: "failed" });
       }
     } catch {
-      /* the server lock expires on its own after 5 minutes */
+      /* the server lock expires on its own after 5.5 minutes */
     }
   }
 
   /* Verifies the checkout success with the server, which double-checks it
      with Razorpay before marking the order paid. */
   async function verifyPayment(response: RazorpaySuccessResponse) {
+    /* Suppress the ondismiss cleanup while verify is in flight. The flag stays
+       true only when the server confirms the payment is paid. */
     paymentDoneRef.current = true;
+    let confirmed = false;
 
     try {
       const { data } = await axios.post<VerifyPaymentResponse>(
@@ -341,23 +350,37 @@ function OrderCard({
         },
       );
 
+      if (data.paymentStatus !== "paid") {
+        throw new Error("Payment was not confirmed");
+      }
+
+      confirmed = true;
       onChange(order.id, { paymentStatus: data.paymentStatus });
       toast.success(t("paymentSuccess"));
       /* Reload after the success toast shows, so the page matches the server. */
       window.setTimeout(() => window.location.reload(), 1200);
     } catch (err) {
+      /* Not confirmed: allow cleanup. ondismiss may already have run while
+         verify was in flight (it skipped cleanup), so call cancel-payment here
+         too. The endpoint is idempotent and targets only this attempt. */
+      paymentDoneRef.current = false;
       toast.error(getApiErrorMessage(err, t("paymentVerifyFailed")));
+      void cancelPendingPayment(response.razorpay_order_id);
     } finally {
-      setPaying(false);
+      /* Keep `paying` true while Checkout is still open; ondismiss clears it.
+         On success (or after the modal closed) release the button as before. */
+      if (confirmed || !checkoutOpenRef.current) setPaying(false);
     }
   }
 
-  /* Creates the Razorpay order on the server (which also places the 5-minute
-     lock), then opens Razorpay checkout for this order. */
+  /* Creates the Razorpay order on the server (which also places the payment
+     lock: 300 s Checkout timeout + 30 s server buffer), then opens Razorpay
+     checkout for this order. */
   async function handlePay() {
     if (paying) return;
 
     paymentDoneRef.current = false;
+    checkoutOpenRef.current = false;
     setPaying(true);
 
     try {
@@ -392,7 +415,10 @@ function OrderCard({
         },
         modal: {
           ondismiss: () => {
+            checkoutOpenRef.current = false;
             setPaying(false);
+            /* Cleanup runs unless the server already confirmed the payment
+               as paid (a failed verify runs cleanup itself). */
             if (!paymentDoneRef.current) {
               toast(t("paymentDismissed"));
               void cancelPendingPayment(data.razorpayOrderId);
@@ -403,9 +429,11 @@ function OrderCard({
 
       const checkout = new Razorpay(options);
       checkout.on("payment.failed", () => {
-        setPaying(false);
+        /* Checkout stays open for another try in the same session, so `paying`
+           stays true until ondismiss or a confirmed verify ends it. */
         toast.error(t("paymentFailed"));
       });
+      checkoutOpenRef.current = true;
       checkout.open();
     } catch (err) {
       setPaying(false);
@@ -498,7 +526,7 @@ function OrderCard({
   const addressText = addressLines.join(", ");
 
   return (
-    <article className="overflow-hidden rounded-2xl border border-rose-100 bg-white/90 backdrop-blur-sm sm:rounded-3xl">
+    <article className="overflow-hidden rounded-2xl border border-rose-100 dark:border-rose-500/20 bg-white/90 dark:bg-stone-900/90 backdrop-blur-sm sm:rounded-3xl">
       <div className="relative overflow-hidden">
         {/* The picture fills the top-right as a watermark. Its left edge
             dissolves into the card: a white gradient over it (right-to-left:
@@ -515,7 +543,7 @@ function OrderCard({
             sizes="288px"
             className="h-full w-full object-cover object-top-right opacity-50"
           />
-          <div className="absolute inset-0 bg-linear-to-r from-white via-white/50 to-transparent" />
+          <div className="absolute inset-0 bg-linear-to-r from-white dark:from-stone-900 via-white/50 dark:via-stone-900/50 to-transparent" />
         </div>
 
         {/* pr reserves the picture's width, so no text runs under it. */}
@@ -523,16 +551,16 @@ function OrderCard({
           {/* Order ID, ordered-at — one line on desktop. */}
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 space-y-0.5">
-              <p className="text-[11px] text-stone-500">
-                <span className="font-semibold text-stone-700">
+              <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                <span className="font-semibold text-stone-700 dark:text-stone-200">
                   {t("orderId")}:{" "}
                 </span>
-                <span className="font-mono break-all text-stone-600">
+                <span className="font-mono break-all text-stone-600 dark:text-stone-300">
                   {order.orderNumber}
                 </span>
               </p>
-              <p className="text-[11px] text-stone-500">
-                <span className="font-semibold text-stone-700">
+              <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                <span className="font-semibold text-stone-700 dark:text-stone-200">
                   {t("orderedAt")}:{" "}
                 </span>
                 {formatDateTime(order.placedAt, { format: "long" })}
@@ -541,22 +569,22 @@ function OrderCard({
           </div>
 
           {/* Ship to — the name reads large, then the rest of the address. */}
-          <h2 className="mt-4 text-lg leading-snug font-semibold tracking-tight text-stone-900 sm:text-xl">
+          <h2 className="mt-4 text-lg leading-snug font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-xl">
             {t("shipTo", { name: shipping.name })}
           </h2>
 
-          <p className="mt-1 flex items-start gap-1.5 text-sm leading-relaxed text-stone-600">
+          <p className="mt-1 flex items-start gap-1.5 text-sm leading-relaxed text-stone-600 dark:text-stone-300">
             <MapPin
-              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-stone-400"
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-stone-400 dark:text-stone-500"
               aria-hidden
             />
             <span className="min-w-0 flex-1">{addressText}</span>
           </p>
 
           {shipping.phone && (
-            <p className="mt-0.5 flex items-center gap-1.5 text-sm text-stone-600">
+            <p className="mt-0.5 flex items-center gap-1.5 text-sm text-stone-600 dark:text-stone-300">
               <Phone
-                className="h-3.5 w-3.5 shrink-0 text-stone-400"
+                className="h-3.5 w-3.5 shrink-0 text-stone-400 dark:text-stone-500"
                 aria-hidden
               />
               {shipping.phone}
@@ -568,7 +596,7 @@ function OrderCard({
             enabled only when an invoice exists. */}
           <div className="mt-3 space-y-1">
             <p className="flex flex-wrap items-center gap-2">
-              <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+              <span className="text-[10px] font-semibold tracking-wider text-stone-400 dark:text-stone-500 uppercase">
                 {t("orderStatus")}:{" "}
               </span>
               <span
@@ -579,7 +607,7 @@ function OrderCard({
             </p>
             {showPaymentLine && (
               <p className="flex flex-wrap items-center gap-2">
-                <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+                <span className="text-[10px] font-semibold tracking-wider text-stone-400 dark:text-stone-500 uppercase">
                   {order.orderRefunded ? t("refundStatus") : t("orderPayment")}
                   :{" "}
                 </span>
@@ -588,7 +616,7 @@ function OrderCard({
                     className={`text-xs font-semibold ${
                       order.paymentStatus === "refunded"
                         ? ORDER_STATUS_TEXT_STYLES.accepted
-                        : "text-amber-600"
+                        : "text-amber-600 dark:text-amber-400"
                     }`}
                   >
                     {order.paymentStatus === "refunded"
@@ -600,7 +628,7 @@ function OrderCard({
                     className={`text-xs font-semibold ${
                       order.paymentStatus === "paid"
                         ? ORDER_STATUS_TEXT_STYLES.accepted
-                        : "text-stone-700"
+                        : "text-stone-700 dark:text-stone-200"
                     }`}
                   >
                     {t(`payment.${order.paymentStatus}`)}
@@ -612,10 +640,10 @@ function OrderCard({
               order.paymentStatus === "refunded" &&
               order.updatedAt && (
                 <p className="flex flex-wrap items-center gap-2">
-                  <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+                  <span className="text-[10px] font-semibold tracking-wider text-stone-400 dark:text-stone-500 uppercase">
                     {t("refundedAt")}:{" "}
                   </span>
-                  <span className="text-xs font-semibold text-stone-700">
+                  <span className="text-xs font-semibold text-stone-700 dark:text-stone-200">
                     {formatDateTime(order.updatedAt, { format: "long" })}
                   </span>
                 </p>
@@ -625,29 +653,29 @@ function OrderCard({
               !order.orderRefunded &&
               order.paidAt && (
                 <p className="flex flex-wrap items-center gap-2">
-                  <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+                  <span className="text-[10px] font-semibold tracking-wider text-stone-400 dark:text-stone-500 uppercase">
                     {t("paymentDoneAt")}:{" "}
                   </span>
-                  <span className="text-xs font-semibold text-stone-700">
+                  <span className="text-xs font-semibold text-stone-700 dark:text-stone-200">
                     {formatDateTime(order.paidAt, { format: "long" })}
                   </span>
                 </p>
               )}
             <p className="flex flex-wrap items-center gap-2">
-              <span className="text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
+              <span className="text-[10px] font-semibold tracking-wider text-stone-400 dark:text-stone-500 uppercase">
                 {t("totalAmount")}:{" "}
               </span>
               <span
                 className={`text-xs font-semibold tabular-nums ${
                   order.paymentStatus === "refunded"
-                    ? "text-stone-400 line-through"
-                    : "text-stone-700"
+                    ? "text-stone-400 dark:text-stone-500 line-through"
+                    : "text-stone-700 dark:text-stone-200"
                 }`}
               >
                 {formatCurrency(payable)}
               </span>
               {order.paymentStatus === "refunded" && (
-                <span className="text-xs font-medium tabular-nums text-stone-500">
+                <span className="text-xs font-medium tabular-nums text-stone-500 dark:text-stone-400">
                   {t("refundedAmount", {
                     amount: formatCurrency(order.totalBeforeFee),
                   })}
@@ -676,7 +704,7 @@ function OrderCard({
               <OrderInvoiceButton order={order} />
 
               {request?.status === "pending" && (
-                <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3.5 py-1.5 text-[11px] font-semibold text-amber-700">
+                <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3.5 py-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
                   <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden />
                   {t("requestPending")}
                 </span>
@@ -687,7 +715,7 @@ function OrderCard({
                   type="button"
                   onClick={() => setConfirmOpen(true)}
                   disabled={cancelling}
-                  className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-full border border-rose-200 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-full border border-rose-200 dark:border-rose-500/30 bg-white dark:bg-stone-900 px-3.5 py-1.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden />
                   {cancelling ? t("cancelling") : t("cancelOrder")}
@@ -699,7 +727,7 @@ function OrderCard({
                   type="button"
                   onClick={() => void openCancelRequest()}
                   disabled={requesting || checkingUpi}
-                  className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-full border border-rose-200 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-full border border-rose-200 dark:border-rose-500/30 bg-white dark:bg-stone-900 px-3.5 py-1.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden />
                   {requesting || checkingUpi
@@ -710,21 +738,21 @@ function OrderCard({
             </div>
 
             {request?.status === "rejected" && (
-              <p className="mt-1.5 inline-flex items-start gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-[11px] font-semibold text-stone-600">
+              <p className="mt-1.5 inline-flex items-start gap-1.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 px-3 py-1.5 text-[11px] font-semibold text-stone-600 dark:text-stone-300">
                 <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
                 {t("requestRejected")}
               </p>
             )}
 
             {cancelError && (
-              <p className="mt-1.5 text-[11px] text-red-600">{cancelError}</p>
+              <p className="mt-1.5 text-[11px] text-red-600 dark:text-red-400">{cancelError}</p>
             )}
           </div>
         </div>
       </div>
 
       {/* The pieces, exactly as they were bought. */}
-      <ul className="divide-y divide-stone-100 border-t border-stone-100">
+      <ul className="divide-y divide-stone-100 dark:divide-stone-800 border-t border-stone-100 dark:border-stone-800">
         {order.items.map((item) => (
           <OrderItemRow
             key={item.id}
@@ -767,7 +795,7 @@ function OrderCard({
           <>
             <p>{t("requestBody")}</p>
             <label className="mt-3 block">
-              <span className="mb-1 block font-semibold text-stone-600">
+              <span className="mb-1 block font-semibold text-stone-600 dark:text-stone-300">
                 {t("requestReason")}
               </span>
               <textarea
@@ -776,7 +804,7 @@ function OrderCard({
                 rows={3}
                 maxLength={500}
                 placeholder={t("requestReasonPlaceholder")}
-                className="w-full resize-none rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-800 outline-none focus:border-rose-300 focus-visible:ring-2 focus-visible:ring-rose-200"
+                className="w-full resize-none rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-2 text-xs text-stone-800 dark:text-stone-100 outline-none focus:border-rose-300 dark:focus:border-rose-500/40 focus-visible:ring-2 focus-visible:ring-rose-200 dark:focus-visible:ring-rose-500/30"
               />
             </label>
           </>
@@ -801,14 +829,14 @@ function OrderCard({
 function EmptyState() {
   const t = useTranslations("dashboard.orders");
   return (
-    <div className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-dashed border-rose-200 bg-white/70 px-6 py-14 text-center backdrop-blur-sm sm:rounded-3xl">
-      <span className="flex h-14 w-14 items-center justify-center rounded-full border border-rose-200/70 bg-rose-50 text-rose-400">
+    <div className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-dashed border-rose-200 dark:border-rose-500/30 bg-white/70 dark:bg-stone-900/70 px-6 py-14 text-center backdrop-blur-sm sm:rounded-3xl">
+      <span className="flex h-14 w-14 items-center justify-center rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-400">
         <Package aria-hidden className="h-6 w-6" strokeWidth={1.5} />
       </span>
-      <h3 className="text-base font-semibold text-stone-900">
+      <h3 className="text-base font-semibold text-stone-900 dark:text-stone-100">
         {t("emptyTitle")}
       </h3>
-      <p className="max-w-xs text-sm leading-relaxed text-stone-500">
+      <p className="max-w-xs text-sm leading-relaxed text-stone-500 dark:text-stone-400">
         {t("emptyBody")}
       </p>
       <Link
@@ -874,14 +902,14 @@ export default function OrdersClient() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <SectionEyebrow>{t("eyebrow")}</SectionEyebrow>
-            <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
+            <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-3xl md:text-4xl">
               {t("title")}
             </h1>
           </div>
 
           <Link
             href="/collections"
-            className="inline-flex items-center gap-2 rounded-full border border-rose-200/70 bg-white/70 px-3.5 py-2 text-xs font-semibold text-rose-600 backdrop-blur-sm transition-colors hover:border-rose-300 hover:bg-rose-50"
+            className="inline-flex items-center gap-2 rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-white/70 dark:bg-stone-900/70 px-3.5 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 backdrop-blur-sm transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10"
           >
             <ShoppingBag className="h-3.5 w-3.5" />
             {t("browse")}
@@ -893,13 +921,13 @@ export default function OrdersClient() {
         {loading ? (
           <CustomLoader fullScreen={false} label={t("loading")} />
         ) : error ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-rose-200/70 bg-white/85 px-6 py-12 text-center backdrop-blur-sm sm:rounded-3xl">
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-rose-200/70 dark:border-rose-500/30 bg-white/85 dark:bg-stone-900/85 px-6 py-12 text-center backdrop-blur-sm sm:rounded-3xl">
             <AlertCircle className="h-6 w-6 text-rose-400" aria-hidden />
-            <p className="mt-3 text-sm text-stone-600">{error}</p>
+            <p className="mt-3 text-sm text-stone-600 dark:text-stone-300">{error}</p>
             <button
               type="button"
               onClick={() => setReloadKey((key) => key + 1)}
-              className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-rose-200/70 bg-white px-4 py-2 text-xs font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50"
+              className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-white dark:bg-stone-900 px-4 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10"
             >
               {t("tryAgain")}
             </button>
