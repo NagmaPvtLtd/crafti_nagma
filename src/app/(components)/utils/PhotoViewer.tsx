@@ -179,28 +179,28 @@ function ViewerPanel({
       role="dialog"
       aria-modal="true"
       aria-label={title ? t("photosOf", { title }) : t("photos")}
-      className="fixed inset-0 z-90 flex flex-col bg-white"
+      className="fixed inset-0 z-90 flex flex-col bg-white dark:bg-stone-900"
     >
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-stone-100 px-4 py-2.5">
-        <p className="truncate text-xs font-semibold text-stone-700">
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-stone-100 dark:border-stone-800 px-4 py-2.5">
+        <p className="truncate text-xs font-semibold text-stone-700 dark:text-stone-200">
           {title ?? t("photos")}
         </p>
         <div className="flex shrink-0 items-center gap-1.5">
-          <span className="rounded-full bg-stone-100 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-stone-600">
+          <span className="rounded-full bg-stone-100 dark:bg-stone-800 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-stone-600 dark:text-stone-300">
             {safeIndex + 1} / {total}
           </span>
           <button
             type="button"
             onClick={onClose}
             aria-label={t("closeFullScreen")}
-            className="cursor-pointer rounded-full p-2 text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-900"
+            className="cursor-pointer rounded-full p-2 text-stone-500 dark:text-stone-400 transition-colors hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-900 dark:hover:text-stone-100"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
       </div>
 
-      <div className="relative min-h-0 flex-1 bg-white">
+      <div className="relative min-h-0 flex-1 bg-white dark:bg-stone-900">
         {/* Swipe or drag to change photos — the arrows were removed on purpose.
             Padding lives on the slides, never on this viewport: padding here
             offsets Embla's width measurement and breaks the loop/alignment. */}
@@ -242,8 +242,8 @@ function ViewerPanel({
               aria-pressed={i === safeIndex}
               className={`relative h-12 w-12 shrink-0 cursor-pointer overflow-hidden rounded-lg border-2 transition-colors ${
                 i === safeIndex
-                  ? "border-rose-400"
-                  : "border-transparent hover:border-rose-200"
+                  ? "border-rose-400 dark:border-rose-500/50"
+                  : "border-transparent hover:border-rose-200 dark:hover:border-rose-500/30"
               }`}
             >
               <Image

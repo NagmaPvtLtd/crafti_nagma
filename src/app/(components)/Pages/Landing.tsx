@@ -193,36 +193,36 @@ export default function Landing() {
     <PageWrapper variant="content" position="fixed">
       <style dangerouslySetInnerHTML={{ __html: HERO_CSS }} />
 
-      <div className="relative flex flex-col overflow-hidden text-stone-800">
+      <div className="relative flex flex-col overflow-hidden text-stone-800 dark:text-stone-100">
         <div
           aria-hidden
-          className="pointer-events-none absolute -top-32 -right-32 h-80 w-80 rounded-full bg-rose-200/40 blur-3xl"
+          className="pointer-events-none absolute -top-32 -right-32 h-80 w-80 rounded-full bg-rose-200/40 dark:bg-rose-500/20 blur-3xl"
         />
         <div
           aria-hidden
-          className="pointer-events-none absolute top-1/3 -left-32 h-80 w-80 rounded-full bg-rose-100/60 blur-3xl"
+          className="pointer-events-none absolute top-1/3 -left-32 h-80 w-80 rounded-full bg-rose-100/60 dark:bg-rose-500/15 blur-3xl"
         />
         <div
           aria-hidden
-          className="pointer-events-none absolute bottom-0 right-1/4 h-80 w-80 rounded-full bg-rose-100/40 blur-3xl"
+          className="pointer-events-none absolute bottom-0 right-1/4 h-80 w-80 rounded-full bg-rose-100/40 dark:bg-rose-500/15 blur-3xl"
         />
 
         <section className="relative">
           <div className="relative mx-auto flex max-w-7xl flex-col-reverse items-center gap-8 px-4 py-12 sm:gap-10 sm:px-6 sm:py-20 md:flex-row md:gap-16 md:py-24">
             <div className="w-full flex-1 text-center md:text-left">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200/70 bg-white/70 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-widest text-rose-500 backdrop-blur-sm sm:px-4 sm:py-1.5 sm:text-[11px]">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-white/70 dark:bg-stone-900/70 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-widest text-rose-500 dark:text-rose-400 backdrop-blur-sm sm:px-4 sm:py-1.5 sm:text-[11px]">
                 <Heart className="h-2.5 w-2.5 fill-current sm:h-3 sm:w-3" />
                 {t(hero.badge)}
               </span>
 
-              <h1 className="mt-5 text-[2rem] font-bold leading-[1.05] tracking-tight text-stone-900 sm:mt-7 sm:text-5xl md:text-6xl lg:text-7xl">
+              <h1 className="mt-5 text-[2rem] font-bold leading-[1.05] tracking-tight text-stone-900 dark:text-stone-100 sm:mt-7 sm:text-5xl md:text-6xl lg:text-7xl">
                 {t(hero.brand)}
-                <span className="mt-2 block text-lg font-normal leading-snug tracking-normal text-stone-600 sm:mt-3 sm:text-2xl md:text-3xl">
+                <span className="mt-2 block text-lg font-normal leading-snug tracking-normal text-stone-600 dark:text-stone-300 sm:mt-3 sm:text-2xl md:text-3xl">
                   {t(hero.tagline)}
                 </span>
               </h1>
 
-              <p className="mx-auto mt-5 max-w-lg text-sm leading-relaxed text-stone-600 sm:mt-7 sm:text-base md:mx-0 md:text-lg">
+              <p className="mx-auto mt-5 max-w-lg text-sm leading-relaxed text-stone-600 dark:text-stone-300 sm:mt-7 sm:text-base md:mx-0 md:text-lg">
                 {t(hero.description)}
               </p>
 
@@ -241,14 +241,14 @@ export default function Landing() {
                 </Link>
                 <Link
                   href="/dashboard/custom-order"
-                  className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-rose-200 bg-rose-50/60 px-4 py-3.5 text-[clamp(0.7rem,3.4vw,0.875rem)] font-semibold text-rose-600 backdrop-blur-sm transition-colors hover:border-rose-300 hover:bg-rose-100 active:scale-[0.98] sm:px-7"
+                  className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/60 dark:bg-rose-500/10 px-4 py-3.5 text-[clamp(0.7rem,3.4vw,0.875rem)] font-semibold text-rose-600 dark:text-rose-400 backdrop-blur-sm transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-100 dark:hover:bg-rose-500/15 active:scale-[0.98] sm:px-7"
                 >
                   <MessageCircle className="h-4 w-4" />
                   {t("heroSecondaryCta")}
                 </Link>
               </div>
 
-              <p className="mt-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] text-stone-500 sm:mt-5 sm:text-xs md:justify-start">
+              <p className="mt-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] text-stone-500 dark:text-stone-400 sm:mt-5 sm:text-xs md:justify-start">
                 <span className="flex items-center gap-0.5 text-rose-400">
                   {Array.from({ length: hero.rating }).map((_, i) => (
                     <Star key={i} className="h-3 w-3 fill-current" />
@@ -261,7 +261,7 @@ export default function Landing() {
                     animate={ordersCounted}
                     pending={!ordersCounted}
                     suffix="+"
-                    className="font-semibold text-stone-700"
+                    className="font-semibold text-stone-700 dark:text-stone-200"
                   />
                   {t(hero.ratingCopyAfter)}
                 </span>
@@ -290,7 +290,7 @@ export default function Landing() {
 
                 <div
                   aria-hidden
-                  className="hero-anim-glow pointer-events-none absolute inset-3 rounded-full bg-rose-200/55 blur-2xl"
+                  className="hero-anim-glow pointer-events-none absolute inset-3 rounded-full bg-rose-200/55 dark:bg-rose-500/20 blur-2xl"
                   style={{ animation: "hero-glow 4s ease-in-out infinite" }}
                 />
 
@@ -308,8 +308,8 @@ export default function Landing() {
                   }}
                 />
 
-                <div className="relative aspect-square w-full -rotate-1 overflow-hidden rounded-3xl border border-white/60 bg-white/85 p-2 shadow-xl shadow-rose-100/40 backdrop-blur-sm transition-transform duration-500 hover:rotate-0 sm:rounded-4xl">
-                  <div className="relative h-full w-full overflow-hidden rounded-2xl border border-dashed border-rose-200/70 sm:rounded-[1.6rem]">
+                <div className="relative aspect-square w-full -rotate-1 overflow-hidden rounded-3xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 p-2 shadow-xl shadow-rose-100/40 dark:shadow-black/40 backdrop-blur-sm transition-transform duration-500 hover:rotate-0 sm:rounded-4xl">
+                  <div className="relative h-full w-full overflow-hidden rounded-2xl border border-dashed border-rose-200/70 dark:border-rose-500/30 sm:rounded-[1.6rem]">
                     <Image
                       src={CraftiNagma}
                       alt="Crafti Nagma handmade crochet and embroidery"
@@ -355,7 +355,7 @@ export default function Landing() {
 
         <section className="relative">
           <div className="mx-auto max-w-7xl px-4 py-8 pb-4 sm:px-6 sm:py-10">
-            <div className="grid grid-cols-2 gap-x-3 gap-y-5 rounded-2xl border border-white/60 bg-white/85 px-5 py-6 backdrop-blur-sm sm:grid-cols-4 sm:gap-x-4 sm:gap-y-6 sm:rounded-3xl sm:px-6 sm:py-8">
+            <div className="grid grid-cols-2 gap-x-3 gap-y-5 rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 px-5 py-6 backdrop-blur-sm sm:grid-cols-4 sm:gap-x-4 sm:gap-y-6 sm:rounded-3xl sm:px-6 sm:py-8">
               <Stat
                 value={
                   <AnimatedCount
@@ -381,13 +381,13 @@ export default function Landing() {
         <section className="relative">
           <div className="mx-auto w-full max-w-7xl px-4 py-12 text-center sm:px-6 sm:py-16 md:py-20">
             <SectionEyebrow>{t(story.eyebrow)}</SectionEyebrow>
-            <h2 className="mt-3 text-2xl font-semibold tracking-tight text-stone-900 sm:mt-4 sm:text-3xl md:text-4xl">
+            <h2 className="mt-3 text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:mt-4 sm:text-3xl md:text-4xl">
               {t(story.heading)}
             </h2>
-            <p className="mt-4 text-sm leading-relaxed text-stone-600 sm:mt-6 sm:text-base md:text-lg">
+            <p className="mt-4 text-sm leading-relaxed text-stone-600 dark:text-stone-300 sm:mt-6 sm:text-base md:text-lg">
               {t(story.body)}
             </p>
-            <p className="mt-3 text-xs leading-relaxed text-stone-500 sm:mt-4 sm:text-sm">
+            <p className="mt-3 text-xs leading-relaxed text-stone-500 dark:text-stone-400 sm:mt-4 sm:text-sm">
               {t(story.footnote)}
             </p>
           </div>
@@ -401,10 +401,10 @@ export default function Landing() {
           <div className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 sm:py-16">
             <div className="mx-auto mb-8 max-w-2xl text-center sm:mb-12">
               <SectionEyebrow>{t("offeringsEyebrow")}</SectionEyebrow>
-              <h2 className="mt-3 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
+              <h2 className="mt-3 text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-3xl md:text-4xl">
                 {t("offeringsHeading")}
               </h2>
-              <p className="mt-3 text-sm leading-relaxed text-stone-600 sm:mt-4 sm:text-base">
+              <p className="mt-3 text-sm leading-relaxed text-stone-600 dark:text-stone-300 sm:mt-4 sm:text-base">
                 {t("offeringsBody")}
               </p>
             </div>
@@ -435,10 +435,10 @@ export default function Landing() {
           <div className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 sm:py-16">
             <div className="mx-auto mb-8 max-w-2xl text-center sm:mb-12">
               <SectionEyebrow>{t(process.eyebrow)}</SectionEyebrow>
-              <h2 className="mt-3 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
+              <h2 className="mt-3 text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-3xl md:text-4xl">
                 {t(process.heading)}
               </h2>
-              <p className="mt-3 text-sm leading-relaxed text-stone-600 sm:mt-4 sm:text-base">
+              <p className="mt-3 text-sm leading-relaxed text-stone-600 dark:text-stone-300 sm:mt-4 sm:text-base">
                 {t(process.subheading)}
               </p>
             </div>
@@ -459,11 +459,11 @@ export default function Landing() {
               })}
             </ol>
 
-            <p className="mt-8 text-center text-xs text-stone-500 sm:mt-10 sm:text-sm">
+            <p className="mt-8 text-center text-xs text-stone-500 dark:text-stone-400 sm:mt-10 sm:text-sm">
               {t(process.footerNote.before)}{" "}
               <Link
                 href={process.footerNote.linkHref}
-                className="font-medium text-rose-500 underline decoration-rose-300 decoration-dashed underline-offset-4 transition-colors hover:text-rose-600"
+                className="font-medium text-rose-500 dark:text-rose-400 underline decoration-rose-300 dark:decoration-rose-500 decoration-dashed underline-offset-4 transition-colors hover:text-rose-600 dark:hover:text-rose-400"
               >
                 {t(process.footerNote.linkText)}
               </Link>{" "}
@@ -480,7 +480,7 @@ export default function Landing() {
           <div className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 sm:py-16">
             <div className="mx-auto mb-8 max-w-2xl text-center sm:mb-10">
               <SectionEyebrow>{t(testimonials.eyebrow)}</SectionEyebrow>
-              <h2 className="mt-3 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
+              <h2 className="mt-3 text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-3xl md:text-4xl">
                 {t(testimonials.heading)}
               </h2>
             </div>
@@ -495,21 +495,21 @@ export default function Landing() {
 
         <section className="relative">
           <div className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 sm:py-16 md:py-20">
-            <div className="relative overflow-hidden rounded-2xl border border-white/60 bg-white/85 px-5 py-10 text-center backdrop-blur-sm sm:rounded-3xl sm:px-10 sm:py-14">
+            <div className="relative overflow-hidden rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 px-5 py-10 text-center backdrop-blur-sm sm:rounded-3xl sm:px-10 sm:py-14">
               <div
                 aria-hidden
-                className="pointer-events-none absolute -top-16 -right-16 h-40 w-40 rounded-full bg-rose-200/50 blur-3xl sm:h-56 sm:w-56"
+                className="pointer-events-none absolute -top-16 -right-16 h-40 w-40 rounded-full bg-rose-200/50 dark:bg-rose-500/20 blur-3xl sm:h-56 sm:w-56"
               />
               <div
                 aria-hidden
-                className="pointer-events-none absolute -bottom-16 -left-16 h-40 w-40 rounded-full bg-rose-100/60 blur-3xl sm:h-52 sm:w-52"
+                className="pointer-events-none absolute -bottom-16 -left-16 h-40 w-40 rounded-full bg-rose-100/60 dark:bg-rose-500/15 blur-3xl sm:h-52 sm:w-52"
               />
 
               <div className="relative">
-                <h2 className="text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
+                <h2 className="text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-3xl md:text-4xl">
                   {t(finalCta.heading)}
                 </h2>
-                <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-stone-600 sm:mt-4 sm:text-base">
+                <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-stone-600 dark:text-stone-300 sm:mt-4 sm:text-base">
                   {t(finalCta.body)}
                 </p>
 
@@ -523,14 +523,14 @@ export default function Landing() {
                   </Link>
                   <Link
                     href={finalCta.secondaryCta.href}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50/60 px-5 py-3.5 text-sm font-semibold text-rose-600 backdrop-blur-sm transition-colors hover:border-rose-300 hover:bg-rose-100 active:scale-[0.98] sm:w-auto sm:px-7"
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/60 dark:bg-rose-500/10 px-5 py-3.5 text-sm font-semibold text-rose-600 dark:text-rose-400 backdrop-blur-sm transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-100 dark:hover:bg-rose-500/15 active:scale-[0.98] sm:w-auto sm:px-7"
                   >
                     <MessageCircle className="h-4 w-4" />
                     {t(finalCta.secondaryCta.labelKey)}
                   </Link>
                 </div>
 
-                <p className="mt-5 text-[11px] text-stone-500 sm:mt-6 sm:text-xs">
+                <p className="mt-5 text-[11px] text-stone-500 dark:text-stone-400 sm:mt-6 sm:text-xs">
                   {t(finalCta.footnote)}
                 </p>
               </div>
@@ -549,10 +549,10 @@ export default function Landing() {
 function Stat({ value, label }: { value: React.ReactNode; label: string }) {
   return (
     <div className="text-center">
-      <p className="flex justify-center text-base font-semibold tracking-tight text-stone-900 tabular-nums sm:text-xl md:text-2xl">
+      <p className="flex justify-center text-base font-semibold tracking-tight text-stone-900 dark:text-stone-100 tabular-nums sm:text-xl md:text-2xl">
         {value}
       </p>
-      <p className="mt-1 text-[10px] font-medium uppercase tracking-wider text-rose-500/80 sm:text-[11px]">
+      <p className="mt-1 text-[10px] font-medium uppercase tracking-wider text-rose-500/80 dark:text-rose-400/80 sm:text-[11px]">
         {label}
       </p>
     </div>
@@ -573,19 +573,19 @@ function OfferingCard({
   href: string;
 }) {
   return (
-    <div className="group flex flex-col rounded-2xl border border-white/60 bg-white/85 p-5 backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-rose-200 hover:bg-white hover:shadow-lg hover:shadow-rose-100/60 sm:rounded-3xl sm:p-7">
-      <div className="flex h-10 w-10 items-center justify-center rounded-full border border-rose-200/70 bg-rose-50 text-rose-500 sm:h-11 sm:w-11">
+    <div className="group flex flex-col rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 p-5 backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-white dark:hover:bg-stone-800 hover:shadow-lg hover:shadow-rose-100/60 dark:hover:shadow-black/40 sm:rounded-3xl sm:p-7">
+      <div className="flex h-10 w-10 items-center justify-center rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-500 dark:text-rose-400 sm:h-11 sm:w-11">
         {icon}
       </div>
-      <h3 className="mt-4 text-base font-semibold text-stone-900 sm:mt-5">
+      <h3 className="mt-4 text-base font-semibold text-stone-900 dark:text-stone-100 sm:mt-5">
         {title}
       </h3>
-      <p className="mt-2 flex-1 text-sm leading-relaxed text-stone-600">
+      <p className="mt-2 flex-1 text-sm leading-relaxed text-stone-600 dark:text-stone-300">
         {description}
       </p>
       <Link
         href={href}
-        className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-rose-500 transition-colors hover:text-rose-600 sm:mt-5"
+        className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-rose-500 dark:text-rose-400 transition-colors hover:text-rose-600 dark:hover:text-rose-400 sm:mt-5"
       >
         {cta}
         <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
@@ -610,7 +610,7 @@ function ProcessStep({
   const statusLabel = status.replace(/_/g, " ");
 
   return (
-    <li className="relative flex flex-col rounded-2xl border border-white/60 bg-white/85 p-5 backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-rose-200 hover:bg-white hover:shadow-lg hover:shadow-rose-100/60 sm:rounded-3xl sm:p-6">
+    <li className="relative flex flex-col rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 p-5 backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-white dark:hover:bg-stone-800 hover:shadow-lg hover:shadow-rose-100/60 dark:hover:shadow-black/40 sm:rounded-3xl sm:p-6">
       <span
         aria-hidden
         className="absolute top-4 right-4 text-3xl font-bold tracking-tight text-rose-100 sm:text-4xl"
@@ -618,17 +618,17 @@ function ProcessStep({
         {step}
       </span>
 
-      <div className="flex h-10 w-10 items-center justify-center rounded-full border border-rose-200/70 bg-rose-50 text-rose-500 sm:h-11 sm:w-11">
+      <div className="flex h-10 w-10 items-center justify-center rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-500 dark:text-rose-400 sm:h-11 sm:w-11">
         {icon}
       </div>
 
-      <h3 className="mt-4 text-base font-semibold text-stone-900">{title}</h3>
+      <h3 className="mt-4 text-base font-semibold text-stone-900 dark:text-stone-100">{title}</h3>
 
-      <span className="mt-2 inline-flex w-fit items-center rounded-full border border-rose-200/70 bg-rose-50/60 px-2 py-0.5 font-mono text-[10px] tracking-tight text-rose-500 capitalize">
+      <span className="mt-2 inline-flex w-fit items-center rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-rose-50/60 dark:bg-rose-500/10 px-2 py-0.5 font-mono text-[10px] tracking-tight text-rose-500 dark:text-rose-400 capitalize">
         {statusLabel}
       </span>
 
-      <p className="mt-2 text-sm leading-relaxed text-stone-600">
+      <p className="mt-2 text-sm leading-relaxed text-stone-600 dark:text-stone-300">
         {description}
       </p>
     </li>

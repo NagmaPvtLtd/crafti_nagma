@@ -39,7 +39,7 @@ export default function OrderInvoiceButton({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex w-fit cursor-pointer items-center rounded-full border border-rose-200 bg-white px-3.5 py-1.5 text-[11px] font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50"
+        className="inline-flex w-fit cursor-pointer items-center rounded-full border border-rose-200 dark:border-rose-500/30 bg-white dark:bg-stone-900 px-3.5 py-1.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10"
       >
         {t("invoice")}
       </button>
@@ -175,20 +175,20 @@ export function InvoiceDialog({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl shadow-stone-900/20 ring-1 ring-stone-200 sm:p-6">
+      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white dark:bg-stone-900 p-5 shadow-2xl shadow-stone-900/20 ring-1 ring-stone-200 dark:ring-stone-700 sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-stone-900">
+            <h2 className="text-base font-semibold text-stone-900 dark:text-stone-100">
               {t("invoiceTitle")}
             </h2>
-            <p className="mt-0.5 text-[11px] text-stone-500">
-              <span className="font-semibold text-stone-700">
+            <p className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
+              <span className="font-semibold text-stone-700 dark:text-stone-200">
                 {t("orderId")}:{" "}
               </span>
               <span className="font-mono break-all">{order.orderNumber}</span>
             </p>
-            <p className="text-[11px] text-stone-500">
-              <span className="font-semibold text-stone-700">
+            <p className="text-[11px] text-stone-500 dark:text-stone-400">
+              <span className="font-semibold text-stone-700 dark:text-stone-200">
                 {t("invoiceDate")}:{" "}
               </span>
               {formatDateTime(order.placedAt, { format: "long" })}
@@ -198,20 +198,20 @@ export function InvoiceDialog({
             type="button"
             onClick={onClose}
             aria-label={t("close")}
-            className="shrink-0 cursor-pointer rounded-full p-1.5 text-stone-400 transition-colors hover:bg-stone-100 hover:text-stone-700"
+            className="shrink-0 cursor-pointer rounded-full p-1.5 text-stone-400 dark:text-stone-500 transition-colors hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-700 dark:hover:text-stone-200"
           >
             <X className="h-4 w-4" aria-hidden />
           </button>
         </div>
 
-        <dl className="mt-4 divide-y divide-stone-100 rounded-2xl border border-stone-100">
+        <dl className="mt-4 divide-y divide-stone-100 dark:divide-stone-800 rounded-2xl border border-stone-100 dark:border-stone-800">
           {rows.map((row) => (
             <div
               key={row.label}
               className="flex items-center justify-between gap-3 px-4 py-2.5"
             >
-              <dt className="text-xs text-stone-600">{row.label}</dt>
-              <dd className="text-xs font-semibold tabular-nums text-stone-900">
+              <dt className="text-xs text-stone-600 dark:text-stone-300">{row.label}</dt>
+              <dd className="text-xs font-semibold tabular-nums text-stone-900 dark:text-stone-100">
                 {formatCurrency(row.value, {
                   maximumFractionDigits: row.decimals,
                   minimumFractionDigits: row.decimals,
@@ -220,11 +220,11 @@ export function InvoiceDialog({
             </div>
           ))}
 
-          <div className="flex items-center justify-between gap-3 rounded-b-2xl bg-rose-50/60 px-4 py-3">
-            <dt className="text-sm font-semibold text-stone-900">
+          <div className="flex items-center justify-between gap-3 rounded-b-2xl bg-rose-50/60 dark:bg-rose-500/10 px-4 py-3">
+            <dt className="text-sm font-semibold text-stone-900 dark:text-stone-100">
               {t("invoiceTotal")}
             </dt>
-            <dd className="text-sm font-bold tabular-nums text-stone-900">
+            <dd className="text-sm font-bold tabular-nums text-stone-900 dark:text-stone-100">
               {formatCurrency(grandTotal)}
             </dd>
           </div>
@@ -235,7 +235,7 @@ export function InvoiceDialog({
             <button
               type="button"
               onClick={() => setShowRaw((value) => !value)}
-              className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-stone-200 bg-white px-2.5 py-2 text-center text-[11px] font-semibold whitespace-nowrap text-stone-700 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 sm:px-3 sm:text-xs"
+              className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-2 text-center text-[11px] font-semibold whitespace-nowrap text-stone-700 dark:text-stone-200 transition-colors hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 sm:px-3 sm:text-xs"
             >
               <Code2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
               <span>{showRaw ? t("hideRaw") : t("showRaw")}</span>
@@ -249,7 +249,7 @@ export function InvoiceDialog({
               className={`flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-2 py-2 text-center text-[11px] font-semibold whitespace-nowrap text-white sm:px-4 sm:text-xs ${
                 canDownloadInvoice && !downloadingInvoice
                   ? "cursor-pointer bg-rose-500 transition-colors hover:bg-rose-600"
-                  : "cursor-not-allowed bg-rose-300 opacity-60"
+                  : "cursor-not-allowed bg-rose-300 dark:bg-rose-500/30 opacity-60"
               }`}
             >
               <Download className="h-3.5 w-3.5 shrink-0" aria-hidden />
@@ -264,8 +264,8 @@ export function InvoiceDialog({
                 title={t("refreshInvoice")}
                 className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-colors ${
                   canRefreshInvoice && !refreshingInvoice
-                    ? "cursor-pointer border-stone-200 bg-white text-stone-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
-                    : "cursor-not-allowed border-stone-200 bg-stone-50 text-stone-300"
+                    ? "cursor-pointer border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
+                    : "cursor-not-allowed border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 text-stone-300 dark:text-stone-500"
                 }`}
               >
                 <RefreshCw
@@ -278,7 +278,7 @@ export function InvoiceDialog({
         </div>
 
         {canShowRaw && showRaw && rawJson && (
-          <pre className="mt-3 max-h-64 overflow-auto rounded-xl border border-stone-800 bg-stone-900 p-3 text-[10px] leading-relaxed text-stone-100">
+          <pre className="mt-3 max-h-64 overflow-auto rounded-xl border border-stone-800 bg-stone-900 dark:bg-stone-700 p-3 text-[10px] leading-relaxed text-stone-100">
             <code className="font-mono whitespace-pre">{rawJson}</code>
           </pre>
         )}

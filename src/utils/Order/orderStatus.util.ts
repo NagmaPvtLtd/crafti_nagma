@@ -62,15 +62,15 @@ import type { OrderStatus } from "../../types/Order/Order.types";
  * is red.
  */
 export const ORDER_STATUS_TEXT_STYLES: Record<OrderStatus, string> = {
-  pending: "text-amber-600",
-  accepted: "text-green-600",
-  crafting_in_progress: "text-blue-600",
-  slight_delay: "text-stone-500",
-  almost_done: "text-blue-600",
-  shipped: "text-blue-600",
-  delivered: "text-green-600",
-  cancelled: "text-red-600",
-  rejected: "text-red-600",
+  pending: "text-amber-600 dark:text-amber-400",
+  accepted: "text-green-600 dark:text-green-400",
+  crafting_in_progress: "text-blue-600 dark:text-blue-400",
+  slight_delay: "text-stone-500 dark:text-stone-400",
+  almost_done: "text-blue-600 dark:text-blue-400",
+  shipped: "text-blue-600 dark:text-blue-400",
+  delivered: "text-green-600 dark:text-green-400",
+  cancelled: "text-red-600 dark:text-red-400",
+  rejected: "text-red-600 dark:text-red-400",
 };
 
 /**

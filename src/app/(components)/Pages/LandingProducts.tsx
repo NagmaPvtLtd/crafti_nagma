@@ -189,11 +189,11 @@ export default function LandingProducts({
       {/* Fade the strip into the page on both ends: white → transparent. */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-y-0 left-0 z-10 w-6 bg-linear-to-r from-white to-transparent sm:w-20"
+        className="pointer-events-none absolute inset-y-0 left-0 z-10 w-6 bg-linear-to-r from-white dark:from-stone-900 to-transparent sm:w-20"
       />
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-y-0 right-0 z-10 w-6 bg-linear-to-l from-white to-transparent sm:w-20"
+        className="pointer-events-none absolute inset-y-0 right-0 z-10 w-6 bg-linear-to-l from-white dark:from-stone-900 to-transparent sm:w-20"
       />
 
       <div
@@ -239,9 +239,9 @@ function StripCard({ item }: { item: StripItem }) {
   return (
     <Link
       href={item.href}
-      className="group flex items-center gap-2 rounded-xl border border-rose-100 bg-white p-1.5 shadow-sm transition-colors hover:border-rose-200 hover:bg-rose-50/40 sm:gap-2.5 sm:p-2"
+      className="group flex items-center gap-2 rounded-xl border border-rose-100 dark:border-rose-500/20 bg-white dark:bg-stone-900 p-1.5 shadow-sm transition-colors hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-rose-50/40 dark:hover:bg-rose-500/10 sm:gap-2.5 sm:p-2"
     >
-      <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-linear-to-b from-rose-100 via-rose-50 to-white sm:h-17 sm:w-17">
+      <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-linear-to-b from-rose-100 dark:from-rose-500/15 via-rose-50 dark:via-rose-500/10 to-white dark:to-stone-950 sm:h-17 sm:w-17">
         {images.length > 0 ? (
           <HoverSlideGallery
             images={images}
@@ -257,21 +257,21 @@ function StripCard({ item }: { item: StripItem }) {
       </div>
 
       <div className="min-w-0 flex-1">
-        <p className="line-clamp-2 text-[10px] leading-snug font-semibold text-stone-900 sm:text-[11px]">
+        <p className="line-clamp-2 text-[10px] leading-snug font-semibold text-stone-900 dark:text-stone-100 sm:text-[11px]">
           {item.name}
         </p>
 
         {item.briefDescription && (
           <p
             title={item.briefDescription}
-            className="mt-0.5 truncate text-[10px] leading-snug font-medium text-stone-500 sm:text-[11px]"
+            className="mt-0.5 truncate text-[10px] leading-snug font-medium text-stone-500 dark:text-stone-400 sm:text-[11px]"
           >
             {item.briefDescription}
           </p>
         )}
 
         <span
-          className="mt-1 flex min-w-0 items-center gap-1 text-[10px] font-medium text-stone-500 tabular-nums sm:text-[11px]"
+          className="mt-1 flex min-w-0 items-center gap-1 text-[10px] font-medium text-stone-500 dark:text-stone-400 tabular-nums sm:text-[11px]"
           aria-label={
             item.reviews.count > 0
               ? t("ratingLabel", {

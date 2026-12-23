@@ -149,7 +149,7 @@ export default function Collections({
     <PageWrapper variant="hero" position="fixed">
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
         <SectionEyebrow>{t("browseEyebrow")}</SectionEyebrow>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-3xl md:text-4xl">
           {t("ourCollection")}
         </h1>
 
@@ -161,7 +161,7 @@ export default function Collections({
           </div>
         ) : error ? (
           <div className="pb-16">
-            <div className="rounded-2xl border border-rose-200 bg-rose-50/70 px-5 py-6 text-sm text-rose-700">
+            <div className="rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/70 dark:bg-rose-500/10 px-5 py-6 text-sm text-rose-700 dark:text-rose-300">
               {error}
             </div>
           </div>
@@ -173,10 +173,10 @@ export default function Collections({
                 <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
                   <div className="min-w-0">
                     <SectionEyebrow>{t("featuredEyebrow")}</SectionEyebrow>
-                    <h2 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">
+                    <h2 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-3xl">
                       {t("featuredTitle")}
                     </h2>
-                    <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-stone-600">
+                    <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-stone-600 dark:text-stone-300">
                       {t("featuredBody")}
                     </p>
                   </div>
@@ -187,7 +187,7 @@ export default function Collections({
                         type="button"
                         onClick={() => scrollFeatured(-1)}
                         aria-label={t("previousFeatured")}
-                        className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-rose-200/70 bg-white text-stone-600 transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
+                        className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
                       >
                         <ChevronLeft className="h-4 w-4" />
                       </button>
@@ -195,7 +195,7 @@ export default function Collections({
                         type="button"
                         onClick={() => scrollFeatured(1)}
                         aria-label={t("nextFeatured")}
-                        className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-rose-200/70 bg-white text-stone-600 transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
+                        className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
                       >
                         <ChevronRight className="h-4 w-4" />
                       </button>
@@ -235,10 +235,10 @@ export default function Collections({
                 <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
                   <div className="min-w-0">
                     <SectionEyebrow>{t("categoriesEyebrow")}</SectionEyebrow>
-                    <h2 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">
+                    <h2 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-3xl">
                       {t("categoriesTitle")}
                     </h2>
-                    <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-stone-600">
+                    <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-stone-600 dark:text-stone-300">
                       {t("categoriesBody")}
                     </p>
                   </div>
@@ -249,7 +249,7 @@ export default function Collections({
                         type="button"
                         onClick={() => catApi?.scrollPrev()}
                         aria-label={t("previousCategories")}
-                        className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-rose-200/70 bg-white text-stone-600 transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
+                        className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
                       >
                         <ChevronLeft className="h-4 w-4" />
                       </button>
@@ -257,7 +257,7 @@ export default function Collections({
                         type="button"
                         onClick={() => catApi?.scrollNext()}
                         aria-label={t("nextCategories")}
-                        className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-rose-200/70 bg-white text-stone-600 transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
+                        className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
                       >
                         <ChevronRight className="h-4 w-4" />
                       </button>
@@ -287,25 +287,25 @@ export default function Collections({
                     >
                       <Link
                         href="/categories"
-                        className="group flex h-full flex-col rounded-(--card-radius) border border-dashed border-rose-200/80 bg-rose-50/40 transition-colors [--card-radius:1rem] hover:border-rose-300 hover:bg-rose-50"
+                        className="group flex h-full flex-col rounded-(--card-radius) border border-dashed border-rose-200/80 dark:border-rose-500/30 bg-rose-50/40 dark:bg-rose-500/10 transition-colors [--card-radius:1rem] hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10"
                       >
                         <div className="flex aspect-square flex-col items-center justify-center gap-2 rounded-t-(--card-radius) px-3 text-center">
-                          <span className="flex h-10 w-10 items-center justify-center rounded-full border border-rose-200 bg-white text-rose-500 transition-transform group-hover:scale-105">
+                          <span className="flex h-10 w-10 items-center justify-center rounded-full border border-rose-200 dark:border-rose-500/30 bg-white dark:bg-stone-900 text-rose-500 dark:text-rose-400 transition-transform group-hover:scale-105">
                             <LayoutGrid className="h-4 w-4" />
                           </span>
-                          <span className="text-xs font-semibold text-stone-800 group-hover:text-rose-600">
+                          <span className="text-xs font-semibold text-stone-800 dark:text-stone-100 group-hover:text-rose-600 dark:group-hover:text-rose-400">
                             {t("allCategories")}
                           </span>
-                          <span className="text-[10px] leading-relaxed text-stone-500">
+                          <span className="text-[10px] leading-relaxed text-stone-500 dark:text-stone-400">
                             {t("allCategoriesBody")}
                           </span>
                         </div>
                         <div className="p-2.5">
                           <div className="flex items-center justify-between gap-1.5">
-                            <span className="text-[10px] font-semibold tracking-wide text-rose-600 uppercase">
+                            <span className="text-[10px] font-semibold tracking-wide text-rose-600 dark:text-rose-400 uppercase">
                               {t("seeAll")}
                             </span>
-                            <ArrowRight className="h-3 w-3 shrink-0 text-rose-500 transition-transform group-hover:translate-x-0.5" />
+                            <ArrowRight className="h-3 w-3 shrink-0 text-rose-500 dark:text-rose-400 transition-transform group-hover:translate-x-0.5" />
                           </div>
                         </div>
                       </Link>
@@ -323,13 +323,13 @@ export default function Collections({
             <section className="relative" id="all-products">
               <div className="mb-4">
                 <SectionEyebrow>{t("allProductsEyebrow")}</SectionEyebrow>
-                <h2 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">
+                <h2 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-3xl">
                   {t("allProductsTitle")}
                 </h2>
               </div>
 
               <form onSubmit={submitSearch} className="relative w-full">
-                <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-stone-400" />
+                <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-stone-400 dark:text-stone-500" />
                 <input
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
@@ -349,14 +349,14 @@ export default function Collections({
               </form>
 
               {products.length === 0 ? (
-                <div className="mt-4 flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 bg-white/70 px-6 py-12 text-center backdrop-blur-sm">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-500">
+                <div className="mt-4 flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 dark:border-rose-500/30 bg-white/70 dark:bg-stone-900/70 px-6 py-12 text-center backdrop-blur-sm">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-full border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-500 dark:text-rose-400">
                     <Flower2 className="h-5 w-5" />
                   </div>
-                  <h3 className="mt-3 text-sm font-semibold text-stone-900">
+                  <h3 className="mt-3 text-sm font-semibold text-stone-900 dark:text-stone-100">
                     {t("noProductsYet")}
                   </h3>
-                  <p className="mt-1 max-w-sm text-xs text-stone-600">
+                  <p className="mt-1 max-w-sm text-xs text-stone-600 dark:text-stone-300">
                     {t("noProductsBody")}
                   </p>
                 </div>
@@ -376,7 +376,7 @@ export default function Collections({
                   {visibleCount < products.length && (
                     <div
                       ref={sentinelRef}
-                      className="flex items-center justify-center py-6 text-[11px] text-stone-400"
+                      className="flex items-center justify-center py-6 text-[11px] text-stone-400 dark:text-stone-500"
                     >
                       {t("loadingMore")}
                     </div>
@@ -388,14 +388,14 @@ export default function Collections({
         )}
 
         <div className="pt-10">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/60 bg-white/80 px-4 py-3 text-[11px] text-stone-500 backdrop-blur-sm sm:rounded-3xl">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/80 dark:bg-stone-900/80 px-4 py-3 text-[11px] text-stone-500 dark:text-stone-400 backdrop-blur-sm sm:rounded-3xl">
             <span className="flex items-center gap-1.5">
               <Sparkles className="h-3 w-3 text-rose-400" />
               {t("madeToOrder")}
             </span>
             <Link
               href="/"
-              className="font-semibold text-rose-600 transition-colors hover:text-rose-700"
+              className="font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:text-rose-700 dark:hover:text-rose-300"
             >
               {t("backToHome")}
             </Link>

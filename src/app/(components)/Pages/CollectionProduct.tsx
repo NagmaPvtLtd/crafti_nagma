@@ -62,7 +62,10 @@ import {
   addToWishlist,
   removeFromWishlist,
 } from "../../../utils/Wishlist/wishlistStore";
-import { PERSONALIZATION_TEXT_MAX } from "../../../utils/Order/personalization.util";
+import {
+  isPersonalizationComplete,
+  PERSONALIZATION_TEXT_MAX,
+} from "../../../utils/Order/personalization.util";
 import type {
   CollectionOption,
   CollectionPersonalization,
@@ -119,17 +122,17 @@ function ReviewStars({
             className={`h-3.5 w-3.5 ${
               count > 0 && step <= rounded
                 ? "fill-amber-400 text-amber-400"
-                : "text-stone-300"
+                : "text-stone-300 dark:text-stone-500"
             }`}
           />
         ))}
       </div>
       {count > 0 ? (
         <>
-          <span className="text-xs font-semibold text-stone-700">
+          <span className="text-xs font-semibold text-stone-700 dark:text-stone-200">
             {formatRating(average)}
           </span>
-          <span className="text-[11px] text-stone-500">
+          <span className="text-[11px] text-stone-500 dark:text-stone-400">
             {(count === 1 ? oneReview : manyReviews).replace(
               "#",
               String(count),
@@ -137,7 +140,7 @@ function ReviewStars({
           </span>
         </>
       ) : (
-        <span className="flex items-center self-center text-[11px] leading-none text-stone-500">
+        <span className="flex items-center self-center text-[11px] leading-none text-stone-500 dark:text-stone-400">
           {noReviewsYet}
         </span>
       )}
@@ -196,12 +199,12 @@ function WishlistHeart({
             : "h-8 w-8 shrink-0 rounded-full"
       } ${
         saved
-          ? "border-rose-200 bg-rose-50 text-rose-600"
-          : "border-stone-200 bg-white text-stone-500 hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-600"
+          ? "border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400"
+          : "border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-500 dark:text-stone-400 hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-rose-50/60 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
       }`}
     >
       <Heart
-        className={`h-4 w-4 ${saved ? "fill-rose-500 text-rose-500" : ""}`}
+        className={`h-4 w-4 ${saved ? "fill-rose-500 text-rose-500 dark:text-rose-400" : ""}`}
       />
     </button>
   );
@@ -213,9 +216,9 @@ function WishlistHeart({
 
 function SpecRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 border-b border-stone-100 py-1.5">
-      <dt className="text-stone-500">{label}</dt>
-      <dd className="text-right font-semibold text-stone-800">{value}</dd>
+    <div className="flex items-baseline justify-between gap-3 border-b border-stone-100 dark:border-stone-800 py-1.5">
+      <dt className="text-stone-500 dark:text-stone-400">{label}</dt>
+      <dd className="text-right font-semibold text-stone-800 dark:text-stone-100">{value}</dd>
     </div>
   );
 }
@@ -224,17 +227,17 @@ function DetailList({ title, items }: { title: string; items: string[] }) {
   if (items.length === 0) return null;
 
   return (
-    <div className="rounded-2xl border border-rose-100 bg-white/85 p-5 backdrop-blur-sm sm:rounded-3xl">
-      <h2 className="text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
+    <div className="rounded-2xl border border-rose-100 dark:border-rose-500/20 bg-white/85 dark:bg-stone-900/85 p-5 backdrop-blur-sm sm:rounded-3xl">
+      <h2 className="text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-2xl">
         {title}
       </h2>
       <ul className="mt-2.5 space-y-2">
         {items.map((item, index) => (
           <li
             key={`${title}-${index}`}
-            className="flex items-center gap-2 text-sm leading-snug text-stone-600"
+            className="flex items-center gap-2 text-sm leading-snug text-stone-600 dark:text-stone-300"
           >
-            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500 dark:text-emerald-400" />
             <span>{item}</span>
           </li>
         ))}
@@ -409,7 +412,7 @@ function GallerySquare({
   }, [emblaApi, index, maxBase, onSlide, slot]);
 
   return (
-    <div className="relative aspect-square w-full shrink-0 overflow-hidden rounded-2xl border border-rose-100 bg-linear-to-br from-rose-100 via-rose-50 to-amber-50 sm:rounded-3xl">
+    <div className="relative aspect-square w-full shrink-0 overflow-hidden rounded-2xl border border-rose-100 dark:border-rose-500/20 bg-linear-to-br from-rose-100 dark:from-rose-500/15 via-rose-50 dark:via-rose-500/10 to-amber-50 dark:to-amber-500/10 sm:rounded-3xl">
       <div className="h-full overflow-hidden" ref={viewportRef}>
         <div className="flex h-full touch-pan-y select-none will-change-transform">
           {photos.map((photo, position) => (
@@ -1155,12 +1158,23 @@ ${whatsappProductUrl}`;
       ? personalizationText.trim()
       : "";
     const rawDate = personalizationConfig.dateEnabled
-      ? personalizationDate
+      ? personalizationDate.trim()
       : "";
 
     if (text.length > PERSONALIZATION_TEXT_MAX) {
       setPersonalizationError(t("personalizeTextTooLong"));
       return;
+    }
+
+    if (personalizationConfig.required) {
+      if (personalizationConfig.textEnabled && !text) {
+        setPersonalizationError(t("personalizeTextRequiredError"));
+        return;
+      }
+      if (personalizationConfig.dateEnabled && !rawDate) {
+        setPersonalizationError(t("personalizeDateRequiredError"));
+        return;
+      }
     }
 
     let dateIso: string | null = null;
@@ -1204,7 +1218,11 @@ ${whatsappProductUrl}`;
     const config = currentVariant.personalization ?? NO_PERSONALIZATION;
     const draft = personalizationDrafts[currentVariant.id] ?? null;
 
-    if (config.enabled && config.required && !draft) {
+    if (
+      config.enabled &&
+      config.required &&
+      !isPersonalizationComplete(draft, config)
+    ) {
       openPersonalizationModal();
       return;
     }
@@ -1283,20 +1301,20 @@ ${whatsappProductUrl}`;
   return (
     <PageWrapper variant="hero" position="fixed">
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
-        <nav className="flex flex-wrap items-center gap-1 text-[11px] text-stone-500">
-          <Link href="/" className="hover:text-rose-600">
+        <nav className="flex flex-wrap items-center gap-1 text-[11px] text-stone-500 dark:text-stone-400">
+          <Link href="/" className="hover:text-rose-600 dark:hover:text-rose-400">
             {t("home")}
           </Link>
-          <ChevronRight className="h-3 w-3 text-stone-300" />
-          <Link href="/collections" className="hover:text-rose-600">
+          <ChevronRight className="h-3 w-3 text-stone-300 dark:text-stone-500" />
+          <Link href="/collections" className="hover:text-rose-600 dark:hover:text-rose-400">
             {t("collections")}
           </Link>
           {product?.category && (
             <>
-              <ChevronRight className="h-3 w-3 text-stone-300" />
+              <ChevronRight className="h-3 w-3 text-stone-300 dark:text-stone-500" />
               <Link
                 href={getCategoryPath(product.category.slug)}
-                className="hover:text-rose-600"
+                className="hover:text-rose-600 dark:hover:text-rose-400"
               >
                 {product.category.name}
               </Link>
@@ -1304,37 +1322,37 @@ ${whatsappProductUrl}`;
           )}
           {product?.subcategory && (
             <>
-              <ChevronRight className="h-3 w-3 text-stone-300" />
+              <ChevronRight className="h-3 w-3 text-stone-300 dark:text-stone-500" />
               <Link
                 href={getSubCategoryPath(
                   product.category?.slug ?? "all",
                   product.subcategory.slug,
                 )}
-                className="hover:text-rose-600"
+                className="hover:text-rose-600 dark:hover:text-rose-400"
               >
                 {product.subcategory.name}
               </Link>
             </>
           )}
-          <ChevronRight className="h-3 w-3 text-stone-300" />
-          <span className="font-semibold text-stone-700">{displayName}</span>
+          <ChevronRight className="h-3 w-3 text-stone-300 dark:text-stone-500" />
+          <span className="font-semibold text-stone-700 dark:text-stone-200">{displayName}</span>
         </nav>
         <SectionDivider className="my-6" size={11} />
 
         {loading ? (
           <CustomLoader fullScreen={false} label={t("loadingProduct")} />
         ) : error || !product ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 bg-white/70 px-6 py-14 text-center backdrop-blur-sm sm:rounded-3xl">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-500">
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 dark:border-rose-500/30 bg-white/70 dark:bg-stone-900/70 px-6 py-14 text-center backdrop-blur-sm sm:rounded-3xl">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-500 dark:text-rose-400">
               <AlertCircle className="h-5 w-5" />
             </div>
-            <h1 className="mt-3 text-base font-semibold text-stone-900">
+            <h1 className="mt-3 text-base font-semibold text-stone-900 dark:text-stone-100">
               {t("unavailableHeading")}
             </h1>
-            <p className="mt-1 max-w-sm text-sm text-stone-600">{error}</p>
+            <p className="mt-1 max-w-sm text-sm text-stone-600 dark:text-stone-300">{error}</p>
             <Link
               href="/collections"
-              className="mt-4 inline-flex items-center gap-1 rounded-full bg-stone-900 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-stone-800"
+              className="mt-4 inline-flex items-center gap-1 rounded-full bg-stone-900 dark:bg-stone-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-stone-800 dark:hover:bg-stone-600"
             >
               <ArrowLeft className="h-3 w-3" />
               {t("backToCollections")}
@@ -1357,7 +1375,7 @@ ${whatsappProductUrl}`;
                 ref={galleryColumnRef}
                 className="mx-auto flex w-full min-w-0 max-w-[85%] flex-col min-[360px]:max-w-none"
               >
-                <div className="relative shrink-0 overflow-hidden rounded-2xl border border-rose-100 bg-linear-to-br from-rose-100 via-rose-50 to-amber-50 sm:rounded-3xl">
+                <div className="relative shrink-0 overflow-hidden rounded-2xl border border-rose-100 dark:border-rose-500/20 bg-linear-to-br from-rose-100 dark:from-rose-500/15 via-rose-50 dark:via-rose-500/10 to-amber-50 dark:to-amber-500/10 sm:rounded-3xl">
                   {gallery.length === 0 ? (
                     <div className="flex aspect-square items-center justify-center">
                       <Flower2 className="h-14 w-14 text-rose-300" />
@@ -1400,7 +1418,7 @@ ${whatsappProductUrl}`;
                       type="button"
                       onClick={() => openViewer(imageIndex)}
                       aria-label={t("viewPhotoFullSingle")}
-                      className="absolute top-3 right-3 z-10 cursor-pointer rounded-full bg-white/90 p-1.5 text-stone-700 shadow-md ring-1 ring-stone-200/60 transition-colors hover:bg-white"
+                      className="absolute top-3 right-3 z-10 cursor-pointer rounded-full bg-white/90 dark:bg-stone-900/90 p-1.5 text-stone-700 dark:text-stone-200 shadow-md ring-1 ring-stone-200/60 dark:ring-stone-700/60 transition-colors hover:bg-white dark:hover:bg-stone-800"
                     >
                       <Maximize2 className="h-3.5 w-3.5" />
                     </button>
@@ -1412,7 +1430,7 @@ ${whatsappProductUrl}`;
                         type="button"
                         aria-label={t("previousImage")}
                         onClick={() => emblaApi?.scrollPrev()}
-                        className="absolute top-1/2 left-2 z-10 -translate-y-1/2 cursor-pointer rounded-full bg-white/90 p-1.5 text-stone-700 shadow-md transition-colors hover:bg-white"
+                        className="absolute top-1/2 left-2 z-10 -translate-y-1/2 cursor-pointer rounded-full bg-white/90 dark:bg-stone-900/90 p-1.5 text-stone-700 dark:text-stone-200 shadow-md transition-colors hover:bg-white dark:hover:bg-stone-800"
                       >
                         <ChevronLeft className="h-4 w-4" />
                       </button>
@@ -1420,7 +1438,7 @@ ${whatsappProductUrl}`;
                         type="button"
                         aria-label={t("nextImage")}
                         onClick={() => emblaApi?.scrollNext()}
-                        className="absolute top-1/2 right-2 z-10 -translate-y-1/2 cursor-pointer rounded-full bg-white/90 p-1.5 text-stone-700 shadow-md transition-colors hover:bg-white"
+                        className="absolute top-1/2 right-2 z-10 -translate-y-1/2 cursor-pointer rounded-full bg-white/90 dark:bg-stone-900/90 p-1.5 text-stone-700 dark:text-stone-200 shadow-md transition-colors hover:bg-white dark:hover:bg-stone-800"
                       >
                         <ChevronRight className="h-4 w-4" />
                       </button>
@@ -1487,8 +1505,8 @@ ${whatsappProductUrl}`;
                           aria-pressed={index === imageIndex}
                           className={`relative h-11 w-11 shrink-0 cursor-pointer overflow-hidden rounded-lg border-2 transition-colors sm:h-16 sm:w-16 sm:rounded-xl ${
                             index === imageIndex
-                              ? "border-rose-400"
-                              : "border-transparent hover:border-rose-200"
+                              ? "border-rose-400 dark:border-rose-500/50"
+                              : "border-transparent hover:border-rose-200 dark:hover:border-rose-500/30"
                           }`}
                         >
                           <Image
@@ -1510,12 +1528,12 @@ ${whatsappProductUrl}`;
               <div
                 ref={detailsCardRef}
                 aria-busy={switching}
-                className={`flex flex-col rounded-2xl border border-rose-100 bg-white/85 p-3 backdrop-blur-sm transition-opacity sm:rounded-3xl sm:p-5 ${
+                className={`flex flex-col rounded-2xl border border-rose-100 dark:border-rose-500/20 bg-white/85 dark:bg-stone-900/85 p-3 backdrop-blur-sm transition-opacity sm:rounded-3xl sm:p-5 ${
                   switching ? "opacity-70" : ""
                 }`}
               >
                 <div className="mt-2 flex items-start justify-between gap-3">
-                  <h1 className="min-w-0 text-base font-semibold leading-snug tracking-tight text-stone-900 sm:text-2xl sm:leading-tight lg:text-3xl">
+                  <h1 className="min-w-0 text-base font-semibold leading-snug tracking-tight text-stone-900 dark:text-stone-100 sm:text-2xl sm:leading-tight lg:text-3xl">
                     {displayName}
                   </h1>
 
@@ -1528,7 +1546,7 @@ ${whatsappProductUrl}`;
                       onClick={() => void shareProduct()}
                       aria-label={t("shareProduct")}
                       title={t("shareProduct")}
-                      className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-stone-200 bg-white text-stone-500 transition-colors hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-600"
+                      className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-500 dark:text-stone-400 transition-colors hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-rose-50/60 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
                     >
                       <Share2 className="h-4 w-4" />
                     </button>
@@ -1557,7 +1575,7 @@ ${whatsappProductUrl}`;
                 {/* Public social proof: compact on screen, exact on the tooltip. */}
                 {product.wishlistCount > 0 && (
                   <p
-                    className="mt-1.5 flex items-center gap-1.5 text-[11px] font-medium text-stone-500"
+                    className="mt-1.5 flex items-center gap-1.5 text-[11px] font-medium text-stone-500 dark:text-stone-400"
                     title={t("wishlistCountTitle", {
                       count: product.wishlistCount,
                     })}
@@ -1576,20 +1594,20 @@ ${whatsappProductUrl}`;
                 )}
 
                 {product.isFeatured && (
-                  <span className="mt-2 inline-block self-start rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-600">
+                  <span className="mt-2 inline-block self-start rounded-full border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-2 py-0.5 text-[10px] font-semibold text-rose-600 dark:text-rose-400">
                     {t("featured")}
                   </span>
                 )}
 
                 {brief && (
-                  <p className="mt-3 line-clamp-3 text-[13px] leading-relaxed text-stone-600 sm:line-clamp-none sm:text-sm">
+                  <p className="mt-3 line-clamp-3 text-[13px] leading-relaxed text-stone-600 dark:text-stone-300 sm:line-clamp-none sm:text-sm">
                     {brief}
                   </p>
                 )}
 
                 {/* Price */}
                 <div className="mt-4 flex flex-wrap items-end gap-2">
-                  <p className="text-2xl font-semibold tabular-nums text-emerald-700 sm:text-3xl">
+                  <p className="text-2xl font-semibold tabular-nums text-emerald-700 dark:text-emerald-300 sm:text-3xl">
                     {price === null ? (
                       t("priceOnRequest")
                     ) : (
@@ -1597,12 +1615,12 @@ ${whatsappProductUrl}`;
                     )}
                   </p>
                   {compareAt !== null && compareAt > (price ?? 0) && (
-                    <p className="text-sm text-stone-400 line-through tabular-nums">
+                    <p className="text-sm text-stone-400 dark:text-stone-500 line-through tabular-nums">
                       {formatCurrency(compareAt)}
                     </p>
                   )}
                   {discount !== null && (
-                    <span className="text-[11px] font-semibold text-emerald-600">
+                    <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
                       {t("savePercent", { percent: discount })}
                     </span>
                   )}
@@ -1615,15 +1633,15 @@ ${whatsappProductUrl}`;
                       <span
                         className={`rounded-full px-2 py-0.5 font-semibold ${
                           variant && !soldOut && variant.status === "active"
-                            ? "border border-emerald-200 bg-emerald-50 text-emerald-700"
-                            : "border border-stone-200 bg-stone-100 text-stone-500"
+                            ? "border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                            : "border border-stone-200 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400"
                         }`}
                       >
                         {availability}
                       </span>
                     )}
                     {variant?.isFeatured && (
-                      <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 font-semibold text-rose-600">
+                      <span className="rounded-full border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-2 py-0.5 font-semibold text-rose-600 dark:text-rose-400">
                         {t("bestseller")}
                       </span>
                     )}
@@ -1632,14 +1650,14 @@ ${whatsappProductUrl}`;
 
                 {/* Options — pick values, the chosen variant is fetched by SKU */}
                 {options.length > 0 && (
-                  <div className="mt-4 space-y-3 border-t border-stone-100 pt-4">
+                  <div className="mt-4 space-y-3 border-t border-stone-100 dark:border-stone-800 pt-4">
                     {options.map((option) => {
                       const selectedValueId = selection[option.id];
 
                       return (
                         <div key={option.id}>
-                          <p className="text-[11px] text-stone-500">
-                            <span className="font-semibold tracking-wide text-stone-700 capitalize">
+                          <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                            <span className="font-semibold tracking-wide text-stone-700 dark:text-stone-200 capitalize">
                               Choose {option.name}:
                             </span>
                           </p>
@@ -1667,15 +1685,15 @@ ${whatsappProductUrl}`;
                                   aria-pressed={active}
                                   className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
                                     active
-                                      ? "border-rose-200 bg-rose-50 text-rose-600 "
+                                      ? "border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 "
                                       : available
-                                        ? "cursor-pointer border-stone-200 bg-white text-stone-600 hover:border-rose-100 hover:text-stone-900"
-                                        : "cursor-not-allowed border-stone-100 bg-stone-50 text-stone-300 line-through"
+                                        ? "cursor-pointer border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 hover:border-rose-100 dark:hover:border-rose-500/20 hover:text-stone-900 dark:hover:text-stone-100"
+                                        : "cursor-not-allowed border-stone-100 dark:border-stone-800 bg-stone-50 dark:bg-stone-800/60 text-stone-300 dark:text-stone-500 line-through"
                                   }`}
                                 >
                                   {value.value}
                                   {soldOutChoice && (
-                                    <span className="ml-1 text-[9px] font-normal text-stone-400">
+                                    <span className="ml-1 text-[9px] font-normal text-stone-400 dark:text-stone-500">
                                       · {t("soldOutChip")}
                                     </span>
                                   )}
@@ -1693,30 +1711,30 @@ ${whatsappProductUrl}`;
                     end of the div — its buttons line up with the 1:1 photo. */}
                 <div ref={detailsFillerRef} className="mt-4 flex-1" />
 
-                <div ref={buyRowRef} className="border-t border-stone-100 pt-4">
+                <div ref={buyRowRef} className="border-t border-stone-100 dark:border-stone-800 pt-4">
                   {personalizationAvailable && variant && (
                     <button
                       type="button"
                       onClick={openPersonalizationModal}
-                      className="mb-3 flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50/60 px-3 py-2.5 text-left transition-colors hover:border-rose-300 hover:bg-rose-50"
+                      className="mb-3 flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/60 dark:bg-rose-500/10 px-3 py-2.5 text-left transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10"
                     >
-                      <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-stone-800">
+                      <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-stone-800 dark:text-stone-100">
                         <Palette
-                          className="h-4 w-4 shrink-0 text-rose-500"
+                          className="h-4 w-4 shrink-0 text-rose-500 dark:text-rose-400"
                           aria-hidden
                         />
                         <span className="truncate">
                           {t("personalizeTitle")}
                         </span>
                         {personalizationConfig.required && (
-                          <span className="shrink-0 rounded-full border border-rose-200 bg-white px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-rose-600 uppercase">
+                          <span className="shrink-0 rounded-full border border-rose-200 dark:border-rose-500/30 bg-white dark:bg-stone-900 px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-rose-600 dark:text-rose-400 uppercase">
                             {t("personalizeRequired")}
                           </span>
                         )}
                       </span>
                       {hasPersonalizationDraft && (
                         <Check
-                          className="h-4 w-4 shrink-0 text-emerald-600"
+                          className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
                           aria-label={t("personalizeDone")}
                         />
                       )}
@@ -1741,17 +1759,17 @@ ${whatsappProductUrl}`;
                           removeLabel={t("removeFromWishlist")}
                         />
                       ) : (
-                        <div className="flex min-w-0 flex-1 items-center justify-between rounded-xl border border-stone-200 bg-white md:w-auto md:flex-none">
+                        <div className="flex min-w-0 flex-1 items-center justify-between rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 md:w-auto md:flex-none">
                           <button
                             type="button"
                             onClick={() => changeQuantity(-1)}
                             disabled={effectiveQuantity <= minOrder}
                             aria-label={t("decreaseQuantity")}
-                            className="inline-flex h-11 w-12 cursor-pointer items-center justify-center rounded-l-xl text-stone-600 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40 md:h-10 md:w-9"
+                            className="inline-flex h-11 w-12 cursor-pointer items-center justify-center rounded-l-xl text-stone-600 dark:text-stone-300 transition-colors hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 disabled:cursor-not-allowed disabled:opacity-40 md:h-10 md:w-9"
                           >
                             <Minus className="h-3.5 w-3.5" />
                           </button>
-                          <span className="inline-flex h-11 flex-1 items-center justify-center border-x border-stone-100 text-sm font-semibold tabular-nums text-stone-900 md:h-10 md:w-9 md:flex-none">
+                          <span className="inline-flex h-11 flex-1 items-center justify-center border-x border-stone-100 dark:border-stone-800 text-sm font-semibold tabular-nums text-stone-900 dark:text-stone-100 md:h-10 md:w-9 md:flex-none">
                             {effectiveQuantity}
                           </span>
                           <button
@@ -1759,7 +1777,7 @@ ${whatsappProductUrl}`;
                             onClick={() => changeQuantity(1)}
                             disabled={effectiveQuantity >= quantityCeiling}
                             aria-label={t("increaseQuantity")}
-                            className="inline-flex h-11 w-12 cursor-pointer items-center justify-center rounded-r-xl text-stone-600 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40 md:h-10 md:w-9"
+                            className="inline-flex h-11 w-12 cursor-pointer items-center justify-center rounded-r-xl text-stone-600 dark:text-stone-300 transition-colors hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 disabled:cursor-not-allowed disabled:opacity-40 md:h-10 md:w-9"
                           >
                             <Plus className="h-3.5 w-3.5" />
                           </button>
@@ -1772,7 +1790,7 @@ ${whatsappProductUrl}`;
                         rel="noopener noreferrer"
                         aria-label={t("askOnWhatsApp")}
                         title={t("askOnWhatsApp")}
-                        className={`inline-flex h-11 cursor-pointer items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-600 transition-colors hover:border-emerald-300 hover:bg-emerald-100 md:order-3 md:h-10 md:w-10 ${
+                        className={`inline-flex h-11 cursor-pointer items-center justify-center rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 transition-colors hover:border-emerald-300 dark:hover:border-emerald-500/40 hover:bg-emerald-100 dark:hover:bg-emerald-500/15 md:order-3 md:h-10 md:w-10 ${
                           soldOut ? "flex-1 md:flex-none" : "w-11 shrink-0"
                         }`}
                       >
@@ -1807,7 +1825,7 @@ ${whatsappProductUrl}`;
                   </div>
 
                   {!soldOut && (minOrder > 1 || maxOrder !== null) && (
-                    <p className="mt-2 text-[11px] leading-relaxed text-stone-500">
+                    <p className="mt-2 text-[11px] leading-relaxed text-stone-500 dark:text-stone-400">
                       {maxOrder === null
                         ? t("minOrderNote", { min: minOrder })
                         : minOrder > 1
@@ -1820,7 +1838,7 @@ ${whatsappProductUrl}`;
                   )}
 
                   {bulkNotice && (
-                    <p className="mt-2 flex items-start gap-1.5 rounded-xl border border-amber-200/70 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800">
+                    <p className="mt-2 flex items-start gap-1.5 rounded-xl border border-amber-200/70 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3 py-2 text-[11px] leading-relaxed text-amber-800 dark:text-amber-300">
                       <AlertCircle className="mt-0.5 h-3 w-3 shrink-0" />
                       {t("bulkNote")}
                     </p>
@@ -1832,29 +1850,29 @@ ${whatsappProductUrl}`;
             {(description || variant) && (
               <>
                 <SectionDivider className="mx-auto max-w-7xl py-8" />
-                <div className="rounded-2xl border border-rose-100 bg-white/85 p-5 backdrop-blur-sm sm:rounded-3xl">
+                <div className="rounded-2xl border border-rose-100 dark:border-rose-500/20 bg-white/85 dark:bg-stone-900/85 p-5 backdrop-blur-sm sm:rounded-3xl">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h2 className="text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
+                    <h2 className="text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-2xl">
                       {t("aboutItem")}
                     </h2>
                     {variant?.description?.trim() &&
                       selectedValueLabels.length > 0 && (
-                        <span className="text-[11px] font-medium text-stone-500">
+                        <span className="text-[11px] font-medium text-stone-500 dark:text-stone-400">
                           {selectedValueLabels.join(" / ")}
                         </span>
                       )}
                   </div>
                   {description && (
-                    <p className="mt-2 whitespace-pre-line text-[15px] leading-relaxed text-stone-600">
+                    <p className="mt-2 whitespace-pre-line text-[15px] leading-relaxed text-stone-600 dark:text-stone-300">
                       {description}
                     </p>
                   )}
 
                   {/* Quiet identifier for people who come looking for it. */}
                   {variant && (
-                    <p className="mt-4 border-t border-stone-100 pt-3 text-[10px] text-stone-400">
+                    <p className="mt-4 border-t border-stone-100 dark:border-stone-800 pt-3 text-[10px] text-stone-400 dark:text-stone-500">
                       {t("productId")}:{" "}
-                      <span className="font-medium text-stone-500">
+                      <span className="font-medium text-stone-500 dark:text-stone-400">
                         {variant.sku}
                       </span>
                     </p>
@@ -1895,8 +1913,8 @@ ${whatsappProductUrl}`;
             )}
 
             {/* ---------------- Specifications ---------------- */}
-            <div className="mt-3 rounded-2xl border border-rose-100 bg-white/85 p-5 backdrop-blur-sm sm:rounded-3xl">
-              <h2 className="text-lg font-semibold tracking-tight text-stone-900 sm:text-xl">
+            <div className="mt-3 rounded-2xl border border-rose-100 dark:border-rose-500/20 bg-white/85 dark:bg-stone-900/85 p-5 backdrop-blur-sm sm:rounded-3xl">
+              <h2 className="text-lg font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-xl">
                 Specifications
               </h2>
 
@@ -1958,14 +1976,14 @@ composer, all swapped together when the shopper picks another piece. */}
               loginCallbackUrl={reviewLoginCallbackUrl}
             />
 
-            <div className="mt-8 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-100 bg-white/80 px-4 py-3 text-[11px] text-stone-500 backdrop-blur-sm">
+            <div className="mt-8 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-100 dark:border-rose-500/20 bg-white/80 dark:bg-stone-900/80 px-4 py-3 text-[11px] text-stone-500 dark:text-stone-400 backdrop-blur-sm">
               <Link
                 href={
                   product.category
                     ? getCategoryPath(product.category.slug)
                     : "/collections"
                 }
-                className="inline-flex items-center gap-1 font-semibold text-rose-600 hover:text-rose-700"
+                className="inline-flex items-center gap-1 font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300"
               >
                 <ArrowLeft className="h-3 w-3" />
                 {product.category?.name
@@ -1974,7 +1992,7 @@ composer, all swapped together when the shopper picks another piece. */}
               </Link>
               <Link
                 href="/collections"
-                className="font-semibold text-stone-600 hover:text-stone-900"
+                className="font-semibold text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100"
               >
                 {t("allCollections")}
               </Link>
@@ -2003,28 +2021,28 @@ composer, all swapped together when the shopper picks another piece. */}
               role="dialog"
               aria-modal="true"
               aria-labelledby="personalization-modal-title"
-              className="fixed inset-0 z-80 flex items-center justify-center bg-white/80 p-4"
+              className="fixed inset-0 z-80 flex items-center justify-center bg-white/80 dark:bg-stone-900/80 p-4"
               onMouseDown={(event) => {
                 if (event.target === event.currentTarget) {
                   closePersonalizationModal();
                 }
               }}
             >
-              <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl shadow-stone-900/20 ring-1 ring-stone-200 sm:p-6">
+              <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white dark:bg-stone-900 p-5 shadow-2xl shadow-stone-900/20 ring-1 ring-stone-200 dark:ring-stone-700 sm:p-6">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h2
                       id="personalization-modal-title"
-                      className="flex flex-wrap items-center gap-2 text-base font-semibold text-stone-900"
+                      className="flex flex-wrap items-center gap-2 text-base font-semibold text-stone-900 dark:text-stone-100"
                     >
                       {t("personalizeTitle")}
                       {personalizationConfig.required && (
-                        <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-rose-600 uppercase">
+                        <span className="rounded-full border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-rose-600 dark:text-rose-400 uppercase">
                           {t("personalizeRequired")}
                         </span>
                       )}
                     </h2>
-                    <p className="mt-1 text-xs leading-relaxed text-stone-500">
+                    <p className="mt-1 text-xs leading-relaxed text-stone-500 dark:text-stone-400">
                       {personalizationConfig.required
                         ? t("personalizeRequiredIntro")
                         : t("personalizeIntro")}
@@ -2034,7 +2052,7 @@ composer, all swapped together when the shopper picks another piece. */}
                     type="button"
                     onClick={closePersonalizationModal}
                     aria-label={t("personalizeCancel")}
-                    className="shrink-0 cursor-pointer rounded-full p-1.5 text-stone-400 transition-colors hover:bg-stone-100 hover:text-stone-700"
+                    className="shrink-0 cursor-pointer rounded-full p-1.5 text-stone-400 dark:text-stone-500 transition-colors hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-700 dark:hover:text-stone-200"
                   >
                     <X className="h-4 w-4" aria-hidden />
                   </button>
@@ -2046,11 +2064,11 @@ composer, all swapped together when the shopper picks another piece. */}
                       <div className="flex items-center justify-between gap-2">
                         <label
                           htmlFor="personalization-text"
-                          className="text-xs font-semibold text-stone-700"
+                          className="text-xs font-semibold text-stone-700 dark:text-stone-200"
                         >
                           {t("personalizeTextLabel")}
                         </label>
-                        <span className="text-[10px] tabular-nums text-stone-400">
+                        <span className="text-[10px] tabular-nums text-stone-400 dark:text-stone-500">
                           {personalizationText.length}/
                           {PERSONALIZATION_TEXT_MAX}
                         </span>
@@ -2067,7 +2085,7 @@ composer, all swapped together when the shopper picks another piece. */}
                           }
                         }}
                         placeholder={t("personalizeTextPlaceholder")}
-                        className="mt-1.5 w-full resize-y rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm text-stone-900 transition-colors placeholder:text-stone-400 focus:border-rose-300 focus:ring-2 focus:ring-rose-100 focus:outline-none"
+                        className="mt-1.5 w-full resize-y rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-2 text-sm text-stone-900 dark:text-stone-100 transition-colors placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-rose-300 dark:focus:border-rose-500/40 focus:ring-2 focus:ring-rose-100 dark:focus:ring-rose-500/20 focus:outline-none"
                       />
                     </div>
                   )}
@@ -2076,7 +2094,7 @@ composer, all swapped together when the shopper picks another piece. */}
                     <div>
                       <label
                         htmlFor="personalization-date"
-                        className="text-xs font-semibold text-stone-700"
+                        className="text-xs font-semibold text-stone-700 dark:text-stone-200"
                       >
                         {t("personalizeDateLabel")}
                       </label>
@@ -2090,17 +2108,17 @@ composer, all swapped together when the shopper picks another piece. */}
                             setPersonalizationError(null);
                           }
                         }}
-                        className="mt-1.5 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm text-stone-900 transition-colors focus:border-rose-300 focus:ring-2 focus:ring-rose-100 focus:outline-none"
+                        className="mt-1.5 w-full rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-2 text-sm text-stone-900 dark:text-stone-100 transition-colors focus:border-rose-300 dark:focus:border-rose-500/40 focus:ring-2 focus:ring-rose-100 dark:focus:ring-rose-500/20 focus:outline-none"
                       />
                     </div>
                   )}
 
-                  <p className="rounded-xl border border-dashed border-stone-200 bg-stone-50/70 px-3 py-2 text-[11px] leading-relaxed text-stone-500">
+                  <p className="rounded-xl border border-dashed border-stone-200 dark:border-stone-700 bg-stone-50/70 dark:bg-stone-800/70 px-3 py-2 text-[11px] leading-relaxed text-stone-500 dark:text-stone-400">
                     {t("personalizeNote")}
                   </p>
 
                   {personalizationError && (
-                    <p className="flex items-start gap-1.5 text-xs text-rose-600">
+                    <p className="flex items-start gap-1.5 text-xs text-rose-600 dark:text-rose-400">
                       <AlertCircle
                         className="mt-0.5 h-3.5 w-3.5 shrink-0"
                         aria-hidden
@@ -2114,7 +2132,7 @@ composer, all swapped together when the shopper picks another piece. */}
                   <button
                     type="button"
                     onClick={closePersonalizationModal}
-                    className="cursor-pointer rounded-full border border-stone-200 bg-white px-4 py-2 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50"
+                    className="cursor-pointer rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-4 py-2 text-xs font-semibold text-stone-600 dark:text-stone-300 transition-colors hover:bg-stone-50 dark:hover:bg-stone-800/60"
                   >
                     {t("personalizeCancel")}
                   </button>

@@ -28,6 +28,7 @@ import CountBadge from "./CountBadge";
 import { useNavCounts } from "./useNavCounts";
 import NotificationBell from "./NotificationBell";
 import NavSettingsSearch from "./NavSettingsSearch";
+import ThemeSwitcher from "./ThemeSwitcher";
 import {
   getSectionsForRole,
   GUEST_LINKS,
@@ -194,7 +195,7 @@ export default function NavbarClient({ user }: Props) {
   return (
     <>
       {/* Sits below the promo strip when one is on screen; `0px` otherwise. */}
-      <header className="sticky top-(--promo-bar-height,0px) z-40 border-b border-white/60 bg-white backdrop-blur-md">
+      <header className="sticky top-(--promo-bar-height,0px) z-40 border-b border-white/60 dark:border-stone-700/60 bg-white dark:bg-stone-900 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4">
           <Link href="/" aria-label="Home" className="shrink-0">
             <Image
@@ -204,7 +205,7 @@ export default function NavbarClient({ user }: Props) {
               height={36}
               priority
               loading={"eager"}
-              className="h-8 w-auto object-contain"
+              className="h-8 w-auto object-contain dark:brightness-0 dark:invert"
             />
           </Link>
 
@@ -216,14 +217,14 @@ export default function NavbarClient({ user }: Props) {
               <div className="relative w-full max-w-xl">
                 <Search
                   size={15}
-                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-stone-400"
+                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-stone-400 dark:text-stone-500"
                 />
                 <input
                   type="search"
                   value={searchValue}
                   onChange={(e) => setSearchValue(e.target.value)}
                   placeholder={menu("searchPlaceholder")}
-                  className="w-full rounded-full border border-stone-200 bg-stone-50 py-2 pr-11 pl-10 text-sm text-stone-900 transition outline-none placeholder:text-stone-400 focus:border-rose-300 focus:bg-white focus:ring-2 focus:ring-rose-100"
+                  className="w-full rounded-full border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 py-2 pr-11 pl-10 text-sm text-stone-900 dark:text-stone-100 transition outline-none placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-rose-300 dark:focus:border-rose-500/40 focus:bg-white dark:focus:bg-stone-800 focus:ring-2 focus:ring-rose-100 dark:focus:ring-rose-500/20"
                 />
                 <SearchCountdownButton
                   value={searchValue}
@@ -283,12 +284,12 @@ export default function NavbarClient({ user }: Props) {
                   onClick={handleProfileClick}
                   aria-haspopup={isMobile ? "dialog" : "menu"}
                   aria-expanded={isMobile ? mobileOpen : userMenuOpen}
-                  className="flex cursor-pointer items-center gap-1.5 rounded-full p-0.5 pr-2 transition hover:bg-rose-50/60"
+                  className="flex cursor-pointer items-center gap-1.5 rounded-full p-0.5 pr-2 transition hover:bg-rose-50/60 dark:hover:bg-rose-500/10"
                 >
                   <UserAvatar name={user.name} image={user.image} size={30} />
                   <ChevronDown
                     size={13}
-                    className={`hidden text-stone-400 transition-transform sm:block ${
+                    className={`hidden text-stone-400 dark:text-stone-500 transition-transform sm:block ${
                       !isMobile && userMenuOpen ? "rotate-180" : ""
                     }`}
                   />
@@ -297,13 +298,13 @@ export default function NavbarClient({ user }: Props) {
                 {!isMobile && userMenuOpen && (
                   <div
                     role="menu"
-                    className="absolute top-full right-0 mt-2 max-h-[70vh] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border border-white/60 bg-white/95 shadow-xl shadow-rose-100/40 backdrop-blur-md"
+                    className="absolute top-full right-0 mt-2 max-h-[70vh] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/95 dark:bg-stone-900/95 shadow-xl shadow-rose-100/40 dark:shadow-black/40 backdrop-blur-md"
                   >
-                    <div className="border-b border-stone-100 px-4 py-3">
-                      <p className="truncate text-sm font-medium text-stone-900">
+                    <div className="border-b border-stone-100 dark:border-stone-800 px-4 py-3">
+                      <p className="truncate text-sm font-medium text-stone-900 dark:text-stone-100">
                         {user.name}
                       </p>
-                      <p className="mt-0.5 truncate text-xs text-stone-500">
+                      <p className="mt-0.5 truncate text-xs text-stone-500 dark:text-stone-400">
                         {user.email}
                       </p>
                     </div>
@@ -321,7 +322,7 @@ export default function NavbarClient({ user }: Props) {
                     )}
 
                     {(!canSearchSettings || navQuery.trim().length === 0) && (
-                      <div className="pb-1.5 bg-white/60">
+                      <div className="pb-1.5 bg-white/60 dark:bg-stone-900/60">
                         {sections.map((section, idx) => (
                           <div key={idx}>
                             {section.label && (
@@ -353,17 +354,20 @@ export default function NavbarClient({ user }: Props) {
                       </div>
                     )}
 
+                    {/* Theme switch sits above the language switch on desktop. */}
+                    <ThemeSwitcher variant="dropdown" />
+
                     {/* Language switch lives here on desktop — inside the
                         profile dropdown, never as a navbar button. */}
                     {isLocaleScopedPath(pathname) && (
                       <button
                         type="button"
                         onClick={switchLocale}
-                        className="flex w-full cursor-pointer items-center gap-2.5 border-t border-stone-100 px-4 py-2.5 text-sm text-stone-700 transition hover:bg-rose-50/60 hover:text-rose-600"
+                        className="flex w-full cursor-pointer items-center gap-2.5 border-t border-stone-100 dark:border-stone-800 px-4 py-2.5 text-sm text-stone-700 dark:text-stone-200 transition hover:bg-rose-50/60 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
                       >
                         <Languages
                           size={15}
-                          className="shrink-0 text-stone-400"
+                          className="shrink-0 text-stone-400 dark:text-stone-500"
                         />
                         <span>{nav("language")}</span>
                         <span className="ml-auto font-medium">
@@ -375,7 +379,7 @@ export default function NavbarClient({ user }: Props) {
                     <button
                       type="button"
                       onClick={handleSignOut}
-                      className="flex w-full cursor-pointer items-center gap-2 border-t border-stone-100 px-4 py-2.5 text-sm text-rose-600 transition hover:bg-rose-50"
+                      className="flex w-full cursor-pointer items-center gap-2 border-t border-stone-100 dark:border-stone-800 px-4 py-2.5 text-sm text-rose-600 dark:text-rose-400 transition hover:bg-rose-50 dark:hover:bg-rose-500/10"
                     >
                       <LogOut size={16} />
                       {menu("logout")}
@@ -389,7 +393,7 @@ export default function NavbarClient({ user }: Props) {
                 onClick={handleSignIn}
                 aria-label={nav("login")}
                 title={nav("login")}
-                className="ml-1 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-rose-200 bg-rose-50/70 text-rose-600 transition hover:border-rose-300 hover:bg-rose-100 active:scale-[0.98]"
+                className="ml-1 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-rose-200 dark:border-rose-500/30 bg-rose-50/70 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 transition hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-100 dark:hover:bg-rose-500/15 active:scale-[0.98]"
               >
                 <User size={17} />
               </button>
@@ -418,7 +422,7 @@ export default function NavbarClient({ user }: Props) {
         {!searchPage && (
           <form
             onSubmit={submitSearch}
-            className={`overflow-hidden border-t border-white/60 transition-all duration-200 md:hidden ${
+            className={`overflow-hidden border-t border-white/60 dark:border-stone-700/60 transition-all duration-200 md:hidden ${
               searchOpen ? "max-h-20 opacity-100" : "max-h-0 opacity-0"
             }`}
           >
@@ -426,7 +430,7 @@ export default function NavbarClient({ user }: Props) {
               <div className="relative">
                 <Search
                   size={15}
-                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-stone-400"
+                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-stone-400 dark:text-stone-500"
                 />
                 <input
                   autoFocus={searchOpen}
@@ -434,7 +438,7 @@ export default function NavbarClient({ user }: Props) {
                   value={searchValue}
                   onChange={(e) => setSearchValue(e.target.value)}
                   placeholder={menu("searchPlaceholderShort")}
-                  className="w-full rounded-full border border-stone-200 bg-stone-50 py-2 pr-11 pl-10 text-sm text-stone-900 outline-none placeholder:text-stone-400 focus:border-rose-300 focus:bg-white focus:ring-2 focus:ring-rose-100"
+                  className="w-full rounded-full border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 py-2 pr-11 pl-10 text-sm text-stone-900 dark:text-stone-100 outline-none placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-rose-300 dark:focus:border-rose-500/40 focus:bg-white dark:focus:bg-stone-800 focus:ring-2 focus:ring-rose-100 dark:focus:ring-rose-500/20"
                 />
                 <SearchCountdownButton
                   value={searchValue}
@@ -452,7 +456,7 @@ export default function NavbarClient({ user }: Props) {
       </header>
 
       <div
-        className={`fixed inset-x-0 top-[calc(4rem+var(--promo-bar-height,0px))] bottom-0 z-30 overflow-x-hidden overflow-y-auto bg-white transition-all duration-200 sm:hidden ${
+        className={`fixed inset-x-0 top-[calc(4rem+var(--promo-bar-height,0px))] bottom-0 z-30 overflow-x-hidden overflow-y-auto bg-white dark:bg-stone-900 transition-all duration-200 sm:hidden ${
           mobileOpen
             ? "visible translate-y-0 opacity-100"
             : "pointer-events-none invisible -translate-y-2 opacity-0"
@@ -462,26 +466,26 @@ export default function NavbarClient({ user }: Props) {
       >
         <div
           aria-hidden
-          className="pointer-events-none absolute -top-24 -left-24 h-64 w-64 rounded-full bg-rose-200/40 blur-3xl"
+          className="pointer-events-none absolute -top-24 -left-24 h-64 w-64 rounded-full bg-rose-200/40 dark:bg-rose-500/20 blur-3xl"
         />
         <div
           aria-hidden
-          className="pointer-events-none absolute -bottom-24 -right-24 h-64 w-64 rounded-full bg-rose-100/60 blur-3xl"
+          className="pointer-events-none absolute -bottom-24 -right-24 h-64 w-64 rounded-full bg-rose-100/60 dark:bg-rose-500/15 blur-3xl"
         />
 
         <nav className="relative mx-auto flex max-w-7xl flex-col gap-5 p-4 pb-24 ">
           {user && (
-            <div className="relative flex items-center gap-3 overflow-hidden rounded-2xl border border-white/60 bg-white/85 px-3 py-3 backdrop-blur-sm">
+            <div className="relative flex items-center gap-3 overflow-hidden rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 px-3 py-3 backdrop-blur-sm">
               <div
                 aria-hidden
-                className="pointer-events-none absolute -top-8 -right-8 h-20 w-20 rounded-full bg-rose-200/50 blur-2xl"
+                className="pointer-events-none absolute -top-8 -right-8 h-20 w-20 rounded-full bg-rose-200/50 dark:bg-rose-500/20 blur-2xl"
               />
               <UserAvatar name={user.name} image={user.image} size={40} />
               <div className="relative min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-stone-900">
+                <p className="truncate text-sm font-medium text-stone-900 dark:text-stone-100">
                   {user.name}
                 </p>
-                <p className="truncate text-xs text-stone-500">{user.email}</p>
+                <p className="truncate text-xs text-stone-500 dark:text-stone-400">{user.email}</p>
               </div>
             </div>
           )}
@@ -546,6 +550,8 @@ export default function NavbarClient({ user }: Props) {
             </div>
           )}
 
+          <ThemeSwitcher variant="mobile" />
+
           <LanguageSwitcher
             locale={locale}
             visible={isLocaleScopedPath(pathname)}
@@ -557,7 +563,7 @@ export default function NavbarClient({ user }: Props) {
               <button
                 type="button"
                 onClick={handleSignOut}
-                className="flex w-full cursor-pointer items-center gap-3 rounded-lg border border-rose-200 bg-rose-50/60 px-3 py-3 text-sm text-rose-600 transition hover:bg-rose-100"
+                className="flex w-full cursor-pointer items-center gap-3 rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50/60 dark:bg-rose-500/10 px-3 py-3 text-sm text-rose-600 dark:text-rose-400 transition hover:bg-rose-100 dark:hover:bg-rose-500/15"
               >
                 <LogOut size={16} />
                 {menu("logout")}
@@ -615,7 +621,7 @@ function LanguageSwitcher({
     <button
       type="button"
       onClick={onSwitch}
-      className="flex w-full cursor-pointer items-center gap-3 rounded-lg border border-stone-200 bg-white px-3 py-2.5 text-sm text-stone-700 transition hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-600"
+      className="flex w-full cursor-pointer items-center gap-3 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-2.5 text-sm text-stone-700 dark:text-stone-200 transition hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-rose-50/60 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
     >
       <Languages size={16} className="shrink-0" />
       <span className="font-medium">{nextLabel}</span>
@@ -640,7 +646,7 @@ function IconButton({
       aria-label={label}
       title={label}
       onClick={onClick}
-      className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-stone-600 transition hover:bg-rose-50/60 hover:text-rose-600 ${className}`}
+      className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-stone-600 dark:text-stone-300 transition hover:bg-rose-50/60 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 ${className}`}
     >
       {children}
     </button>
@@ -666,8 +672,8 @@ function RightLink({
       aria-label={label}
       className={`flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition ${
         active
-          ? "bg-rose-50/70 text-rose-600"
-          : "text-stone-600 hover:bg-rose-50/60 hover:text-rose-600"
+          ? "bg-rose-50/70 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400"
+          : "text-stone-600 dark:text-stone-300 hover:bg-rose-50/60 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
       } ${className}`}
     >
       {children}
@@ -693,11 +699,11 @@ function MenuItem({
       href={href}
       className={`flex items-center gap-2.5 px-4 py-2 text-sm transition ${
         active
-          ? "bg-rose-50/70 text-rose-600"
-          : "text-stone-700 hover:bg-rose-50/60 hover:text-rose-600"
+          ? "bg-rose-50/70 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400"
+          : "text-stone-700 dark:text-stone-200 hover:bg-rose-50/60 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
       }`}
     >
-      {Icon && <Icon size={15} className="shrink-0 text-stone-400" />}
+      {Icon && <Icon size={15} className="shrink-0 text-stone-400 dark:text-stone-500" />}
       <span className="min-w-0 flex-1 truncate">{children}</span>
       <CountBadge count={count} />
     </Link>
@@ -721,7 +727,7 @@ function MobileLink({
     <Link
       href={href}
       onClick={onClose}
-      className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-stone-700 transition hover:bg-rose-50/60 hover:text-rose-600"
+      className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-stone-700 dark:text-stone-200 transition hover:bg-rose-50/60 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
     >
       {Icon && <Icon size={16} className="shrink-0" />}
       <span className="min-w-0 flex-1 truncate">{children}</span>

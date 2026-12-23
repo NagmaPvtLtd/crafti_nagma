@@ -45,10 +45,10 @@ export default async function AdminComingSoonPage({
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
         <div className="min-w-0">
           <SectionEyebrow>{t("eyebrow")}</SectionEyebrow>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-3xl md:text-4xl">
             {t(`${route}.title`)}
           </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600 sm:text-base">
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600 dark:text-stone-300 sm:text-base">
             {t(`${route}.lead`)}
           </p>
         </div>

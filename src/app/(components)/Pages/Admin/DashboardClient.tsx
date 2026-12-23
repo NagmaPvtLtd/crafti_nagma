@@ -129,15 +129,15 @@ const ORDER_STATUS_KEYS: Record<string, string> = {
 };
 
 const ORDER_STATUS_STYLES: Record<string, string> = {
-  pending: "border-amber-200/70 bg-amber-50 text-amber-700",
-  accepted: "border-blue-200/70 bg-blue-50 text-blue-700",
-  crafting_in_progress: "border-indigo-200/70 bg-indigo-50 text-indigo-700",
-  slight_delay: "border-orange-200/70 bg-orange-50 text-orange-700",
-  almost_done: "border-cyan-200/70 bg-cyan-50 text-cyan-700",
-  shipped: "border-violet-200/70 bg-violet-50 text-violet-700",
-  delivered: "border-emerald-200/70 bg-emerald-50 text-emerald-700",
-  cancelled: "border-rose-200/70 bg-rose-50 text-rose-700",
-  rejected: "border-rose-200/70 bg-rose-50 text-rose-700",
+  pending: "border-amber-200/70 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  accepted: "border-blue-200/70 dark:border-blue-500/30 bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300",
+  crafting_in_progress: "border-indigo-200/70 dark:border-indigo-500/30 bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300",
+  slight_delay: "border-orange-200/70 dark:border-orange-500/30 bg-orange-50 dark:bg-orange-500/10 text-orange-700 dark:text-orange-300",
+  almost_done: "border-cyan-200/70 dark:border-cyan-500/30 bg-cyan-50 dark:bg-cyan-500/10 text-cyan-700 dark:text-cyan-300",
+  shipped: "border-violet-200/70 dark:border-violet-500/30 bg-violet-50 dark:bg-violet-500/10 text-violet-700 dark:text-violet-300",
+  delivered: "border-emerald-200/70 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  cancelled: "border-rose-200/70 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300",
+  rejected: "border-rose-200/70 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300",
 };
 
 /* ------------------------------------------------------------------ */
@@ -185,11 +185,11 @@ export default function AdminDashboardClient() {
                   {isSuper ? t("eyebrow") : t("eyebrowAdmin")}
                 </SectionEyebrow>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <h1 className="text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
+                  <h1 className="text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-3xl md:text-4xl">
                     {t("title")}
                   </h1>
                   {isSuper && (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-violet-200/70 bg-violet-50 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-violet-700">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-violet-200/70 dark:border-violet-500/30 bg-violet-50 dark:bg-violet-500/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-violet-700 dark:text-violet-300">
                       {t("superAdminBadge")}
                     </span>
                   )}
@@ -197,7 +197,7 @@ export default function AdminDashboardClient() {
               </div>
 
               <div className="flex items-center gap-2">
-                <div className="inline-flex items-center rounded-full border border-rose-200/70 bg-white/70 p-0.5 backdrop-blur-sm">
+                <div className="inline-flex items-center rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-white/70 dark:bg-stone-900/70 p-0.5 backdrop-blur-sm">
                   {RANGES.map((r: typeof RANGES[number]) => (
                     <button
                       key={r.value}
@@ -206,7 +206,7 @@ export default function AdminDashboardClient() {
                       className={`cursor-pointer rounded-full px-2.5 py-1 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
                         range === r.value
                           ? "bg-rose-500 text-white shadow-sm shadow-rose-500/25"
-                          : "text-stone-600 hover:bg-rose-50 hover:text-rose-600"
+                          : "text-stone-600 dark:text-stone-300 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
                       }`}
                     >
                       {t(`range.${r.value}`)}
@@ -217,7 +217,7 @@ export default function AdminDashboardClient() {
                 <button
                   onClick={() => void load()}
                   disabled={loading}
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-rose-200/70 bg-white/70 px-3 py-1.5 text-xs font-semibold text-rose-600 backdrop-blur-sm transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-white/70 dark:bg-stone-900/70 px-3 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 backdrop-blur-sm transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <RefreshCw
                     className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
@@ -283,31 +283,31 @@ export default function AdminDashboardClient() {
                     {data.recentOrders.length === 0 ? (
                       <EmptyRow text={t("recentOrders.empty")} />
                     ) : (
-                      <ul className="divide-y divide-stone-100">
+                      <ul className="divide-y divide-stone-100 dark:divide-stone-800">
                         {data.recentOrders.map((o) => (
                           <li
                             key={o.id}
                             className="flex items-center justify-between gap-3 py-2.5"
                           >
                             <div className="min-w-0 flex-1">
-                              <p className="truncate text-xs font-semibold text-stone-800">
+                              <p className="truncate text-xs font-semibold text-stone-800 dark:text-stone-100">
                                 {o.orderNumber}
                               </p>
-                              <p className="truncate text-[11px] text-stone-500">
+                              <p className="truncate text-[11px] text-stone-500 dark:text-stone-400">
                                 {o.customerName}
                               </p>
                             </div>
                             <span
                               className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium capitalize ${
                                 ORDER_STATUS_STYLES[o.orderStatus] ??
-                                "border-stone-200/70 bg-stone-50 text-stone-600"
+                                "border-stone-200/70 dark:border-stone-700/70 bg-stone-50 dark:bg-stone-800/60 text-stone-600 dark:text-stone-300"
                               }`}
                             >
                               {ORDER_STATUS_KEYS[o.orderStatus]
                                 ? t(ORDER_STATUS_KEYS[o.orderStatus] as never)
                                 : o.orderStatus.replace(/_/g, " ")}
                             </span>
-                            <span className="shrink-0 text-xs font-semibold tabular-nums text-stone-900">
+                            <span className="shrink-0 text-xs font-semibold tabular-nums text-stone-900 dark:text-stone-100">
                               {formatCurrency(o.total)}
                             </span>
                           </li>
@@ -319,30 +319,30 @@ export default function AdminDashboardClient() {
                   <SectionCard
                     title={t("lowStock.title")}
                     subtitle={t("lowStock.subtitle")}
-                    icon={<AlertTriangle className="h-4 w-4 text-amber-500" />}
+                    icon={<AlertTriangle className="h-4 w-4 text-amber-500 dark:text-amber-400" />}
                   >
                     {data.lowStock.length === 0 ? (
                       <EmptyRow text={t("lowStock.empty")} />
                     ) : (
-                      <ul className="divide-y divide-stone-100">
+                      <ul className="divide-y divide-stone-100 dark:divide-stone-800">
                         {data.lowStock.map((v) => (
                           <li
                             key={v.id}
                             className="flex items-center justify-between gap-3 py-2.5"
                           >
                             <div className="min-w-0 flex-1">
-                              <p className="truncate text-xs font-semibold text-stone-800">
+                              <p className="truncate text-xs font-semibold text-stone-800 dark:text-stone-100">
                                 {v.productName}
                               </p>
-                              <p className="truncate text-[11px] text-stone-500">
+                              <p className="truncate text-[11px] text-stone-500 dark:text-stone-400">
                                 {v.variantName ?? "—"} · {v.sku}
                               </p>
                             </div>
                             <span
                               className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
                                 v.stock === 0
-                                  ? "border-rose-200/70 bg-rose-50 text-rose-700"
-                                  : "border-amber-200/70 bg-amber-50 text-amber-700"
+                                  ? "border-rose-200/70 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300"
+                                  : "border-amber-200/70 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300"
                               }`}
                             >
                               {t("lowStock.left", { count: v.stock })}
@@ -557,26 +557,26 @@ function Kpi({
   tone: "neutral" | "emerald" | "sky" | "violet" | "amber";
 }) {
   const tones: Record<typeof tone, string> = {
-    neutral: "text-stone-500",
-    emerald: "text-emerald-600",
-    sky: "text-sky-600",
-    violet: "text-violet-600",
-    amber: "text-amber-600",
+    neutral: "text-stone-500 dark:text-stone-400",
+    emerald: "text-emerald-600 dark:text-emerald-400",
+    sky: "text-sky-600 dark:text-sky-400",
+    violet: "text-violet-600 dark:text-violet-400",
+    amber: "text-amber-600 dark:text-amber-400",
   };
 
   return (
-    <div className="group rounded-2xl border border-white/60 bg-white/85 px-3 py-3 backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-rose-200 hover:bg-white hover:shadow-lg hover:shadow-rose-100/60 sm:rounded-3xl sm:px-4 sm:py-3.5">
+    <div className="group rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 px-3 py-3 backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-white dark:hover:bg-stone-800 hover:shadow-lg hover:shadow-rose-100/60 dark:hover:shadow-black/40 sm:rounded-3xl sm:px-4 sm:py-3.5">
       <div className="flex items-center gap-1.5">
         <span className={tones[tone]}>{icon}</span>
-        <p className="truncate text-[10px] font-semibold uppercase tracking-wider text-rose-500/80">
+        <p className="truncate text-[10px] font-semibold uppercase tracking-wider text-rose-500/80 dark:text-rose-400/80">
           {label}
         </p>
       </div>
-      <p className="mt-1.5 truncate text-base font-semibold tabular-nums text-stone-900 sm:text-lg">
+      <p className="mt-1.5 truncate text-base font-semibold tabular-nums text-stone-900 dark:text-stone-100 sm:text-lg">
         {value}
       </p>
       {hint && (
-        <p className="mt-0.5 truncate text-[10px] text-stone-400">{hint}</p>
+        <p className="mt-0.5 truncate text-[10px] text-stone-400 dark:text-stone-500">{hint}</p>
       )}
     </div>
   );
@@ -584,7 +584,7 @@ function Kpi({
 
 function ChartCard({ children }: { children: React.ReactNode }) {
   return (
-    <div className="rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-5">
+    <div className="rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 p-4 backdrop-blur-sm sm:rounded-3xl sm:p-5">
       {children}
     </div>
   );
@@ -602,16 +602,16 @@ function SectionCard({
   children: React.ReactNode;
 }) {
   return (
-    <section className="overflow-hidden rounded-2xl border border-white/60 bg-white/85 backdrop-blur-sm sm:rounded-3xl">
-      <header className="flex items-start gap-3 border-b border-stone-100 px-4 py-3.5 sm:px-5">
+    <section className="overflow-hidden rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 backdrop-blur-sm sm:rounded-3xl">
+      <header className="flex items-start gap-3 border-b border-stone-100 dark:border-stone-800 px-4 py-3.5 sm:px-5">
         {icon && (
-          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-rose-200/70 bg-rose-50 text-rose-500">
+          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-500 dark:text-rose-400">
             {icon}
           </span>
         )}
         <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-stone-900">{title}</h2>
-          {subtitle && <p className="text-[11px] text-stone-500">{subtitle}</p>}
+          <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">{title}</h2>
+          {subtitle && <p className="text-[11px] text-stone-500 dark:text-stone-400">{subtitle}</p>}
         </div>
       </header>
       <div className="px-4 py-3 sm:px-5 sm:py-4">{children}</div>
@@ -643,27 +643,27 @@ function BarList({
           <li key={`${it.label}-${i}`}>
             <div className="mb-1 flex items-baseline justify-between gap-2">
               <div className="min-w-0">
-                <p className="truncate text-xs font-medium capitalize text-stone-800">
+                <p className="truncate text-xs font-medium capitalize text-stone-800 dark:text-stone-100">
                   {it.label}
                 </p>
                 {it.sub && (
-                  <p className="truncate font-mono text-[10px] text-stone-400">
+                  <p className="truncate font-mono text-[10px] text-stone-400 dark:text-stone-500">
                     {it.sub}
                   </p>
                 )}
               </div>
               <div className="shrink-0 text-right">
-                <p className="text-xs font-semibold tabular-nums text-stone-900">
+                <p className="text-xs font-semibold tabular-nums text-stone-900 dark:text-stone-100">
                   {it.format(it.value)}
                 </p>
                 {it.trailing && (
-                  <p className="text-[10px] tabular-nums text-stone-500">
+                  <p className="text-[10px] tabular-nums text-stone-500 dark:text-stone-400">
                     {it.trailing}
                   </p>
                 )}
               </div>
             </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-rose-50">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-rose-50 dark:bg-rose-500/10">
               <div
                 className="h-full rounded-full bg-rose-400/80 transition-all"
                 style={{ width: `${width}%` }}
@@ -686,20 +686,20 @@ function MiniStats({
   rows: [string, string][];
 }) {
   return (
-    <div className="rounded-2xl border border-white/60 bg-white/85 p-4 backdrop-blur-sm sm:rounded-3xl">
+    <div className="rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 p-4 backdrop-blur-sm sm:rounded-3xl">
       <div className="mb-3 flex items-center gap-2">
-        <span className="flex h-7 w-7 items-center justify-center rounded-full border border-rose-200/70 bg-rose-50 text-rose-500">
+        <span className="flex h-7 w-7 items-center justify-center rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-500 dark:text-rose-400">
           {icon}
         </span>
-        <h3 className="text-sm font-semibold text-stone-900">{title}</h3>
+        <h3 className="text-sm font-semibold text-stone-900 dark:text-stone-100">{title}</h3>
       </div>
       <dl className="space-y-2">
         {rows.map(([k, v]) => (
           <div key={k} className="flex items-center justify-between gap-3">
-            <dt className="truncate text-[11px] font-medium uppercase tracking-wider text-rose-500/80">
+            <dt className="truncate text-[11px] font-medium uppercase tracking-wider text-rose-500/80 dark:text-rose-400/80">
               {k}
             </dt>
-            <dd className="shrink-0 text-xs font-semibold tabular-nums text-stone-900">
+            <dd className="shrink-0 text-xs font-semibold tabular-nums text-stone-900 dark:text-stone-100">
               {v}
             </dd>
           </div>
@@ -711,7 +711,7 @@ function MiniStats({
 
 function EmptyRow({ text }: { text: string }) {
   return (
-    <div className="flex items-center gap-2 py-6 text-xs text-stone-500">
+    <div className="flex items-center gap-2 py-6 text-xs text-stone-500 dark:text-stone-400">
       <AlertCircle className="h-3.5 w-3.5" />
       {text}
     </div>
@@ -725,7 +725,7 @@ function DashboardSkeleton() {
         {Array.from({ length: 5 }).map((_, i) => (
           <div
             key={i}
-            className="h-20 animate-pulse rounded-2xl border border-white/60 bg-white/70 backdrop-blur-sm sm:rounded-3xl"
+            className="h-20 animate-pulse rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/70 dark:bg-stone-900/70 backdrop-blur-sm sm:rounded-3xl"
           />
         ))}
       </div>
@@ -733,7 +733,7 @@ function DashboardSkeleton() {
         {Array.from({ length: 3 }).map((_, i) => (
           <div
             key={i}
-            className="h-56 animate-pulse rounded-2xl border border-white/60 bg-white/70 backdrop-blur-sm sm:rounded-3xl"
+            className="h-56 animate-pulse rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/70 dark:bg-stone-900/70 backdrop-blur-sm sm:rounded-3xl"
           />
         ))}
       </div>
@@ -741,7 +741,7 @@ function DashboardSkeleton() {
         {Array.from({ length: 2 }).map((_, i) => (
           <div
             key={i}
-            className="h-56 animate-pulse rounded-2xl border border-white/60 bg-white/70 backdrop-blur-sm sm:rounded-3xl"
+            className="h-56 animate-pulse rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/70 dark:bg-stone-900/70 backdrop-blur-sm sm:rounded-3xl"
           />
         ))}
       </div>

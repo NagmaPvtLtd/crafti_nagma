@@ -318,7 +318,7 @@ export default function CartClient() {
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
         <div className="min-w-0">
           <SectionEyebrow>{t("eyebrow")}</SectionEyebrow>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-3xl md:text-4xl">
             {t("yourCart")}
           </h1>
         </div>
@@ -334,11 +334,11 @@ export default function CartClient() {
             onRetry={retry}
           />
         ) : placedOrder ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-emerald-200/70 bg-white/85 px-6 py-14 text-center backdrop-blur-sm sm:rounded-3xl">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full border border-emerald-200/70 bg-emerald-50 text-emerald-600">
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-emerald-200/70 dark:border-emerald-500/30 bg-white/85 dark:bg-stone-900/85 px-6 py-14 text-center backdrop-blur-sm sm:rounded-3xl">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full border border-emerald-200/70 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
               <PackageCheck className="h-5 w-5" />
             </div>
-            <p className="mt-3 max-w-md text-base font-medium text-stone-800 sm:text-lg">
+            <p className="mt-3 max-w-md text-base font-medium text-stone-800 dark:text-stone-100 sm:text-lg">
               {t("orderThanks")}
             </p>
             <Link
@@ -350,14 +350,14 @@ export default function CartClient() {
             </Link>
           </div>
         ) : items.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 bg-white/70 px-6 py-14 text-center backdrop-blur-sm sm:rounded-3xl">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-500">
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 dark:border-rose-500/30 bg-white/70 dark:bg-stone-900/70 px-6 py-14 text-center backdrop-blur-sm sm:rounded-3xl">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-500 dark:text-rose-400">
               <ShoppingBag className="h-5 w-5" />
             </div>
-            <h2 className="mt-3 text-base font-semibold text-stone-900">
+            <h2 className="mt-3 text-base font-semibold text-stone-900 dark:text-stone-100">
               {t("emptyTitle")}
             </h2>
-            <p className="mt-1 max-w-sm text-sm text-stone-600">
+            <p className="mt-1 max-w-sm text-sm text-stone-600 dark:text-stone-300">
               {t("emptyBody")}
             </p>
             <Link
@@ -370,7 +370,7 @@ export default function CartClient() {
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
-            <ul className="divide-y divide-stone-100 overflow-hidden rounded-2xl border border-rose-100 bg-white/85 backdrop-blur-sm sm:rounded-3xl">
+            <ul className="divide-y divide-stone-100 dark:divide-stone-800 overflow-hidden rounded-2xl border border-rose-100 dark:border-rose-500/20 bg-white/85 dark:bg-stone-900/85 backdrop-blur-sm sm:rounded-3xl">
               {items.map((item) => (
                 <CartRow
                   key={item.variantId}
@@ -382,13 +382,13 @@ export default function CartClient() {
               ))}
             </ul>
 
-            <aside className="rounded-2xl border border-rose-100 bg-white/90 p-5 backdrop-blur-sm sm:rounded-3xl lg:sticky lg:top-20">
-              <h2 className="text-lg font-semibold tracking-tight text-stone-900">
+            <aside className="rounded-2xl border border-rose-100 dark:border-rose-500/20 bg-white/90 dark:bg-stone-900/90 p-5 backdrop-blur-sm sm:rounded-3xl lg:sticky lg:top-20">
+              <h2 className="text-lg font-semibold tracking-tight text-stone-900 dark:text-stone-100">
                 {t("orderSummary")}
               </h2>
 
               {availabilityNotice && (
-                <p className="mt-3 flex items-start gap-1.5 rounded-xl border border-amber-200/70 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800">
+                <p className="mt-3 flex items-start gap-1.5 rounded-xl border border-amber-200/70 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3 py-2 text-[11px] leading-relaxed text-amber-800 dark:text-amber-300">
                   <AlertCircle className="mt-0.5 h-3 w-3 shrink-0" />
                   <span>{BULK_AVAILABILITY_NOTICE}</span>
                 </p>
@@ -396,43 +396,43 @@ export default function CartClient() {
 
               <dl className="mt-4 space-y-2 text-sm">
                 <div className="flex items-center justify-between gap-2">
-                  <dt className="text-stone-500">{t("items")}</dt>
-                  <dd className="font-semibold tabular-nums text-stone-900">
+                  <dt className="text-stone-500 dark:text-stone-400">{t("items")}</dt>
+                  <dd className="font-semibold tabular-nums text-stone-900 dark:text-stone-100">
                     {summary.itemCount}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <dt className="text-stone-500">{t("quantity")}</dt>
-                  <dd className="font-semibold tabular-nums text-stone-900">
+                  <dt className="text-stone-500 dark:text-stone-400">{t("quantity")}</dt>
+                  <dd className="font-semibold tabular-nums text-stone-900 dark:text-stone-100">
                     {summary.quantity}
                   </dd>
                 </div>
-                <div className="flex items-center justify-between gap-2 border-t border-stone-100 pt-2.5">
-                  <dt className="text-stone-500">{t("subtotal")}</dt>
-                  <dd className="font-semibold tabular-nums text-stone-900">
+                <div className="flex items-center justify-between gap-2 border-t border-stone-100 dark:border-stone-800 pt-2.5">
+                  <dt className="text-stone-500 dark:text-stone-400">{t("subtotal")}</dt>
+                  <dd className="font-semibold tabular-nums text-stone-900 dark:text-stone-100">
                     {formatCurrency(summary.subtotal)}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <dt className="text-stone-500">{t("deliveryCharges")}</dt>
-                  <dd className="font-semibold tabular-nums text-stone-900">
+                  <dt className="text-stone-500 dark:text-stone-400">{t("deliveryCharges")}</dt>
+                  <dd className="font-semibold tabular-nums text-stone-900 dark:text-stone-100">
                     {formatCurrency(deliveryCharges)}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <dt className="text-stone-500">{t("razorpayFee")}</dt>
-                  <dd className="font-semibold tabular-nums text-stone-900">
+                  <dt className="text-stone-500 dark:text-stone-400">{t("razorpayFee")}</dt>
+                  <dd className="font-semibold tabular-nums text-stone-900 dark:text-stone-100">
                     {formatCurrency(razorpayFee, {
                       maximumFractionDigits: 2,
                       minimumFractionDigits: 2,
                     })}
                   </dd>
                 </div>
-                <div className="flex items-center justify-between gap-2 border-t border-stone-100 pt-2.5">
-                  <dt className="font-semibold text-stone-700">
+                <div className="flex items-center justify-between gap-2 border-t border-stone-100 dark:border-stone-800 pt-2.5">
+                  <dt className="font-semibold text-stone-700 dark:text-stone-200">
                     {t("grandTotal")}
                   </dt>
-                  <dd className="text-lg font-semibold tabular-nums text-emerald-700">
+                  <dd className="text-lg font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
                     {formatCurrency(grandTotal, {
                       maximumFractionDigits: 2,
                       minimumFractionDigits: 2,
@@ -447,8 +447,8 @@ export default function CartClient() {
                   onClick={() => setCouponOpen((open) => !open)}
                   className="cursor-pointer text-[11px] font-semibold"
                 >
-                  <span className="text-stone-500">{t("couponHave")}</span>{" "}
-                  <span className="text-rose-600">{t("couponApply")}</span>
+                  <span className="text-stone-500 dark:text-stone-400">{t("couponHave")}</span>{" "}
+                  <span className="text-rose-600 dark:text-rose-400">{t("couponApply")}</span>
                 </button>
 
                 {couponOpen && (
@@ -463,7 +463,7 @@ export default function CartClient() {
                         }
                       }}
                       placeholder={t("couponPlaceholder")}
-                      className="min-w-0 flex-1 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-800 outline-none focus:border-rose-300 focus-visible:ring-2 focus-visible:ring-rose-200"
+                      className="min-w-0 flex-1 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-2 text-xs text-stone-800 dark:text-stone-100 outline-none focus:border-rose-300 dark:focus:border-rose-500/40 focus-visible:ring-2 focus-visible:ring-rose-200 dark:focus-visible:ring-rose-500/30"
                     />
                     <button
                       type="button"
@@ -492,7 +492,7 @@ export default function CartClient() {
 
               <Link
                 href="/collections"
-                className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm font-semibold text-stone-600 transition-colors hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-600"
+                className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-2.5 text-sm font-semibold text-stone-600 dark:text-stone-300 transition-colors hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-rose-50/60 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
               >
                 {t("continueShopping")}
                 <ArrowRight className="h-4 w-4" />
@@ -502,7 +502,7 @@ export default function CartClient() {
                 type="button"
                 onClick={() => void clearCart()}
                 disabled={clearing}
-                className="mt-2 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-600 transition-colors hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
+                className="mt-2 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-2 text-xs font-semibold text-stone-600 dark:text-stone-300 transition-colors hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-rose-50/60 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {clearing ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -575,7 +575,7 @@ function CartRow({
         item.available ? "" : "opacity-60"
       }`}
     >
-      <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-stone-100 bg-linear-to-br from-rose-50 via-white to-amber-50 sm:h-24 sm:w-24">
+      <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-stone-100 dark:border-stone-800 bg-linear-to-br from-rose-50 dark:from-rose-500/10 via-white dark:via-stone-950 to-amber-50 dark:to-amber-500/10 sm:h-24 sm:w-24">
         {item.imageUrl ? (
           <Image
             src={item.imageUrl}
@@ -597,22 +597,22 @@ function CartRow({
           <div className="min-w-0">
             <Link
               href={item.href}
-              className="text-sm leading-snug font-semibold wrap-break-word text-stone-900 transition-colors hover:text-rose-600"
+              className="text-sm leading-snug font-semibold wrap-break-word text-stone-900 dark:text-stone-100 transition-colors hover:text-rose-600 dark:hover:text-rose-400"
             >
               {item.name}
             </Link>
             {item.name !== item.productName && (
-              <p className="text-[11px] wrap-break-word text-stone-500">
+              <p className="text-[11px] wrap-break-word text-stone-500 dark:text-stone-400">
                 {item.productName}
               </p>
             )}
-            <p className="mt-0.5 text-[10px] text-stone-400">
+            <p className="mt-0.5 text-[10px] text-stone-400 dark:text-stone-500">
               {cartT("productId")}:{" "}
-              <span className="font-medium text-stone-500">{item.sku}</span>
+              <span className="font-medium text-stone-500 dark:text-stone-400">{item.sku}</span>
             </p>
 
             {reason && (
-              <p className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-stone-200 bg-stone-100 px-2 py-0.5 text-[10px] font-semibold text-stone-600">
+              <p className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-stone-200 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 px-2 py-0.5 text-[10px] font-semibold text-stone-600 dark:text-stone-300">
                 <AlertCircle className="h-3 w-3" />
                 {cartT("reasonNote", { reason })}
               </p>
@@ -625,7 +625,7 @@ function CartRow({
             disabled={busy}
             aria-label={cartT("removeItem", { name: item.name })}
             title={cartT("remove")}
-            className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-stone-200 bg-white text-stone-500 transition-colors hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-500 dark:text-stone-400 transition-colors hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-rose-50/60 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -637,22 +637,22 @@ function CartRow({
 
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
-            <p className="text-sm font-semibold tabular-nums text-stone-900">
+            <p className="text-sm font-semibold tabular-nums text-stone-900 dark:text-stone-100">
               {formatCurrency(item.price)}
             </p>
             {compareAt !== null && discount !== null && (
-              <p className="text-[11px] text-stone-400">
+              <p className="text-[11px] text-stone-400 dark:text-stone-500">
                 <span className="line-through tabular-nums">
                   {formatCurrency(compareAt)}
                 </span>{" "}
-                <span className="font-semibold text-emerald-600">
+                <span className="font-semibold text-emerald-600 dark:text-emerald-400">
                   {cartT("savePercent", { percent: discount })}
                 </span>
               </p>
             )}
           </div>
 
-          <div className="inline-flex items-center rounded-xl border border-stone-200 bg-white">
+          <div className="inline-flex items-center rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900">
             <button
               type="button"
               onClick={() => onQuantity(item.quantity - 1)}
@@ -662,11 +662,11 @@ function CartRow({
                 item.quantity <= (item.minOrderQty ?? 1)
               }
               aria-label={cartT("decreaseQuantity")}
-              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-l-xl text-stone-600 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-l-xl text-stone-600 dark:text-stone-300 transition-colors hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Minus className="h-3 w-3" />
             </button>
-            <span className="inline-flex h-8 w-8 items-center justify-center border-x border-stone-100 text-xs font-semibold tabular-nums text-stone-900">
+            <span className="inline-flex h-8 w-8 items-center justify-center border-x border-stone-100 dark:border-stone-800 text-xs font-semibold tabular-nums text-stone-900 dark:text-stone-100">
               {item.quantity}
             </span>
             <button
@@ -682,19 +682,19 @@ function CartRow({
                   )
               }
               aria-label={cartT("increaseQuantity")}
-              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-r-xl text-stone-600 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-r-xl text-stone-600 dark:text-stone-300 transition-colors hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Plus className="h-3 w-3" />
             </button>
           </div>
 
           <div className="text-right">
-            <p className="text-[10px] text-stone-400">{cartT("lineTotal")}</p>
+            <p className="text-[10px] text-stone-400 dark:text-stone-500">{cartT("lineTotal")}</p>
             <p
               className={`text-sm font-semibold tabular-nums ${
                 item.available
-                  ? "text-stone-900"
-                  : "text-stone-400 line-through"
+                  ? "text-stone-900 dark:text-stone-100"
+                  : "text-stone-400 dark:text-stone-500 line-through"
               }`}
             >
               {formatCurrency(item.lineTotal)}

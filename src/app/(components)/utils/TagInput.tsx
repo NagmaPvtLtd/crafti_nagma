@@ -336,14 +336,14 @@ export default function TagInput({
   return (
     <div ref={boxRef} className="relative">
       <div
-        className={`flex min-h-11 flex-wrap items-center gap-1.5 rounded-xl border bg-white px-2.5 py-2 transition-colors ${
-          open ? "border-rose-300 ring-2 ring-rose-100" : "border-stone-200"
+        className={`flex min-h-11 flex-wrap items-center gap-1.5 rounded-xl border bg-white dark:bg-stone-900 px-2.5 py-2 transition-colors ${
+          open ? "border-rose-300 dark:border-rose-500/40 ring-2 ring-rose-100 dark:ring-rose-500/20" : "border-stone-200 dark:border-stone-700"
         }`}
       >
         {value.map((tag) => (
           <span
             key={tag.id}
-            className="inline-flex max-w-full items-center gap-1 rounded-full border border-rose-200/70 bg-rose-50/70 py-0.5 pr-1 pl-2.5 text-[11px] font-medium text-rose-700"
+            className="inline-flex max-w-full items-center gap-1 rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-rose-50/70 dark:bg-rose-500/10 py-0.5 pr-1 pl-2.5 text-[11px] font-medium text-rose-700 dark:text-rose-300"
           >
             <span className="truncate">{tag.name}</span>
             <button
@@ -351,7 +351,7 @@ export default function TagInput({
               onClick={() => removeTag(tag.id)}
               disabled={disabled}
               aria-label={t("removeAria", { name: tag.name })}
-              className="inline-flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-full text-rose-400 transition-colors hover:bg-rose-200/70 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-full text-rose-400 transition-colors hover:bg-rose-200/70 dark:hover:bg-rose-500/20 hover:text-rose-700 dark:hover:text-rose-300 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <X className="h-3 w-3" />
             </button>
@@ -359,7 +359,7 @@ export default function TagInput({
         ))}
 
         {atLimit ? (
-          <span className="text-[11px] text-stone-400">
+          <span className="text-[11px] text-stone-400 dark:text-stone-500">
             {t("limitReached", { max })}
           </span>
         ) : (
@@ -411,7 +411,7 @@ export default function TagInput({
             placeholder={value.length === 0 ? placeholder : t("addAnother")}
             disabled={disabled || busy}
             aria-label={t("addAria")}
-            className="min-w-32 flex-1 border-0 bg-transparent px-1 py-0.5 text-xs text-stone-900 outline-none placeholder:text-stone-400"
+            className="min-w-32 flex-1 border-0 bg-transparent px-1 py-0.5 text-xs text-stone-900 dark:text-stone-100 outline-none placeholder:text-stone-400 dark:placeholder:text-stone-500"
           />
         )}
 
@@ -420,19 +420,19 @@ export default function TagInput({
         )}
       </div>
 
-      <div className="mt-1 flex items-center justify-between px-1 text-[10px] text-stone-400">
+      <div className="mt-1 flex items-center justify-between px-1 text-[10px] text-stone-400 dark:text-stone-500">
         <span>
           {t("helper")}
         </span>
-        <span className={atLimit ? "font-semibold text-rose-500" : ""}>
+        <span className={atLimit ? "font-semibold text-rose-500 dark:text-rose-400" : ""}>
           {value.length} / {max}
         </span>
       </div>
 
       {open && !disabled && (suggestions.length > 0 || term) && (
-        <div className="absolute z-30 mt-1 w-full overflow-hidden rounded-xl border border-stone-200 bg-white shadow-xl shadow-stone-900/10">
+        <div className="absolute z-30 mt-1 w-full overflow-hidden rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 shadow-xl shadow-stone-900/10">
           {loadingPool && pool.length === 0 ? (
-            <div className="flex items-center gap-2 px-3 py-2.5 text-[11px] text-stone-500">
+            <div className="flex items-center gap-2 px-3 py-2.5 text-[11px] text-stone-500 dark:text-stone-400">
               <Loader2 className="h-3 w-3 animate-spin" />
               {t("loading")}
             </div>
@@ -449,12 +449,12 @@ export default function TagInput({
                     onMouseEnter={() => setHighlight(index)}
                     className={`flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors ${
                       index === highlight
-                        ? "bg-rose-50 text-rose-700"
-                        : "text-stone-700 hover:bg-stone-50"
+                        ? "bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300"
+                        : "text-stone-700 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800/60"
                     }`}
                   >
                     <span className="truncate">{tag.name}</span>
-                    <span className="shrink-0 text-[10px] text-stone-400">
+                    <span className="shrink-0 text-[10px] text-stone-400 dark:text-stone-500">
                       {t("usage", { count: tag.usage.totalUsage })}
                     </span>
                   </button>
@@ -468,7 +468,7 @@ export default function TagInput({
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => void commitInput(false)}
                     disabled={busy}
-                    className="flex w-full cursor-pointer items-center gap-1.5 border-t border-stone-100 px-3 py-2 text-left text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="flex w-full cursor-pointer items-center gap-1.5 border-t border-stone-100 dark:border-stone-800 px-3 py-2 text-left text-xs font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:bg-rose-50 dark:hover:bg-rose-500/10 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {busy ? (
                       <Loader2 className="h-3 w-3 animate-spin" />
@@ -481,7 +481,7 @@ export default function TagInput({
               )}
 
               {suggestions.length === 0 && exactMatch === null && !term && (
-                <li className="px-3 py-2.5 text-[11px] text-stone-500">
+                <li className="px-3 py-2.5 text-[11px] text-stone-500 dark:text-stone-400">
                   {t("noTags")}
                 </li>
               )}
@@ -489,7 +489,7 @@ export default function TagInput({
           )}
 
           {exactMatch && (
-            <div className="flex items-center gap-1.5 border-t border-stone-100 px-3 py-1.5 text-[10px] text-emerald-600">
+            <div className="flex items-center gap-1.5 border-t border-stone-100 dark:border-stone-800 px-3 py-1.5 text-[10px] text-emerald-600 dark:text-emerald-400">
               <Check className="h-3 w-3" />“{exactMatch.name}”{" "}
               {excludedIds.has(exactMatch.id)
                 ? t("existsInParent")

@@ -41,8 +41,10 @@ type WebhookEvent = {
  *              `RAZORPAY_WEBHOOK_SECRET` against the raw request body, then
  *              handles `payment.captured`, `order.paid` and `payment.failed`,
  *              updating `payments` and `orders` through the shared
- *              payment-state helpers. Refunds are manual UPI refunds and are not
- *              handled by the Razorpay webhook.
+ *              payment-state helpers. Capture events must carry a non-empty
+ *              `currency` and a positive integer `amount`; a missing or invalid
+ *              value is logged and ignored (still 200). Refunds are manual UPI
+ *              refunds and are not handled by the Razorpay webhook.
  *              This is the independent second check beside the browser verify
  *              call: whichever lands first marks the order paid, and the other
  *              is idempotent. A valid event always answers 200 so Razorpay stops
@@ -65,8 +67,8 @@ type WebhookEvent = {
  *   3. Parse the JSON body as an event; answer 400 on invalid JSON
  *   4. Initialize the database pool with `getPool()`
  *   5. Read `payload.payment.entity`
- *   6. For `payment.captured` or `order.paid`, require payment `id` and `order_id`, then call `applyCapturedPayment` (matches the stored payment by `gateway_order_id`, checks amount and currency, marks `payments` `captured` and order `payment_status = 'paid'`, writes `PAYMENT_CAPTURED` audit when the order changed), then call idempotent `queueOrderInvoiceJob(pool, orderId)` so the invoice job is queued even when the webhook wins the race with the browser verify call; an actual queue failure throws so the route answers 500 and Razorpay retries, while “already exists/queued” is treated as success
- *   7. For `payment.failed`, require payment `order_id`, then call `applyFailedPayment` (marks an uncaptured payment failed and keeps an unpaid order `pending`, writes `PAYMENT_FAILED` audit when the payment changed)
+ *   6. For `payment.captured` or `order.paid`, require payment `id`, `order_id`, a non-empty string `currency` and a positive integer `amount`; an event without them is logged and ignored (200, no writes). Then call `applyCapturedPayment` (matches the stored payment by `gateway_order_id`, checks the state guard and exact amount/currency, marks `payments` `captured` and order `payment_status = 'paid'`, writes `PAYMENT_CAPTURED` audit when the order changed). A refunded payment/order or a non-`accepted` unpaid order is ignored with a warning, no row change, no audit row and no invoice job; the route still answers 200. An already-paid order stays idempotent; a second captured payment for that order is stored as `captured` on its own row, logged and audited as `PAYMENT_DUPLICATE_CAPTURED` for manual refund, and no invoice job is queued. On a real capture, call idempotent `queueOrderInvoiceJob(pool, orderId)` so the invoice job is queued even when the webhook wins the race with the browser verify call; an actual queue failure throws so the route answers 500 and Razorpay retries, while “already exists/queued” is treated as success
+ *   7. For `payment.failed`, require payment `order_id`, then call `applyFailedPayment` (marks an uncaptured payment failed; the order row is not changed, writes `PAYMENT_FAILED` audit when the payment changed)
  *   8. Log and ignore an unknown event name, including refund events
  *   9. Return 200 `no-store` `{ ok: true }` for a valid event; a caught error logs and returns 500 so Razorpay retries
  */
@@ -114,20 +116,46 @@ export async function POST(req: NextRequest) {
           break;
         }
 
+        /* Currency and amount must be present and valid in the event. A
+           missing or malformed entity is logged and ignored; the route still
+           answers 200 so Razorpay stops retrying. */
+        const currency =
+          typeof payment.currency === "string" ? payment.currency.trim() : "";
+        const amountPaise = Number(payment.amount);
+        if (
+          !currency ||
+          typeof payment.amount !== "number" ||
+          !Number.isInteger(amountPaise) ||
+          amountPaise <= 0
+        ) {
+          console.warn(
+            `[RAZORPAY WEBHOOK] ${event.event} ignored for Razorpay order ${payment.order_id}: missing or invalid amount/currency (amount=${String(payment.amount)}, currency=${String(payment.currency)})`,
+          );
+          break;
+        }
+
         const result = await applyCapturedPayment(pool, {
           gatewayOrderId: payment.order_id,
           gatewayPaymentId: payment.id,
-          amountPaise: Number(payment.amount ?? 0),
-          currency: payment.currency ?? null,
+          amountPaise,
+          currency,
           method: payment.method ?? null,
           paidAt: unixSecondsToSqlDateTime(payment.created_at),
           rawResponse: payment,
           source: "webhook",
         });
 
-        if (!result.handled) {
+        if (result.ignored) {
+          console.warn(
+            `[RAZORPAY WEBHOOK] ${event.event} ignored for Razorpay order ${payment.order_id}: ${result.reason ?? "state guard"}`,
+          );
+        } else if (!result.handled) {
           console.warn(
             `[RAZORPAY WEBHOOK] ${event.event} was not applied for Razorpay order ${payment.order_id}`,
+          );
+        } else if (result.duplicate) {
+          console.error(
+            `[RAZORPAY WEBHOOK] ${event.event} recorded a duplicate capture for already-paid order ${result.orderId ?? "unknown"} (Razorpay order ${payment.order_id}); no invoice job queued`,
           );
         } else if (
           result.orderPaymentStatus === "paid" &&

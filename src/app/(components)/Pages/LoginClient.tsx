@@ -128,7 +128,7 @@ export default function LoginForm() {
       <div className="mx-auto w-full max-w-md  px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
         <div className="min-w-0">
           <SectionEyebrow>{t("eyebrow")}</SectionEyebrow>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-3xl md:text-4xl">
             {t("title")}
           </h1>
         </div>
@@ -142,8 +142,8 @@ export default function LoginForm() {
               aria-live="polite"
               className={`mt-4 flex items-start gap-2 rounded-2xl border px-3 py-2.5 text-sm ${
                 message.tone === "warning"
-                  ? "border-amber-200 bg-amber-50 text-amber-800"
-                  : "border-rose-200 bg-rose-50 text-rose-700"
+                  ? "border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                  : "border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300"
               }`}
             >
               {message.tone === "warning" ? (
@@ -161,10 +161,10 @@ export default function LoginForm() {
             type="button"
             onClick={() => handleGoogle("google")}
             disabled={isBusy}
-            className="mt-5 flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-medium text-stone-800 transition hover:border-rose-200 hover:bg-rose-50/40 disabled:opacity-60"
+            className="mt-5 flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-4 py-2.5 text-sm font-medium text-stone-800 dark:text-stone-100 transition hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-rose-50/40 dark:hover:bg-rose-500/10 disabled:opacity-60"
           >
             {busy === "google" ? (
-              <Loader2 size={16} className="animate-spin text-rose-500" />
+              <Loader2 size={16} className="animate-spin text-rose-500 dark:text-rose-400" />
             ) : (
               <GoogleIcon />
             )}
@@ -172,11 +172,11 @@ export default function LoginForm() {
           </button>
 
           <div className="my-5 flex items-center gap-3">
-            <span className="h-px flex-1 bg-stone-200" />
-            <span className="text-[11px] font-medium tracking-wider text-stone-400 uppercase">
+            <span className="h-px flex-1 bg-stone-200 dark:bg-stone-700" />
+            <span className="text-[11px] font-medium tracking-wider text-stone-400 dark:text-stone-500 uppercase">
               {t("or")}
             </span>
-            <span className="h-px flex-1 bg-stone-200" />
+            <span className="h-px flex-1 bg-stone-200 dark:bg-stone-700" />
           </div>
 
           <form onSubmit={handleCredentials} className="space-y-3" noValidate>
@@ -219,12 +219,12 @@ export default function LoginForm() {
             type="button"
             onClick={() => handleGoogle("googleNewUser")}
             disabled={isBusy}
-            className="mt-5 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-center text-xs font-medium text-stone-600 transition-colors  hover:text-stone-800 disabled:cursor-not-allowed disabled:opacity-60"
+            className="mt-5 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-center text-xs font-medium text-stone-600 dark:text-stone-300 transition-colors  hover:text-stone-800 dark:hover:text-stone-100 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {busy === "googleNewUser" && (
-              <Loader2 size={14} className="animate-spin text-rose-500" />
+              <Loader2 size={14} className="animate-spin text-rose-500 dark:text-rose-400" />
             )}
-            <span className="text-rose-600">{t("newUser")}</span>{" "}
+            <span className="text-rose-600 dark:text-rose-400">{t("newUser")}</span>{" "}
             {t("signupHint")}
           </button>
         </div>

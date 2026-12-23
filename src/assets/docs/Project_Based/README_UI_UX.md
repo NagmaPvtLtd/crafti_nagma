@@ -84,12 +84,21 @@ Every search bar in the project uses **one** delay and **one** ending — never 
 
 ---
 
+## Theme (light / dark)
+
+- The theme is a `dark` class on `<html>`. Tailwind's `dark:` variant is defined once in `src/app/globals.css` with `@custom-variant dark (&:where(.dark, .dark *));`.
+- `src/app/layout.tsx` runs a small inline script before paint. It reads `localStorage.theme` (`"light"` or `"dark"`); when no choice is saved it follows the system preference.
+- The toggle lives in the profile dropdown and the mobile menu, above the language switch: `src/app/(components)/Navbar/ThemeSwitcher.tsx`. It reads and writes the theme through `src/utils/Theme/theme.util.ts` and `src/app/(components)/utils/Hooks/useTheme.ts`.
+- Every component uses paired classes (`bg-white dark:bg-stone-900`, `text-stone-900 dark:text-stone-100`, and so on). Do not add a new page with light-only color classes.
+- Images with dark artwork (the navbar and footer logo) use `dark:brightness-0 dark:invert` so they stay visible on dark surfaces.
+- SVG charts read the `--chart-grid`, `--chart-axis` and `--chart-dot` variables from `globals.css` so they follow the theme.
+
 ## Scrollbar
 
 Scrollbars are always visible. The styling lives once, globally, in `src/app/globals.css`:
 
-- **Track:** white (`#ffffff`).
-- **Thumb:** pink (`#fb7185`, i.e. rose-400) with rounded ends and a white border so it reads as a floating pill; it deepens to rose-500 (`#f43f5e`) on hover.
+- **Track:** white (`#ffffff`) in light mode, stone-900 (`#1c1917`) in dark mode.
+- **Thumb:** pink (`#fb7185`, i.e. rose-400) with rounded ends and a track-colored border so it reads as a floating pill; it deepens to rose-500 (`#f43f5e`) on hover.
 - **Size:** thin — 10px on Chromium/WebKit (`::-webkit-scrollbar`) and `scrollbar-width: thin` in Firefox.
 
-Both implementations are declared so the same white track + pink thumb shows in Chromium, Safari and Firefox. Do not re-hide the scrollbar and do not restyle it per page — use the global rules above, and keep the pink in step with the rest of the UI (rose-400 thumb, rose-500 hover).
+Both implementations are declared so the same track + pink thumb shows in Chromium, Safari and Firefox. Do not re-hide the scrollbar and do not restyle it per page — use the global rules above, and keep the pink in step with the rest of the UI (rose-400 thumb, rose-500 hover).

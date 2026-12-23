@@ -155,19 +155,19 @@ export default function GlobalTagsClient() {
         <SectionEyebrow href="/manager/product-studio">
           {t("eyebrow")}
         </SectionEyebrow>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-3xl md:text-4xl">
           {t("title")}
         </h1>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600 sm:text-base">
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600 dark:text-stone-300 sm:text-base">
           {t("desc")}
         </p>
 
         <SectionDivider className="my-6" size={11} />
 
-        <div className="flex flex-col gap-3 rounded-2xl border border-white/60 backdrop-blur-sm sm:flex-row sm:items-center sm:rounded-3xl">
+        <div className="flex flex-col gap-3 rounded-2xl border border-white/60 dark:border-stone-700/60 backdrop-blur-sm sm:flex-row sm:items-center sm:rounded-3xl">
           <form onSubmit={createTag} className="flex flex-1 gap-2">
             <div className="relative flex-1">
-              <Tag className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
+              <Tag className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-stone-400 dark:text-stone-500" />
               <input
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
@@ -179,7 +179,7 @@ export default function GlobalTagsClient() {
             <button
               type="submit"
               disabled={!newName.trim() || creating}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-stone-900 dark:bg-stone-700 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-stone-800 dark:hover:bg-stone-600 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {creating ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -197,7 +197,7 @@ export default function GlobalTagsClient() {
             }}
             className="relative flex-1"
           >
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-stone-400 dark:text-stone-500" />
             <input
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
@@ -210,7 +210,7 @@ export default function GlobalTagsClient() {
                 type="button"
                 onClick={() => setSearchInput("")}
                 aria-label={t("clearSearch")}
-                className="absolute top-1/2 right-10 -translate-y-1/2 cursor-pointer rounded-full p-0.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+                className="absolute top-1/2 right-10 -translate-y-1/2 cursor-pointer rounded-full p-0.5 text-stone-400 dark:text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-700 dark:hover:text-stone-200"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -231,7 +231,7 @@ export default function GlobalTagsClient() {
           <button
             onClick={() => void load()}
             disabled={loading}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-rose-200/70 bg-white px-3 py-2 text-xs font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-rose-200/70 dark:border-rose-500/30 bg-white dark:bg-stone-900 px-3 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-500/10 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
@@ -240,7 +240,7 @@ export default function GlobalTagsClient() {
           </button>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-stone-500">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-stone-500 dark:text-stone-400">
           <span>
             {t("summary", { tags: (tags ?? []).length, uses: totalUsage })}
             {search ? ` ${t("matching", { search })}` : ""}
@@ -258,14 +258,14 @@ export default function GlobalTagsClient() {
               onRetry={() => void load()}
             />
           ) : (tags ?? []).length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 bg-white/70 px-6 py-12 text-center backdrop-blur-sm sm:rounded-3xl">
-              <div className="flex h-11 w-11 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-500">
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 dark:border-rose-500/30 bg-white/70 dark:bg-stone-900/70 px-6 py-12 text-center backdrop-blur-sm sm:rounded-3xl">
+              <div className="flex h-11 w-11 items-center justify-center rounded-full border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-500 dark:text-rose-400">
                 <Tag className="h-5 w-5" />
               </div>
-              <h2 className="mt-3 text-sm font-semibold text-stone-900">
+              <h2 className="mt-3 text-sm font-semibold text-stone-900 dark:text-stone-100">
                 {search ? t("emptySearchTitle") : t("emptyTitle")}
               </h2>
-              <p className="mt-1 max-w-sm text-xs text-stone-600">
+              <p className="mt-1 max-w-sm text-xs text-stone-600 dark:text-stone-300">
                 {search ? t("emptySearchBody") : t("emptyBody")}
               </p>
             </div>
@@ -274,22 +274,22 @@ export default function GlobalTagsClient() {
               {(tags ?? []).map((tag) => (
                 <li
                   key={tag.id}
-                  className="flex flex-wrap items-center gap-3 rounded-2xl border border-white/60 bg-white/85 px-4 py-3 backdrop-blur-sm sm:rounded-3xl"
+                  className="flex flex-wrap items-center gap-3 rounded-2xl border border-white/60 dark:border-stone-700/60 bg-white/85 dark:bg-stone-900/85 px-4 py-3 backdrop-blur-sm sm:rounded-3xl"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-stone-900">
+                    <p className="truncate text-sm font-semibold text-stone-900 dark:text-stone-100">
                       {tag.name}
                     </p>
-                    <p className="mt-0.5 font-mono text-[10px] text-stone-400">
+                    <p className="mt-0.5 font-mono text-[10px] text-stone-400 dark:text-stone-500">
                       {tag.slug}
                     </p>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
-                    <span className="rounded-full border border-stone-200 bg-stone-50 px-2 py-0.5 font-medium text-stone-600">
+                    <span className="rounded-full border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 px-2 py-0.5 font-medium text-stone-600 dark:text-stone-300">
                       {t("productCount", { count: tag.usage.productCount })}
                     </span>
-                    <span className="rounded-full border border-stone-200 bg-stone-50 px-2 py-0.5 font-medium text-stone-600">
+                    <span className="rounded-full border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 px-2 py-0.5 font-medium text-stone-600 dark:text-stone-300">
                       {t("variantCount", { count: tag.usage.variantCount })}
                     </span>
                   </div>
@@ -301,7 +301,7 @@ export default function GlobalTagsClient() {
                         setEditing(tag);
                         setEditName(tag.name);
                       }}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[10px] font-semibold text-stone-600 transition-colors hover:border-rose-200 hover:text-rose-600"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-1 text-[10px] font-semibold text-stone-600 dark:text-stone-300 transition-colors hover:border-rose-200 dark:hover:border-rose-500/30 hover:text-rose-600 dark:hover:text-rose-400"
                     >
                       <Pencil className="h-3 w-3" />
                       {t("rename")}
@@ -318,7 +318,7 @@ export default function GlobalTagsClient() {
                           ? t("inUseTitle")
                           : t("deleteTitle")
                       }
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-rose-200/70 bg-rose-50/60 px-2.5 py-1 text-[10px] font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-rose-50/60 dark:bg-rose-500/10 px-2.5 py-1 text-[10px] font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:border-rose-300 dark:hover:border-rose-500/40 hover:bg-rose-100 dark:hover:bg-rose-500/15 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <Trash2 className="h-3 w-3" />
                       {t("delete")}
@@ -336,13 +336,13 @@ export default function GlobalTagsClient() {
               type="button"
               aria-label={t("cancel")}
               onClick={() => setEditing(null)}
-              className="absolute inset-0 cursor-default bg-white/80"
+              className="absolute inset-0 cursor-default bg-white/80 dark:bg-stone-900/80"
             />
-            <div className="relative w-full max-w-md rounded-2xl border border-white/70 bg-white p-5 shadow-xl shadow-rose-100/60 sm:rounded-3xl">
-              <h2 className="text-base font-semibold text-stone-900">
+            <div className="relative w-full max-w-md rounded-2xl border border-white/70 dark:border-stone-700/70 bg-white dark:bg-stone-900 p-5 shadow-xl shadow-rose-100/60 dark:shadow-black/40 sm:rounded-3xl">
+              <h2 className="text-base font-semibold text-stone-900 dark:text-stone-100">
                 {t("renameTitle")}
               </h2>
-              <p className="mt-1 text-xs text-stone-500">{t("renameBody")}</p>
+              <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">{t("renameBody")}</p>
 
               <input
                 value={editName}
@@ -356,7 +356,7 @@ export default function GlobalTagsClient() {
                 <button
                   type="button"
                   onClick={() => setEditing(null)}
-                  className="cursor-pointer rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-50"
+                  className="cursor-pointer rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3.5 py-1.5 text-xs font-semibold text-stone-600 dark:text-stone-300 transition-colors hover:bg-stone-50 dark:hover:bg-stone-800/60"
                 >
                   {t("cancel")}
                 </button>
@@ -364,7 +364,7 @@ export default function GlobalTagsClient() {
                   type="button"
                   onClick={() => void renameTag()}
                   disabled={!editName.trim() || saving}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-stone-900 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-stone-900 dark:bg-stone-700 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-stone-800 dark:hover:bg-stone-600 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {saving ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -385,7 +385,7 @@ export default function GlobalTagsClient() {
             <span>
               {t("deleteDialogBody")}
               {deleteError && (
-                <span className="mt-2 flex items-start gap-1.5 text-rose-600">
+                <span className="mt-2 flex items-start gap-1.5 text-rose-600 dark:text-rose-400">
                   <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   {deleteError}
                 </span>

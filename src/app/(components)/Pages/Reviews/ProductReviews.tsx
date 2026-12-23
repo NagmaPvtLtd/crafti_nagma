@@ -39,7 +39,7 @@ function StaticStars({ value, size = 14 }: { value: number; size?: number }) {
           key={step}
           style={{ width: size, height: size }}
           className={
-            step <= rounded ? "fill-amber-400 text-amber-400" : "text-stone-300"
+            step <= rounded ? "fill-amber-400 text-amber-400" : "text-stone-300 dark:text-stone-500"
           }
         />
       ))}
@@ -169,35 +169,35 @@ export default function ProductReviews({
   return (
     <section
       id="reviews"
-      className="rounded-2xl border border-rose-100 bg-white/80 p-5 backdrop-blur-sm sm:rounded-3xl"
+      className="rounded-2xl border border-rose-100 dark:border-rose-500/20 bg-white/80 dark:bg-stone-900/80 p-5 backdrop-blur-sm sm:rounded-3xl"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <p className="text-[10px] font-semibold tracking-widest text-rose-500/80 uppercase">
+          <p className="text-[10px] font-semibold tracking-widest text-rose-500/80 dark:text-rose-400/80 uppercase">
             {t("reviewsEyebrow")}
           </p>
-          <h2 className="mt-1 text-lg font-semibold text-stone-900">
+          <h2 className="mt-1 text-lg font-semibold text-stone-900 dark:text-stone-100">
             {t("reviewsHeading")}
           </h2>
           {variantName && (
-            <p className="mt-0.5 text-[11px] text-stone-500">{variantName}</p>
+            <p className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">{variantName}</p>
           )}
         </div>
       </div>
 
       {loading && !data && (
-        <div className="mt-6 flex items-center gap-2 text-sm text-stone-500">
+        <div className="mt-6 flex items-center gap-2 text-sm text-stone-500 dark:text-stone-400">
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
           {t("reviews.loading")}
         </div>
       )}
 
       {error && !data && (
-        <p className="mt-6 text-sm text-rose-600">{t("reviews.loadFailed")}</p>
+        <p className="mt-6 text-sm text-rose-600 dark:text-rose-400">{t("reviews.loadFailed")}</p>
       )}
 
       {!variantId && !loading && (
-        <p className="mt-6 text-sm text-stone-500">
+        <p className="mt-6 text-sm text-stone-500 dark:text-stone-400">
           {t("reviews.pickVariant")}
         </p>
       )}
@@ -205,15 +205,15 @@ export default function ProductReviews({
       {data && summary && (
         <>
           {/* ---------------- summary ---------------- */}
-          <div className="mt-4 grid gap-4 rounded-2xl bg-stone-50/80 p-4 sm:grid-cols-[auto_1fr] sm:items-center">
+          <div className="mt-4 grid gap-4 rounded-2xl bg-stone-50/80 dark:bg-stone-800/80 p-4 sm:grid-cols-[auto_1fr] sm:items-center">
             <div className="text-center sm:text-left">
-              <p className="text-3xl font-semibold tabular-nums text-stone-900">
+              <p className="text-3xl font-semibold tabular-nums text-stone-900 dark:text-stone-100">
                 {summary.count > 0 ? formatRating(summary.average) : "—"}
               </p>
               <div className="mt-1 flex justify-center sm:justify-start">
                 <StaticStars value={summary.average} size={16} />
               </div>
-              <p className="mt-1 text-[11px] text-stone-500">
+              <p className="mt-1 text-[11px] text-stone-500 dark:text-stone-400">
                 {summary.count === 0
                   ? t("reviews.noneYet")
                   : summary.count === 1
@@ -231,12 +231,12 @@ export default function ProductReviews({
                 return (
                   <div
                     key={bucket.rating}
-                    className="flex items-center gap-2 text-[11px] text-stone-500"
+                    className="flex items-center gap-2 text-[11px] text-stone-500 dark:text-stone-400"
                   >
                     <span className="w-8 shrink-0 tabular-nums">
                       {t("reviews.starShort", { rating: bucket.rating })}
                     </span>
-                    <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-stone-200">
+                    <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700">
                       <span
                         className="block h-full rounded-full bg-amber-400"
                         style={{ width: `${pct}%` }}
@@ -254,7 +254,7 @@ export default function ProductReviews({
           {/* ---------------- the reviews ---------------- */}
           <ul className="mt-5 space-y-4">
             {reviews.length === 0 && (
-              <li className="rounded-2xl border border-dashed border-stone-200 p-5 text-center text-sm text-stone-500">
+              <li className="rounded-2xl border border-dashed border-stone-200 dark:border-stone-700 p-5 text-center text-sm text-stone-500 dark:text-stone-400">
                 {t("reviews.emptyBody")}
               </li>
             )}
@@ -262,7 +262,7 @@ export default function ProductReviews({
             {reviews.map((review) => (
               <li
                 key={review.id}
-                className="rounded-2xl border border-stone-100 bg-white p-4"
+                className="rounded-2xl border border-stone-100 dark:border-stone-800 bg-white dark:bg-stone-900 p-4"
               >
                 <div className="flex items-start gap-3">
                   <UserAvatar
@@ -273,20 +273,20 @@ export default function ProductReviews({
 
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className="text-sm font-semibold text-stone-800">
+                      <span className="text-sm font-semibold text-stone-800 dark:text-stone-100">
                         {review.reviewerName}
                       </span>
                       <StaticStars value={review.rating} size={13} />
                     </div>
 
                     {review.title && (
-                      <p className="mt-1.5 text-sm font-semibold text-stone-800">
+                      <p className="mt-1.5 text-sm font-semibold text-stone-800 dark:text-stone-100">
                         {review.title}
                       </p>
                     )}
 
                     {review.comment && (
-                      <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-stone-600">
+                      <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-stone-600 dark:text-stone-300">
                         {review.comment}
                       </p>
                     )}
@@ -300,7 +300,7 @@ export default function ProductReviews({
                           );
                           setViewerPhoto(index >= 0 ? index : 0);
                         }}
-                        className="mt-2 cursor-pointer overflow-hidden rounded-xl border border-stone-200 transition-opacity hover:opacity-90"
+                        className="mt-2 cursor-pointer overflow-hidden rounded-xl border border-stone-200 dark:border-stone-700 transition-opacity hover:opacity-90"
                         aria-label={t("reviews.openPhoto")}
                       >
                         <Image
@@ -313,7 +313,7 @@ export default function ProductReviews({
                       </button>
                     )}
 
-                    <p className="mt-2 text-[11px] text-stone-400">
+                    <p className="mt-2 text-[11px] text-stone-400 dark:text-stone-500">
                       {formatDateTime(review.createdAt, {
                         format: "date-long",
                       })}
@@ -329,7 +329,7 @@ export default function ProductReviews({
               type="button"
               onClick={() => void loadMore()}
               disabled={loadingMore}
-              className="mt-4 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-stone-200 bg-white px-4 py-2 text-xs font-semibold text-stone-700 transition-colors hover:border-rose-200 hover:bg-rose-50/50 disabled:cursor-not-allowed disabled:text-stone-400"
+              className="mt-4 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-4 py-2 text-xs font-semibold text-stone-700 dark:text-stone-200 transition-colors hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-rose-50/50 dark:hover:bg-rose-500/10 disabled:cursor-not-allowed disabled:text-stone-400 dark:disabled:text-stone-500"
             >
               {loadingMore && (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
@@ -339,22 +339,22 @@ export default function ProductReviews({
           )}
 
           {/* ---------------- write one ---------------- */}
-          <div className="mt-6 border-t border-stone-100 pt-5">
-            <h3 className="text-sm font-semibold text-stone-900">
+          <div className="mt-6 border-t border-stone-100 dark:border-stone-800 pt-5">
+            <h3 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
               {t("reviews.writeHeading")}
             </h3>
 
             {notice && (
               <div
                 role="status"
-                className="mt-3 flex items-start gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm leading-relaxed text-emerald-900"
+                className="mt-3 flex items-start gap-2 rounded-2xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 p-4 text-sm leading-relaxed text-emerald-900 dark:text-emerald-200"
               >
                 <span>{notice}</span>
               </div>
             )}
 
             {!notice && !canReview && (
-              <p className="mt-2 text-xs text-stone-500">
+              <p className="mt-2 text-xs text-stone-500 dark:text-stone-400">
                 {t("reviews.soldOutLocked")}
               </p>
             )}
@@ -362,8 +362,8 @@ export default function ProductReviews({
             {!notice && canReview && (
               <div className="mt-3">
                 {!signedIn ? (
-                  <div className="rounded-2xl border border-stone-200 bg-stone-50/70 p-4">
-                    <p className="text-sm text-stone-600">
+                  <div className="rounded-2xl border border-stone-200 dark:border-stone-700 bg-stone-50/70 dark:bg-stone-800/70 p-4">
+                    <p className="text-sm text-stone-600 dark:text-stone-300">
                       {t("reviews.signInToReview")}
                     </p>
                     <Link
@@ -375,11 +375,11 @@ export default function ProductReviews({
                   </div>
                 ) : hasReview ? (
                   reviewPending ? (
-                    <p className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-sm leading-relaxed text-amber-900">
+                    <p className="rounded-2xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/70 dark:bg-amber-500/10 p-4 text-sm leading-relaxed text-amber-900 dark:text-amber-200">
                       {t("reviews.alreadyReviewed")}
                     </p>
                   ) : (
-                    <p className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-sm leading-relaxed text-emerald-900">
+                    <p className="rounded-2xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-500/10 p-4 text-sm leading-relaxed text-emerald-900 dark:text-emerald-200">
                       {t("reviews.alreadyReviewedVisible")}
                     </p>
                   )

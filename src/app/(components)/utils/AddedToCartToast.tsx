@@ -21,9 +21,9 @@ export function showAddedToCartToast({
 }) {
   toast.custom(
     (toastApi) => (
-      <div className="flex items-center gap-3 rounded-2xl border border-rose-100 bg-white px-4 py-3 shadow-lg shadow-rose-100/50">
-        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
-        <span className="text-sm font-medium text-stone-800">{message}</span>
+      <div className="flex items-center gap-3 rounded-2xl border border-rose-100 dark:border-rose-500/20 bg-white dark:bg-stone-900 px-4 py-3 shadow-lg shadow-rose-100/50 dark:shadow-black/40">
+        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500 dark:text-emerald-400" />
+        <span className="text-sm font-medium text-stone-800 dark:text-stone-100">{message}</span>
         <button
           type="button"
           onClick={() => {

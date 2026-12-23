@@ -1,8 +1,9 @@
 # Orders, payments and transactions
 
 This document owns the order money model, the Razorpay checkout flow, the
-5-minute payment lock, and the admin transactions page. Manager order status
-rules live in `README_MANAGER_ORDERS.md`.
+payment window (300 s Checkout timeout plus a 30 s server lock buffer), and
+the admin transactions page. Manager order status rules live in
+`README_MANAGER_ORDERS.md`.
 
 ## Money model (keep in sync)
 
@@ -48,33 +49,128 @@ user.
 | `POST /api/user/orders` | Places the active cart as an order after the profile gate. Stores `items_sub_total`, `delivery_charges`, `discount`, `razorpay_fee` (on `total_before_fee`), `total_before_fee`, `grand_total_fee_included` and each line's `personalization_data` (validated against the variant's current settings); extra charges start at 0. Order and payment statuses start as `pending`. |
 | `GET /api/user/orders` | Shopper's orders, newest first, with items, shipping, cancellation request and `invoice` block. |
 | `GET /api/manager/orders` | Every order for staff, same shape, behind `requireManager()`. |
-| `POST /api/user/orders/[orderId]/pay` | Requires an `accepted`, unpaid order. Takes the 5-minute lock, creates a Razorpay order for `grand_total_fee_included`, and stores one `payments` row as `created`. |
-| `POST /api/user/orders/[orderId]/verify` | Checkout success handler. Verifies the signature, fetches and captures the payment with Razorpay, checks amount/currency and marks `payments.captured` and `orders.payment_status = 'paid'`. Ensures the invoice job exists with `queueOrderInvoiceJob()` (also on the early idempotent return) and runs one `JobQueueCheckJobs()` pass. Idempotent with the webhook. |
-| `POST /api/user/orders/[orderId]/cancel-payment` | Called when Checkout closes. Marks matching `created`/`authorized` payments `failed`, marks expired active rows `failed`, clears the order lock, and moves `orders.payment_status` from `pending` to `failed` when no active payment remains. Never changes a captured payment. Idempotent. |
+| `POST /api/user/orders/[orderId]/pay` | Requires an `accepted`, unpaid order. Runs in two short transactions with the Razorpay call in between (no DB transaction or row lock is held during the HTTP call). **Phase A (reserve):** locks the order row, refuses while the lock is live, voids stale active rows, generates a new payment id (`generateULID("pay")`), sets `payment_lock_until` to the payment lock deadline (330 s: 300 s Checkout timeout + 30 s buffer) and inserts one `payments` row as `created` with `gateway_order_id = NULL`. **Razorpay call:** `POST /orders` for `grand_total_fee_included` with `receipt = paymentId` (unique per attempt, 30 ASCII chars) and notes `orderId`/`orderNumber`/`userId`/`paymentId`. **Phase B (finalize):** locks the order and payment rows again, checks the row is still `created`, the order is still `accepted` and unpaid, and the lock still equals the reservation value; then writes `gateway_order_id`, refreshes the payment lock deadline and moves `payment_status` from `failed` to `pending`. On Razorpay failure, timeout, mismatch, or a cancelled/closed/superseded attempt, the row is marked `failed`, the lock is cleared only when this attempt still owns it, the orphan Razorpay order is logged with `orderId`/`orderNumber`/`paymentId`/`razorpayOrderId`, and the API answers `502 RAZORPAY_ERROR` or `409`. |
+| `POST /api/user/orders/[orderId]/verify` | Checkout success handler. Verifies the signature, fetches and captures the payment with Razorpay, checks amount/currency and marks `payments.captured` and `orders.payment_status = 'paid'`. Before any Razorpay call it refuses a refunded payment/order (`409 PAYMENT_REFUNDED`) and an unpaid order that is not `accepted` (`409 ORDER_NOT_PAYABLE`). Ensures the invoice job exists with `queueOrderInvoiceJob()` (also on the early idempotent return) and runs one `JobQueueCheckJobs()` pass. Idempotent with the webhook. A second captured payment for an already-paid order is recorded on its own row and audited as `PAYMENT_DUPLICATE_CAPTURED` for manual refund; verify returns the normal 200 paid response and skips the invoice job. |
+| `POST /api/user/orders/[orderId]/cancel-payment` | Called when Checkout closes. Marks matching `created`/`authorized` payments `failed`, and marks the remaining active rows `failed` (reason "Payment session timed out") only when the order payment lock has expired. Clears the order lock and moves `orders.payment_status` from `pending` to `failed` when no active payment remains. Never changes a captured payment. Idempotent. |
 | `POST /api/public/webhooks/razorpay` | Independent Razorpay confirmation for captured and failed events. On capture it also calls `queueOrderInvoiceJob()`, so the invoice job is queued even when the webhook wins the race with verify. Refund events are ignored; refunds are manual UPI refunds. See `README_RAZORPAY_WEBHOOKS.md`. |
+| `POST /api/manager/orders/[orderId]/mark-paid-offline` | Manager-only offline collection (UPI transfer to the manager). Behind `requireManager()`. Calls `applyOfflinePayment()` in one transaction with the order row locked first: refuses refunded orders/payments, unpaid orders that are not `accepted`, and a live `payment_lock_until` (`409 PAYMENT_IN_PROGRESS`); an already-paid order returns `200` with no new row. Inserts one `payments` row already `captured` with gateway `cash`, method `cash`, `gateway_order_id`/`gateway_payment_id` from `generateULID("cash")` (`cash_...`), amount `grand_total_fee_included`, currency `INR` and `paid_at = now`; marks `orders.payment_status = 'paid'`, clears the lock and voids stale active Razorpay rows (reason "Collected offline by manager"); writes one `PAYMENT_CAPTURED` audit row with `source: "offline"`. Then queues the invoice job and runs one `JobQueueCheckJobs()` pass. No Razorpay call and no webhook. The invoice prints **Method: Cash** and **Reference: cash_...**. See `README_MANAGER_ORDERS.md`. |
 
-## 5-minute payment window
+## Capture state guard
 
-One 5-minute window (`paymentLock.util.ts`: `PAYMENT_LOCK_MINUTES = 5`,
-`PAYMENT_LOCK_SECONDS = 300`, `PAYMENT_LOCK_MS = 300000`) protects one order
-from two live checkouts:
+`applyCapturedPayment()` (`src/utils/Payment/paymentState.util.ts`) guards the
+paid state:
+
+- A refunded payment (`payments.status = 'refunded'`) or a refunded order
+  (`orders.payment_status = 'refunded'`) is never revived. A late capture does
+  no writes, writes no audit row and returns `ignored: true, reason: "refunded"`.
+- An unpaid order can only be paid while `orders.order_status = 'accepted'`.
+  A `pending`, `cancelled` or `rejected` unpaid order is not marked paid: no row
+  changes, no audit row, returns `ignored: true, reason: "order_not_payable"`
+  and logs a warning with the order status, gateway order id and gateway
+  payment id.
+- Amount must match the stored amount in paise. Currency is required
+  (`ApplyCapturedInput.currency` is a required string): a missing, empty or
+  mismatched currency is rejected with `handled: false`, no writes and no audit
+  row. The webhook checks for a non-empty currency and a positive integer
+  amount before it calls the helper.
+- An already-paid order stays idempotent at any order status (including
+  `rejected` with `order_refunded = true` waiting for its manual refund): a
+  repeated capture for the same already-captured payment changes nothing and
+  writes no second audit row.
+- A second captured payment for a DIFFERENT payment row of that order is a
+  duplicate. The row is stored as `captured` with its gateway ids, method and
+  raw response, the order row is left alone, no second invoice job is queued,
+  one structured error log is written with both payment ids and gateway ids,
+  and one `PAYMENT_DUPLICATE_CAPTURED` audit row is written (once, not on
+  repeats). Refunds stay manual: the order is not marked refunded and the
+  cancellation refund flow is not touched. `verify` still returns the normal
+  `200` paid response (no shopper UI change) and skips the invoice job; the
+  webhook logs it and returns `200`. There is no unique index on
+  `gateway_order_id` or `gateway_payment_id`.
+
+`POST /verify` applies the same rules before doing Razorpay work (`409
+PAYMENT_REFUNDED`, `409 ORDER_NOT_PAYABLE`). The Razorpay webhook logs an
+ignored capture and still answers `200` (so Razorpay stops retrying), with no
+invoice job queued.
+
+### Closing an order voids in-flight payments
+
+- Manager cancellation approval (`PATCH /api/manager/orders/[orderId]/cancel-request`)
+  and manager direct status `PATCH` to `rejected` lock the order row with
+  `FOR UPDATE` in one transaction, set the closed status, clear
+  `payment_lock_until` and mark active (`created`/`authorized`) Razorpay payment
+  rows `failed` (`voidActivePayments`, reasons "Order cancellation approved" and
+  "Order rejected"). Captured/refunded rows stay as they are.
+- The same approval and rejection are refused with `409 PAYMENT_IN_PROGRESS`
+  (`retryAfterMinutes`) while `orders.payment_lock_until` is in the future. The
+  shopper direct cancel (`POST /api/user/orders/[orderId]/cancel`) locks the
+  order row and refuses the same way while the lock is live. Messages say to
+  try again after the returned minutes.
+- A manager move from `accepted` back to `pending` (unpaid orders only; a paid
+  order is refused by `PAID_ORDER_CANNOT_BE_PENDING`) clears the lock and voids
+  active attempts too, reason "Order moved back to pending".
+- The shopper direct cancel marks active rows `failed` with reason "Order
+  cancelled by shopper". Audit metadata carries `voidedPayments`.
+- A late capture that still arrives after any close is ignored by the capture
+  guard above and logged.
+
+## Razorpay request timeout
+
+`razorpayRequest()` in `src/utils/Payment/razorpay.util.ts` bounds every call
+with a timeout: `RAZORPAY_REQUEST_TIMEOUT_MS` if set, else 15 seconds
+(`DEFAULT_RAZORPAY_REQUEST_TIMEOUT_MS`). A timeout or network failure throws
+`RazorpayApiError` (status 504 for a timeout, 502 for a network failure), so
+`POST /pay` and `POST /verify` answer `502 RAZORPAY_ERROR` instead of
+`500 SERVER_ERROR`. The timeout is far below the 330-second payment lock
+(300 s Checkout timeout + 30 s buffer), so one call ends long before the lock
+expires.
+
+Orphan Razorpay orders (created but never handed out as checkout config) are
+not reconciled or refunded automatically. They are logged with structured
+identifiers (`orderId`, `orderNumber`, `paymentId`, `receipt`,
+`razorpayOrderId`, `stage`) and in Razorpay notes (`paymentId`) for manual
+lookup in the Razorpay dashboard.
+
+## Payment window: Checkout timeout plus server lock buffer
+
+`paymentLock.util.ts` defines one shared pair of timers so the server lock can
+never be shorter than Checkout:
+
+- `RAZORPAY_CHECKOUT_TIMEOUT_SECONDS = 300` — the `timeout` passed to Razorpay
+  Checkout.
+- `PAYMENT_LOCK_BUFFER_SECONDS = 30` — extra server time after Checkout closes.
+- `PAYMENT_LOCK_SECONDS = 330`, `PAYMENT_LOCK_MINUTES = 5.5`,
+  `PAYMENT_LOCK_MS = 330000` — the server lock derived from them.
+
+The window protects one order from two live checkouts:
 
 1. **Server lock:** `orders.payment_lock_until` (migration
    `20261215164259375_order_payment_lock.sql`) is the single source of truth.
    While it is in the future, `POST /api/user/orders/[orderId]/pay` rolls back
-   and answers `409 PAYMENT_IN_PROGRESS` with `retryAfterMinutes` (minimum 1).
-   When the lock is free, every `created`/`authorized` row for the order is
-   marked `failed` with reason "Payment session timed out" before a new attempt
-   starts. Closing the tab leaves the lock, and it expires on its own.
-   `cancel-payment` clears expired active rows before it counts remaining
-   active rows, so a stale row does not keep the lock alive. The lock is
-   cleared only when no active payment remains.
+   and answers `409 PAYMENT_IN_PROGRESS` with `retryAfterMinutes` (minimum 1,
+   rounded up). Phase A reserves the lock for the full lock deadline, and
+   Phase B refreshes it to `now + 330 s` after the Razorpay order is created,
+   so the lock ends 30 seconds after the 300 s Checkout timeout. When the lock
+   is free, every `created`/`authorized` row for the order is marked `failed`
+   with reason "Payment session timed out" before a new attempt starts. Closing
+   the tab leaves the lock, and it expires on its own.
+   `cancel-payment` always marks the given `razorpayOrderId` failed, and marks
+   the remaining active rows failed only when `orders.payment_lock_until` is
+   `NULL` or in the past; a live lock leaves other active attempts alone. It
+   clears the lock only when no active payment remains.
 2. **Razorpay Checkout timeout:** `OrdersClient.tsx` passes
-   `timeout: 300` seconds through `RAZORPAY_CHECKOUT_TIMEOUT_SECONDS`, which is
-   `PAYMENT_LOCK_SECONDS`. Razorpay closes Checkout itself after 5 minutes. The
-   app does **not** run a client `setTimeout` timer or call `checkout.close()`
-   on timeout. When Checkout closes, `modal.ondismiss` calls `cancel-payment`
-   unless the payment handler already ran. Razorpay documents `timeout` as an
+   `timeout: RAZORPAY_CHECKOUT_TIMEOUT_SECONDS` (300 seconds, re-exported by
+   `razorpayCheckout.util.ts`), so Razorpay closes Checkout before the server
+   lock expires. The app does **not** run a client `setTimeout` timer or call
+   `checkout.close()` on timeout. When Checkout closes, `modal.ondismiss` calls
+   `cancel-payment` unless the server already confirmed the payment as paid. A
+   failed `/verify` resets that confirmed flag and calls `cancel-payment` for
+   its own `razorpayOrderId` (the endpoint is idempotent), so the lock is
+   cleared even when `ondismiss` ran while verify was in flight and the shopper
+   can try Pay Now again without waiting for the lock to expire (5.5 minutes).
+   The `payment.failed` event only shows a toast: `paying` stays true (Pay Now
+   stays busy) while Checkout is still open for another try, until `ondismiss`
+   or a confirmed verify ends the session. Razorpay documents `timeout` as an
    integer in seconds.
 
 After a successful verify on `/dashboard/orders`, `OrdersClient.tsx` shows the
@@ -133,6 +229,12 @@ PDF layout:
   them as UTC and prints them in India time (IST) with the " IST" suffix.
 - Long orders flow onto new pages row by row; totals move to a new page when
   they do not fit.
+
+An offline payment recorded by a manager (`POST /api/manager/orders/[orderId]/mark-paid-offline`)
+stores a captured `payments` row with `gateway = 'cash'`, `method = 'cash'`
+and `cash_...` gateway ids instead of Razorpay ids. The invoice snapshot reads
+that newest captured row, so the PDF prints **Method: Cash** and
+**Reference: cash_...**.
 
 Invoices already stored in ImageKit keep the layout used when they were built;
 new jobs use the current layout. `InvoiceCompany.whatsapp` falls back to

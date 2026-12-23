@@ -7,13 +7,24 @@ helpers.
 
 ## Events handled
 
-- `payment.captured` and `order.paid` — match the stored payment by Razorpay
-  order id, check amount and currency, mark `payments.captured` and
+- `payment.captured` and `order.paid` — require `id`, `order_id`, a non-empty
+  `currency` and a positive integer `amount`; an event without them is logged
+  and ignored (`200`, no writes). Match the stored payment by Razorpay order id,
+  check the state guard and exact amount/currency, mark `payments.captured` and
   `orders.payment_status = 'paid'`, then call idempotent
   `queueOrderInvoiceJob()` so the invoice job exists even when the webhook wins
-  the race with the browser verify call.
-- `payment.failed` — mark an uncaptured payment failed and keep an unpaid order
-  `payment_status = 'pending'` so the shopper can retry. A captured or refunded
+  the race with the browser verify call. A refunded payment/order or an unpaid
+  order that is not `accepted` is ignored: no row changes, no audit row, no
+  invoice job, warning logged, and the route still answers `200`. An already-paid
+  order (at any later order status) remains idempotent. A second captured
+  payment for a different `gateway_order_id` of that order is a duplicate: its
+  row is stored as `captured`, the order row is left alone, one structured
+  error log and one `PAYMENT_DUPLICATE_CAPTURED` audit row are written for
+  manual refund, no invoice job is queued, and the route answers `200`.
+- `payment.failed` — mark an uncaptured payment failed and write a
+  `PAYMENT_FAILED` audit row. The order row is not changed: a closed order is
+  never reopened, and an open order can still retry because `POST /pay`
+  resets `payment_status` from `failed` to `pending`. A captured or refunded
   payment is never downgraded.
 - Refund events (`refund.processed`, `refund.created`, `refund.failed`) — log and
   ignore. Refunds are manual UPI refunds from the manager cancellation refund
@@ -44,6 +55,9 @@ https://www.craftinagma.com/api/public/webhooks/razorpay
 - Duplicate deliveries are expected. Payment-state helpers must stay idempotent:
   a repeated captured or failed event must not double-write audit rows or
   change unrelated rows.
+- Capture events must carry a non-empty `currency` and a positive integer
+  `amount`; both must match the stored payment exactly. A missing or invalid
+  value is logged and ignored with `200` (no retry storm).
 - The database rule applies here too: use `query()`, never `execute()`.
 
 ## Related files

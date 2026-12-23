@@ -213,7 +213,7 @@ export default function CollectionCard({
   }
 
   return (
-    <div className="group relative flex h-full flex-col rounded-(--card-radius) border border-rose-100 bg-white transition-all duration-300 [--card-radius:1rem] hover:scale-[1.02] hover:border-rose-200 hover:shadow-lg hover:shadow-rose-100/60">
+    <div className="group relative flex h-full flex-col rounded-(--card-radius) border border-rose-100 dark:border-rose-500/20 bg-white dark:bg-stone-900 transition-all duration-300 [--card-radius:1rem] hover:scale-[1.02] hover:border-rose-200 dark:hover:border-rose-500/30 hover:shadow-lg hover:shadow-rose-100/60 dark:hover:shadow-black/40">
       {/* Card-wide link sits under the two buttons. */}
       <Link
         href={product.href}
@@ -221,7 +221,7 @@ export default function CollectionCard({
         className="absolute inset-0 z-10"
       />
 
-      <div className="relative overflow-hidden rounded-t-(--card-radius) bg-linear-to-b from-rose-100 via-rose-50 to-white">
+      <div className="relative overflow-hidden rounded-t-(--card-radius) bg-linear-to-b from-rose-100 dark:from-rose-500/15 via-rose-50 dark:via-rose-500/10 to-white dark:to-stone-950">
         <div className="relative aspect-square w-full">
           {images.length > 0 ? (
             <HoverSlideGallery
@@ -240,23 +240,23 @@ export default function CollectionCard({
         </div>
 
         {product.isFeatured && (
-          <span className="absolute top-2 left-2 z-20 rounded-md bg-white/95 px-1.5 py-0.5 text-[8px] leading-none font-bold tracking-[0.14em] text-rose-600 uppercase shadow-sm ring-1 ring-rose-100">
+          <span className="absolute top-2 left-2 z-20 rounded-md bg-white/95 dark:bg-stone-900/95 px-1.5 py-0.5 text-[8px] leading-none font-bold tracking-[0.14em] text-rose-600 dark:text-rose-400 uppercase shadow-sm ring-1 ring-rose-100 dark:ring-rose-500/20">
             {t("bestSeller")}
           </span>
         )}
       </div>
 
       <div className="flex flex-1 flex-col p-2.5 sm:p-3">
-        <h3 className="line-clamp-2 text-xs leading-snug font-semibold tracking-tight text-stone-900 sm:text-sm">
+        <h3 className="line-clamp-2 text-xs leading-snug font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-sm">
           {product.name}
         </h3>
 
-        <p className="mt-1 line-clamp-1 text-[10px] leading-relaxed text-stone-500 sm:text-[11px]">
+        <p className="mt-1 line-clamp-1 text-[10px] leading-relaxed text-stone-500 dark:text-stone-400 sm:text-[11px]">
           {product.briefDescription ?? t("defaultBrief")}
         </p>
 
         <span
-          className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-stone-500 sm:text-[11px]"
+          className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-stone-500 dark:text-stone-400 sm:text-[11px]"
           aria-label={
             product.reviews.count > 0
               ? `${formatRating(product.reviews.average)} out of 5 from ${
@@ -276,7 +276,7 @@ export default function CollectionCard({
 
         <div className="mt-auto flex items-end justify-between gap-2 pt-2.5 sm:pt-3">
           <div className="min-w-0">
-            <p className="text-sm leading-none font-bold tracking-tight text-stone-900 tabular-nums sm:text-base">
+            <p className="text-sm leading-none font-bold tracking-tight text-stone-900 dark:text-stone-100 tabular-nums sm:text-base">
               <ProductPrice
                 product={product}
                 priceOnRequestLabel={t("priceOnRequest")}
@@ -286,10 +286,10 @@ export default function CollectionCard({
 
             {comparePrice !== null && savings > 0 && (
               <div className="mt-1 flex flex-wrap items-center gap-x-1 gap-y-1">
-                <span className="text-[10px] leading-none font-medium text-stone-400 line-through tabular-nums">
+                <span className="text-[10px] leading-none font-medium text-stone-400 dark:text-stone-500 line-through tabular-nums">
                   {formatCurrency(comparePrice)}
                 </span>
-                <span className="inline-flex items-center gap-0.5 rounded-full bg-rose-50 px-1.5 py-0.5 text-[8px] leading-none font-bold text-rose-600 tabular-nums">
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-rose-50 dark:bg-rose-500/10 px-1.5 py-0.5 text-[8px] leading-none font-bold text-rose-600 dark:text-rose-400 tabular-nums">
                   <TrendingDown className="h-2.5 w-2.5" aria-hidden />
                   {t("percentOff", { percent: percentOff })}
                 </span>
@@ -302,7 +302,7 @@ export default function CollectionCard({
                only fail is worse than plain text. */
             <span
               title={t("soldOutTitle")}
-              className="inline-flex shrink-0 items-center justify-center rounded-lg border border-stone-200 bg-stone-50 px-2 py-1.5 text-[10px] font-semibold text-stone-500"
+              className="inline-flex shrink-0 items-center justify-center rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/60 px-2 py-1.5 text-[10px] font-semibold text-stone-500 dark:text-stone-400"
             >
               {t("soldOut")}
             </span>

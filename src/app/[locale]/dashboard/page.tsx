@@ -63,10 +63,10 @@ export default async function DashboardPage() {
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
         <div className="min-w-0">
           <SectionEyebrow>{t("eyebrow")}</SectionEyebrow>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl md:text-4xl">
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-3xl md:text-4xl">
             {t("title")}
           </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600 sm:text-base">
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-stone-600 dark:text-stone-300 sm:text-base">
             {t("lead")}
           </p>
         </div>
@@ -78,15 +78,15 @@ export default async function DashboardPage() {
             <li key={section.href}>
               <Link
                 href={section.href}
-                className="group flex h-full flex-col rounded-2xl border border-rose-100 bg-white/80 p-5 transition hover:border-rose-200 hover:bg-white focus-visible:ring-2 focus-visible:ring-rose-300 focus-visible:outline-none sm:rounded-3xl"
+                className="group flex h-full flex-col rounded-2xl border border-rose-100 dark:border-rose-500/20 bg-white/80 dark:bg-stone-900/80 p-5 transition hover:border-rose-200 dark:hover:border-rose-500/30 hover:bg-white dark:hover:bg-stone-800 focus-visible:ring-2 focus-visible:ring-rose-300 dark:focus-visible:ring-rose-500/40 focus-visible:outline-none sm:rounded-3xl"
               >
-                <span className="flex h-11 w-11 items-center justify-center rounded-full border border-rose-200/70 bg-rose-50 text-rose-500">
+                <span className="flex h-11 w-11 items-center justify-center rounded-full border border-rose-200/70 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-500 dark:text-rose-400">
                   <section.icon aria-hidden className="h-5 w-5" strokeWidth={1.5} />
                 </span>
-                <h2 className="mt-3 text-base font-semibold tracking-tight text-stone-900 sm:text-lg">
+                <h2 className="mt-3 text-base font-semibold tracking-tight text-stone-900 dark:text-stone-100 sm:text-lg">
                   {t(section.titleKey)}
                 </h2>
-                <p className="mt-1 text-sm leading-relaxed text-stone-600">
+                <p className="mt-1 text-sm leading-relaxed text-stone-600 dark:text-stone-300">
                   {t(section.bodyKey)}
                 </p>
               </Link>
