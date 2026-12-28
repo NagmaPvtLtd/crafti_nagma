@@ -187,6 +187,29 @@ async function loadProductDetailUncached(
   if (!codeRef) return null;
   const variantRef = requestedVariantRef.trim();
 
+  /* A previous request already resolved this exact product/variant request to
+     a chosen variant id. Reading that mapping first lets a warm page hit Redis
+     without acquiring a database connection or loading the variant skeleton. */
+  const refCacheKey = RedisKeyService.productVariantRef(
+    codeRef,
+    variantRef,
+    buyableOnly,
+  );
+  const cachedMapping = await readCachedJson<{ variantId: string }>(
+    refCacheKey.redis_key,
+    LOG_LABEL,
+  );
+  if (cachedMapping?.variantId) {
+    const mappedVariantKey = RedisKeyService.productVariant(
+      cachedMapping.variantId,
+    );
+    const cachedFromMapping = await readCachedJson<LoadedProductDetail>(
+      mappedVariantKey.redis_key,
+      LOG_LABEL,
+    );
+    if (cachedFromMapping) return cachedFromMapping;
+  }
+
   const pool = await getPool();
   const conn = await pool.getConnection();
 
@@ -398,12 +421,20 @@ async function loadProductDetailUncached(
     const cacheKey = chosen
       ? RedisKeyService.productVariant(chosen.id)
       : null;
-    if (cacheKey) {
+    if (cacheKey && chosen) {
       const cached = await readCachedJson<LoadedProductDetail>(
         cacheKey.redis_key,
         LOG_LABEL,
       );
-      if (cached) return cached;
+      if (cached) {
+        await writeCachedJson(
+          refCacheKey.redis_key,
+          refCacheKey.redis_ttl,
+          { variantId: chosen.id },
+          LOG_LABEL,
+        );
+        return cached;
+      }
     }
 
     /* Product-level photos — the fallback gallery when a variant has none. */
@@ -681,13 +712,21 @@ async function loadProductDetailUncached(
 
     const result: LoadedProductDetail = { response, seo };
 
-    if (cacheKey) {
-      await writeCachedJson(
-        cacheKey.redis_key,
-        cacheKey.redis_ttl,
-        result,
-        LOG_LABEL,
-      );
+    if (cacheKey && chosen) {
+      await Promise.all([
+        writeCachedJson(
+          cacheKey.redis_key,
+          cacheKey.redis_ttl,
+          result,
+          LOG_LABEL,
+        ),
+        writeCachedJson(
+          refCacheKey.redis_key,
+          refCacheKey.redis_ttl,
+          { variantId: chosen.id },
+          LOG_LABEL,
+        ),
+      ]);
     }
 
     return result;
