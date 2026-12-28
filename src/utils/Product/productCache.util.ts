@@ -99,6 +99,18 @@ export async function invalidateProductVariantsCache(
   }
 
   await invalidateVariantCache([...remainingIds, ...extraVariantIds]);
+  // Request → chosen-variant mappings and the reviews endpoint's version
+  // context depend on product/variant structure, names and status.
+  await Promise.all([
+    deleteCachedJsonByPattern(
+      RedisKeyService.productVariantRefPattern(),
+      LOG_LABEL,
+    ),
+    deleteCachedJsonByPattern(
+      RedisKeyService.reviewVariantContextPattern(),
+      LOG_LABEL,
+    ),
+  ]);
   // A product-level change moves its catalogue card and landing strip entry.
   await invalidateCollectionsCatalogueCacheInternal();
   await invalidateLandingCacheInternal();
@@ -154,12 +166,32 @@ async function invalidateLandingCacheInternal(): Promise<void> {
  * price bounds: product/variant/media/category/tag edits. Best-effort.
  */
 export async function invalidateCollectionsCatalogueCache(): Promise<void> {
-  await invalidateCollectionsCatalogueCacheInternal();
+  await Promise.all([
+    invalidateCollectionsCatalogueCacheInternal(),
+    // Category, tag and option writes can change which variant a product
+    // request resolves to, so refresh the request → variant mappings too.
+    deleteCachedJsonByPattern(
+      RedisKeyService.productVariantRefPattern(),
+      LOG_LABEL,
+    ),
+  ]);
 }
 
 async function invalidateCollectionsCatalogueCacheInternal(): Promise<void> {
-  await deleteCachedJson(
-    RedisKeyService.collectionsCatalogueRows().redis_key,
-    LOG_LABEL,
-  );
+  // Catalogue rows and catalogue SEO cards derive from the same products,
+  // variants, categories and media, so they invalidate together.
+  await Promise.all([
+    deleteCachedJson(
+      RedisKeyService.collectionsCatalogueRows().redis_key,
+      LOG_LABEL,
+    ),
+    deleteCachedJsonByPattern(
+      RedisKeyService.seoCategoryPattern(),
+      LOG_LABEL,
+    ),
+    deleteCachedJsonByPattern(
+      RedisKeyService.seoProductPattern(),
+      LOG_LABEL,
+    ),
+  ]);
 }

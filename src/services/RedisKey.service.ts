@@ -87,6 +87,41 @@ export class RedisKeyService {
   }
 
   /**
+   * Cached lookup from a storefront product request to the selected variant id.
+   *
+   * `loadProductDetail` resolves the chosen variant from the product skeleton
+   * before reading the per-variant payload cache. Remembering that resolution
+   * lets repeat page/API requests hit Redis before touching the database.
+   * Product/variant writes clear every mapping through
+   * `productVariantRefPattern`.
+   *
+   * @param codeRef - Product code, slug, id or variant SKU from the request
+   * @param variantRef - Requested variant SKU or id from `?variant=`, if any
+   * @param buyableOnly - Whether only a buyable variant may be picked
+   */
+  static productVariantRef(
+    codeRef: string,
+    variantRef: string,
+    buyableOnly: boolean,
+  ): { redis_key: string; redis_ttl: number } {
+    const env = getProduction();
+    const dbName = getDBName();
+    return {
+      redis_key: `${dbName}:product_variant_ref:${env}:${
+        buyableOnly ? "buyable" : "any"
+      }:${encodeURIComponent(codeRef)}:${encodeURIComponent(variantRef)}`,
+      redis_ttl: ONE_DAY,
+    };
+  }
+
+  /** Match pattern covering every cached product-request → variant mapping. */
+  static productVariantRefPattern(): string {
+    const env = getProduction();
+    const dbName = getDBName();
+    return `${dbName}:product_variant_ref:${env}:*`;
+  }
+
+  /**
    * Cached public review list for one product variant page.
    *
    * One key per variant + page + page-size combination. The viewer state
@@ -124,6 +159,37 @@ export class RedisKeyService {
     const env = getProduction();
     const dbName = getDBName();
     return `${dbName}:product_reviews:${env}:${variantId}:*`;
+  }
+
+  /**
+   * Cached version + product context for the public reviews endpoint.
+   *
+   * The reviews route accepts a version id or SKU and needs the resolved
+   * variant id plus product status before it can read its per-page review
+   * cache. Product/variant writes clear these keys through
+   * `reviewVariantContextPattern`.
+   *
+   * @param variantRef - Variant id or SKU supplied in the request
+   */
+  static reviewVariantContext(variantRef: string): {
+    redis_key: string;
+    redis_ttl: number;
+  } {
+    const env = getProduction();
+    const dbName = getDBName();
+    return {
+      redis_key: `${dbName}:review_variant_context:${env}:${encodeURIComponent(
+        variantRef,
+      )}`,
+      redis_ttl: ONE_DAY,
+    };
+  }
+
+  /** Match pattern covering every cached review variant context. */
+  static reviewVariantContextPattern(): string {
+    const env = getProduction();
+    const dbName = getDBName();
+    return `${dbName}:review_variant_context:${env}:*`;
   }
 
   /* ------------------------------------------------------------------ */
@@ -227,5 +293,76 @@ export class RedisKeyService {
       redis_key: `${dbName}:collections_catalogue_rows:${env}`,
       redis_ttl: ONE_DAY,
     };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  Catalogue SEO                                                      */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * Cached metadata lookup for one category or subcategory shelf.
+   *
+   * The key carries the exact optional parent slug so a subcategory lookup is
+   * scoped to its root, matching the route's parent verification. Product,
+   * category and media writes clear every SEO entry through
+   * `seoCategoryPattern`.
+   *
+   * @param parentSlug - Root category slug for a subcategory, or `null` for a root
+   * @param slug - Category/subcategory slug from the URL
+   */
+  static seoCategory(
+    parentSlug: string | null,
+    slug: string,
+  ): { redis_key: string; redis_ttl: number } {
+    const env = getProduction();
+    const dbName = getDBName();
+    const scope =
+      parentSlug === null
+        ? "root"
+        : `sub:${encodeURIComponent(parentSlug.trim())}`;
+    return {
+      redis_key: `${dbName}:seo_category:${env}:${scope}:${encodeURIComponent(
+        slug.trim(),
+      )}`,
+      redis_ttl: ONE_DAY,
+    };
+  }
+
+  /** Match pattern covering every cached category/subcategory SEO entry. */
+  static seoCategoryPattern(): string {
+    const env = getProduction();
+    const dbName = getDBName();
+    return `${dbName}:seo_category:${env}:*`;
+  }
+
+  /**
+   * Cached product metadata lookup used by Open Graph cards.
+   *
+   * `variantSku` is the `?variant=` override when one is present, so the
+   * cached cover photo follows the requested version. Product writes clear
+   * every entry through `seoProductPattern`.
+   *
+   * @param ref - Product code, slug, id or variant SKU
+   * @param variantSku - Requested variant SKU, or `null` for the default
+   */
+  static seoProduct(
+    ref: string,
+    variantSku: string | null,
+  ): { redis_key: string; redis_ttl: number } {
+    const env = getProduction();
+    const dbName = getDBName();
+    return {
+      redis_key: `${dbName}:seo_product:${env}:${encodeURIComponent(
+        ref.trim(),
+      )}:${encodeURIComponent((variantSku ?? "").trim())}`,
+      redis_ttl: ONE_DAY,
+    };
+  }
+
+  /** Match pattern covering every cached product SEO entry. */
+  static seoProductPattern(): string {
+    const env = getProduction();
+    const dbName = getDBName();
+    return `${dbName}:seo_product:${env}:*`;
   }
 }
