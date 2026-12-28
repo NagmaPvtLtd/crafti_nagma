@@ -1,6 +1,11 @@
 import type { RowDataPacket } from "mysql2";
 
 import { getPool } from "../../lib/Database/main.db";
+import {
+  readCachedJson,
+  writeCachedJson,
+} from "../../lib/Redis/redisCache.util";
+import { RedisKeyService } from "../../services/RedisKey.service";
 import { SITE_NAME } from "./seo.util";
 
 /* -------------------------------------------------------------------------- */
@@ -219,6 +224,9 @@ export function productSeoDescription(seo: ProductSeo): string {
   );
 }
 
+const CATEGORY_SEO_LOG_LABEL = "SEO - CATEGORY CACHE";
+const PRODUCT_SEO_LOG_LABEL = "SEO - PRODUCT CACHE";
+
 /**
  * @brief Loads one category shelf (root or subcategory) for its metadata.
  * @param {string} slug - Category slug from the URL
@@ -229,6 +237,13 @@ async function loadCategory(
   slug: string,
   parentSlug: string | null,
 ): Promise<CategorySeo | null> {
+  const cacheKey = RedisKeyService.seoCategory(parentSlug, slug);
+  const cached = await readCachedJson<{ value: CategorySeo | null }>(
+    cacheKey.redis_key,
+    CATEGORY_SEO_LOG_LABEL,
+  );
+  if (cached) return cached.value;
+
   try {
     const pool = await getPool();
     const conn = await pool.getConnection();
@@ -236,20 +251,28 @@ async function loadCategory(
     try {
       const [rows] = await conn.query<CategorySeoRow[]>(CATEGORY_SQL, [slug]);
       const row = rows[0];
-      if (!row) return null;
+      const parentMatches =
+        parentSlug === null || (row?.parent_slug ?? "") === parentSlug;
 
-      if (parentSlug !== null && (row.parent_slug ?? "") !== parentSlug) {
-        return null;
-      }
+      const result: CategorySeo | null =
+        row && parentMatches
+          ? {
+              name: row.name,
+              slug: row.slug,
+              parentName: row.parent_name,
+              parentSlug: row.parent_slug,
+              productCount: Number(row.product_count ?? 0),
+              imageUrl: row.thumbnail_url,
+            }
+          : null;
 
-      return {
-        name: row.name,
-        slug: row.slug,
-        parentName: row.parent_name,
-        parentSlug: row.parent_slug,
-        productCount: Number(row.product_count ?? 0),
-        imageUrl: row.thumbnail_url,
-      };
+      await writeCachedJson(
+        cacheKey.redis_key,
+        cacheKey.redis_ttl,
+        { value: result },
+        CATEGORY_SEO_LOG_LABEL,
+      );
+      return result;
     } finally {
       conn.release();
     }
@@ -292,6 +315,13 @@ export async function getProductSeo(
   ref: string,
   variantSku: string | null = null,
 ): Promise<ProductSeo | null> {
+  const cacheKey = RedisKeyService.seoProduct(ref, variantSku);
+  const cached = await readCachedJson<{ value: ProductSeo | null }>(
+    cacheKey.redis_key,
+    PRODUCT_SEO_LOG_LABEL,
+  );
+  if (cached) return cached.value;
+
   try {
     const pool = await getPool();
     const conn = await pool.getConnection();
@@ -304,48 +334,61 @@ export async function getProductSeo(
         ref,
       ]);
       const product = productRows[0];
-      if (!product) return null;
 
-      /* A variant SKU in the path is the version the page opens on too. */
-      const [variantRows] = await conn.query<VariantSeoRow[]>(VARIANT_SQL, [
-        product.id,
-        variantSku || ref,
-      ]);
-      const variant = variantRows[0] ?? null;
+      let result: ProductSeo | null = null;
 
-      let [imageRows] = variant
-        ? await conn.query<ImageSeoRow[]>(VARIANT_IMAGE_SQL, [variant.id])
-        : [[] as ImageSeoRow[], []];
-
-      /* A variant without photos falls back to the product's own gallery,
-         exactly like the product page does. */
-      if (imageRows.length === 0) {
-        [imageRows] = await conn.query<ImageSeoRow[]>(PRODUCT_IMAGE_SQL, [
+      if (product) {
+        /* A variant SKU in the path is the version the page opens on too. */
+        const [variantRows] = await conn.query<VariantSeoRow[]>(VARIANT_SQL, [
           product.id,
+          variantSku || ref,
         ]);
+        const variant = variantRows[0] ?? null;
+
+        let [imageRows] = variant
+          ? await conn.query<ImageSeoRow[]>(VARIANT_IMAGE_SQL, [variant.id])
+          : [[] as ImageSeoRow[], []];
+
+        /* A variant without photos falls back to the product's own gallery,
+           exactly like the product page does. */
+        if (imageRows.length === 0) {
+          [imageRows] = await conn.query<ImageSeoRow[]>(PRODUCT_IMAGE_SQL, [
+            product.id,
+          ]);
+        }
+
+        const [linkRows] = await conn.query<CategoryLinkSeoRow[]>(
+          PRODUCT_CATEGORY_SQL,
+          [product.id],
+        );
+        const subLink =
+          linkRows.find((link) => link.parent_id !== null) ?? null;
+        const rootLink =
+          linkRows.find((link) => link.parent_id === null) ?? null;
+
+        result = {
+          code: product.code,
+          name: product.name,
+          sku: variant?.sku ?? null,
+          metaTitle: product.meta_title,
+          metaDescription: product.meta_description,
+          briefDescription: product.brief_description,
+          description: product.description,
+          imageUrl: imageRows[0]?.url ?? null,
+          categoryName: subLink ? subLink.parent_name : (rootLink?.name ?? null),
+          categorySlug: subLink ? subLink.parent_slug : (rootLink?.slug ?? null),
+          subcategoryName: subLink?.name ?? null,
+          subcategorySlug: subLink?.slug ?? null,
+        };
       }
 
-      const [linkRows] = await conn.query<CategoryLinkSeoRow[]>(
-        PRODUCT_CATEGORY_SQL,
-        [product.id],
+      await writeCachedJson(
+        cacheKey.redis_key,
+        cacheKey.redis_ttl,
+        { value: result },
+        PRODUCT_SEO_LOG_LABEL,
       );
-      const subLink = linkRows.find((link) => link.parent_id !== null) ?? null;
-      const rootLink = linkRows.find((link) => link.parent_id === null) ?? null;
-
-      return {
-        code: product.code,
-        name: product.name,
-        sku: variant?.sku ?? null,
-        metaTitle: product.meta_title,
-        metaDescription: product.meta_description,
-        briefDescription: product.brief_description,
-        description: product.description,
-        imageUrl: imageRows[0]?.url ?? null,
-        categoryName: subLink ? subLink.parent_name : (rootLink?.name ?? null),
-        categorySlug: subLink ? subLink.parent_slug : (rootLink?.slug ?? null),
-        subcategoryName: subLink?.name ?? null,
-        subcategorySlug: subLink?.slug ?? null,
-      };
+      return result;
     } finally {
       conn.release();
     }

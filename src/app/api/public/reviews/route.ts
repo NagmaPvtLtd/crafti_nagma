@@ -28,7 +28,7 @@ type CachedPublicReviews = Omit<PublicReviewsResponse, "viewer">;
 /* Row shapes */
 /* -------------------------------------------------------------------------- */
 
-interface VariantContextRow extends RowDataPacket {
+type CachedVariantContext = {
   id: string;
   sku: string;
   name: string | null;
@@ -38,7 +38,9 @@ interface VariantContextRow extends RowDataPacket {
   product_name: string;
   product_slug: string;
   product_status: string;
-}
+};
+
+interface VariantContextRow extends RowDataPacket, CachedVariantContext {}
 
 interface ReviewListRow extends RowDataPacket {
   id: string;
@@ -76,10 +78,11 @@ interface OwnReviewRow extends RowDataPacket {
  *              a session exists the response also says whether the shopper already reviewed the
  *              version and whether that review still waits for an admin. The shared payload
  *              (`variant`, `summary`, `reviews`, `pagination`) is cached in Redis per variant,
- *              page and limit for 24 hours; the per-shopper `viewer` state is never cached
- *              and is loaded fresh on every request. No database writes, no transaction; the
- *              review caches are invalidated when a review is submitted, approved, hidden or
- *              deleted.
+ *              page and limit for 24 hours, along with the version/product context resolved
+ *              from the id or SKU; the per-shopper `viewer` state is never cached and is
+ *              loaded fresh on every request. No database writes, no transaction; the review
+ *              caches are invalidated when a review is submitted, approved, hidden or deleted,
+ *              and the context cache is cleared when product or variant rows change.
  *
  * @param {NextRequest} req - The incoming HTTP request with query parameters
  *
@@ -107,7 +110,8 @@ interface OwnReviewRow extends RowDataPacket {
  *   1. Initialize server and database connection
  *   2. Read `variantId`, falling back to the legacy `sku`, plus `page` and `limit`
  *   3. Validate them with `publicReviewsQuerySchema` and answer `400` when no reference is sent
- *   4. Load the version by id or SKU with its product and the product status
+ *   4. Read the cached version/product context for the reference; on a miss, load the version
+ *      by id or SKU with its product status and cache it when the product is active
  *   5. Return `404 Version not found` when nothing matches
  *   6. Return `404 Product not found` when the version's product is `inactive`
  *   7. Read the cached shared payload (`variant`, `summary`, `reviews`, `pagination`) from
@@ -144,23 +148,50 @@ export async function GET(req: NextRequest) {
   const pool = await getPool();
 
   try {
-    /* Version ids and SKUs are both accepted, so an old link keeps working. */
-    const [variantRows] = await pool.query<VariantContextRow[]>(
-      `SELECT v.id, v.sku, v.name, v.status AS variant_status,
-        p.id AS product_id, p.code AS product_code,
-        p.name AS product_name, p.slug AS product_slug,
-        p.status AS product_status
-        FROM product_variants v
-        JOIN products p ON p.id = v.product_id
-        WHERE v.id = ? OR v.sku = ?
-        LIMIT 1`,
-      [variantRef, variantRef],
+    /* Version ids and SKUs are both accepted, so an old link keeps working.
+       The resolved context is shared by every shopper and cached in Redis. */
+    const contextCacheKey = RedisKeyService.reviewVariantContext(variantRef);
+    let variant = await readCachedJson<CachedVariantContext>(
+      contextCacheKey.redis_key,
+      LOG_LABEL,
     );
 
-    const variant = variantRows[0];
     if (!variant) {
-      return NextResponse.json({ error: "Version not found" }, { status: 404 });
+      const [variantRows] = await pool.query<VariantContextRow[]>(
+        `SELECT v.id, v.sku, v.name, v.status AS variant_status,
+          p.id AS product_id, p.code AS product_code,
+          p.name AS product_name, p.slug AS product_slug,
+          p.status AS product_status
+          FROM product_variants v
+          JOIN products p ON p.id = v.product_id
+          WHERE v.id = ? OR v.sku = ?
+          LIMIT 1`,
+        [variantRef, variantRef],
+      );
+
+      const row = variantRows[0];
+      if (!row) {
+        return NextResponse.json(
+          { error: "Version not found" },
+          { status: 404 },
+        );
+      }
+      if (row.product_status === "inactive") {
+        return NextResponse.json(
+          { error: "Product not found" },
+          { status: 404 },
+        );
+      }
+
+      variant = row;
+      await writeCachedJson(
+        contextCacheKey.redis_key,
+        contextCacheKey.redis_ttl,
+        variant,
+        LOG_LABEL,
+      );
     }
+
     if (variant.product_status === "inactive") {
       return NextResponse.json({ error: "Product not found" }, { status: 404 });
     }
