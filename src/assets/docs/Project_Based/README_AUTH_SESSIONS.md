@@ -306,8 +306,13 @@ Files: `src/utils/Auth/Auth.loginCooldown.util.ts` (pure, browser-safe),
 
 ## Rate limiting
 
-`src/proxy.ts` owns the rules (an ordered list of prefixes, first match wins);
-`src/lib/Redis/rateLimiter.redis.ts` owns the counter.
+`src/proxy.ts` owns the rules (an ordered list of rules, each with one or more
+prefixes; the first matching rule wins, so prefixes with the same limits share
+one rule);
+`src/lib/Redis/rateLimiter.redis.ts` owns the counter. Custom rules are for
+public and common-user APIs only. The staff groups `/api/manager/*`,
+`/api/admin/*` and `/api/admin-super/*` have no custom rule, so staff requests
+use the default base limit (250 requests per 60 seconds).
 
 - The counter is one atomic Lua call: `INCR`-style on `prefix:limit:<ip>:<window
 index>`, `SET … PX` with the window, and a `prefix:blocked:<ip>` key for the

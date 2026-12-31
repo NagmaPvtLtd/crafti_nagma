@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 
 import ConfirmDialog from "../../utils/ConfirmDialog";
+import OrderCouponLine from "../../utils/OrderCouponLine";
 import OrderInvoiceButton from "../../utils/OrderInvoiceButton";
 import OrderPersonalization from "../../utils/OrderPersonalization";
 import UpiIdModal from "../../utils/UpiIdModal";
@@ -161,9 +162,11 @@ function OrderItemRow({
                 </p>
               )}
 
-              <p className="mt-0.5 text-[10px] text-stone-400 dark:text-stone-500">
+              <p className="mt-0.5 text-[10px] text-stone-500">
                 {t("productId")}{" "}
-                <span className="font-medium text-stone-500 dark:text-stone-400">{item.sku}</span>
+                <span className="font-medium text-stone-500 dark:text-stone-400">
+                  {item.sku}
+                </span>
               </p>
 
               {/* Mobile: under the Product ID. */}
@@ -240,6 +243,8 @@ function OrderCard({
   const [reason, setReason] = useState("");
   const [requesting, setRequesting] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [removingDiscount, setRemovingDiscount] = useState(false);
+  const [removeCouponOpen, setRemoveCouponOpen] = useState(false);
   const [checkingUpi, setCheckingUpi] = useState(false);
   const [upiGateOpen, setUpiGateOpen] = useState(false);
   const [profileForUpi, setProfileForUpi] = useState<ProfileResponse | null>(
@@ -466,6 +471,47 @@ function OrderCard({
     }
   }
 
+  const appliedCoupon =
+    order.invoice.discountCode && (order.invoice.discountAmount ?? 0) > 0
+      ? order.invoice.discountCode
+      : null;
+  const canRemoveCoupon =
+    appliedCoupon !== null &&
+    order.paymentStatus !== "paid" &&
+    order.paymentStatus !== "refunded" &&
+    order.orderStatus === "pending";
+
+  async function handleRemoveCoupon() {
+    if (removingDiscount) return;
+    setRemovingDiscount(true);
+
+    try {
+      const { data } = await axios.delete<{
+        ok: true;
+        order: {
+          id: string;
+          itemsSubTotal: number;
+          totalBeforeFee: number;
+          grandTotalFeeIncluded: number;
+          invoice: OrderView["invoice"];
+        };
+      }>(`/api/user/orders/${order.id}/discount`);
+
+      onChange(order.id, {
+        itemsSubTotal: data.order.itemsSubTotal,
+        totalBeforeFee: data.order.totalBeforeFee,
+        grandTotalFeeIncluded: data.order.grandTotalFeeIncluded,
+        invoice: data.order.invoice,
+      });
+      setRemoveCouponOpen(false);
+      toast.success(t("couponRemoved"));
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, t("couponRemoveFailed")));
+    } finally {
+      setRemovingDiscount(false);
+    }
+  }
+
   /* A paid order checks for a UPI ID first, then opens the request dialog. An
      unpaid order has nothing to refund, so it opens the dialog straight away. */
   async function openCancelRequest() {
@@ -683,6 +729,24 @@ function OrderCard({
               )}
             </p>
 
+            <OrderCouponLine
+              order={order}
+              action={
+                canRemoveCoupon ? (
+                  <button
+                    type="button"
+                    onClick={() => setRemoveCouponOpen(true)}
+                    disabled={removingDiscount}
+                    aria-label={t("removeCoupon")}
+                    title={t("removeCoupon")}
+                    className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-green-600 transition-colors hover:bg-green-100 dark:text-green-400 dark:hover:bg-green-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden />
+                  </button>
+                ) : null
+              }
+            />
+
             {/* The invoice chip sits first; the cancel actions join it when
                 they apply. */}
             <div className="mt-4 flex flex-wrap items-center justify-start gap-2">
@@ -745,7 +809,9 @@ function OrderCard({
             )}
 
             {cancelError && (
-              <p className="mt-1.5 text-[11px] text-red-600 dark:text-red-400">{cancelError}</p>
+              <p className="mt-1.5 text-[11px] text-red-600 dark:text-red-400">
+                {cancelError}
+              </p>
             )}
           </div>
         </div>
@@ -773,6 +839,20 @@ function OrderCard({
         onConfirm={handleCancel}
         onClose={() => {
           if (!cancelling) setConfirmOpen(false);
+        }}
+      />
+
+      <ConfirmDialog
+        open={removeCouponOpen}
+        title={t("removeCouponTitle")}
+        description={t("removeCouponConfirm")}
+        confirmLabel={t("removeCouponYes")}
+        cancelLabel={t("keepOrder")}
+        tone="danger"
+        loading={removingDiscount}
+        onConfirm={() => void handleRemoveCoupon()}
+        onClose={() => {
+          if (!removingDiscount) setRemoveCouponOpen(false);
         }}
       />
 
@@ -923,7 +1003,9 @@ export default function OrdersClient() {
         ) : error ? (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-rose-200/70 dark:border-rose-500/30 bg-white/85 dark:bg-stone-900/85 px-6 py-12 text-center backdrop-blur-sm sm:rounded-3xl">
             <AlertCircle className="h-6 w-6 text-rose-400" aria-hidden />
-            <p className="mt-3 text-sm text-stone-600 dark:text-stone-300">{error}</p>
+            <p className="mt-3 text-sm text-stone-600 dark:text-stone-300">
+              {error}
+            </p>
             <button
               type="button"
               onClick={() => setReloadKey((key) => key + 1)}

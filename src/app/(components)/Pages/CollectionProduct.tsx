@@ -218,7 +218,9 @@ function SpecRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-3 border-b border-stone-100 dark:border-stone-800 py-1.5">
       <dt className="text-stone-500 dark:text-stone-400">{label}</dt>
-      <dd className="text-right font-semibold text-stone-800 dark:text-stone-100">{value}</dd>
+      <dd className="text-right font-semibold text-stone-800 dark:text-stone-100">
+        {value}
+      </dd>
     </div>
   );
 }
@@ -1302,11 +1304,17 @@ ${whatsappProductUrl}`;
     <PageWrapper variant="hero" position="fixed">
       <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-12 sm:px-6 sm:pt-10 sm:pb-16">
         <nav className="flex flex-wrap items-center gap-1 text-[11px] text-stone-500 dark:text-stone-400">
-          <Link href="/" className="hover:text-rose-600 dark:hover:text-rose-400">
+          <Link
+            href="/"
+            className="hover:text-rose-600 dark:hover:text-rose-400"
+          >
             {t("home")}
           </Link>
           <ChevronRight className="h-3 w-3 text-stone-300 dark:text-stone-500" />
-          <Link href="/collections" className="hover:text-rose-600 dark:hover:text-rose-400">
+          <Link
+            href="/collections"
+            className="hover:text-rose-600 dark:hover:text-rose-400"
+          >
             {t("collections")}
           </Link>
           {product?.category && (
@@ -1335,7 +1343,9 @@ ${whatsappProductUrl}`;
             </>
           )}
           <ChevronRight className="h-3 w-3 text-stone-300 dark:text-stone-500" />
-          <span className="font-semibold text-stone-700 dark:text-stone-200">{displayName}</span>
+          <span className="font-semibold text-stone-700 dark:text-stone-200">
+            {displayName}
+          </span>
         </nav>
         <SectionDivider className="my-6" size={11} />
 
@@ -1349,7 +1359,9 @@ ${whatsappProductUrl}`;
             <h1 className="mt-3 text-base font-semibold text-stone-900 dark:text-stone-100">
               {t("unavailableHeading")}
             </h1>
-            <p className="mt-1 max-w-sm text-sm text-stone-600 dark:text-stone-300">{error}</p>
+            <p className="mt-1 max-w-sm text-sm text-stone-600 dark:text-stone-300">
+              {error}
+            </p>
             <Link
               href="/collections"
               className="mt-4 inline-flex items-center gap-1 rounded-full bg-stone-900 dark:bg-stone-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-stone-800 dark:hover:bg-stone-600"
@@ -1711,7 +1723,10 @@ ${whatsappProductUrl}`;
                     end of the div — its buttons line up with the 1:1 photo. */}
                 <div ref={detailsFillerRef} className="mt-4 flex-1" />
 
-                <div ref={buyRowRef} className="border-t border-stone-100 dark:border-stone-800 pt-4">
+                <div
+                  ref={buyRowRef}
+                  className="border-t border-stone-100 dark:border-stone-800 pt-4"
+                >
                   {personalizationAvailable && variant && (
                     <button
                       type="button"
@@ -1870,7 +1885,7 @@ ${whatsappProductUrl}`;
 
                   {/* Quiet identifier for people who come looking for it. */}
                   {variant && (
-                    <p className="mt-4 border-t border-stone-100 dark:border-stone-800 pt-3 text-[10px] text-stone-400 dark:text-stone-500">
+                    <p className="mt-4 border-t border-stone-100 dark:border-stone-800 pt-3 text-[10px] text-stone-500">
                       {t("productId")}:{" "}
                       <span className="font-medium text-stone-500 dark:text-stone-400">
                         {variant.sku}

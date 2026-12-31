@@ -5,6 +5,8 @@
  * stored in ImageKit; this snapshot is the immutable data used to build it.
  */
 
+import type { DiscountAppliesTo } from "../Discount/discount.types";
+
 /** One ordered line frozen at issue time. */
 export interface InvoiceLineItem {
   productName: string;
@@ -58,13 +60,22 @@ export interface OrderInvoiceSnapshot {
   items: InvoiceLineItem[];
   money: {
     itemsSubTotal: number;
+    /** Gross delivery fee before any delivery coupon. */
     deliveryCharges: number;
+    /** Goods discount plus any delivery discount (fee coupons excluded). */
     discount: number;
     /** Sum of each line's one-time personalization extra charge. */
     extraCharges: number;
+    /** Net Razorpay fee after any fee coupon. */
     razorpayFee: number;
     totalBeforeFee: number;
     grandTotalFeeIncluded: number;
+    /** Coupon code from the order's redemption; absent on older snapshots. */
+    discountCode?: string | null;
+    /** Component the coupon was applied to; absent on older snapshots. */
+    discountAppliesTo?: DiscountAppliesTo | null;
+    /** Coupon deduction in rupees; absent on older snapshots. */
+    discountAmount?: number;
   };
   company: InvoiceCompany;
 }

@@ -11,6 +11,7 @@ import {
 
 import type { OrderInvoiceSnapshot } from "../../types/Invoice/invoice.types";
 import { whatsappNumber as DEFAULT_WHATSAPP } from "../main.util";
+import { resolveInvoiceBreakdown } from "./invoiceBreakdown.util";
 
 /**
  * invoicePdf.util.ts
@@ -450,30 +451,115 @@ function drawInfoSection(
   });
   let sy = top + 15;
 
-  /* Old snapshots predate the extra-charges field, so treat a missing value as 0. */
-  const extraCharges = snapshot.money.extraCharges ?? 0;
-  const summaryRows = [
-    { label: "Subtotal", value: snapshot.money.itemsSubTotal },
-    { label: "Delivery charges", value: snapshot.money.deliveryCharges },
-    { label: "Discount", value: -snapshot.money.discount },
-    ...(extraCharges > 0
-      ? [{ label: "Extra charges (personalization)", value: extraCharges }]
+  /* Old snapshots may miss the coupon and extra-charge fields; the shared
+     breakdown treats missing values as 0 and falls back to a plain discount. */
+  const breakdown = resolveInvoiceBreakdown(snapshot.money);
+  const summaryRows: {
+    label: string;
+    value: number;
+    strike?: number;
+    isDeduction?: boolean;
+  }[] = [
+    { label: "Subtotal", value: breakdown.subtotal },
+    {
+      label: "Delivery charges",
+      value: breakdown.delivery.net,
+      ...(breakdown.delivery.gross > breakdown.delivery.net
+        ? { strike: breakdown.delivery.gross }
+        : {}),
+    },
+    {
+      label: breakdown.discount.couponCode
+        ? `Discount Coupon: ${breakdown.discount.couponCode}`
+        : "Discount",
+      value: breakdown.discount.amount,
+      isDeduction: true,
+    },
+    ...(breakdown.extraCharges > 0
+      ? [
+          {
+            label: "Extra charges (personalization)",
+            value: breakdown.extraCharges,
+          },
+        ]
       : []),
-    { label: "Razorpay fee (incl. GST)", value: snapshot.money.razorpayFee },
+    {
+      label: "Razorpay fee (incl. GST)",
+      value: breakdown.fee.net,
+      ...(breakdown.fee.gross > breakdown.fee.net
+        ? { strike: breakdown.fee.gross }
+        : {}),
+    },
   ];
+
+  const summaryLabelSize = 7.5;
+  const summaryValueSize = 7.5;
+  const summaryStrikeSize = 6.5;
+  const summaryLineHeight = 10;
+  const freeColor = rgb(0.88, 0.33, 0.42);
+
   for (const row of summaryRows) {
-    drawText(page, row.label, sx, sy + 8, {
-      font: regular,
-      size: 7.5,
-      color: COLORS.text,
+    const isFree = !row.isDeduction && row.value <= 0;
+    const valueText = row.isDeduction
+      ? `-${formatMoney(row.value)}`
+      : isFree
+        ? "Free"
+        : formatMoney(row.value);
+    const valueFont = isFree ? bold : regular;
+    const valueWidth = valueFont.widthOfTextAtSize(
+      toPdfText(valueText),
+      summaryValueSize,
+    );
+
+    const strikeText =
+      row.strike !== undefined ? formatMoney(row.strike) : null;
+    const strikeWidth = strikeText
+      ? regular.widthOfTextAtSize(toPdfText(strikeText), summaryStrikeSize)
+      : 0;
+    const strikeGap = strikeText ? 4 : 0;
+
+    const valueRight = sx + sw;
+    const valueX = valueRight - valueWidth;
+    const strikeX = valueX - strikeGap - strikeWidth;
+    const valueBlockStart = strikeText ? Math.max(sx, strikeX) : valueX;
+    const labelMaxWidth = Math.max(30, valueBlockStart - 6 - sx);
+    const labelLines = wrapText(
+      regular,
+      summaryLabelSize,
+      row.label,
+      labelMaxWidth,
+    );
+    const label = labelLines.length > 0 ? labelLines : [row.label];
+    const baseline = sy + 8;
+
+    label.forEach((line, index) => {
+      drawText(page, line, sx, baseline + index * summaryLineHeight, {
+        font: regular,
+        size: summaryLabelSize,
+        color: COLORS.text,
+      });
     });
-    drawText(page, formatMoney(row.value), sx + sw, sy + 8, {
-      font: regular,
-      size: 7.5,
-      color: COLORS.text,
+
+    if (strikeText) {
+      drawText(page, strikeText, strikeX, baseline, {
+        font: regular,
+        size: summaryStrikeSize,
+        color: COLORS.muted,
+      });
+      const strikeTop = baseline - summaryStrikeSize * 0.32;
+      drawLine(page, strikeX, strikeTop, strikeX + strikeWidth, strikeTop, COLORS.muted, 0.5);
+    }
+
+    drawText(page, valueText, valueRight, baseline, {
+      font: valueFont,
+      size: summaryValueSize,
+      color: isFree ? freeColor : COLORS.text,
       align: "right",
     });
-    sy += 12.5;
+
+    const rowHeight =
+      Math.max(label.length * summaryLineHeight, 11) + 3;
+    sy += rowHeight;
   }
 
   sy += 3;
@@ -485,7 +571,7 @@ function drawInfoSection(
     size: 9,
     color: COLORS.text,
   });
-  const totalValue = formatMoney(snapshot.money.grandTotalFeeIncluded);
+  const totalValue = formatMoney(breakdown.total);
   drawText(page, totalValue, sx + sw, sy + 10, {
     font: regular,
     size: 9,

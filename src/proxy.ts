@@ -22,10 +22,7 @@ import {
  * helpers below use this so an auth bounce keeps the visitor on the page
  * they were reading (e.g. `/hi/cart` → `/hi/login`), not the unprefixed
  * default. */
-function localePrefixed(
-  req: NextRequest,
-  targetPath: string,
-): string {
+function localePrefixed(req: NextRequest, targetPath: string): string {
   const prefixMatch = targetPath.match(/^\/(en|hi)\//);
   if (prefixMatch) return targetPath;
 
@@ -35,23 +32,18 @@ function localePrefixed(
       : undefined;
   const cookieName = cookieConfig?.name ?? "NEXT_LOCALE";
   const cookie = req.cookies.get(cookieName);
-  if (
-    cookie?.value &&
-    isAppLocale(cookie.value as AppLocale)
-  ) {
+  if (cookie?.value && isAppLocale(cookie.value as AppLocale)) {
     return `/${cookie.value}${targetPath}`;
   }
 
   const accept = req.headers.get("accept-language");
   if (accept) {
-    const headerLocales = accept
-      .split(",")
-      .map((entry) => {
-        const [tag, ...rest] = entry.split(";");
-        const q = rest.find((part) => part.startsWith("q="))?.slice(2);
-        const priority = q != null ? parseFloat(q) : 1;
-        return { tag: tag.trim().toLowerCase(), priority };
-      });
+    const headerLocales = accept.split(",").map((entry) => {
+      const [tag, ...rest] = entry.split(";");
+      const q = rest.find((part) => part.startsWith("q="))?.slice(2);
+      const priority = q != null ? parseFloat(q) : 1;
+      return { tag: tag.trim().toLowerCase(), priority };
+    });
     const sorted = headerLocales.sort(
       (a, b) => b.priority - a.priority || a.tag.localeCompare(b.tag),
     );
@@ -60,9 +52,7 @@ function localePrefixed(
         return `/${entry.tag}${targetPath}`;
       }
     }
-    const match = sorted.find((entry) =>
-      isAppLocale(entry.tag as AppLocale),
-    );
+    const match = sorted.find((entry) => isAppLocale(entry.tag as AppLocale));
     if (match) return `/${match.tag}${targetPath}`;
   }
 
@@ -147,7 +137,10 @@ const API_ADMIN_SUPER = "/api/admin-super";
 
 const PAGES_ADMIN = "/admin";
 /** Pages under /admin that a plain admin must not reach — super_admin only. */
-const PAGES_ADMIN_SUPER: readonly string[] = ["/admin/settings", "/admin/redis"];
+const PAGES_ADMIN_SUPER: readonly string[] = [
+  "/admin/settings",
+  "/admin/redis",
+];
 const PAGES_DASHBOARD = "/dashboard";
 const PAGES_CART = "/cart";
 const PAGES_MANAGER = "/manager";
@@ -170,7 +163,7 @@ const RATE_LIMIT_EXCLUDED_PATHS: ReadonlySet<string> = new Set([
  * degrade, so a Redis hiccup slows the storefront down instead of breaking it.
  */
 interface RateLimitRule {
-  prefix: string;
+  prefixes: readonly string[];
   maxRequests: number;
   windowMs: number;
   blockTimeMs: number;
@@ -179,76 +172,41 @@ interface RateLimitRule {
 
 const RATE_LIMIT_RULES: readonly RateLimitRule[] = [
   {
-    prefix: `${API_AUTH}/callback/credentials`,
+    prefixes: [
+      `${API_AUTH}/callback/credentials`,
+      `${API_AUTH}/profile/update-profile`,
+      `${API_AUTH}/profile/update-upi`,
+    ],
     maxRequests: 250,
     windowMs: 60_000,
     blockTimeMs: 5 * 60_000,
     fallback: "closed",
   },
   {
-    prefix: `${API_AUTH}/profile/update-profile`,
-    maxRequests: 250,
-    windowMs: 60_000,
-    blockTimeMs: 5 * 60_000,
-    fallback: "closed",
-  },
-  {
-    prefix: `${API_AUTH}/profile/update-upi`,
-    maxRequests: 250,
-    windowMs: 60_000,
-    blockTimeMs: 5 * 60_000,
-    fallback: "closed",
-  },
-  {
-    prefix: API_AUTH,
-    maxRequests: 250,
-    windowMs: 60_000,
-    blockTimeMs: 5 * 60_000,
-  },
-  {
-    prefix: `${API_USER}/review-submit`,
+    // Review submits and suggestions are writes that reach a human, so they
+    // are metered tighter than the rest of `/api/user` and stay closed while
+    // Redis is down. First match wins, so this sits above the generic rule.
+    prefixes: [`${API_USER}/review-submit`, `${API_USER}/suggestions`],
     maxRequests: 10,
     windowMs: 60_000,
     blockTimeMs: 5 * 60_000,
     fallback: "closed",
   },
   {
-    prefix: API_PUBLIC,
+    prefixes: [API_PUBLIC],
     maxRequests: 60,
     windowMs: 60_000,
     blockTimeMs: 60_000,
   },
   {
-    // Sending a suggestion is a write that reaches a human inbox, so it is
-    // metered tighter than the rest of `/api/user` and stays closed while
-    // Redis is down. First match wins, so it sits above the generic rule.
-    prefix: `${API_USER}/suggestions`,
-    maxRequests: 10,
+    prefixes: [`${API_USER}/cart/discount`],
+    maxRequests: 30,
     windowMs: 60_000,
     blockTimeMs: 5 * 60_000,
-    fallback: "closed",
   },
   {
-    prefix: API_USER,
+    prefixes: [API_AUTH, API_USER],
     maxRequests: 250,
-    windowMs: 60_000,
-    blockTimeMs: 5 * 60_000,
-  },
-  {
-    prefix: API_MANAGER,
-    maxRequests: 150,
-    windowMs: 60_000,
-    blockTimeMs: 5 * 60_000,
-  },
-  {
-    prefix: API_ADMIN,
-    maxRequests: 100,
-    windowMs: 60_000,
-    blockTimeMs: 5 * 60_000,
-  },
-  {
-    prefix: API_ADMIN_SUPER,
-    maxRequests: 60,
     windowMs: 60_000,
     blockTimeMs: 5 * 60_000,
   },
@@ -287,7 +245,7 @@ function shouldRateLimit(path: string): boolean {
 }
 
 function rateLimitOverrideFor(path: string): RateLimitRule | undefined {
-  return RATE_LIMIT_RULES.find((r) => matchesPrefix(path, [r.prefix]));
+  return RATE_LIMIT_RULES.find((r) => matchesPrefix(path, r.prefixes));
 }
 
 function respondUnauthorized(req: NextRequest, path: string): NextResponse {

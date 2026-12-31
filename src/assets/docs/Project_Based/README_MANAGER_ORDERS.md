@@ -135,7 +135,10 @@ refund keeps its captured payment. The transaction locks the order row with
 A successful status change also writes an in-app notification for the order's
 shopper (`order_status_changed`, link `/dashboard/orders`), in a `try/catch` so
 a notification failure never fails the status change. See
-`README_NOTIFICATIONS.md`.
+`README_NOTIFICATIONS.md`. Moving an unpaid order to `rejected` also releases a
+reserved coupon redemption (reason "Order rejected by manager"); a paid order
+that is rejected keeps the redemption `redeemed` until the manual refund
+completes. See `README_DISCOUNTS.md`.
 
 The route fills the milestone timestamps the first time they are reached:
 `shipped_at`, `delivered_at` and `cancelled_at`. A manager-side cancellation is
@@ -181,9 +184,15 @@ under the quantity. Both controls appear only while `order_status = 'pending'`.
   `razorpay_fee = calculateRazorpayFee(total_before_fee)`, and
   `grand_total_fee_included = total_before_fee + razorpay_fee`.
   `delivery_charges` is the highest live variant delivery charge among the
-  remaining lines, and the stored discount stays as it is. The updated summary
-  (including `invoice.extraCharges`) is returned so the card and its invoice
-  popup change at once.
+  remaining lines. When the order has a reserved coupon redemption, the frozen
+  snapshot rule is re-applied to the new amounts: `minSubtotal` (and other
+  amount conditions) are re-checked, user-history rules such as `newUserOnly`
+  are skipped, and if a condition fails or the discount becomes zero the
+  redemption is released and the discount removed. `orders.discount`,
+  `razorpay_fee` and the totals are rewritten accordingly, and the updated
+  summary (including `invoice.extraCharges` and the coupon invoice fields) is
+  returned so the card and its invoice popup change at once. See
+  `README_DISCOUNTS.md`.
 - **Personalization decision UI:** on a personalized line of a pending order,
   the personalization card carries three action buttons on the right: a tick,
   a cross and a rupee icon (tick and cross sit to the left of the rupee icon).
@@ -197,8 +206,9 @@ under the quantity. Both controls appear only while `order_status = 'pending'`.
   row) and returns the status to `pending`. The action buttons are hidden on
   non-pending orders, non-personalized lines and the cancellation-refund page.
 - Removing the last line deletes the whole order completely (`orders` and its
-  cascaded rows); the endpoint answers `{ ok: true, orderDeleted: true }` and the
-  card leaves the list.
+  cascaded rows); any reserved coupon redemption is released first (reason
+  "Order deleted by manager"), the endpoint answers `{ ok: true, orderDeleted:
+  true }` and the card leaves the list.
 - Each change writes an `UPDATE` audit row on the order; deleting the order
   writes a `DELETE` audit row.
 - A removed or switched-off product line can still be edited or removed while
@@ -253,7 +263,11 @@ open the shared `ConfirmDialog` first and then send
   (`retryAfterMinutes`) while `orders.payment_lock_until` is in the future.
   Approval clears the payment lock and marks active `created`/`authorized`
   payment rows `failed` with reason "Order cancellation approved" in the same
-  transaction; captured rows of a paid order stay captured. The order row and
+  transaction; captured rows of a paid order stay captured. An unpaid order's
+  reserved coupon redemption is released (reason "Order cancellation approved");
+  a paid order's redemption stays `redeemed`. A shopper's direct cancel of a
+  pending unpaid order releases the reserved redemption with reason "Order
+  cancelled by shopper". The order row and
 the pending request are read with `FOR UPDATE`, and the request update needs
 one changed row that is still `pending`, so two decisions cannot both land.
 - **Reject** closes only the request. The order keeps its status, the reason stays
@@ -283,8 +297,10 @@ The manager navbar link **Cancellation Refund** shows orders with
   `orders.payment_status = 'refunded'`, then `Complete`.
 - While pending, a **Refunded?** button calls
   `PATCH /api/manager/cancellation-refunds/[orderId]`, which sets
-  `orders.payment_status = 'refunded'` and marks the captured payment row
-  `refunded`.
+  `orders.payment_status = 'refunded'`, marks the captured payment row
+  `refunded` and moves a redeemed coupon redemption to `refunded` (reason
+  "Manual refund completed") in the same transaction. An order already refunded
+  returns early without touching the ledger.
 - The card shows the refund amount as `orders.total_before_fee` (the Razorpay
   fee is not refunded) and the shopper's saved `users.upi_id` with a copy button.
   Because `total_before_fee` includes `SUM(order_items.extra_charges)`, added
@@ -330,7 +346,8 @@ order row locked first:
   marks stale active Razorpay rows `failed` (reason "Collected offline by
   manager"). No Razorpay call and no webhook take part.
 - Writes one `PAYMENT_CAPTURED` audit row with `source: "offline"` and the
-  collecting staff id.
+  collecting staff id. A reserved coupon redemption on the order becomes
+  `redeemed` in the same transaction (reason "Offline payment collected").
 - Queues the invoice job (`queueOrderInvoiceJob`) and runs one
   `JobQueueCheckJobs()` pass. The invoice snapshot reads the newest captured
   payment, so the PDF prints **Method: Cash** and **Reference: cash_...**.

@@ -8,13 +8,24 @@ import type {
   PersonalizationData,
   PlaceOrderResponse,
 } from "../../../../types/Order/Order.types";
+import type { PricingBreakdown } from "../../../../types/Discount/discount.types";
 import { apiError, noStore } from "../../../../utils/Api/apiResponse.util";
 import { requireAuth } from "../../../../utils/Auth/Auth.requireRole.util";
-import { resolveUserCart, touchCart } from "../../../../utils/Cart/cart.util";
+import { lockCartRow, resolveUserCart } from "../../../../utils/Cart/cart.util";
 import { availableUnits } from "../../../../utils/Cart/stockAvailability.util";
+import { applyDiscount } from "../../../../utils/Discount/applyDiscount.util";
+import {
+  loadDiscountById,
+  type PricingBasis,
+} from "../../../../utils/Discount/discountValidation.util";
+import { reserveRedemptionForOrder } from "../../../../utils/Discount/discountRedemption.util";
+import {
+  paiseToRupees,
+  paiseToRupeesDecimal,
+  parseDecimalToPaise,
+} from "../../../../utils/Discount/money.util";
 import { toNumber } from "../../../../utils/Formator/toNumber.util";
 import { generateULID } from "../../../../utils/generateULID.util";
-import { calculateRazorpayFee } from "../../../../utils/Order/orderInvoice.util";
 import {
   validatePersonalizationForVariant,
   variantPersonalizationConfig,
@@ -51,10 +62,19 @@ import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.u
  *              payment), so placement does not change `product_variants.stock`.
  *              Each line's saved personalization is validated against its
  *              variant's current settings and copied into `order_items.personalization_data`.
+ *              When the locked cart has a coupon, the `backend:discount` toggle is
+ *              checked and the redemption is reserved with `reserveRedemptionForOrder`
+ *              inside the order transaction (status `reserved`, frozen rule snapshot,
+ *              `discount_redemptions` row and event); the order is priced with
+ *              `applyDiscount` in integer paise. When the toggle is OFF or the
+ *              coupon fails validation the cart coupon is cleared, nothing is
+ *              ordered, and the route answers 409 `DISCOUNT_UNAVAILABLE` with
+ *              `reason`, `message` (on validation failure) and `discountCode`.
  *              `total_before_fee` is `items_sub_total + delivery_charges - discount`
  *              (extra charges start at 0), and the Razorpay fee is 2% of
- *              `total_before_fee` plus 18% GST, stored on `orders.razorpay_fee`;
- *              `grand_total_fee_included` is the amount the shopper pays. After commit it writes an audit row and
+ *              `total_before_fee` plus 18% GST net of any fee coupon, stored on
+ *              `orders.razorpay_fee`; `grand_total_fee_included` is the amount the
+ *              shopper pays. After commit it writes an audit row and
  *              counts every `pending` order, then creates an `order_placed`
  *              in-app notification for the manager role (manager, admin and
  *              super_admin) saying how many pending orders the store has; both
@@ -66,6 +86,8 @@ import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.u
  *   - orderNumber: the human-readable order number
  *   - grandTotalFeeIncluded: the amount the shopper pays in rupees,
  *            `total_before_fee + razorpay_fee`
+ *   - discountApplied (only when a coupon was used): `code`, `appliesTo` and
+ *            `discountPaise`
  *
  * @throws {401} Unauthorized - No session, inactive account, or no session id
  * @throws {403} `PLACE_ORDER_CLOSED` - The `backend:place_order` toggle (`BACKEND_PLACE_ORDER`) is off; no order is placed
@@ -75,6 +97,8 @@ import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.u
  * @throws {409} `CART_UNAVAILABLE` - A line's variant is inactive or out of stock
  * @throws {409} `PERSONALIZATION_REQUIRED` / `PERSONALIZATION_INVALID` - A line's saved
  *               personalization no longer satisfies its variant's settings
+ * @throws {409} `DISCOUNT_UNAVAILABLE` - The `backend:discount` toggle is OFF or the
+ *               cart's coupon failed validation; body carries `reason` and `discountCode`
  * @throws {500} Database failure while reading the profile, cart or order tables
  *
  * @description Workflow:
@@ -84,23 +108,24 @@ import { getCurrentDateTime } from "../../../../utils/ValueFetcher/getDateTime.u
  *   4. Select the eight checkout fields plus `landmark` from `users`
  *   5. Answer 409 `PROFILE_INCOMPLETE` with `missingCheckoutProfileFields()` when a field is empty
  *   6. Resolve the active cart without creating one; answer 400 `CART_EMPTY` when it is absent
- *   7. Begin the transaction
+ *   7. Begin the transaction, lock the cart row with `lockCartRow` and read its `discount_id`
  *   8. Lock and read the cart lines joined to `product_variants` and `products`
  *   9. Answer 409 `CART_UNAVAILABLE` when a line's variant is inactive, hidden or out of stock
  *   9b. Validate every line's personalization against its variant settings; an invalid line returns 409
- *   10. Sum the line totals into `items_sub_total`, take the highest variant delivery charge, and set `total_before_fee = items_sub_total + delivery_charges - discount`
- *   11. Store `razorpay_fee` as 2% of `total_before_fee` plus 18% GST and `grand_total_fee_included = total_before_fee + razorpay_fee`
- *   12. Insert the `orders` row (`pending` / `pending`, shipping columns from the profile)
- *   13. Insert one `order_items` row per line with the price, name, SKU and personalization snapshot
- *   14. Copy each product's categories with `snapshotOrderItemCategories()`
- *   15. Delete the cart lines and bump `carts.updated_at` with `touchCart()`
- *   16. Commit
- *   17. Write an ORDER_CREATED / ORDER audit row, swallowing any audit error
- *   18. Count every `pending` order and create the `order_placed` notification
+ *   10. Sum the line totals in paise and take the highest variant delivery charge as `deliveryFeePaise`
+ *   11. When the cart has a coupon: check `setting.isBackendDiscount` and reserve the redemption with `reserveRedemptionForOrder`; on a disabled or invalid coupon clear `carts.discount_id`, commit and answer 409 `DISCOUNT_UNAVAILABLE`
+ *   12. Price the order with `applyDiscount` (or no discount) to get `items_sub_total`, `delivery_charges`, `discount` (items plus delivery discount in rupees), `razorpay_fee` (net), `total_before_fee` and `grand_total_fee_included`
+ *   13. Insert the `orders` row (`pending` / `pending`, shipping columns from the profile)
+ *   14. Insert one `order_items` row per line with the price, name, SKU and personalization snapshot
+ *   15. Copy each product's categories with `snapshotOrderItemCategories()`
+ *   16. Delete the cart lines and clear `carts.discount_id` with `updated_at = now`
+ *   17. Commit
+ *   18. Write an ORDER_CREATED / ORDER audit row, swallowing any audit error
+ *   19. Count every `pending` order and create the `order_placed` notification
  *       for active manager/admin/super_admin accounts saying
  *       `You got X pending orders` in a try/catch
- *   19. Return 201 `no-store` response with the order id, number and grand total
- *   20. Roll back and release the connection on error
+ *   20. Return 201 `no-store` response with the order id, number, grand total and, when a coupon was used, `discountApplied`
+ *   21. Roll back and release the connection on error
  */
 export async function POST() {
   const guard = await requireAuth({ label: "POST /api/user/orders" });
@@ -170,6 +195,9 @@ export async function POST() {
     }
 
     await conn.beginTransaction();
+
+    const lockedCart = await lockCartRow(conn, cartId);
+    const cartDiscountId = lockedCart?.discount_id ?? null;
 
     const [lineRows] = await conn.query<OrderLineRow[]>(
       `SELECT ci.variant_id,
@@ -249,35 +277,91 @@ export async function POST() {
     const orderNumber = generateULID({ prefix: "ORD", monotonic: true });
     const now = getCurrentDateTime();
 
-    let itemsSubTotal = 0;
+    let itemsSubtotalPaise = 0;
     const snapshots = resolvedLines.map(({ row, personalizationData }) => {
       const price = toNumber(row.price) ?? 0;
       const quantity = Number(row.quantity ?? 0);
       const lineTotal = Number((price * quantity).toFixed(2));
-      itemsSubTotal += lineTotal;
+      itemsSubtotalPaise += parseDecimalToPaise(row.price) * quantity;
 
       return { row, price, quantity, lineTotal, personalizationData };
     });
 
-    /* One delivery charge per order: the highest one among the ordered
-       variants. A cart with 49, 89 and 119 pays 119 once, never the sum. */
-    const deliveryCharges = Number(
-      Math.max(
-        0,
-        ...lineRows.map((row) => toNumber(row.variant_delivery_charges) ?? 0),
-      ).toFixed(2),
-    );
-    const discount = 0;
-    const totalBeforeFee = Number(
-      (itemsSubTotal + deliveryCharges - discount).toFixed(2),
+    const deliveryFeePaise = Math.max(
+      0,
+      ...lineRows.map((row) =>
+        parseDecimalToPaise(row.variant_delivery_charges ?? 0),
+      ),
     );
 
-    /* The gateway fee is 2% of the pre-fee total plus 18% GST on that fee.
-       Using total_before_fee keeps the fee out of its own base. */
-    const razorpayFee = calculateRazorpayFee(totalBeforeFee);
-    const grandTotalFeeIncluded = Number(
-      (totalBeforeFee + razorpayFee).toFixed(2),
-    );
+    const basis: PricingBasis = {
+      itemsSubtotalPaise,
+      deliveryFeePaise,
+      hasAvailableLines: true,
+    };
+
+    let pricing: PricingBreakdown;
+    let discountApplied: PlaceOrderResponse["discountApplied"] = null;
+
+    if (cartDiscountId) {
+      const gate = await setting.isBackendDiscount(conn);
+      if (!gate.value) {
+        const row = await loadDiscountById(conn, cartDiscountId);
+        await conn.query(
+          `UPDATE carts SET discount_id = NULL, updated_at = ? WHERE id = ?`,
+          [now, cartId],
+        );
+        await conn.commit();
+        return noStore(
+          {
+            error: "Coupons are currently disabled",
+            code: "DISCOUNT_UNAVAILABLE",
+            reason: "DISCOUNT_DISABLED",
+            discountCode: row?.code ?? "",
+          },
+          { status: 409 },
+        );
+      }
+
+      const reserved = await reserveRedemptionForOrder(conn, {
+        discountId: cartDiscountId,
+        userId,
+        orderId,
+        basis,
+        now,
+      });
+      if (!reserved.ok) {
+        await conn.query(
+          `UPDATE carts SET discount_id = NULL, updated_at = ? WHERE id = ?`,
+          [now, cartId],
+        );
+        await conn.commit();
+        return noStore(
+          {
+            error: reserved.message,
+            code: "DISCOUNT_UNAVAILABLE",
+            reason: reserved.reason,
+            discountCode: reserved.discountCode ?? "",
+          },
+          { status: 409 },
+        );
+      }
+      pricing = reserved.pricing;
+      discountApplied = {
+        code: reserved.discountCode,
+        appliesTo: reserved.appliesTo,
+        discountPaise: reserved.discountAmountPaise,
+      };
+    } else {
+      pricing = applyDiscount({
+        itemsSubtotalPaise,
+        deliveryFeePaise,
+        discount: null,
+      });
+    }
+
+    const totalBeforeFee = paiseToRupees(pricing.totalBeforeFeePaise);
+    const grandTotalFeeIncluded = paiseToRupees(pricing.grandTotalPaise);
 
     await conn.query(
       `INSERT INTO orders
@@ -288,7 +372,7 @@ export async function POST() {
                items_sub_total, delivery_charges, discount, razorpay_fee,
                total_before_fee, grand_total_fee_included,
                order_status, payment_status, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 'pending', 'pending', ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending', ?)`,
       [
         orderId,
         orderNumber,
@@ -304,11 +388,14 @@ export async function POST() {
         profile.state,
         profile.postal_code,
         profile.country || "India",
-        Number(itemsSubTotal.toFixed(2)),
-        deliveryCharges,
-        razorpayFee,
-        totalBeforeFee,
-        grandTotalFeeIncluded,
+        paiseToRupeesDecimal(pricing.itemsSubtotalPaise),
+        paiseToRupeesDecimal(pricing.deliveryFeePaise),
+        paiseToRupeesDecimal(
+          pricing.itemsDiscountPaise + pricing.deliveryDiscountPaise,
+        ),
+        paiseToRupeesDecimal(pricing.razorpayFeeNetPaise),
+        paiseToRupeesDecimal(pricing.totalBeforeFeePaise),
+        paiseToRupeesDecimal(pricing.grandTotalPaise),
         now,
       ],
     );
@@ -342,7 +429,10 @@ export async function POST() {
     }
 
     await conn.query(`DELETE FROM cart_items WHERE cart_id = ?`, [cartId]);
-    await touchCart(conn, cartId, now);
+    await conn.query(
+      `UPDATE carts SET discount_id = NULL, updated_at = ? WHERE id = ?`,
+      [now, cartId],
+    );
 
     await conn.commit();
 
@@ -397,6 +487,7 @@ export async function POST() {
       orderId,
       orderNumber,
       grandTotalFeeIncluded,
+      ...(discountApplied ? { discountApplied } : {}),
     };
 
     return noStore(payload, { status: 201 });

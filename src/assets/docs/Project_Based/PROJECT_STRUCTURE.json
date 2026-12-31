@@ -1,6 +1,6 @@
 {
   "name": "crafti_nagma",
-  "path": "c:\\Users\\itsmeprince\\Documents\\GitHub\\crafti_nagma",
+  "path": "d:\\GitHub\\crafti_nagma",
   "type": "directory",
   "children": [
     {
@@ -30,16 +30,6 @@
               "type": "file"
             }
           ]
-        }
-      ]
-    },
-    {
-      "name": ".kilo",
-      "type": "folder",
-      "children": [
-        {
-          "name": "plans",
-          "type": "folder"
         }
       ]
     },
@@ -128,6 +118,10 @@
           "type": "file"
         },
         {
+          "name": "discount-check.mjs",
+          "type": "file"
+        },
+        {
           "name": "i18n-check.mjs",
           "type": "file"
         },
@@ -178,6 +172,10 @@
                       "type": "file"
                     },
                     {
+                      "name": "CountBadge.tsx",
+                      "type": "file"
+                    },
+                    {
                       "name": "NavSettingsSearch.tsx",
                       "type": "file"
                     },
@@ -194,7 +192,15 @@
                       "type": "file"
                     },
                     {
+                      "name": "ThemeSwitcher.tsx",
+                      "type": "file"
+                    },
+                    {
                       "name": "navLinks.ts",
+                      "type": "file"
+                    },
+                    {
+                      "name": "useNavCounts.ts",
                       "type": "file"
                     }
                   ]
@@ -221,6 +227,10 @@
                         },
                         {
                           "name": "DashboardClient.tsx",
+                          "type": "file"
+                        },
+                        {
+                          "name": "RedisControlClient.tsx",
                           "type": "file"
                         },
                         {
@@ -312,6 +322,10 @@
                           "type": "file"
                         },
                         {
+                          "name": "ManagerDiscountsClient.tsx",
+                          "type": "file"
+                        },
+                        {
                           "name": "ManagerOrdersClient.tsx",
                           "type": "file"
                         },
@@ -393,6 +407,10 @@
                     },
                     {
                       "name": "Collections.tsx",
+                      "type": "file"
+                    },
+                    {
+                      "name": "ConfirmAddressModal.tsx",
                       "type": "file"
                     },
                     {
@@ -496,6 +514,10 @@
                           "type": "file"
                         },
                         {
+                          "name": "useTheme.ts",
+                          "type": "file"
+                        },
+                        {
                           "name": "useWishlist.ts",
                           "type": "file"
                         }
@@ -539,6 +561,10 @@
                     },
                     {
                       "name": "OrderInvoiceButton.tsx",
+                      "type": "file"
+                    },
+                    {
+                      "name": "OrderPersonalization.tsx",
                       "type": "file"
                     },
                     {
@@ -672,16 +698,6 @@
                       ]
                     },
                     {
-                      "name": "discounts",
-                      "type": "folder",
-                      "children": [
-                        {
-                          "name": "page.tsx",
-                          "type": "file"
-                        }
-                      ]
-                    },
-                    {
                       "name": "enquiries",
                       "type": "folder",
                       "children": [
@@ -693,6 +709,16 @@
                     },
                     {
                       "name": "payments",
+                      "type": "folder",
+                      "children": [
+                        {
+                          "name": "page.tsx",
+                          "type": "file"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "redis",
                       "type": "folder",
                       "children": [
                         {
@@ -1006,6 +1032,16 @@
                       ]
                     },
                     {
+                      "name": "discounts",
+                      "type": "folder",
+                      "children": [
+                        {
+                          "name": "page.tsx",
+                          "type": "file"
+                        }
+                      ]
+                    },
+                    {
                       "name": "global-values",
                       "type": "folder",
                       "children": [
@@ -1280,6 +1316,26 @@
                       ]
                     },
                     {
+                      "name": "redis",
+                      "type": "folder",
+                      "children": [
+                        {
+                          "name": "flush",
+                          "type": "folder",
+                          "children": [
+                            {
+                              "name": "route.ts",
+                              "type": "file"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "route.ts",
+                          "type": "file"
+                        }
+                      ]
+                    },
+                    {
                       "name": "reviews",
                       "type": "folder",
                       "children": [
@@ -1372,10 +1428,6 @@
                   ]
                 },
                 {
-                  "name": "admin-super",
-                  "type": "folder"
-                },
-                {
                   "name": "auth",
                   "type": "folder",
                   "children": [
@@ -1431,6 +1483,36 @@
                       "children": [
                         {
                           "name": "[orderId]",
+                          "type": "folder",
+                          "children": [
+                            {
+                              "name": "route.ts",
+                              "type": "file"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "route.ts",
+                          "type": "file"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "discounts",
+                      "type": "folder",
+                      "children": [
+                        {
+                          "name": "[discountId]",
+                          "type": "folder",
+                          "children": [
+                            {
+                              "name": "route.ts",
+                              "type": "file"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "reports",
                           "type": "folder",
                           "children": [
                             {
@@ -1512,10 +1594,40 @@
                                   "type": "folder",
                                   "children": [
                                     {
+                                      "name": "extra-charge",
+                                      "type": "folder",
+                                      "children": [
+                                        {
+                                          "name": "route.ts",
+                                          "type": "file"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "name": "personalization-status",
+                                      "type": "folder",
+                                      "children": [
+                                        {
+                                          "name": "route.ts",
+                                          "type": "file"
+                                        }
+                                      ]
+                                    },
+                                    {
                                       "name": "route.ts",
                                       "type": "file"
                                     }
                                   ]
+                                }
+                              ]
+                            },
+                            {
+                              "name": "mark-paid-offline",
+                              "type": "folder",
+                              "children": [
+                                {
+                                  "name": "route.ts",
+                                  "type": "file"
                                 }
                               ]
                             },
@@ -1830,6 +1942,16 @@
                       "type": "folder",
                       "children": [
                         {
+                          "name": "discount",
+                          "type": "folder",
+                          "children": [
+                            {
+                              "name": "route.ts",
+                              "type": "file"
+                            }
+                          ]
+                        },
+                        {
                           "name": "items",
                           "type": "folder",
                           "children": [
@@ -1882,6 +2004,16 @@
                       ]
                     },
                     {
+                      "name": "nav-counts",
+                      "type": "folder",
+                      "children": [
+                        {
+                          "name": "route.ts",
+                          "type": "file"
+                        }
+                      ]
+                    },
+                    {
                       "name": "notifications",
                       "type": "folder",
                       "children": [
@@ -1911,6 +2043,16 @@
                             },
                             {
                               "name": "cancel-payment",
+                              "type": "folder",
+                              "children": [
+                                {
+                                  "name": "route.ts",
+                                  "type": "file"
+                                }
+                              ]
+                            },
+                            {
+                              "name": "discount",
                               "type": "folder",
                               "children": [
                                 {
@@ -2064,8 +2206,24 @@
               "type": "folder",
               "children": [
                 {
-                  "name": "Brainstorming",
-                  "type": "folder"
+                  "name": "01-discount plan.md",
+                  "type": "file"
+                },
+                {
+                  "name": "02-notification plan.md",
+                  "type": "file"
+                },
+                {
+                  "name": "03-address book plan.md",
+                  "type": "file"
+                },
+                {
+                  "name": "04-option value image plan.md",
+                  "type": "file"
+                },
+                {
+                  "name": "05-variant gift plan.md",
+                  "type": "file"
                 },
                 {
                   "name": "README.md",
@@ -2106,6 +2264,10 @@
                       "type": "file"
                     },
                     {
+                      "name": "README_DISCOUNTS.md",
+                      "type": "file"
+                    },
+                    {
                       "name": "README_INTERNATIONALIZATION.md",
                       "type": "file"
                     },
@@ -2118,11 +2280,19 @@
                       "type": "file"
                     },
                     {
+                      "name": "README_MANUAL_QA_ORDER_PERSONALIZATION.md",
+                      "type": "file"
+                    },
+                    {
                       "name": "README_MANUAL_QA_PRODUCT_DELETION.md",
                       "type": "file"
                     },
                     {
                       "name": "README_MIGRATIONS.md",
+                      "type": "file"
+                    },
+                    {
+                      "name": "README_NAV_COUNTS.md",
                       "type": "file"
                     },
                     {
@@ -2558,6 +2728,70 @@
                     {
                       "name": "20261217153419846_order_status_rejected.sql",
                       "type": "file"
+                    },
+                    {
+                      "name": "20261221162140974_drop_product_personalizations.sql",
+                      "type": "file"
+                    },
+                    {
+                      "name": "20261221162140975_variant_personalization_enabled.sql",
+                      "type": "file"
+                    },
+                    {
+                      "name": "20261221162140976_variant_personalization_text_enabled.sql",
+                      "type": "file"
+                    },
+                    {
+                      "name": "20261221162140977_variant_personalization_date_enabled.sql",
+                      "type": "file"
+                    },
+                    {
+                      "name": "20261221162140978_variant_personalization_required.sql",
+                      "type": "file"
+                    },
+                    {
+                      "name": "20261221162140979_order_item_extra_charges.sql",
+                      "type": "file"
+                    },
+                    {
+                      "name": "20261221171153304_order_item_personalization_status.sql",
+                      "type": "file"
+                    },
+                    {
+                      "name": "20261221171153305_backfill_order_item_personalization_status.sql",
+                      "type": "file"
+                    },
+                    {
+                      "name": "20261223180513763_audit_payment_duplicate_captured.sql",
+                      "type": "file"
+                    },
+                    {
+                      "name": "20261231120000001_discounts_table.sql",
+                      "type": "file"
+                    },
+                    {
+                      "name": "20261231120000002_discount_redemptions_table.sql",
+                      "type": "file"
+                    },
+                    {
+                      "name": "20261231120000003_discount_redemption_events_table.sql",
+                      "type": "file"
+                    },
+                    {
+                      "name": "20261231120000004_discount_audit_logs_table.sql",
+                      "type": "file"
+                    },
+                    {
+                      "name": "20261231120000005_cart_discount_id.sql",
+                      "type": "file"
+                    },
+                    {
+                      "name": "20261231120000006_audit_logs_discount_actions.sql",
+                      "type": "file"
+                    },
+                    {
+                      "name": "20261231120000007_audit_logs_discount_entity.sql",
+                      "type": "file"
                     }
                   ]
                 },
@@ -2644,6 +2878,10 @@
                   "type": "file"
                 },
                 {
+                  "name": "redisAdmin.util.ts",
+                  "type": "file"
+                },
+                {
                   "name": "redisCache.util.ts",
                   "type": "file"
                 }
@@ -2696,8 +2934,14 @@
               ]
             },
             {
-              "name": "Imagekit",
-              "type": "folder"
+              "name": "Discount",
+              "type": "folder",
+              "children": [
+                {
+                  "name": "discount.types.ts",
+                  "type": "file"
+                }
+              ]
             },
             {
               "name": "Invoice",
@@ -2918,6 +3162,44 @@
               ]
             },
             {
+              "name": "Discount",
+              "type": "folder",
+              "children": [
+                {
+                  "name": "applyDiscount.util.ts",
+                  "type": "file"
+                },
+                {
+                  "name": "conditionCheckers.util.ts",
+                  "type": "file"
+                },
+                {
+                  "name": "discount.constants.ts",
+                  "type": "file"
+                },
+                {
+                  "name": "discountRedemption.util.ts",
+                  "type": "file"
+                },
+                {
+                  "name": "discountReport.util.ts",
+                  "type": "file"
+                },
+                {
+                  "name": "discountTime.util.ts",
+                  "type": "file"
+                },
+                {
+                  "name": "discountValidation.util.ts",
+                  "type": "file"
+                },
+                {
+                  "name": "money.util.ts",
+                  "type": "file"
+                }
+              ]
+            },
+            {
               "name": "Formator",
               "type": "folder",
               "children": [
@@ -3016,11 +3298,29 @@
               ]
             },
             {
+              "name": "NavCounts",
+              "type": "folder",
+              "children": [
+                {
+                  "name": "navCounts.config.ts",
+                  "type": "file"
+                },
+                {
+                  "name": "navCounts.util.ts",
+                  "type": "file"
+                }
+              ]
+            },
+            {
               "name": "Order",
               "type": "folder",
               "children": [
                 {
                   "name": "orderInvoice.util.ts",
+                  "type": "file"
+                },
+                {
+                  "name": "orderRecalculate.util.ts",
                   "type": "file"
                 },
                 {
@@ -3037,6 +3337,10 @@
                 },
                 {
                   "name": "orders.util.ts",
+                  "type": "file"
+                },
+                {
+                  "name": "personalization.util.ts",
                   "type": "file"
                 }
               ]
@@ -3212,6 +3516,16 @@
               ]
             },
             {
+              "name": "Theme",
+              "type": "folder",
+              "children": [
+                {
+                  "name": "theme.util.ts",
+                  "type": "file"
+                }
+              ]
+            },
+            {
               "name": "Url",
               "type": "folder",
               "children": [
@@ -3291,6 +3605,30 @@
                   "children": [
                     {
                       "name": "checkoutProfile.zod.ts",
+                      "type": "file"
+                    }
+                  ]
+                },
+                {
+                  "name": "discount",
+                  "type": "folder",
+                  "children": [
+                    {
+                      "name": "discount.zod.ts",
+                      "type": "file"
+                    }
+                  ]
+                },
+                {
+                  "name": "order",
+                  "type": "folder",
+                  "children": [
+                    {
+                      "name": "orderItemExtraCharge.zod.ts",
+                      "type": "file"
+                    },
+                    {
+                      "name": "orderItemPersonalizationStatus.zod.ts",
                       "type": "file"
                     }
                   ]
@@ -3441,7 +3779,7 @@
     }
   ],
   "metadata": {
-    "generated": "2026-12-19T17:22:56.526Z",
+    "generated": "2026-12-31T11:33:16.968Z",
     "generator": "FileTree Pro Extension",
     "version": "0.2.0",
     "showIcons": false,

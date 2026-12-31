@@ -30,8 +30,16 @@ export function invalidInput(details: Record<string, string[]>) {
  * `no-store`, because a failure still describes state that just changed (a race
  * lost, a piece already saved) and must never be cached.
  */
-export function apiError(status: number, code: string, error: string) {
-  return noStore({ error, code }, { status });
+export function apiError(
+  status: number,
+  code: string,
+  error: string,
+  details?: Record<string, number | string>,
+) {
+  return noStore(
+    details ? { error, code, details } : { error, code },
+    { status },
+  );
 }
 
 /** MySQL unique-key violation — a code, slug, SKU or name is already taken. */

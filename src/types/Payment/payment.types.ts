@@ -2,6 +2,7 @@
  * Types for the admin payments (transactions) page.
  */
 
+import type { DiscountAppliesTo } from "../Discount/discount.types";
 import type { OrderStatus, PaymentStatus } from "../Order/Order.types";
 
 /** Every value `payments.status` accepts, in enum order. */
@@ -82,6 +83,9 @@ export type AdminPaymentRow = {
     razorpayFee: number;
     totalBeforeFee: number;
     grandTotalFeeIncluded: number;
+    discountCode: string | null;
+    discountAppliesTo: DiscountAppliesTo | null;
+    discountAmount: number;
   };
   shipping: AdminPaymentShipping;
   items: AdminPaymentItem[];

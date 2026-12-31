@@ -11,14 +11,12 @@ import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
 
 /**
  * The staff routes that are linked from the menu but have no screen behind
- * them yet: `/admin/enquiries`, `/admin/transactions`, `/admin/payments`
- * and `/admin/discounts`.
+ * them yet: `/admin/enquiries`, `/admin/transactions` and `/admin/payments`.
  */
 export type AdminPlaceholderRoute =
   | "enquiries"
   | "transactions"
-  | "payments"
-  | "discounts";
+  | "payments";
 
 /**
  * The dashed "Coming soon" panel, wrapped in the staff page shell, for a

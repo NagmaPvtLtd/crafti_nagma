@@ -12,6 +12,7 @@ import type {
   PaymentStatus,
 } from "../../types/Order/Order.types";
 import { toNumber } from "../Formator/toNumber.util";
+import { loadOrderRedemptionCoupons } from "../Discount/discountRedemption.util";
 import {
   normalizePersonalizationData,
   normalizePersonalizationStatus,
@@ -376,6 +377,7 @@ async function loadOrders(
     order.quantity += item.quantity;
   }
 
+  await attachDiscounts(conn, orders);
   await attachCancelRequests(conn, orders);
 
   return { ok: true, orders };
@@ -421,6 +423,30 @@ async function loadReviewedVariantIds(
   );
   for (const row of reviewRows) reviewed.add(row.variant_id);
   return reviewed;
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Applied coupons                                                           */
+/* -------------------------------------------------------------------------- */
+
+async function attachDiscounts(
+  conn: PoolConnection,
+  orders: OrderView[],
+): Promise<void> {
+  if (orders.length === 0) return;
+
+  const coupons = await loadOrderRedemptionCoupons(
+    conn,
+    orders.map((order) => order.id),
+  );
+
+  for (const order of orders) {
+    const coupon = coupons.get(order.id);
+    if (!coupon) continue;
+    order.invoice.discountCode = coupon.discountCode;
+    order.invoice.discountAppliesTo = coupon.discountAppliesTo;
+    order.invoice.discountAmount = coupon.discountAmount;
+  }
 }
 
 /* -------------------------------------------------------------------------- */

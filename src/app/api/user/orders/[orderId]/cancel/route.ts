@@ -21,6 +21,7 @@ import {
 import { getCurrentDateTime } from "../../../../../../utils/ValueFetcher/getDateTime.util";
 import { paymentLockRetryMinutes } from "../../../../../../utils/Payment/paymentLock.util";
 import { voidActivePayments } from "../../../../../../utils/Payment/paymentState.util";
+import { releaseRedemption } from "../../../../../../utils/Discount/discountRedemption.util";
 
 interface OwnOrderRow extends RowDataPacket {
   id: string;
@@ -99,8 +100,10 @@ function orderConflict(
  *              the spot: its status becomes `cancelled` with `cancelled_at`
  *              and `updated_at`, its payment lock is cleared, active
  *              `created`/`authorized` payment rows become `failed`, any open
- *              cancellation request is closed as `approved`, and an
- *              `ORDER_CANCELLED` audit entry is written. A live payment lock
+ *              cancellation request is closed as `approved`, the reserved coupon
+ *              redemption is released with reason "Order cancelled by shopper"
+ *              (`releaseRedemption`), and an `ORDER_CANCELLED` audit entry is
+ *              written. A live payment lock
  *              (`orders.payment_lock_until` in the future) refuses a direct
  *              cancel with 409 `PAYMENT_IN_PROGRESS` and `retryAfterMinutes`,
  *              so a checkout still open is never closed under the shopper.
@@ -175,8 +178,9 @@ function orderConflict(
  *      `ORDER_NOT_CANCELLABLE`
  *   8. In the same transaction, mark active `payments` rows
  *      (`created`/`authorized`) `failed` with reason "Order cancelled by
- *      shopper" (`voidActivePayments`) and close open `order_cancel_requests`
- *      rows as `approved`
+ *      shopper" (`voidActivePayments`), close open `order_cancel_requests`
+ *      rows as `approved`, and release the order's reserved coupon redemption
+ *      with reason "Order cancelled by shopper" (`releaseRedemption`)
  *   9. Commit, release the connection, and write the `ORDER_CANCELLED` audit
  *      row in a try/catch
  *   10. For a started order, allow only a request: a direct-cancel attempt is
@@ -442,6 +446,12 @@ export async function POST(
             WHERE order_id = ? AND status = 'pending'`,
           [userId, cancelledAt, cancelledAt, order.id],
         );
+
+        await releaseRedemption(conn, {
+          orderId: order.id,
+          reason: "Order cancelled by shopper",
+          now: cancelledAt,
+        });
 
         await conn.commit();
       } catch (err) {

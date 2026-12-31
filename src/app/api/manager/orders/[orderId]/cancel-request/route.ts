@@ -19,6 +19,7 @@ import { getCurrentDateTime } from "../../../../../../utils/ValueFetcher/getDate
 import { CANCEL_REQUEST_ORDER_STATUSES } from "../../../../../../utils/Order/orderStatus.util";
 import { paymentLockRetryMinutes } from "../../../../../../utils/Payment/paymentLock.util";
 import { voidActivePayments } from "../../../../../../utils/Payment/paymentState.util";
+import { releaseRedemption } from "../../../../../../utils/Discount/discountRedemption.util";
 
 interface OrderRow extends RowDataPacket {
   id: string;
@@ -65,7 +66,9 @@ function affectedRowsOf(result: unknown): number {
  *              direct cancel). Approval also clears `payment_lock_until` and
  *              marks every active (`created`/`authorized`) Razorpay payment
  *              row `failed` with reason "Order cancellation approved"; captured
- *              and refunded rows are never touched. While
+ *              and refunded rows are never touched. Approval on an unpaid order
+ *              also releases its reserved coupon redemption with reason
+ *              "Order cancellation approved" (`releaseRedemption`). While
  *              `orders.payment_lock_until` is in the future, approval is
  *              refused with 409 `PAYMENT_IN_PROGRESS` (`retryAfterMinutes`), so
  *              a live checkout is not closed under the shopper. `rejected`
@@ -128,9 +131,11 @@ function affectedRowsOf(result: unknown): number {
  *       `updated_at` only while it is still `pending`; roll back with 409
  *       `NO_PENDING_REQUEST` when no row changed
  *   11. When approved, call `cancelOrder()`: set `orders.order_status = 'rejected'`,
- *       `cancelled_at`, `order_refunded`, clear the payment lock, set `updated_at`
- *       and mark active `created`/`authorized` payment rows `failed` with reason
- *       "Order cancellation approved" (`voidActivePayments`); captured rows stay
+ *       `cancelled_at`, `order_refunded`, clear the payment lock, set `updated_at`,
+ *       mark active `created`/`authorized` payment rows `failed` with reason
+ *       "Order cancellation approved" (`voidActivePayments`) and, for an unpaid
+ *       order, release the reserved coupon redemption with the same reason
+ *       (`releaseRedemption`); captured rows stay
  *   12. Commit; write the `ORDER_CANCEL_APPROVED` / `ORDER_CANCEL_REJECTED` audit row in a try/catch
  *   13. Create the shopper notification (`cancel_request_approved` or
  *       `cancel_request_rejected`) in a try/catch
@@ -404,8 +409,9 @@ export async function PATCH(
 }
 
 /**
- * Moves one order to `rejected` — the manager-side cancellation status — and
- * voids in-flight payment attempts.
+ * Moves one order to `rejected` — the manager-side cancellation status — voids
+ * in-flight payment attempts and releases the reserved coupon redemption for an
+ * unpaid order.
  *
  * @param {PoolConnection} conn - The open transaction (order row locked)
  * @param {OrderRow} order - The locked order row
@@ -430,10 +436,20 @@ async function cancelOrder(
     [order.cancelled_at ?? now, markRefund, now, order.id],
   );
 
-  return voidActivePayments(
+  const voided = await voidActivePayments(
     conn,
     order.id,
     "Order cancellation approved",
     now,
   );
+
+  if (order.payment_status !== "paid" && order.payment_status !== "refunded") {
+    await releaseRedemption(conn, {
+      orderId: order.id,
+      reason: "Order cancellation approved",
+      now,
+    });
+  }
+
+  return voided;
 }

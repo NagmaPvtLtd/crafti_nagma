@@ -30,6 +30,7 @@ import toast from "react-hot-toast";
 import StudioModal from "./StudioModal";
 import ConfirmDialog from "../../utils/ConfirmDialog";
 import PhoneContactButton from "../../utils/PhoneContactButton";
+import OrderCouponLine from "../../utils/OrderCouponLine";
 import OrderInvoiceButton from "../../utils/OrderInvoiceButton";
 import OrderPersonalization from "../../utils/OrderPersonalization";
 import SearchCountdownButton from "../../utils/SearchCountdownButton";
@@ -226,9 +227,11 @@ function OrderItemRow({
                 {item.variantName}
               </p>
             )}
-            <p className="mt-0.5 text-[10px] text-stone-400 dark:text-stone-500">
+            <p className="mt-0.5 text-[10px] text-stone-500">
               {t("productId")}{" "}
-              <span className="font-medium text-stone-500 dark:text-stone-400">{item.sku}</span>
+              <span className="font-medium text-stone-500 dark:text-stone-400">
+                {item.sku}
+              </span>
             </p>
 
             {item.state !== "available" && (
@@ -663,6 +666,8 @@ export function ManagerOrderCard({
                 {formatCurrency(isRefundMode ? order.totalBeforeFee : payable)}
               </span>
             </p>
+
+            <OrderCouponLine order={order} />
 
             {isRefundMode && (
               <p className="flex flex-wrap items-center gap-2">
@@ -1540,7 +1545,9 @@ export default function ManagerOrdersClient() {
         ) : error ? (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-rose-200/70 dark:border-rose-500/30 bg-white/85 dark:bg-stone-900/85 px-6 py-12 text-center backdrop-blur-sm sm:rounded-3xl">
             <AlertCircle className="h-6 w-6 text-rose-400" aria-hidden />
-            <p className="mt-3 text-sm text-stone-600 dark:text-stone-300">{error}</p>
+            <p className="mt-3 text-sm text-stone-600 dark:text-stone-300">
+              {error}
+            </p>
             <button
               type="button"
               onClick={() => setReloadKey((key) => key + 1)}
@@ -1559,7 +1566,9 @@ export default function ManagerOrdersClient() {
               </div>
             ) : (
               <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 dark:border-rose-500/30 bg-white/70 dark:bg-stone-900/70 px-6 py-10 text-center backdrop-blur-sm sm:rounded-3xl">
-                <p className="text-sm text-stone-600 dark:text-stone-300">{tm("noMatches")}</p>
+                <p className="text-sm text-stone-600 dark:text-stone-300">
+                  {tm("noMatches")}
+                </p>
               </div>
             )}
             {otherOrders.length > 0 && (

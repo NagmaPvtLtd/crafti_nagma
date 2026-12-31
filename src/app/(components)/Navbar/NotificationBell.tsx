@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import axios from "axios";
 import { useTranslations } from "next-intl";
 import {
+  BadgeIndianRupee,
   Bell,
   CheckCheck,
   CheckCircle2,
@@ -27,6 +28,7 @@ const MOBILE_BREAKPOINT = 640;
 
 const TYPE_ICON: Record<NotificationType, React.ElementType> = {
   order_placed: ShoppingBag,
+  order_paid: BadgeIndianRupee,
   order_status_changed: Package,
   cancel_request_approved: CheckCircle2,
   cancel_request_rejected: XCircle,
@@ -34,6 +36,7 @@ const TYPE_ICON: Record<NotificationType, React.ElementType> = {
 
 const TYPE_ICON_STYLE: Record<NotificationType, string> = {
   order_placed: "bg-rose-50 dark:bg-rose-500/10 text-rose-500 dark:text-rose-400",
+  order_paid: "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
   order_status_changed: "bg-blue-50 dark:bg-blue-500/10 text-blue-500 dark:text-blue-400",
   cancel_request_approved: "bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400",
   cancel_request_rejected: "bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400",
@@ -367,20 +370,22 @@ export default function NotificationBell() {
                             <Icon size={14} />
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span
-                              className={`block truncate text-xs ${
-                                item.readAt
-                                  ? "font-medium text-stone-700 dark:text-stone-200"
-                                  : "font-semibold text-stone-900 dark:text-stone-100"
-                              }`}
-                            >
-                              {item.title}
+                            <span className="flex items-baseline justify-between gap-2">
+                              <span
+                                className={`min-w-0 truncate text-xs ${
+                                  item.readAt
+                                    ? "font-medium text-stone-700 dark:text-stone-200"
+                                    : "font-semibold text-stone-900 dark:text-stone-100"
+                                }`}
+                              >
+                                {item.title}
+                              </span>
+                              <span className="shrink-0 whitespace-nowrap text-[10px] text-stone-400 dark:text-stone-500">
+                                {formatWhen(item.createdAt, now)}
+                              </span>
                             </span>
                             <span className="mt-0.5 line-clamp-2 block text-[11px] leading-snug text-stone-500 dark:text-stone-400">
                               {item.body}
-                            </span>
-                            <span className="mt-1 block text-[10px] text-stone-400 dark:text-stone-500">
-                              {formatWhen(item.createdAt, now)}
                             </span>
                           </span>
                           {!item.readAt && (

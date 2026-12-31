@@ -179,7 +179,9 @@ export function MediaGallery({
                 aria-pressed={i === safeIndex}
                 aria-label={t("showPhoto", { index: i + 1 })}
                 className={`relative h-12 w-12 shrink-0 cursor-pointer overflow-hidden rounded-xl border-2 transition-colors ${
-                  i === safeIndex ? "border-rose-400 dark:border-rose-500/50" : "border-transparent"
+                  i === safeIndex
+                    ? "border-rose-400 dark:border-rose-500/50"
+                    : "border-transparent"
                 }`}
               >
                 <Image
@@ -237,7 +239,7 @@ function UploadRow({ item }: { item: UploadItem }) {
         width={26}
         height={26}
         unoptimized
-        className="h-[26px] w-[26px] shrink-0 rounded-lg object-cover ring-1 ring-stone-200 dark:ring-stone-700"
+        className="h-6.5 w-6.5 shrink-0 rounded-lg object-cover ring-1 ring-stone-200 dark:ring-stone-700"
       />
       <span className="min-w-0 flex-1 truncate text-[11px] text-stone-600 dark:text-stone-300">
         {item.name}
@@ -590,7 +592,7 @@ export default function ProductMediaManager({
 
             <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-rose-100 dark:bg-rose-500/15">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-rose-300 dark:from-rose-500/30 via-rose-400 to-rose-500 transition-[width] duration-300 ease-out"
+                className="h-full rounded-full bg-linear-to-r from-rose-300 dark:from-rose-500/30 via-rose-400 to-rose-500 transition-[width] duration-300 ease-out"
                 style={{ width: `${overallPercent}%` }}
               />
             </div>
@@ -621,7 +623,9 @@ export default function ProductMediaManager({
           </section>
         )}
 
-        <p className="mt-2 text-[11px] text-stone-500 dark:text-stone-400">{t("ratioHint")}</p>
+        <p className="mt-2 text-[11px] text-stone-500 dark:text-stone-400">
+          {t("ratioHint")}
+        </p>
 
         {images.length === 0 ? (
           <div className="mt-4 flex flex-col items-center gap-2 rounded-2xl border border-dashed border-stone-200 dark:border-stone-700 bg-stone-50/60 dark:bg-stone-800/60 py-10 text-center">
@@ -629,7 +633,9 @@ export default function ProductMediaManager({
             <p className="text-xs font-medium text-stone-600 dark:text-stone-300">
               {t("emptyTitle")}
             </p>
-            <p className="text-[11px] text-stone-500 dark:text-stone-400">{t("emptyBody")}</p>
+            <p className="text-[11px] text-stone-500 dark:text-stone-400">
+              {t("emptyBody")}
+            </p>
           </div>
         ) : (
           <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">

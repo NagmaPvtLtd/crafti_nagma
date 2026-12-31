@@ -1,0 +1,1 @@
+ALTER TABLE carts ADD COLUMN discount_id CHAR(40) DEFAULT NULL;
