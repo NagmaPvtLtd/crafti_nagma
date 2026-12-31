@@ -79,36 +79,36 @@
 
 The owner asked to be consulted on ambiguous points. The codebase answers most of them. These are the recommended answers. Say "use defaults" to accept all of them.
 
-| # | Topic | Recommended decision | Why |
-| --- | --- | --- | --- |
-| D1 | Money units vs existing schema | New discount tables, calculation functions, redemption ledger and reports use integer paise. Existing order and product columns stay `DECIMAL(10, 2)` rupees. One adapter converts at the order boundary, using string-safe parsing. Percentages are basis points. | The request says never use floats for money. Converting every existing money column and every invoice/payment/report consumer is a large unrelated rewrite with payment risk. The new domain is fully integer. |
-| D2 | When a redemption is reserved | At order placement (`POST /api/user/orders`), inside the same transaction that creates the order. | The order total is fixed at placement and reviewed by a manager before payment. Reserving later (at Pay Now) would let the last use disappear after the discounted order already exists. |
-| D3 | Payment failure / timeout release | Release only when the order closes unpaid: shopper cancel, manager reject, approved cancellation request on an unpaid order, or deleting a pending order with its last item. A single failed attempt or the 5.5-minute payment lock timeout does not release, because the order stays open and payable. Paid orders that are rejected stay `redeemed` until the manual refund completes, then become `refunded`. | In this app a failed attempt is retryable and the order stays `accepted`. Releasing on one failed attempt would free the coupon while the same order can still be paid with the discount. |
-| D4 | Statuses counted toward usage limits | `reserved`, `redeemed` and `refunded` count. `released` does not. | A reserved slot must hold the last use during checkout. A refunded use was consumed and should not become reusable. Released means the order closed without payment. |
-| D5 | `newUserOnly` definition | Eligible when the user has no order where `order_status NOT IN ('cancelled', 'rejected')` OR `payment_status IN ('paid', 'refunded')`. Cancelled or rejected unpaid orders do not count. | Stops a shopper from placing several pending "new user" orders. A cancelled unpaid first order leaves the shopper new. |
-| D6 | Mapping to existing order columns | `orders.discount` = items discount + delivery discount (rupees). A `razorpay_fee` coupon leaves `orders.discount = 0` and reduces the stored `orders.razorpay_fee` (net fee). The redemption ledger keeps the exact component amounts in paise. | Both existing formulas stay true for all three components, so invoices, PDF, admin payments and refunds need no structural change. |
-| D7 | Admin delete | Refuse `DELETE` with 409 `DISCOUNT_IN_USE` when any redemption row exists. Use `is_active = false` to stop a coupon. Hard delete only when it was never redeemed. | The ledger and snapshots must keep history. |
-| D8 | Rollout toggle | Add `backend:discount` to `BACKEND_SETTING_KEYS` (default `false`, cached in Redis) and a `setting.isBackendDiscount()` method. When off: applying a coupon returns 403 `DISCOUNT_DISABLED`; a stored cart coupon is removed on cart read; order placement with a stored coupon returns 409 `DISCOUNT_UNAVAILABLE` and clears it; already-placed orders keep their discount. | Matches the existing `backend:place_order` and `backend:payment` rollout pattern. Can be dropped if not wanted. |
-| D9 | Cart totals authority | `GET /api/user/cart` and every cart mutation return a server-computed `pricing` block in paise and the applied `discount`. `CartClient` renders that block and stops calling `/api/user/checkout/razorpay-fee`. The old endpoint stays for compatibility and uses the same central fee function. | Client-computed totals cannot include coupon effects safely. Server-computed display and order placement then share one function. |
-| D10 | Lock order | Cart flows: cart row → cart lines → discount row → redemption/order rows. Order/payment flows: order row → payment row → redemption row. Manager edit flows: order row → redemption row. | Matches the existing order-first lock order in payment code and avoids deadlocks. |
-| D11 | Rounding | Percent discount is floored to whole paise: `Math.floor(amountPaise * bps / 10000)`, then capped. Razorpay fee is rounded to nearest paisa: `Math.round(basePaise * 236 / 10000)` (2% fee plus 18% GST on the fee = 236 bps of the base). | Never exceeds the stated percent. The fee formula matches the current `calculateRazorpayFee` to the paisa and replaces float math with integer math. |
-| D12 | Condition keys | Conditions are validated against the checker registry at admin save and again at runtime. Unknown key or wrong value type is rejected. `{}` means everyone. | A typo can never make a discount available to everyone. |
-| D13 | `priority` | Stored and used for admin ordering only. Coupons never stack, so it has no calculation effect. | Keeps the column meaningful now and ready for future auto-apply rules. |
-| D14 | Report definitions | `totalUses = COUNT(*)`, `uniqueUsers = COUNT(DISTINCT user_id)`, `totalDiscountGiven = SUM(discount_amount)`, `grossAmount = SUM(amount_before)`, `netAmount = SUM(amount_after)`, over `discount_redemptions` rows with `status = 'redeemed'` only. Gross and net are the discounted component amounts in paise. | Directly matches the ledger columns and the request. Refunded rows are excluded by the request. |
-| D15 | Snapshot and pending-order edits | `discount_snapshot` freezes the rule at reservation. If a manager edits a pending order, the reserved redemption is recomputed from the snapshot against the new amounts. Amount conditions such as `minSubtotal` are re-checked; user-history rules such as `newUserOnly` declare `reevaluateOnOrderEdit: false` and are skipped. If a condition fails or the effect becomes zero, the coupon is released and the discount is removed. | Prevents discount > component and stale eligibility, without stripping a coupon because the shopper placed another order after reservation. |
+| #   | Topic                                | Recommended decision                                                                                                                                                                                                                                                                                                                                                                                                                    | Why                                                                                                                                                                                                            |
+| --- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Money units vs existing schema       | New discount tables, calculation functions, redemption ledger and reports use integer paise. Existing order and product columns stay `DECIMAL(10, 2)` rupees. One adapter converts at the order boundary, using string-safe parsing. Percentages are basis points.                                                                                                                                                                      | The request says never use floats for money. Converting every existing money column and every invoice/payment/report consumer is a large unrelated rewrite with payment risk. The new domain is fully integer. |
+| D2  | When a redemption is reserved        | At order placement (`POST /api/user/orders`), inside the same transaction that creates the order.                                                                                                                                                                                                                                                                                                                                       | The order total is fixed at placement and reviewed by a manager before payment. Reserving later (at Pay Now) would let the last use disappear after the discounted order already exists.                       |
+| D3  | Payment failure / timeout release    | Release only when the order closes unpaid: shopper cancel, manager reject, approved cancellation request on an unpaid order, or deleting a pending order with its last item. A single failed attempt or the 5.5-minute payment lock timeout does not release, because the order stays open and payable. Paid orders that are rejected stay `redeemed` until the manual refund completes, then become `refunded`.                        | In this app a failed attempt is retryable and the order stays `accepted`. Releasing on one failed attempt would free the coupon while the same order can still be paid with the discount.                      |
+| D4  | Statuses counted toward usage limits | `reserved`, `redeemed` and `refunded` count. `released` does not.                                                                                                                                                                                                                                                                                                                                                                       | A reserved slot must hold the last use during checkout. A refunded use was consumed and should not become reusable. Released means the order closed without payment.                                           |
+| D5  | `newUserOnly` definition             | Eligible when the user has no order where `order_status NOT IN ('cancelled', 'rejected')` OR `payment_status IN ('paid', 'refunded')`. Cancelled or rejected unpaid orders do not count.                                                                                                                                                                                                                                                | Stops a shopper from placing several pending "new user" orders. A cancelled unpaid first order leaves the shopper new.                                                                                         |
+| D6  | Mapping to existing order columns    | `orders.discount` = items discount + delivery discount (rupees). A `razorpay_fee` coupon leaves `orders.discount = 0` and reduces the stored `orders.razorpay_fee` (net fee). The redemption ledger keeps the exact component amounts in paise.                                                                                                                                                                                         | Both existing formulas stay true for all three components, so invoices, PDF, admin payments and refunds need no structural change.                                                                             |
+| D7  | Admin delete                         | Refuse `DELETE` with 409 `DISCOUNT_IN_USE` when any redemption row exists. Use `is_active = false` to stop a coupon. Hard delete only when it was never redeemed.                                                                                                                                                                                                                                                                       | The ledger and snapshots must keep history.                                                                                                                                                                    |
+| D8  | Rollout toggle                       | Add `backend:discount` to `BACKEND_SETTING_KEYS` (default `false`, cached in Redis) and a `setting.isBackendDiscount()` method. When off: applying a coupon returns 403 `DISCOUNT_DISABLED`; a stored cart coupon is removed on cart read; order placement with a stored coupon returns 409 `DISCOUNT_UNAVAILABLE` and clears it; already-placed orders keep their discount.                                                            | Matches the existing `backend:place_order` and `backend:payment` rollout pattern. Can be dropped if not wanted.                                                                                                |
+| D9  | Cart totals authority                | `GET /api/user/cart` and every cart mutation return a server-computed `pricing` block in paise and the applied `discount`. `CartClient` renders that block and stops calling `/api/user/checkout/razorpay-fee`. The old endpoint stays for compatibility and uses the same central fee function.                                                                                                                                        | Client-computed totals cannot include coupon effects safely. Server-computed display and order placement then share one function.                                                                              |
+| D10 | Lock order                           | Cart flows: cart row → cart lines → discount row → redemption/order rows. Order/payment flows: order row → payment row → redemption row. Manager edit flows: order row → redemption row.                                                                                                                                                                                                                                                | Matches the existing order-first lock order in payment code and avoids deadlocks.                                                                                                                              |
+| D11 | Rounding                             | Percent discount is floored to whole paise: `Math.floor(amountPaise * bps / 10000)`, then capped. Razorpay fee is rounded to nearest paisa: `Math.round(basePaise * 236 / 10000)` (2% fee plus 18% GST on the fee = 236 bps of the base).                                                                                                                                                                                               | Never exceeds the stated percent. The fee formula matches the current `calculateRazorpayFee` to the paisa and replaces float math with integer math.                                                           |
+| D12 | Condition keys                       | Conditions are validated against the checker registry at admin save and again at runtime. Unknown key or wrong value type is rejected. `{}` means everyone.                                                                                                                                                                                                                                                                             | A typo can never make a discount available to everyone.                                                                                                                                                        |
+| D13 | `priority`                           | Stored and used for admin ordering only. Coupons never stack, so it has no calculation effect.                                                                                                                                                                                                                                                                                                                                          | Keeps the column meaningful now and ready for future auto-apply rules.                                                                                                                                         |
+| D14 | Report definitions                   | `totalUses = COUNT(*)`, `uniqueUsers = COUNT(DISTINCT user_id)`, `totalDiscountGiven = SUM(discount_amount)`, `grossAmount = SUM(amount_before)`, `netAmount = SUM(amount_after)`, over `discount_redemptions` rows with `status = 'redeemed'` only. Gross and net are the discounted component amounts in paise.                                                                                                                       | Directly matches the ledger columns and the request. Refunded rows are excluded by the request.                                                                                                                |
+| D15 | Snapshot and pending-order edits     | `discount_snapshot` freezes the rule at reservation. If a manager edits a pending order, the reserved redemption is recomputed from the snapshot against the new amounts. Amount conditions such as `minSubtotal` are re-checked; user-history rules such as `newUserOnly` declare `reevaluateOnOrderEdit: false` and are skipped. If a condition fails or the effect becomes zero, the coupon is released and the discount is removed. | Prevents discount > component and stale eligibility, without stripping a coupon because the shopper placed another order after reservation.                                                                    |
 
 ## 3. Discount model and pricing contract
 
 ### 3.1 Separate dimensions
 
-| Dimension | Values | Meaning |
-| --- | --- | --- |
-| `applies_to` | `items_subtotal`, `delivery_fee`, `razorpay_fee` | The one money component the discount reduces. |
-| `value_type` + `value` | `flat` + paise, `percent` + basis points | `percent`: 10% = 1000, 100% = 10000. `flat`: integer paise. |
-| `max_discount` | paise or `NULL` | Optional cap for percent discounts. |
-| `conditions` | JSON object | Eligibility rules. Empty object = everyone. |
-| Limits and window | `usage_limit`, `per_user_limit`, `starts_at`, `ends_at`, `is_active` | Global and per-user usage, UTC window, active flag. |
-| `priority` | integer | Admin ordering only. |
+| Dimension              | Values                                                               | Meaning                                                     |
+| ---------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `applies_to`           | `items_subtotal`, `delivery_fee`, `razorpay_fee`                     | The one money component the discount reduces.               |
+| `value_type` + `value` | `flat` + paise, `percent` + basis points                             | `percent`: 10% = 1000, 100% = 10000. `flat`: integer paise. |
+| `max_discount`         | paise or `NULL`                                                      | Optional cap for percent discounts.                         |
+| `conditions`           | JSON object                                                          | Eligibility rules. Empty object = everyone.                 |
+| Limits and window      | `usage_limit`, `per_user_limit`, `starts_at`, `ends_at`, `is_active` | Global and per-user usage, UTC window, active flag.         |
+| `priority`             | integer                                                              | Admin ordering only.                                        |
 
 ### 3.2 Central calculation (pure, paise only)
 
@@ -171,11 +171,11 @@ Other rules enforced by the validation service, not by the pure function:
 
 ### 3.3 Worked examples
 
-| Coupon | Inputs | Result |
-| --- | --- | --- |
+| Coupon        | Inputs                                                                                                                  | Result                                                                                                                                                               |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `FREESHIP599` | items ₹599 (59900p), delivery ₹49 (4900p), applies_to `delivery_fee`, percent 10000 bps, condition `minSubtotal: 59900` | delivery discount 4900p, totalBeforeFee 59900p, fee 1414p (₹14.14), grand total 61314p (₹613.14). Subtotal 59899p fails `minSubtotal`. Delivery 0 fails zero-effect. |
-| `SAVE10` | items ₹3000 (300000p), delivery ₹0, applies_to `items_subtotal`, percent 1000 bps, max_discount ₹200 (20000p) | items discount 20000p (cap), totalBeforeFee 280000p, fee 6608p, grand total 286608p (₹2866.08). |
-| Fee coupon | items ₹10000, delivery ₹0, fee 23600p, applies_to `razorpay_fee`, flat ₹50 (5000p) | fee discount 5000p, fee net 18600p, grand total 1000000 - 0 + 18600 paid as items + net fee. |
+| `SAVE10`      | items ₹3000 (300000p), delivery ₹0, applies_to `items_subtotal`, percent 1000 bps, max_discount ₹200 (20000p)           | items discount 20000p (cap), totalBeforeFee 280000p, fee 6608p, grand total 286608p (₹2866.08).                                                                      |
+| Fee coupon    | items ₹10000, delivery ₹0, fee 23600p, applies_to `razorpay_fee`, flat ₹50 (5000p)                                      | fee discount 5000p, fee net 18600p, grand total 1000000 - 0 + 18600 paid as items + net fee.                                                                         |
 
 ### 3.4 Condition checker registry
 
@@ -219,12 +219,12 @@ type DiscountConditionChecker = {
 
 ### 3.5 Redemption state machine
 
-| From | To | Trigger | Event reason example |
-| --- | --- | --- | --- |
-| none | `reserved` | `POST /api/user/orders` succeeds with a coupon | `Order placed` |
-| `reserved` | `redeemed` | Payment captured by verify or Razorpay webhook (`applyCapturedPayment`), or manager marks paid offline (`applyOfflinePayment`) | `Payment verified`, `Payment captured by webhook`, `Offline payment collected` |
+| From       | To         | Trigger                                                                                                                                                                        | Event reason example                                                                                                 |
+| ---------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| none       | `reserved` | `POST /api/user/orders` succeeds with a coupon                                                                                                                                 | `Order placed`                                                                                                       |
+| `reserved` | `redeemed` | Payment captured by verify or Razorpay webhook (`applyCapturedPayment`), or manager marks paid offline (`applyOfflinePayment`)                                                 | `Payment verified`, `Payment captured by webhook`, `Offline payment collected`                                       |
 | `reserved` | `released` | Shopper direct cancel of pending order; manager sets `rejected` on an unpaid order; cancellation request approved on an unpaid order; pending order deleted with its last item | `Order cancelled by shopper`, `Order rejected by manager`, `Order cancellation approved`, `Order deleted by manager` |
-| `redeemed` | `refunded` | Manual refund completed in `PATCH /api/manager/cancellation-refunds/[orderId]` | `Manual refund completed` |
+| `redeemed` | `refunded` | Manual refund completed in `PATCH /api/manager/cancellation-refunds/[orderId]`                                                                                                 | `Manual refund completed`                                                                                            |
 
 - `released` and `refunded` are terminal.
 - Repeating the same status is an idempotent no-op with no new event row.
@@ -235,12 +235,12 @@ type DiscountConditionChecker = {
 
 ### 3.6 Order column mapping
 
-| Coupon applies to | `orders.discount` | `orders.razorpay_fee` | `orders.total_before_fee` | `orders.grand_total_fee_included` |
-| --- | --- | --- | --- | --- |
-| `items_subtotal` | items discount | fee on discounted pre-fee total | items - discount + delivery + extras | totalBeforeFee + fee |
-| `delivery_fee` | delivery discount | fee on discounted pre-fee total | items + delivery - discount + extras | totalBeforeFee + fee |
-| `razorpay_fee` | 0 | gross fee - fee discount | items + delivery + extras | totalBeforeFee + net fee |
-| none | 0 | fee on pre-fee total | items + delivery + extras | totalBeforeFee + fee |
+| Coupon applies to | `orders.discount` | `orders.razorpay_fee`           | `orders.total_before_fee`            | `orders.grand_total_fee_included` |
+| ----------------- | ----------------- | ------------------------------- | ------------------------------------ | --------------------------------- |
+| `items_subtotal`  | items discount    | fee on discounted pre-fee total | items - discount + delivery + extras | totalBeforeFee + fee              |
+| `delivery_fee`    | delivery discount | fee on discounted pre-fee total | items + delivery - discount + extras | totalBeforeFee + fee              |
+| `razorpay_fee`    | 0                 | gross fee - fee discount        | items + delivery + extras            | totalBeforeFee + net fee          |
+| none              | 0                 | fee on pre-fee total            | items + delivery + extras            | totalBeforeFee + fee              |
 
 The redemption row stores `applies_to`, `amount_before`, `discount_amount` and `amount_after` in paise for the one affected component. `discount_snapshot` stores the full discount row at reservation time: `id`, `code`, `appliesTo`, `valueType`, `value`, `maxDiscountPaise`, `conditions`, `usageLimit`, `perUserLimit`, `priority`, `startsAt`, `endsAt`, `isActive`, `snapshotAt`.
 
@@ -722,53 +722,53 @@ Final verification:
 
 ## 5. New and changed file index
 
-| File | Action | Step |
-| --- | --- | --- |
-| `src/lib/Database/Migrations/*_discounts_table.sql` | New | 1 |
-| `src/lib/Database/Migrations/*_discount_redemptions_table.sql` | New | 1 |
-| `src/lib/Database/Migrations/*_discount_redemption_events_table.sql` | New | 1 |
-| `src/lib/Database/Migrations/*_discount_audit_logs_table.sql` | New | 1 |
-| `src/lib/Database/Migrations/*_cart_discount_id.sql` | New | 1 |
-| `src/lib/Database/Migrations/*_audit_logs_discount_actions.sql` | New | 1 |
-| `src/lib/Database/Dump/LATEST_SCHEMA.sql` | Edit | 1 |
-| `src/utils/Discount/discount.constants.ts` | New | 2 |
-| `src/utils/zod/discount/discount.zod.ts` | New | 2 |
-| `src/types/Discount/discount.types.ts` | New | 2 |
-| `src/types/Cart.types.ts` | Edit | 2 |
-| `src/types/Order/Order.types.ts` | Edit | 2 |
-| `src/types/AuditLog/auditLog.types.ts` | Edit | 2 |
-| `src/services/Setting.service.ts` | Edit | 2 |
-| `src/utils/Discount/money.util.ts` | New | 3 |
-| `src/utils/Discount/conditionCheckers.util.ts` | New | 3 |
-| `src/utils/Discount/applyDiscount.util.ts` | New | 3 |
-| `src/utils/Order/orderInvoice.util.ts` | Edit | 3 |
-| `src/utils/Discount/discountValidation.util.ts` | New | 4 |
-| `src/utils/Discount/discountRedemption.util.ts` | New | 5 |
-| `src/app/api/user/orders/route.ts` | Edit | 5 |
-| `src/utils/Payment/paymentState.util.ts` | Edit | 5 |
-| `src/app/api/user/orders/[orderId]/cancel/route.ts` | Edit | 5 |
-| `src/app/api/manager/orders/[orderId]/route.ts` | Edit | 5 |
-| `src/app/api/manager/orders/[orderId]/cancel-request/route.ts` | Edit | 5 |
-| `src/app/api/manager/orders/[orderId]/items/[itemId]/route.ts` | Edit | 5 |
-| `src/utils/Order/orderRecalculate.util.ts` | Edit | 5 |
-| `src/app/api/manager/cancellation-refunds/[orderId]/route.ts` | Edit | 5 |
-| `src/app/api/user/cart/discount/route.ts` | New | 6 |
-| `src/utils/Cart/cart.util.ts` | Edit | 6 |
-| `src/app/api/user/cart/route.ts` | Edit | 6 |
-| `src/app/api/user/cart/items/route.ts` | Edit | 6 |
-| `src/app/api/user/cart/items/[variantId]/route.ts` | Edit | 6 |
-| `src/app/(components)/Pages/CartClient.tsx` | Edit | 6 |
-| `src/proxy.ts` | Edit | 6 |
-| `src/i18n/messages/en.json`, `src/i18n/messages/hi.json` | Edit | 6, 7 |
-| `src/app/api/admin/discounts/route.ts` | New | 7 |
-| `src/app/api/admin/discounts/[discountId]/route.ts` | New | 7 |
-| `src/app/[locale]/admin/discounts/page.tsx` | Edit | 7 |
-| `src/app/(components)/Pages/Admin/AdminDiscountsClient.tsx` | New | 7 |
-| `src/utils/Discount/discountReport.util.ts` | New | 8 |
-| `src/app/api/admin/discounts/reports/route.ts` | New | 8 |
-| `scripts/discount-check.mjs` | New | 9 |
-| `package.json` | Edit | 9 |
-| `src/assets/docs/Project_Based/README_DISCOUNTS.md` and related docs | New / Edit | 10 |
+| File                                                                 | Action     | Step |
+| -------------------------------------------------------------------- | ---------- | ---- |
+| `src/lib/Database/Migrations/*_discounts_table.sql`                  | New        | 1    |
+| `src/lib/Database/Migrations/*_discount_redemptions_table.sql`       | New        | 1    |
+| `src/lib/Database/Migrations/*_discount_redemption_events_table.sql` | New        | 1    |
+| `src/lib/Database/Migrations/*_discount_audit_logs_table.sql`        | New        | 1    |
+| `src/lib/Database/Migrations/*_cart_discount_id.sql`                 | New        | 1    |
+| `src/lib/Database/Migrations/*_audit_logs_discount_actions.sql`      | New        | 1    |
+| `src/lib/Database/Dump/LATEST_SCHEMA.sql`                            | Edit       | 1    |
+| `src/utils/Discount/discount.constants.ts`                           | New        | 2    |
+| `src/utils/zod/discount/discount.zod.ts`                             | New        | 2    |
+| `src/types/Discount/discount.types.ts`                               | New        | 2    |
+| `src/types/Cart.types.ts`                                            | Edit       | 2    |
+| `src/types/Order/Order.types.ts`                                     | Edit       | 2    |
+| `src/types/AuditLog/auditLog.types.ts`                               | Edit       | 2    |
+| `src/services/Setting.service.ts`                                    | Edit       | 2    |
+| `src/utils/Discount/money.util.ts`                                   | New        | 3    |
+| `src/utils/Discount/conditionCheckers.util.ts`                       | New        | 3    |
+| `src/utils/Discount/applyDiscount.util.ts`                           | New        | 3    |
+| `src/utils/Order/orderInvoice.util.ts`                               | Edit       | 3    |
+| `src/utils/Discount/discountValidation.util.ts`                      | New        | 4    |
+| `src/utils/Discount/discountRedemption.util.ts`                      | New        | 5    |
+| `src/app/api/user/orders/route.ts`                                   | Edit       | 5    |
+| `src/utils/Payment/paymentState.util.ts`                             | Edit       | 5    |
+| `src/app/api/user/orders/[orderId]/cancel/route.ts`                  | Edit       | 5    |
+| `src/app/api/manager/orders/[orderId]/route.ts`                      | Edit       | 5    |
+| `src/app/api/manager/orders/[orderId]/cancel-request/route.ts`       | Edit       | 5    |
+| `src/app/api/manager/orders/[orderId]/items/[itemId]/route.ts`       | Edit       | 5    |
+| `src/utils/Order/orderRecalculate.util.ts`                           | Edit       | 5    |
+| `src/app/api/manager/cancellation-refunds/[orderId]/route.ts`        | Edit       | 5    |
+| `src/app/api/user/cart/discount/route.ts`                            | New        | 6    |
+| `src/utils/Cart/cart.util.ts`                                        | Edit       | 6    |
+| `src/app/api/user/cart/route.ts`                                     | Edit       | 6    |
+| `src/app/api/user/cart/items/route.ts`                               | Edit       | 6    |
+| `src/app/api/user/cart/items/[variantId]/route.ts`                   | Edit       | 6    |
+| `src/app/(components)/Pages/CartClient.tsx`                          | Edit       | 6    |
+| `src/proxy.ts`                                                       | Edit       | 6    |
+| `src/i18n/messages/en.json`, `src/i18n/messages/hi.json`             | Edit       | 6, 7 |
+| `src/app/api/admin/discounts/route.ts`                               | New        | 7    |
+| `src/app/api/admin/discounts/[discountId]/route.ts`                  | New        | 7    |
+| `src/app/[locale]/admin/discounts/page.tsx`                          | Edit       | 7    |
+| `src/app/(components)/Pages/Admin/AdminDiscountsClient.tsx`          | New        | 7    |
+| `src/utils/Discount/discountReport.util.ts`                          | New        | 8    |
+| `src/app/api/admin/discounts/reports/route.ts`                       | New        | 8    |
+| `scripts/discount-check.mjs`                                         | New        | 9    |
+| `package.json`                                                       | Edit       | 9    |
+| `src/assets/docs/Project_Based/README_DISCOUNTS.md` and related docs | New / Edit | 10   |
 
 ## 6. Risks and edge cases to watch
 
@@ -788,9 +788,29 @@ Final verification:
 Reply "use defaults" to accept every recommended decision in §2.
 
 1. Money boundary (D1): confirm keeping existing order/product money columns in rupee `DECIMAL` while all discount logic, tables and reports use paise integers. Or do you want a separate project to move every existing money column to paise?
+
+- I'd say that ki jaisa abhi orders + payments table me jaise money jaisa jo hora hai waisa hi tum order wala hi karo, properly . ye complicate mt karo decimal ko paise me convert krke itna chod bhangda. just dont overcomplicate it, see the existing payments and orders invoice thing how they are working cz they are working perfectly.
+
 2. Reservation timing (D2, D3): confirm reserving at order placement and releasing only when an unpaid order closes. Or do you want release on every failed payment attempt (that needs a re-reserve step inside `POST /pay` before creating the Razorpay order)?
+
+- tbh ye reservation ka koi scene samjh nhi aya, agar copuon apply kia aur woh apply hojayega fir us order ke liye, fir jab order place hojayega tab woh coupon ka entry hojayega ki woh reserve huwa hai, fir jab payment hojayega mtlb woh use hogaya toh Used status hojayega coupon me so admin dekh payega easily ki kaunsa user kaunsa coupon abhi use kr chuka hai. and jab payment hojayega tab count hoga ki woh coupon used huwa hai and agar us copuon me usage limit hoga toh payment ke baad hi woh count hoga limit. and pay now button pe click hone pe agar ayesa scene hoga ki koi coupon ka max limit use hogaya hai toh udar dik jayega coupon not available krke, so please remove the coupon fir woh click karega on the cross on the coupon fir woh coupon remove hojayega fir woh pay now pe click kr payega. aur pay now button pe click krne pe tabhi woh coupon usage check hoga agar us order me discount applied hoga warna it will normally work how it is working.
+
 3. `newUserOnly` (D5): confirm the recommended "no live, paid or refunded order" definition. Or use "no paid or refunded order ever"?
+
+- if no paid order exists for that user it means they have never ordered and ever. so in this case they will stay new user only.
+
 4. Reporting (D14): confirm gross/net mean the discounted component amounts from the redemption ledger, not the whole order value. Or should the report also show total order value?
+
+- why are you asking me this? In the invoice summary it already shows the Discount as 0 right now, we will just fucking put the discount amount into that if discount is being applied on the items sub total or in general, but if the coupon is affecting the fee or the delivery charges then we'll do the strike through the fee/delivery charges and then write Free if free otherwise we will write the - rs fee in the discount line so it would be seem that ohhh this much amount has been deducted from the fee/delivery. and i've already told you, that discount amount is applied on the 'total_before_fee' END OF THE DISCUSSION. DO NOT GET CCONFUSED.
+
 5. Rollout toggle (D8): keep `backend:discount` default off, or ship without a toggle?
+
+- Keep it default off
+
 6. Seed data: should `SAVE10` and `FREESHIP599` be inserted by a migration/seed script, or created by you in the admin UI?
+
+- No Seed
+
 7. UI scope: this plan includes both the cart coupon UI and the admin discounts page. Confirm both are in scope, or API-only?
+
+- ui scope is in the cart page, in the user orders page, in the manage orders page, and in the transaction pages
