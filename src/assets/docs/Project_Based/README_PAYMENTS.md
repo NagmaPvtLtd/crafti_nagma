@@ -11,13 +11,16 @@ the admin transactions page. Manager order status rules live in
 - Each `order_items.extra_charges` is a one-time personalization extra charge on
   that line (never multiplied by quantity; default `0.00`).
 - Delivery is charged once per order: the highest variant delivery charge in the
-  cart. `orders.discount` is currently `0`.
+  cart. `orders.discount` = items discount + delivery discount (rupees). A fee
+  coupon leaves `orders.discount = 0` and reduces `orders.razorpay_fee` (net
+  fee). Discount calculation is integer paise; see `README_DISCOUNTS.md`.
 - `orders.total_before_fee = items_sub_total + delivery_charges - discount + SUM(order_items.extra_charges)`.
   This is the order total **before** the Razorpay fee.
 - `orders.razorpay_fee = calculateRazorpayFee(total_before_fee)`: **2% of the
   pre-fee order total plus 18% GST on that fee**, rounded to 2 decimals. This
   base is the same for order placement, manager item edits, the extra-charge
-  endpoint and the cart fee quote.
+  endpoint and the cart fee quote. With a fees coupon the stored fee is the net
+  fee; the gross fee is `razorpayFeeGrossPaise` in the pricing breakdown.
 - The fee is never calculated on `grand_total_fee_included` or on an amount that
   already includes the fee. That would create a recursive base.
 - `orders.grand_total_fee_included = total_before_fee + razorpay_fee`. This is
@@ -28,32 +31,38 @@ the admin transactions page. Manager order status rules live in
 - The shared order invoice popup (shopper and manager pages) lists Subtotal,
   Delivery, Discount, **Extra Charges (Personalization)** (only when the order's
   total extra charges are greater than 0), Razorpay fee (incl. GST), then
-  **Total** with `grand_total_fee_included`. The fee row stays visible.
+  **Total** with `grand_total_fee_included`. The fee row stays visible. Orders
+  with a coupon carry `discountCode`, `discountAppliesTo` and `discountAmount`
+  on the invoice: the Discount row shows the coupon code and `-₹…`, and a
+  delivery or fee coupon strikes through that row's gross amount with **Free**
+  when the component becomes zero.
 
-### Cart fee quote
+### Cart totals and fee quote
 
-`POST /api/user/checkout/razorpay-fee` is display-only and requires a signed-in
-user.
+`CartClient` no longer computes totals on the client: every cart response carries
+the server `pricing` breakdown in paise (from `applyDiscount()`), and the summary
+renders it directly. `POST /api/user/checkout/razorpay-fee` stays for
+compatibility and requires a signed-in user.
 
 - Body: `{ totalBeforeFee }` (goods subtotal + delivery charges).
 - Response: `{ ok: true, totalBeforeFee, razorpay_fee }`.
-- The cart sends `goodsTotal = subtotal + deliveryCharges`, receives the fee on
-  that pre-fee total, and adds it to show its Grand Total.
-- `POST /api/user/orders` recalculates the fee from the placed order totals when
-  the order is placed, so a changed client value never changes what is stored.
+- `POST /api/user/orders` recalculates everything from the placed order totals
+  with integer paise math, so a changed client value never changes what is
+  stored.
 
 ## Payment flow
 
 | API | Behaviour |
 | --- | --- |
-| `POST /api/user/orders` | Places the active cart as an order after the profile gate. Stores `items_sub_total`, `delivery_charges`, `discount`, `razorpay_fee` (on `total_before_fee`), `total_before_fee`, `grand_total_fee_included` and each line's `personalization_data` (validated against the variant's current settings); extra charges start at 0. Order and payment statuses start as `pending`. |
+| `POST /api/user/orders` | Places the active cart as an order after the profile gate. Locks the cart row, reads `carts.discount_id`, reserves a coupon redemption inside the order transaction and stores the discounted `items_sub_total`, `delivery_charges`, `discount`, `razorpay_fee`, `total_before_fee`, `grand_total_fee_included` plus each line's `personalization_data`. When a stored coupon is invalid or `backend:discount` is OFF it clears the cart coupon and answers 409 `DISCOUNT_UNAVAILABLE` with `reason`, `message` and `discountCode`. Order and payment statuses start as `pending`. |
+| `DELETE /api/user/orders/[orderId]/discount` | Shopper removes the coupon from an unpaid `pending` order only: releases the reserved redemption (reason "Coupon removed by shopper") and recalculates totals without a discount. Answers the updated `itemsSubTotal`, `totalBeforeFee`, `grandTotalFeeIncluded` and `invoice`. An `accepted` order returns 409 `ORDER_NOT_EDITABLE` with "Coupon can only be removed while the order is pending". |
 | `GET /api/user/orders` | Shopper's orders, newest first, with items, shipping, cancellation request and `invoice` block. |
 | `GET /api/manager/orders` | Every order for staff, same shape, behind `requireManager()`. |
-| `POST /api/user/orders/[orderId]/pay` | Requires an `accepted`, unpaid order. Runs in two short transactions with the Razorpay call in between (no DB transaction or row lock is held during the HTTP call). **Phase A (reserve):** locks the order row, refuses while the lock is live, voids stale active rows, generates a new payment id (`generateULID("pay")`), sets `payment_lock_until` to the payment lock deadline (330 s: 300 s Checkout timeout + 30 s buffer) and inserts one `payments` row as `created` with `gateway_order_id = NULL`. **Razorpay call:** `POST /orders` for `grand_total_fee_included` with `receipt = paymentId` (unique per attempt, 30 ASCII chars) and notes `orderId`/`orderNumber`/`userId`/`paymentId`. **Phase B (finalize):** locks the order and payment rows again, checks the row is still `created`, the order is still `accepted` and unpaid, and the lock still equals the reservation value; then writes `gateway_order_id`, refreshes the payment lock deadline and moves `payment_status` from `failed` to `pending`. On Razorpay failure, timeout, mismatch, or a cancelled/closed/superseded attempt, the row is marked `failed`, the lock is cleared only when this attempt still owns it, the orphan Razorpay order is logged with `orderId`/`orderNumber`/`paymentId`/`razorpayOrderId`, and the API answers `502 RAZORPAY_ERROR` or `409`. |
-| `POST /api/user/orders/[orderId]/verify` | Checkout success handler. Verifies the signature, fetches and captures the payment with Razorpay, checks amount/currency and marks `payments.captured` and `orders.payment_status = 'paid'`. Before any Razorpay call it refuses a refunded payment/order (`409 PAYMENT_REFUNDED`) and an unpaid order that is not `accepted` (`409 ORDER_NOT_PAYABLE`). Ensures the invoice job exists with `queueOrderInvoiceJob()` (also on the early idempotent return) and runs one `JobQueueCheckJobs()` pass. Idempotent with the webhook. A second captured payment for an already-paid order is recorded on its own row and audited as `PAYMENT_DUPLICATE_CAPTURED` for manual refund; verify returns the normal 200 paid response and skips the invoice job. |
+| `POST /api/user/orders/[orderId]/pay` | Requires an `accepted`, unpaid order. Runs in two short transactions with the Razorpay call in between (no DB transaction or row lock is held during the HTTP call). **Phase A (reserve):** locks the order row, checks the reserved coupon's `usage_limit` / `per_user_limit` against `redeemed` redemptions (returns 409 `DISCOUNT_UNAVAILABLE` with `reason`, before reserving payment, when the limit is reached), refuses while the lock is live, voids stale active rows, generates a new payment id (`generateULID("pay")`), sets `payment_lock_until` to the payment lock deadline (330 s: 300 s Checkout timeout + 30 s buffer) and inserts one `payments` row as `created` with `gateway_order_id = NULL`. **Razorpay call:** `POST /orders` for `grand_total_fee_included` with `receipt = paymentId` (unique per attempt, 30 ASCII chars) and notes `orderId`/`orderNumber`/`userId`/`paymentId`. **Phase B (finalize):** locks the order and payment rows again, checks the row is still `created`, the order is still `accepted` and unpaid, and the lock still equals the reservation value; then writes `gateway_order_id`, refreshes the payment lock deadline and moves `payment_status` from `failed` to `pending`. On Razorpay failure, timeout, mismatch, or a cancelled/closed/superseded attempt, the row is marked `failed`, the lock is cleared only when this attempt still owns it, the orphan Razorpay order is logged with `orderId`/`orderNumber`/`paymentId`/`razorpayOrderId`, and the API answers `502 RAZORPAY_ERROR` or `409`. |
+| `POST /api/user/orders/[orderId]/verify` | Checkout success handler. Verifies the signature, fetches and captures the payment with Razorpay, checks amount/currency and marks `payments.captured` and `orders.payment_status = 'paid'`. `applyCapturedPayment()` also marks a reserved coupon redemption `redeemed` in the same transaction (reason "Payment verified" or "Payment captured by webhook"). Before any Razorpay call it refuses a refunded payment/order (`409 PAYMENT_REFUNDED`) and an unpaid order that is not `accepted` (`409 ORDER_NOT_PAYABLE`). Ensures the invoice job exists with `queueOrderInvoiceJob()` (also on the early idempotent return) and runs one `JobQueueCheckJobs()` pass. Idempotent with the webhook. A second captured payment for an already-paid order is recorded on its own row and audited as `PAYMENT_DUPLICATE_CAPTURED` for manual refund; verify returns the normal 200 paid response and skips the invoice job. |
 | `POST /api/user/orders/[orderId]/cancel-payment` | Called when Checkout closes. Marks matching `created`/`authorized` payments `failed`, and marks the remaining active rows `failed` (reason "Payment session timed out") only when the order payment lock has expired. Clears the order lock and moves `orders.payment_status` from `pending` to `failed` when no active payment remains. Never changes a captured payment. Idempotent. |
 | `POST /api/public/webhooks/razorpay` | Independent Razorpay confirmation for captured and failed events. On capture it also calls `queueOrderInvoiceJob()`, so the invoice job is queued even when the webhook wins the race with verify. Refund events are ignored; refunds are manual UPI refunds. See `README_RAZORPAY_WEBHOOKS.md`. |
-| `POST /api/manager/orders/[orderId]/mark-paid-offline` | Manager-only offline collection (UPI transfer to the manager). Behind `requireManager()`. Calls `applyOfflinePayment()` in one transaction with the order row locked first: refuses refunded orders/payments, unpaid orders that are not `accepted`, and a live `payment_lock_until` (`409 PAYMENT_IN_PROGRESS`); an already-paid order returns `200` with no new row. Inserts one `payments` row already `captured` with gateway `cash`, method `cash`, `gateway_order_id`/`gateway_payment_id` from `generateULID("cash")` (`cash_...`), amount `grand_total_fee_included`, currency `INR` and `paid_at = now`; marks `orders.payment_status = 'paid'`, clears the lock and voids stale active Razorpay rows (reason "Collected offline by manager"); writes one `PAYMENT_CAPTURED` audit row with `source: "offline"`. Then queues the invoice job and runs one `JobQueueCheckJobs()` pass. No Razorpay call and no webhook. The invoice prints **Method: Cash** and **Reference: cash_...**. See `README_MANAGER_ORDERS.md`. |
+| `POST /api/manager/orders/[orderId]/mark-paid-offline` | Manager-only offline collection (UPI transfer to the manager); `applyOfflinePayment()` also marks a reserved coupon redemption `redeemed` (reason "Offline payment collected"). Behind `requireManager()`. Calls `applyOfflinePayment()` in one transaction with the order row locked first: refuses refunded orders/payments, unpaid orders that are not `accepted`, and a live `payment_lock_until` (`409 PAYMENT_IN_PROGRESS`); an already-paid order returns `200` with no new row. Inserts one `payments` row already `captured` with gateway `cash`, method `cash`, `gateway_order_id`/`gateway_payment_id` from `generateULID("cash")` (`cash_...`), amount `grand_total_fee_included`, currency `INR` and `paid_at = now`; marks `orders.payment_status = 'paid'`, clears the lock and voids stale active Razorpay rows (reason "Collected offline by manager"); writes one `PAYMENT_CAPTURED` audit row with `source: "offline"`. Then queues the invoice job and runs one `JobQueueCheckJobs()` pass. No Razorpay call and no webhook. The invoice prints **Method: Cash** and **Reference: cash_...**. See `README_MANAGER_ORDERS.md`. |
 
 ## Capture state guard
 

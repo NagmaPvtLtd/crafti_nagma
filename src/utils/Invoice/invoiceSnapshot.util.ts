@@ -6,6 +6,10 @@ import type {
 } from "../../types/Invoice/invoice.types";
 import { toNumber } from "../Formator/toNumber.util";
 import {
+  loadOrderRedemptionCoupons,
+  parseRedemptionCoupon,
+} from "../Discount/discountRedemption.util";
+import {
   storeName,
   websiteDisplay,
   whatsappNumber,
@@ -67,8 +71,9 @@ interface InvoiceItemRow extends RowDataPacket {
  * @async
  * @function buildOrderInvoiceSnapshot
  * @description Reads `orders`, the buyer fallback from `users`, the latest
- *              captured `payments` row and every `order_items` snapshot, then
- *              freezes them into the plain JSON `OrderInvoiceSnapshot` that
+ *              captured `payments` row, the applied coupon redemption (shared
+ *              loader) and every `order_items` snapshot, then freezes them
+ *              into the plain JSON `OrderInvoiceSnapshot` that
  *              becomes both the job payload and the stored invoice snapshot.
  *              Product, variant, customer and company changes after this point
  *              never change the issued invoice.
@@ -139,6 +144,9 @@ export async function buildOrderInvoiceSnapshot(
   );
   const payment = paymentRows[0];
 
+  const coupons = await loadOrderRedemptionCoupons(pool, [orderId]);
+  const coupon = coupons.get(orderId) ?? parseRedemptionCoupon(null);
+
   const [itemRows] = await pool.query<InvoiceItemRow[]>(
     `SELECT product_name, variant_name, sku, price, quantity, total, extra_charges
        FROM order_items
@@ -206,6 +214,7 @@ export async function buildOrderInvoiceSnapshot(
       razorpayFee: toNumber(order.razorpay_fee) ?? 0,
       totalBeforeFee: toNumber(order.total_before_fee) ?? 0,
       grandTotalFeeIncluded: toNumber(order.grand_total_fee_included) ?? 0,
+      ...coupon,
     },
     company: INVOICE_COMPANY,
   };

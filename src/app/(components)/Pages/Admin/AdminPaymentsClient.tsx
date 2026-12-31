@@ -32,6 +32,7 @@ import ErrorState from "../../utils/ErrorState";
 import PhoneContactButton from "../../utils/PhoneContactButton";
 import PageWrapper from "../../utils/PageWrapper";
 import SearchCountdownButton from "../../utils/SearchCountdownButton";
+import { resolveInvoiceBreakdown } from "../../../../utils/Invoice/invoiceBreakdown.util";
 import { downloadInvoicePdf } from "../../utils/invoiceDownload.client";
 import { SectionDivider, SectionEyebrow } from "../../utils/SectionDiv";
 
@@ -602,39 +603,63 @@ function PaymentDetailDialog({
     payment.shipping.country,
   ].filter((line) => line && line.trim() !== "");
 
-  const invoiceRows = [
+  const breakdown = resolveInvoiceBreakdown(payment.invoice);
+
+  const invoiceRows: {
+    key: string;
+    label: string;
+    value: number;
+    decimals: number;
+    strike?: number;
+    isDiscount?: boolean;
+  }[] = [
     {
+      key: "subtotal",
       label: t("invoiceSubtotal"),
-      value: payment.invoice.itemsSubTotal,
+      value: breakdown.subtotal,
       decimals: 2,
     },
     {
+      key: "delivery",
       label: t("invoiceDelivery"),
-      value: payment.invoice.deliveryCharges,
+      value: breakdown.delivery.net,
       decimals: 2,
+      ...(breakdown.delivery.gross > breakdown.delivery.net
+        ? { strike: breakdown.delivery.gross }
+        : {}),
     },
     {
-      label: t("invoiceDiscount"),
-      value: payment.invoice.discount,
+      key: "discount",
+      label: breakdown.discount.couponCode
+        ? t("invoiceDiscountCoupon", { code: breakdown.discount.couponCode })
+        : t("invoiceDiscount"),
+      value: breakdown.discount.amount,
       decimals: 2,
+      isDiscount: true,
     },
-    ...(payment.invoice.extraCharges > 0
+    ...(breakdown.extraCharges > 0
       ? [
           {
+            key: "extra",
             label: t("invoiceExtraCharges"),
-            value: payment.invoice.extraCharges,
+            value: breakdown.extraCharges,
             decimals: 2,
           },
         ]
       : []),
     {
+      key: "fee",
       label: t("invoiceRazorpayFee"),
-      value: payment.invoice.razorpayFee,
+      value: breakdown.fee.net,
       decimals: 2,
+      ...(breakdown.fee.gross > breakdown.fee.net
+        ? { strike: breakdown.fee.gross }
+        : {}),
     },
     {
+      key: "total",
       label: t("invoiceTotal"),
-      value: payment.invoice.grandTotalFeeIncluded,
+      value: breakdown.total,
       decimals: 2,
     },
   ];
@@ -839,15 +864,36 @@ function PaymentDetailDialog({
           <dl className="divide-y divide-stone-100 dark:divide-stone-800">
             {invoiceRows.map((row) => (
               <div
-                key={row.label}
+                key={row.key}
                 className="flex items-center justify-between gap-3 px-4 py-2.5"
               >
-                <dt className="text-xs text-stone-600 dark:text-stone-300">{row.label}</dt>
+                <dt className="flex items-center gap-1.5 text-xs text-stone-600 dark:text-stone-300">
+                  {row.label}
+                </dt>
                 <dd className="text-xs font-semibold tabular-nums text-stone-900 dark:text-stone-100">
-                  {formatCurrency(row.value, {
-                    maximumFractionDigits: row.decimals,
-                    minimumFractionDigits: row.decimals,
-                  })}
+                  {row.strike !== undefined && (
+                    <span className="mr-1.5 font-normal text-stone-400 line-through dark:text-stone-500">
+                      {formatCurrency(row.strike, {
+                        maximumFractionDigits: row.decimals,
+                        minimumFractionDigits: row.decimals,
+                      })}
+                    </span>
+                  )}
+                  {row.value <= 0 && !row.isDiscount ? (
+                    <span className="font-bold text-rose-500 uppercase dark:text-rose-400">
+                      {t("invoiceFree")}
+                    </span>
+                  ) : row.isDiscount && row.value > 0 ? (
+                    `-${formatCurrency(row.value, {
+                      maximumFractionDigits: row.decimals,
+                      minimumFractionDigits: row.decimals,
+                    })}`
+                  ) : (
+                    formatCurrency(row.value, {
+                      maximumFractionDigits: row.decimals,
+                      minimumFractionDigits: row.decimals,
+                    })
+                  )}
                 </dd>
               </div>
             ))}

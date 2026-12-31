@@ -386,6 +386,7 @@ CREATE TABLE carts (
     id CHAR(40) NOT NULL PRIMARY KEY,
     user_id CHAR(40) DEFAULT NULL,
     session_id VARCHAR(255) DEFAULT NULL,
+    discount_id CHAR(40) DEFAULT NULL,
     status ENUM('active', 'converted', 'abandoned') DEFAULT 'active',
     created_at DATETIME NOT NULL,
     updated_at DATETIME DEFAULT NULL,
@@ -572,7 +573,10 @@ CREATE TABLE audit_logs (
         'FILE_UPLOADED',
         'FILE_DELETED',
         'FILE_DELETION_STARTED',
-        'FILE_DELETION_FAILED'
+        'FILE_DELETION_FAILED',
+        'DISCOUNT_CREATED',
+        'DISCOUNT_UPDATED',
+        'DISCOUNT_DELETED'
     ) NOT NULL,
     entity_type ENUM(
         'USER',
@@ -595,7 +599,8 @@ CREATE TABLE audit_logs (
         'SYSTEM',
         'PRODUCT_REVIEW',
         'GLOBAL_VALUE',
-        'SUGGESTION'
+        'SUGGESTION',
+        'DISCOUNT'
     ) NOT NULL,
     entity_id CHAR(40) DEFAULT NULL,
     description TEXT NOT NULL,
@@ -603,6 +608,75 @@ CREATE TABLE audit_logs (
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE
     SET NULL
+);
+-- ===========================================================
+-- Discounts (coupon rules)
+-- ===========================================================
+CREATE TABLE discounts (
+    id CHAR(40) NOT NULL PRIMARY KEY,
+    code VARCHAR(64) NOT NULL COLLATE utf8mb4_general_ci,
+    applies_to ENUM('items_subtotal', 'delivery_fee', 'razorpay_fee') NOT NULL,
+    value_type ENUM('flat', 'percent') NOT NULL,
+    value BIGINT UNSIGNED NOT NULL,
+    max_discount BIGINT UNSIGNED DEFAULT NULL,
+    conditions JSON NOT NULL,
+    usage_limit INT UNSIGNED DEFAULT NULL,
+    per_user_limit INT UNSIGNED DEFAULT NULL,
+    priority INT NOT NULL DEFAULT 0,
+    starts_at DATETIME DEFAULT NULL,
+    ends_at DATETIME DEFAULT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME DEFAULT NULL,
+    UNIQUE KEY uq_discounts_code (code),
+    KEY idx_discounts_active_window (is_active, starts_at, ends_at)
+);
+-- ===========================================================
+-- Discount Redemptions (one coupon use per order)
+-- ===========================================================
+CREATE TABLE discount_redemptions (
+    id CHAR(40) NOT NULL PRIMARY KEY,
+    discount_id CHAR(40) NOT NULL,
+    user_id CHAR(40) NOT NULL,
+    order_id CHAR(40) NOT NULL,
+    applies_to ENUM('items_subtotal', 'delivery_fee', 'razorpay_fee') NOT NULL,
+    amount_before BIGINT UNSIGNED NOT NULL,
+    discount_amount BIGINT UNSIGNED NOT NULL,
+    amount_after BIGINT UNSIGNED NOT NULL,
+    discount_snapshot JSON NOT NULL,
+    status ENUM('reserved', 'redeemed', 'released', 'refunded') NOT NULL DEFAULT 'reserved',
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME DEFAULT NULL,
+    UNIQUE KEY uq_discount_redemptions_order (order_id),
+    KEY idx_discount_redemptions_discount_status (discount_id, status),
+    KEY idx_discount_redemptions_user_discount (user_id, discount_id),
+    KEY idx_discount_redemptions_status_created (status, created_at)
+);
+-- ===========================================================
+-- Discount Redemption Events (status history)
+-- ===========================================================
+CREATE TABLE discount_redemption_events (
+    id CHAR(40) NOT NULL PRIMARY KEY,
+    redemption_id CHAR(40) NOT NULL,
+    from_status ENUM('reserved', 'redeemed', 'released', 'refunded') DEFAULT NULL,
+    to_status ENUM('reserved', 'redeemed', 'released', 'refunded') NOT NULL,
+    reason VARCHAR(255) DEFAULT NULL,
+    created_at DATETIME NOT NULL,
+    KEY idx_discount_redemption_events_redemption_created (redemption_id, created_at)
+);
+-- ===========================================================
+-- Discount Audit Logs (admin changes)
+-- ===========================================================
+CREATE TABLE discount_audit_logs (
+    id CHAR(40) NOT NULL PRIMARY KEY,
+    admin_id CHAR(40) NOT NULL,
+    discount_id CHAR(40) NOT NULL,
+    action VARCHAR(32) NOT NULL,
+    old_values JSON DEFAULT NULL,
+    new_values JSON DEFAULT NULL,
+    created_at DATETIME NOT NULL,
+    KEY idx_discount_audit_logs_discount_created (discount_id, created_at),
+    KEY idx_discount_audit_logs_admin_created (admin_id, created_at)
 );
 -- ===========================================================
 -- Settings Toggle

@@ -1,18 +1,19 @@
 import { NextRequest } from "next/server";
 
 import { getPool } from "../../../../../../lib/Database/main.db";
-import type { CartResponse } from "../../../../../../types/Cart.types";
+import type { CartDiscountNotice } from "../../../../../../types/Discount/discount.types";
 import { invalidInput, noStore } from "../../../../../../utils/Api/apiResponse.util";
 import { requireAuth } from "../../../../../../utils/Auth/Auth.requireRole.util";
 import {
-  cartTotals,
+  buildCartPayload,
   emptyCartPayload,
-  loadCart,
+  lockCartRow,
   resolveUserCart,
   touchCart,
   type CartItemIdRow,
   type CartVariantRow,
 } from "../../../../../../utils/Cart/cart.util";
+import { revalidateCartDiscount } from "../../../../../../utils/Discount/discountValidation.util";
 import { getCurrentDateTime } from "../../../../../../utils/ValueFetcher/getDateTime.util";
 import { MAX_CART_QUANTITY } from "../../../../../../utils/Cart/cartLimit.util";
 import { effectiveStockSql } from "../../../../../../utils/Product/ProductStudio/productStudio.stock.util";
@@ -38,7 +39,10 @@ type VariantRouteContext = {
  *              (`hide_stock`) variant cannot be given a positive quantity, but its line
  *              can still be removed — `0` is always allowed. A user without a cart
  *              gets the empty payload back. The variant checks and the update run
- *              inside one transaction with the line locked `FOR UPDATE`.
+ *              inside one transaction with the line locked `FOR UPDATE`. After the
+ *              change the stored coupon is revalidated with `revalidateCartDiscount`:
+ *              a coupon that no longer applies is cleared and returned in
+ *              `discountRemoved`.
  *
  * @param {NextRequest} req - The incoming HTTP request with a JSON body
  * @param {Object} context - Next.js route context
@@ -51,6 +55,9 @@ type VariantRouteContext = {
  *   - ok: always `true`
  *   - items: the whole cart after the change
  *   - summary: `itemCount`, `quantity`, `subtotal` — available lines only
+ *   - pricing: the paise breakdown after the coupon
+ *   - discount: the applied coupon view, or `null`
+ *   - discountRemoved: a removal notice, or `null`
  *
  * @throws {400} Validation failed - malformed body, bad `variantId` length, or quantity outside 0–100
  * @throws {400} `"Out of stock"` - the variant is active but its `stock` is 0
@@ -73,7 +80,8 @@ type VariantRouteContext = {
  *   5. Resolve the active cart with `resolveUserCart(conn, userId, false)` — no cart
  *      returns the empty payload
  *   6. When `quantity === 0`: delete the `cart_items` line, bump `carts.updated_at`,
- *      reload the cart and return it (no stock check on removal)
+ *      revalidate the stored coupon (`revalidateCartDiscount`) and return the cart
+ *      payload with any notice (no stock check on removal)
  *   7. Begin a transaction on the connection
  *   8. Select `id`, `stock`, `hide_stock`, `min_order_qty`, `max_order_qty` and `status` from
  *      `product_variants` for `variantId`
@@ -87,9 +95,12 @@ type VariantRouteContext = {
  *       and the quantity exceeds it
  *   13. Lock the `cart_items` line `FOR UPDATE` and return 404 when it is absent
  *   14. Update the line's `quantity` and `updated_at`
- *   15. Bump `carts.updated_at` with `touchCart()` and commit the transaction
- *   16. Reload the cart with `loadCart()` and compute `cartTotals()`
- *   17. Return 200 response with `{ ok, items, summary }`
+ *   15. Bump `carts.updated_at` with `touchCart()`, revalidate the stored coupon
+ *       with `revalidateCartDiscount` (collects a notice when it is cleared) and
+ *       commit the transaction
+ *   16. Build the cart payload with `buildCartPayload` (items, summary, pricing,
+ *       discount and discountRemoved)
+ *   17. Return 200 response with the cart payload
  *   18. Roll back the transaction and release the connection on error
  */
 
@@ -130,23 +141,41 @@ export async function PATCH(req: NextRequest, ctx: VariantRouteContext) {
       return noStore(emptyCartPayload());
     }
 
-    /* 0 removes the line — no stock or availability check needed to delete. */
     if (quantity === 0) {
       const now = getCurrentDateTime();
-      await conn.execute(
-        `DELETE FROM cart_items WHERE cart_id = ? AND variant_id = ?`,
-        [cartId, variantId],
-      );
-      await touchCart(conn, cartId, now);
-
-      const items = await loadCart(conn, cartId);
-      return noStore({
-        ok: true,
-        items,
-        summary: cartTotals(items),
-      } satisfies CartResponse);
+      await conn.beginTransaction();
+      try {
+        await lockCartRow(conn, cartId);
+        await conn.query(
+          `DELETE FROM cart_items WHERE cart_id = ? AND variant_id = ?`,
+          [cartId, variantId],
+        );
+        await touchCart(conn, cartId, now);
+        const { notice } = await revalidateCartDiscount(conn, {
+          cartId,
+          userId,
+          now,
+          mode: "cart",
+        });
+        await conn.commit();
+        const payload = await buildCartPayload(conn, {
+          cartId,
+          userId,
+          now,
+          notice,
+        });
+        return noStore(payload);
+      } catch (err) {
+        try {
+          await conn.rollback();
+        } catch {
+          /* the transaction may already be closed */
+        }
+        throw err;
+      }
     }
 
+    let notice: CartDiscountNotice | null = null;
     await conn.beginTransaction();
 
     try {
@@ -206,6 +235,7 @@ export async function PATCH(req: NextRequest, ctx: VariantRouteContext) {
         );
       }
 
+      await lockCartRow(conn, cartId);
       const [lineRows] = await conn.query<CartItemIdRow[]>(
         `SELECT id
            FROM cart_items
@@ -224,11 +254,18 @@ export async function PATCH(req: NextRequest, ctx: VariantRouteContext) {
       }
 
       const now = getCurrentDateTime();
-      await conn.execute(
+      await conn.query(
         `UPDATE cart_items SET quantity = ?, updated_at = ? WHERE id = ?`,
         [quantity, now, line.id],
       );
       await touchCart(conn, cartId, now);
+      const revalidated = await revalidateCartDiscount(conn, {
+        cartId,
+        userId,
+        now,
+        mode: "cart",
+      });
+      notice = revalidated.notice;
       await conn.commit();
     } catch (err) {
       try {
@@ -239,12 +276,13 @@ export async function PATCH(req: NextRequest, ctx: VariantRouteContext) {
       throw err;
     }
 
-    const items = await loadCart(conn, cartId);
-    return noStore({
-      ok: true,
-      items,
-      summary: cartTotals(items),
-    } satisfies CartResponse);
+    const payload = await buildCartPayload(conn, {
+      cartId,
+      userId,
+      now: getCurrentDateTime(),
+      notice,
+    });
+    return noStore(payload);
   } catch (err) {
     console.error("[CART - ITEMS - PATCH]", err);
     return noStore({ error: "Could not update this item" }, { status: 500 });
@@ -264,7 +302,9 @@ export async function PATCH(req: NextRequest, ctx: VariantRouteContext) {
  * @function DELETE
  * @description Idempotent: removing a line that is already gone, or removing from an
  *              account with no cart, returns the current cart unchanged. The cart row
- *              is kept and its `updated_at` is bumped.
+ *              is kept, its `updated_at` is bumped and the stored coupon is
+ *              revalidated with `revalidateCartDiscount`, so a coupon that no longer
+ *              applies is cleared and reported in `discountRemoved`.
  *
  * @param {NextRequest} req - The incoming HTTP request (not read by this handler)
  * @param {Object} context - Next.js route context
@@ -275,6 +315,9 @@ export async function PATCH(req: NextRequest, ctx: VariantRouteContext) {
  *   - ok: always `true`
  *   - items: the whole cart after the removal
  *   - summary: `itemCount`, `quantity`, `subtotal` — available lines only
+ *   - pricing: the paise breakdown after the coupon
+ *   - discount: the applied coupon view, or `null`
+ *   - discountRemoved: a removal notice, or `null`
  *
  * @throws {400} Validation error - missing `variantId` or longer than 40 characters
  * @throws {401} Unauthorized - No session, inactive account, or a session without a user id
@@ -290,9 +333,12 @@ export async function PATCH(req: NextRequest, ctx: VariantRouteContext) {
  *      returns the empty payload
  *   5. Delete the matching `cart_items` row for that cart and variant
  *   6. Bump `carts.updated_at` with `touchCart()` and `getCurrentDateTime()`
- *   7. Reload the cart with `loadCart()` and compute `cartTotals()`
- *   8. Return 200 response with `{ ok, items, summary }`
-  *   9. Release the connection on error and success
+ *   7. Revalidate the stored coupon with `revalidateCartDiscount` (collects a notice
+ *      when it is cleared)
+ *   8. Build the cart payload with `buildCartPayload` (items, summary, pricing,
+ *      discount and discountRemoved)
+ *   9. Return 200 response with the cart payload
+  *   10. Release the connection on error and success
  */
 
 export async function DELETE(_req: NextRequest, ctx: VariantRouteContext) {
@@ -325,18 +371,36 @@ export async function DELETE(_req: NextRequest, ctx: VariantRouteContext) {
     }
 
     const now = getCurrentDateTime();
-    await conn.execute(
-      `DELETE FROM cart_items WHERE cart_id = ? AND variant_id = ?`,
-      [cartId, variantId],
-    );
-    await touchCart(conn, cartId, now);
-
-    const items = await loadCart(conn, cartId);
-    return noStore({
-      ok: true,
-      items,
-      summary: cartTotals(items),
-    } satisfies CartResponse);
+    await conn.beginTransaction();
+    try {
+      await lockCartRow(conn, cartId);
+      await conn.query(
+        `DELETE FROM cart_items WHERE cart_id = ? AND variant_id = ?`,
+        [cartId, variantId],
+      );
+      await touchCart(conn, cartId, now);
+      const { notice } = await revalidateCartDiscount(conn, {
+        cartId,
+        userId,
+        now,
+        mode: "cart",
+      });
+      await conn.commit();
+      const payload = await buildCartPayload(conn, {
+        cartId,
+        userId,
+        now,
+        notice,
+      });
+      return noStore(payload);
+    } catch (err) {
+      try {
+        await conn.rollback();
+      } catch {
+        /* the transaction may already be closed */
+      }
+      throw err;
+    }
   } catch (err) {
     console.error("[CART - ITEMS - DELETE]", err);
     return noStore({ error: "Could not remove this item" }, { status: 500 });

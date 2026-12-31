@@ -10,6 +10,7 @@
     "lint": "eslint",
     "i18n:check": "node scripts/i18n-check.mjs",
     "test:ratelimit": "node --experimental-strip-types scripts/rate-limit-check.mjs",
+    "test:discount": "node scripts/discount-check.mjs",
     "test:audit": "node scripts/audit-gap-check.mjs"
   },
   "dependencies": {

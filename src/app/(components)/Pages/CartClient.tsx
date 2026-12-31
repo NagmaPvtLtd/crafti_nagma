@@ -26,21 +26,20 @@ import OrderPersonalization from "../utils/OrderPersonalization";
 import PageWrapper from "../utils/PageWrapper";
 import { SectionDivider, SectionEyebrow } from "../utils/SectionDiv";
 import getApiErrorMessage from "../../../utils/Auth/Auth.axiosErrorHelper.util";
-import { formatCurrency } from "../../../utils/Formator/formatCurrency.util";
+import {
+  formatCurrency,
+  formatPaise,
+} from "../../../utils/Formator/formatCurrency.util";
 import {
   BULK_AVAILABILITY_NOTICE,
   needsAvailabilityNotice,
 } from "../../../utils/Cart/cartNotice.util";
 import { MAX_CART_QUANTITY } from "../../../utils/Cart/cartLimit.util";
-import type {
-  CartItemView,
-  CartResponse,
-  CartSummary,
-} from "../../../types/Cart.types";
+import type { CartItemView, CartResponse } from "../../../types/Cart.types";
+import type { AppliedCartDiscount } from "../../../types/Discount/discount.types";
 import type {
   PlaceOrderResponse,
   ProfileIncompleteResponse,
-  RazorpayFeeResponse,
 } from "../../../types/Order/Order.types";
 import type { ProfileResponse } from "../../../types/User/ProfileClient.types";
 import {
@@ -53,8 +52,67 @@ import { Link } from "../../../i18n/routing";
 /*  /cart — login-first, so the proxy guarantees a signed-in user here        */
 /* -------------------------------------------------------------------------- */
 
-/** What the panel shows once the cart has become an order. */
-const emptySummary: CartSummary = { itemCount: 0, quantity: 0, subtotal: 0 };
+type CartTranslator = ReturnType<typeof useTranslations<"cart">>;
+
+type CouponErrorBody = {
+  error?: string;
+  code?: string;
+  details?: Record<string, number | string>;
+};
+
+/**
+ * Turns a coupon-apply failure into the specific requirement that was missed
+ * (minimum order, new customers only, expired, …) so the cart can show it
+ * right under the coupon input instead of a generic toast.
+ */
+function resolveCouponErrorMessage(err: unknown, t: CartTranslator): string {
+  if (axios.isAxiosError<CouponErrorBody>(err)) {
+    const data = err.response?.data;
+    const details = data?.details ?? {};
+    const reason = typeof details.reason === "string" ? details.reason : "";
+
+    if (data?.code === "DISCOUNT_CONDITION_FAILED") {
+      if (reason === "NEW_USER_ONLY") return t("couponErrorNewUserOnly");
+      if (reason === "MIN_SUBTOTAL") {
+        const minPaise = Number(details.minSubtotalPaise ?? 0);
+        const currentPaise = Number(details.itemsSubtotalPaise ?? 0);
+        const shortfallPaise = Math.max(0, minPaise - currentPaise);
+        const min = formatPaise(minPaise);
+        return shortfallPaise > 0
+          ? t("couponErrorMinSubtotal", {
+              min,
+              remaining: formatPaise(shortfallPaise),
+            })
+          : t("couponErrorMinSubtotalOnly", { min });
+      }
+      return t("couponErrorNotApplicable");
+    }
+
+    switch (data?.code) {
+      case "DISCOUNT_NO_EFFECT":
+        return t("couponErrorNoEffect");
+      case "DISCOUNT_PAYABLE_TOO_LOW":
+        return t("couponErrorPayableTooLow");
+      case "DISCOUNT_USAGE_LIMIT_REACHED":
+        return t("couponErrorUsageLimit");
+      case "DISCOUNT_USER_LIMIT_REACHED":
+        return t("couponErrorUserLimit");
+      case "DISCOUNT_INACTIVE":
+        return t("couponErrorInactive");
+      case "DISCOUNT_NOT_STARTED":
+        return t("couponErrorNotStarted");
+      case "DISCOUNT_EXPIRED":
+        return t("couponErrorExpired");
+      case "DISCOUNT_NOT_FOUND":
+        return t("couponErrorNotFound");
+      case "DISCOUNT_DISABLED":
+        return t("couponErrorDisabled");
+      default:
+        return data?.error || t("couponErrorGeneric");
+    }
+  }
+  return t("couponErrorGeneric");
+}
 
 export default function CartClient() {
   const t = useTranslations("cart");
@@ -64,41 +122,39 @@ export default function CartClient() {
   const [busyVariantId, setBusyVariantId] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
   const [placing, setPlacing] = useState(false);
-  /** Order number just placed — shows the thank-you card instead of the empty cart. */
   const [placedOrder, setPlacedOrder] = useState<string | null>(null);
-  /* Set when the order API reports a missing profile: the modal asks only for
-     the fields in `missing`, then the order is retried. */
   const [profileGate, setProfileGate] = useState<{
     missing: CheckoutProfileField[];
     profile: ProfileResponse;
   } | null>(null);
-  /* Set when the saved profile already carries a complete checkout address:
-     the confirmation popup reads it back, and only "Yes, it is correct"
-     places the order. */
   const [confirmAddress, setConfirmAddress] = useState<ProfileResponse | null>(
     null,
   );
-  /** Gateway fee for the summary, from `/api/user/checkout/razorpay-fee`, kept
-   *  with the pre-fee total it belongs to so a stale quote is never shown. */
-  const [feeQuote, setFeeQuote] = useState<{
-    totalBeforeFee: number;
-    fee: number;
-  } | null>(null);
-  /* Coupons are not live yet: the code box only answers with a notice. */
   const [couponOpen, setCouponOpen] = useState(false);
   const [couponCode, setCouponCode] = useState("");
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
+  const [removingCoupon, setRemovingCoupon] = useState(false);
+
+  const applyCartResponse = useCallback((next: CartResponse) => {
+    setCart(next);
+    window.dispatchEvent(new CustomEvent("cart:updated"));
+    if (next.discountRemoved?.message) {
+      toast.error(next.discountRemoved.message);
+    }
+  }, []);
 
   const load = useCallback(async () => {
     try {
       const res = await axios.get<CartResponse>("/api/user/cart");
-      setCart(res.data);
+      applyCartResponse(res.data);
       setError(null);
     } catch (err) {
       setError(getApiErrorMessage(err, t("loadError")));
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, [applyCartResponse, t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -107,7 +163,7 @@ export default function CartClient() {
       try {
         const res = await axios.get<CartResponse>("/api/user/cart");
         if (cancelled) return;
-        setCart(res.data);
+        applyCartResponse(res.data);
         setError(null);
       } catch (err) {
         if (!cancelled) {
@@ -122,7 +178,7 @@ export default function CartClient() {
     return () => {
       cancelled = true;
     };
-  }, [t]);
+  }, [applyCartResponse, t]);
 
   function retry() {
     setLoading(true);
@@ -130,7 +186,6 @@ export default function CartClient() {
     void load();
   }
 
-  /** Every mutation returns the whole cart, so one setter keeps it in sync. */
   async function mutate(
     variantId: string,
     work: () => Promise<CartResponse>,
@@ -140,8 +195,7 @@ export default function CartClient() {
 
     try {
       const next = await work();
-      setCart(next);
-      window.dispatchEvent(new CustomEvent("cart:updated"));
+      applyCartResponse(next);
     } catch (err) {
       toast.error(getApiErrorMessage(err, fallback));
     } finally {
@@ -150,8 +204,6 @@ export default function CartClient() {
   }
 
   async function updateQuantity(item: CartItemView, quantity: number) {
-    /* Only the variant's own order limits bound a line — stock never does, and
-       the shared cart ceiling applies when the maker set no maximum. */
     const minimum = item.minOrderQty ?? 1;
     const maximum = Math.min(
       item.maxOrderQty ?? MAX_CART_QUANTITY,
@@ -191,8 +243,7 @@ export default function CartClient() {
 
     try {
       const res = await axios.delete<CartResponse>("/api/user/cart");
-      setCart(res.data);
-      window.dispatchEvent(new CustomEvent("cart:updated"));
+      applyCartResponse(res.data);
     } catch (err) {
       toast.error(getApiErrorMessage(err, t("clearError")));
     } finally {
@@ -200,11 +251,51 @@ export default function CartClient() {
     }
   }
 
-  /**
-   * Places the whole cart as one order. A missing profile is not an error the
-   * shopper has to solve elsewhere: the API names the empty fields, this opens
-   * the checkout modal, and the save retries the same call.
-   */
+  async function applyCoupon() {
+    const code = couponCode.trim();
+    if (!code || applyingCoupon) return;
+
+    setApplyingCoupon(true);
+    setCouponError(null);
+    try {
+      const { data } = await axios.post<CartResponse>(
+        "/api/user/cart/discount",
+        { code },
+      );
+      applyCartResponse(data);
+      setCouponOpen(false);
+      setCouponCode("");
+      setCouponError(null);
+      toast.success(
+        t("couponApplied", {
+          code: data.discount?.code ?? code.toUpperCase(),
+        }),
+      );
+    } catch (err) {
+      setCouponError(resolveCouponErrorMessage(err, t));
+    } finally {
+      setApplyingCoupon(false);
+    }
+  }
+
+  async function removeCoupon() {
+    if (removingCoupon) return;
+
+    setRemovingCoupon(true);
+    try {
+      const { data } = await axios.delete<CartResponse>(
+        "/api/user/cart/discount",
+      );
+      applyCartResponse(data);
+      setCouponError(null);
+      toast.success(t("couponRemoved"));
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, t("couponRemoveFailed")));
+    } finally {
+      setRemovingCoupon(false);
+    }
+  }
+
   async function submitOrder() {
     if (placing) return;
     setPlacing(true);
@@ -212,7 +303,7 @@ export default function CartClient() {
     try {
       const { data } = await axios.post<PlaceOrderResponse>("/api/user/orders");
 
-      setCart({ ok: true, items: [], summary: emptySummary });
+      setCart(null);
       setPlacedOrder(data.orderNumber);
       window.dispatchEvent(new CustomEvent("cart:updated"));
       toast.success(t("orderPlaced", { number: data.orderNumber }));
@@ -238,12 +329,6 @@ export default function CartClient() {
     }
   }
 
-  /**
-   * The place-order entry point. The saved profile is checked first: while a
-   * checkout field is empty the order API's `PROFILE_INCOMPLETE` gate opens
-   * the fill-in modal; once the address is complete, the confirmation popup
-   * reads it back and only "Yes, it is correct" calls the order API.
-   */
   async function placeOrder() {
     if (placing || confirmAddress) return;
     setPlacing(true);
@@ -266,52 +351,34 @@ export default function CartClient() {
 
   const items = cart?.items ?? [];
   const summary = cart?.summary ?? { itemCount: 0, quantity: 0, subtotal: 0 };
-
-  /* The order charges delivery once, at the highest variant rate among the
-     buyable lines — unavailable lines are excluded from the subtotal too. */
-  const deliveryCharges = Number(
-    Math.max(
-      0,
-      ...items
-        .filter((item) => item.available)
-        .map((item) => item.deliveryCharges),
-    ).toFixed(2),
-  );
-  const goodsTotal = Number((summary.subtotal + deliveryCharges).toFixed(2));
-
-  /* The summary fee is display-only. Placing the order recalculates it on the
-     server from the order lines. The fee base is goods + delivery, before the
-     fee itself is added. */
-  useEffect(() => {
-    if (goodsTotal <= 0) return;
-
-    let cancelled = false;
-
-    const load = async () => {
-      try {
-        const { data } = await axios.post<RazorpayFeeResponse>(
-          "/api/user/checkout/razorpay-fee",
-          { totalBeforeFee: goodsTotal },
-        );
-        if (!cancelled) {
-          setFeeQuote({ totalBeforeFee: goodsTotal, fee: data.razorpay_fee });
-        }
-      } catch {
-        /* The summary still adds up without the fee; it just shows 0. */
-      }
-    };
-
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, [goodsTotal]);
-
-  const razorpayFee =
-    feeQuote && feeQuote.totalBeforeFee === goodsTotal ? feeQuote.fee : 0;
-  const grandTotal = Number((goodsTotal + razorpayFee).toFixed(2));
-  /** A line large enough that Crafti Nagma has to confirm it can be made. */
+  const pricing = cart?.pricing ?? null;
+  const applied = cart?.discount ?? null;
+  const appliedComponent = pricing?.appliedComponent ?? null;
+  const appliedDiscountPaise = pricing?.appliedDiscountPaise ?? 0;
+  const hasDeliveryDiscount =
+    appliedComponent === "delivery_fee" && appliedDiscountPaise > 0;
+  const hasFeeDiscount =
+    appliedComponent === "razorpay_fee" && appliedDiscountPaise > 0;
+  const deliveryNetPaise = pricing
+    ? Math.max(
+        0,
+        pricing.deliveryFeePaise -
+          (hasDeliveryDiscount ? appliedDiscountPaise : 0),
+      )
+    : 0;
+  const feeGrossPaise = pricing?.razorpayFeeGrossPaise ?? 0;
+  const feeNetPaise = pricing?.razorpayFeeNetPaise ?? 0;
   const availabilityNotice = needsAvailabilityNotice(items);
+
+  const money = (paise: number) =>
+    formatPaise(paise, { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+
+  const componentLabel = (appliesTo: AppliedCartDiscount["appliesTo"]) =>
+    appliesTo === "items_subtotal"
+      ? t("discountItems")
+      : appliesTo === "delivery_fee"
+        ? t("discountDelivery")
+        : t("discountFee");
 
   return (
     <PageWrapper variant="form">
@@ -396,36 +463,75 @@ export default function CartClient() {
 
               <dl className="mt-4 space-y-2 text-sm">
                 <div className="flex items-center justify-between gap-2">
-                  <dt className="text-stone-500 dark:text-stone-400">{t("items")}</dt>
+                  <dt className="text-stone-500 dark:text-stone-400">
+                    {t("items")}
+                  </dt>
                   <dd className="font-semibold tabular-nums text-stone-900 dark:text-stone-100">
                     {summary.itemCount}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <dt className="text-stone-500 dark:text-stone-400">{t("quantity")}</dt>
+                  <dt className="text-stone-500 dark:text-stone-400">
+                    {t("quantity")}
+                  </dt>
                   <dd className="font-semibold tabular-nums text-stone-900 dark:text-stone-100">
                     {summary.quantity}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2 border-t border-stone-100 dark:border-stone-800 pt-2.5">
-                  <dt className="text-stone-500 dark:text-stone-400">{t("subtotal")}</dt>
+                  <dt className="text-stone-500 dark:text-stone-400">
+                    {t("subtotal")}
+                  </dt>
                   <dd className="font-semibold tabular-nums text-stone-900 dark:text-stone-100">
-                    {formatCurrency(summary.subtotal)}
+                    {money(pricing?.itemsSubtotalPaise ?? 0)}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <dt className="text-stone-500 dark:text-stone-400">{t("deliveryCharges")}</dt>
+                  <dt className="text-stone-500 dark:text-stone-400">
+                    {t("deliveryCharges")}
+                  </dt>
                   <dd className="font-semibold tabular-nums text-stone-900 dark:text-stone-100">
-                    {formatCurrency(deliveryCharges)}
+                    {hasDeliveryDiscount && (
+                      <span className="mr-1.5 font-normal text-stone-400 line-through dark:text-stone-500">
+                        {money(pricing?.deliveryFeePaise ?? 0)}
+                      </span>
+                    )}
+                    {deliveryNetPaise <= 0 ? (
+                      <span className="font-bold text-rose-500 uppercase dark:text-rose-400">
+                        {t("free")}
+                      </span>
+                    ) : (
+                      money(deliveryNetPaise)
+                    )}
                   </dd>
                 </div>
+                {applied && appliedDiscountPaise > 0 && (
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-stone-500 dark:text-stone-400">
+                      {componentLabel(appliedComponent ?? applied.appliesTo)}
+                    </dt>
+                    <dd className="font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                      -{money(appliedDiscountPaise)}
+                    </dd>
+                  </div>
+                )}
                 <div className="flex items-center justify-between gap-2">
-                  <dt className="text-stone-500 dark:text-stone-400">{t("razorpayFee")}</dt>
+                  <dt className="text-stone-500 dark:text-stone-400">
+                    {t("razorpayFee")}
+                  </dt>
                   <dd className="font-semibold tabular-nums text-stone-900 dark:text-stone-100">
-                    {formatCurrency(razorpayFee, {
-                      maximumFractionDigits: 2,
-                      minimumFractionDigits: 2,
-                    })}
+                    {hasFeeDiscount && feeGrossPaise > feeNetPaise && (
+                      <span className="mr-1.5 font-normal text-stone-400 line-through dark:text-stone-500">
+                        {money(feeGrossPaise)}
+                      </span>
+                    )}
+                    {feeNetPaise <= 0 ? (
+                      <span className="font-bold text-rose-500 uppercase dark:text-rose-400">
+                        {t("free")}
+                      </span>
+                    ) : (
+                      money(feeNetPaise)
+                    )}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2 border-t border-stone-100 dark:border-stone-800 pt-2.5">
@@ -433,45 +539,120 @@ export default function CartClient() {
                     {t("grandTotal")}
                   </dt>
                   <dd className="text-lg font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
-                    {formatCurrency(grandTotal, {
-                      maximumFractionDigits: 2,
-                      minimumFractionDigits: 2,
-                    })}
+                    {money(pricing?.grandTotalPaise ?? 0)}
                   </dd>
                 </div>
               </dl>
 
+              {applied && (
+                <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-emerald-200/70 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-500/10 px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold tracking-wide text-emerald-700 dark:text-emerald-300">
+                      {applied.code}
+                    </p>
+                    <p className="text-[10px] text-emerald-600 dark:text-emerald-400">
+                      {componentLabel(applied.appliesTo)}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="text-xs font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
+                      -
+                      {money(
+                        applied.appliesTo === appliedComponent
+                          ? appliedDiscountPaise
+                          : applied.discountAmountPaise,
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void removeCoupon()}
+                      disabled={removingCoupon}
+                      aria-label={t("couponRemove")}
+                      title={t("couponRemove")}
+                      className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-emerald-600 transition-colors hover:bg-emerald-100 dark:text-emerald-300 dark:hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {removingCoupon ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <X className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="mt-2.5">
                 <button
                   type="button"
-                  onClick={() => setCouponOpen((open) => !open)}
+                  onClick={() => {
+                    setCouponOpen((open) => !open);
+                    setCouponError(null);
+                  }}
                   className="cursor-pointer text-[11px] font-semibold"
                 >
-                  <span className="text-stone-500 dark:text-stone-400">{t("couponHave")}</span>{" "}
-                  <span className="text-rose-600 dark:text-rose-400">{t("couponApply")}</span>
+                  <span className="text-stone-500 dark:text-stone-400">
+                    {t("couponHave")}
+                  </span>{" "}
+                  <span className="text-rose-600 dark:text-rose-400">
+                    {t("couponApply")}
+                  </span>
                 </button>
 
                 {couponOpen && (
-                  <div className="mt-2 flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={couponCode}
-                      onChange={(event) => setCouponCode(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") {
-                          toast(t("couponComingSoon"));
+                  <div className="mt-2">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={couponCode}
+                        onChange={(event) => {
+                          setCouponCode(event.target.value);
+                          if (couponError) setCouponError(null);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            void applyCoupon();
+                          }
+                        }}
+                        placeholder={t("couponPlaceholder")}
+                        disabled={applyingCoupon}
+                        aria-invalid={couponError !== null}
+                        aria-describedby={
+                          couponError ? "cart-coupon-error" : undefined
                         }
-                      }}
-                      placeholder={t("couponPlaceholder")}
-                      className="min-w-0 flex-1 rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-2 text-xs text-stone-800 dark:text-stone-100 outline-none focus:border-rose-300 dark:focus:border-rose-500/40 focus-visible:ring-2 focus-visible:ring-rose-200 dark:focus-visible:ring-rose-500/30"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => toast(t("couponComingSoon"))}
-                      className="shrink-0 cursor-pointer rounded-xl bg-rose-500 px-3 py-2 text-xs font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600"
-                    >
-                      {t("couponApply")}
-                    </button>
+                        className={`min-w-0 flex-1 rounded-xl border bg-white dark:bg-stone-900 px-3 py-2 text-xs font-medium tracking-wide uppercase text-stone-800 dark:text-stone-100 outline-none focus:border-rose-300 dark:focus:border-rose-500/40 focus-visible:ring-2 focus-visible:ring-rose-200 dark:focus-visible:ring-rose-500/30 ${
+                          couponError
+                            ? "border-rose-300 dark:border-rose-500/50"
+                            : "border-stone-200 dark:border-stone-700"
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void applyCoupon()}
+                        disabled={
+                          applyingCoupon || couponCode.trim().length === 0
+                        }
+                        className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-rose-500 px-3 py-2 text-xs font-semibold text-white shadow-sm shadow-rose-500/25 transition-colors hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {applyingCoupon && (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        )}
+                        {t("couponApply")}
+                      </button>
+                    </div>
+                    {couponError && (
+                      <p
+                        id="cart-coupon-error"
+                        role="alert"
+                        aria-live="polite"
+                        className="mt-1.5 flex items-start gap-1.5 text-[11px] font-medium leading-snug text-rose-600 dark:text-rose-400"
+                      >
+                        <AlertCircle
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span>{couponError}</span>
+                      </p>
+                    )}
                   </div>
                 )}
               </div>
@@ -606,9 +787,11 @@ function CartRow({
                 {item.productName}
               </p>
             )}
-            <p className="mt-0.5 text-[10px] text-stone-400 dark:text-stone-500">
+            <p className="mt-0.5 text-[10px] text-stone-500 dark:text-stone-500">
               {cartT("productId")}:{" "}
-              <span className="font-medium text-stone-500 dark:text-stone-400">{item.sku}</span>
+              <span className="font-medium text-stone-500 dark:text-stone-400">
+                {item.sku}
+              </span>
             </p>
 
             {reason && (
@@ -689,7 +872,9 @@ function CartRow({
           </div>
 
           <div className="text-right">
-            <p className="text-[10px] text-stone-400 dark:text-stone-500">{cartT("lineTotal")}</p>
+            <p className="text-[10px] text-stone-400 dark:text-stone-500">
+              {cartT("lineTotal")}
+            </p>
             <p
               className={`text-sm font-semibold tabular-nums ${
                 item.available

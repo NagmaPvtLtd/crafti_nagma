@@ -10,10 +10,13 @@ import {
 import { requireAuth } from "../../../../../utils/Auth/Auth.requireRole.util";
 import {
   addVariantToCart,
-  cartTotals,
-  loadCart,
+  buildCartPayload,
+  lockCartRow,
+  resolveUserCart,
   type CartVariantRow,
 } from "../../../../../utils/Cart/cart.util";
+import { revalidateCartDiscount } from "../../../../../utils/Discount/discountValidation.util";
+import { getCurrentDateTime } from "../../../../../utils/ValueFetcher/getDateTime.util";
 import { availableUnits } from "../../../../../utils/Cart/stockAvailability.util";
 import { effectiveStockSql } from "../../../../../utils/Product/ProductStudio/productStudio.stock.util";
 import {
@@ -41,7 +44,10 @@ import { cartAddSchema } from "../../../../../utils/zod/cart/cart.zod";
  *              maker reviews every order before payment.
  *              The checks and the write run inside one transaction with the line
  *              locked `FOR UPDATE`, so two tabs cannot oversell the same variant.
- *              Every result returns the whole cart, so the client needs no refetch.
+ *              After the write the stored coupon is revalidated with
+ *              `revalidateCartDiscount`: a coupon that no longer applies is cleared
+ *              and reported in `discountRemoved`. Every result returns the whole
+ *              cart payload, so the client needs no refetch.
  *
  * @param {NextRequest} req - The incoming HTTP request with a JSON body
  *
@@ -57,6 +63,9 @@ import { cartAddSchema } from "../../../../../utils/zod/cart/cart.zod";
  *            `quantity`, `lineTotal`, `personalizationData`, `stock`, `minOrderQty`,
  *            `maxOrderQty`, `status`, `available`)
  *   - summary: `itemCount`, `quantity`, `subtotal` — available lines only
+ *   - pricing: the paise breakdown after the coupon
+ *   - discount: the applied coupon view, or `null`
+ *   - discountRemoved: a removal notice, or `null`
  *
  * @throws {400} Validation failed - malformed body or a `variantId` outside 2–40 chars
  * @throws {400} `"Out of stock"` - the variant is active but its `stock` is 0
@@ -92,10 +101,13 @@ import { cartAddSchema } from "../../../../../utils/zod/cart/cart.zod";
  *      `min_order_qty` (default 1), 400 `MAX_ORDER` when it passes `max_order_qty` or the
  *      `MAX_CART_QUANTITY` (100) ceiling, 500 `CART_UNAVAILABLE` when the cart cannot be
  *      resolved
- *   10. Commit the transaction
- *   11. Reload the whole cart with `loadCart()` and compute `cartTotals()`
- *   12. Return 200 `no-store` response with `{ ok, items, summary }`
- *   13. Roll back the transaction and release the connection on error
+ *   10. Revalidate the stored coupon with `revalidateCartDiscount`; an invalid
+ *       coupon is cleared and returned as a notice
+ *   11. Commit the transaction
+ *   12. Build the cart payload with `buildCartPayload` (items, summary, pricing,
+ *       discount and discountRemoved)
+ *   13. Return 200 `no-store` response with the cart payload
+ *   14. Roll back the transaction and release the connection on error
  */
 export async function POST(req: NextRequest) {
   const guard = await requireAuth({ label: "POST /api/user/cart/items" });
@@ -130,6 +142,16 @@ export async function POST(req: NextRequest) {
 
   try {
     await conn.beginTransaction();
+
+    const activeCartId = await resolveUserCart(conn, userId, true);
+    if (!activeCartId) {
+      await conn.rollback();
+      return noStore(
+        { error: "Could not resolve your cart" },
+        { status: 500 },
+      );
+    }
+    await lockCartRow(conn, activeCartId);
 
     const [variantRows] = await conn.query<CartVariantRow[]>(
       `SELECT v.id, ${effectiveStockSql("v")} AS stock,
@@ -197,14 +219,22 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const now = getCurrentDateTime();
+    const { notice } = await revalidateCartDiscount(conn, {
+      cartId: added.cartId,
+      userId,
+      now,
+      mode: "cart",
+    });
+
     await conn.commit();
 
-    const items = await loadCart(conn, added.cartId);
-    const payload: CartResponse = {
-      ok: true,
-      items,
-      summary: cartTotals(items),
-    };
+    const payload: CartResponse = await buildCartPayload(conn, {
+      cartId: added.cartId,
+      userId,
+      now,
+      notice,
+    });
 
     return noStore(payload);
   } catch (err) {

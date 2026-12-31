@@ -518,7 +518,9 @@ export default function VariantDetailClient({
               <p className="text-sm font-semibold text-rose-800 dark:text-rose-300">
                 {t("errorTitle")}
               </p>
-              <p className="mt-0.5 text-xs text-rose-700 dark:text-rose-300">{error}</p>
+              <p className="mt-0.5 text-xs text-rose-700 dark:text-rose-300">
+                {error}
+              </p>
             </div>
             <button
               onClick={() => void load()}
@@ -1112,8 +1114,8 @@ export default function VariantDetailClient({
                           <span
                             className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white dark:bg-stone-900 shadow-sm transition-transform ${
                               form.personalizationEnabled
-                                ? "translate-x-[18px]"
-                                : "translate-x-[3px]"
+                                ? "translate-x-4.5"
+                                : "translate-x-0.75"
                             }`}
                           />
                         </button>
@@ -1428,7 +1430,9 @@ function StatCard({
       <p className="mt-1.5 truncate text-sm font-semibold tabular-nums text-stone-900 dark:text-stone-100 sm:text-base">
         {value}
       </p>
-      <p className="mt-0.5 truncate text-[10px] text-stone-400 dark:text-stone-500">{hint}</p>
+      <p className="mt-0.5 truncate text-[10px] text-stone-400 dark:text-stone-500">
+        {hint}
+      </p>
     </div>
   );
 }

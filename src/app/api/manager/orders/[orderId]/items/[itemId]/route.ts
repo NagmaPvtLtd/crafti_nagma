@@ -16,6 +16,7 @@ import {
   recalculateOrderTotals,
 } from "../../../../../../../utils/Order/orderRecalculate.util";
 import { getCurrentDateTime } from "../../../../../../../utils/ValueFetcher/getDateTime.util";
+import { releaseRedemption } from "../../../../../../../utils/Discount/discountRedemption.util";
 
 interface ItemRow extends RowDataPacket {
   id: string;
@@ -177,8 +178,10 @@ export async function PATCH(
  * @description Manager-only removal of a pending order line. The order and item rows are locked
  *              `FOR UPDATE` inside a transaction, only orders with `order_status = 'pending'` are
  *              editable, and the item's `order_item_categories` rows are deleted before the
- *              `order_items` row. When no items remain the `orders` row itself is deleted and a
- *              `DELETE`/`ORDER` audit entry is written; otherwise the remaining order is
+ *              `order_items` row. When no items remain the order's reserved coupon redemption is
+ *              released (`releaseRedemption`, reason "Order deleted by manager"), then the
+ *              `orders` row itself is deleted and a `DELETE`/`ORDER` audit entry is written;
+ *              otherwise the remaining order is
  *              recalculated with the shared `recalculateOrderTotals` helper (goods subtotal,
  *              delivery charge, extra charges and Razorpay fee on the pre-fee total) and an
  *              `UPDATE`/`ORDER` audit entry is written. Audit failures never break the response.
@@ -268,6 +271,11 @@ export async function DELETE(
       const remaining = Number(remainingRows[0]?.item_count ?? 0);
 
       if (remaining === 0) {
+        await releaseRedemption(conn, {
+          orderId: order.id,
+          reason: "Order deleted by manager",
+          now,
+        });
         await conn.query(`DELETE FROM orders WHERE id = ?`, [order.id]);
         await conn.commit();
 

@@ -11,6 +11,7 @@ import { formatCurrency } from "../../../utils/Formator/formatCurrency.util";
 import { formatDateTime } from "../../../utils/Formator/formatDateTime.util";
 import getApiErrorMessage from "../../../utils/Auth/Auth.axiosErrorHelper.util";
 import type { OrderView } from "../../../types/Order/Order.types";
+import { resolveInvoiceBreakdown } from "../../../utils/Invoice/invoiceBreakdown.util";
 import { downloadInvoicePdf } from "./invoiceDownload.client";
 
 /**
@@ -148,22 +149,55 @@ export function InvoiceDialog({
     }
   }
 
-  const rows = [
-    { label: t("invoiceSubtotal"), value: invoice.itemsSubTotal, decimals: 2 },
-    { label: t("invoiceDelivery"), value: invoice.deliveryCharges, decimals: 2 },
-    { label: t("invoiceDiscount"), value: invoice.discount, decimals: 2 },
-    ...(invoice.extraCharges > 0
+  const breakdown = resolveInvoiceBreakdown(invoice);
+
+  const rows: {
+    key: string;
+    label: string;
+    value: number;
+    strike?: number;
+    isDiscount?: boolean;
+  }[] = [
+    {
+      key: "subtotal",
+      label: t("invoiceSubtotal"),
+      value: breakdown.subtotal,
+    },
+    {
+      key: "delivery",
+      label: t("invoiceDelivery"),
+      value: breakdown.delivery.net,
+      ...(breakdown.delivery.gross > breakdown.delivery.net
+        ? { strike: breakdown.delivery.gross }
+        : {}),
+    },
+    {
+      key: "discount",
+      label: breakdown.discount.couponCode
+        ? t("invoiceDiscountCoupon", { code: breakdown.discount.couponCode })
+        : t("invoiceDiscount"),
+      value: breakdown.discount.amount,
+      isDiscount: true,
+    },
+    ...(breakdown.extraCharges > 0
       ? [
           {
+            key: "extra",
             label: t("invoiceExtraCharges"),
-            value: invoice.extraCharges,
-            decimals: 2,
+            value: breakdown.extraCharges,
           },
         ]
       : []),
-    { label: t("invoiceRazorpayFee"), value: invoice.razorpayFee, decimals: 2 },
+    {
+      key: "fee",
+      label: t("invoiceRazorpayFee"),
+      value: breakdown.fee.net,
+      ...(breakdown.fee.gross > breakdown.fee.net
+        ? { strike: breakdown.fee.gross }
+        : {}),
+    },
   ];
-  const grandTotal = invoice.grandTotalFeeIncluded;
+  const grandTotal = breakdown.total;
 
   return createPortal(
     <div
@@ -207,15 +241,36 @@ export function InvoiceDialog({
         <dl className="mt-4 divide-y divide-stone-100 dark:divide-stone-800 rounded-2xl border border-stone-100 dark:border-stone-800">
           {rows.map((row) => (
             <div
-              key={row.label}
+              key={row.key}
               className="flex items-center justify-between gap-3 px-4 py-2.5"
             >
-              <dt className="text-xs text-stone-600 dark:text-stone-300">{row.label}</dt>
+              <dt className="flex items-center gap-1.5 text-xs text-stone-600 dark:text-stone-300">
+                {row.label}
+              </dt>
               <dd className="text-xs font-semibold tabular-nums text-stone-900 dark:text-stone-100">
-                {formatCurrency(row.value, {
-                  maximumFractionDigits: row.decimals,
-                  minimumFractionDigits: row.decimals,
-                })}
+                {row.strike !== undefined && (
+                  <span className="mr-1.5 font-normal text-stone-400 line-through dark:text-stone-500">
+                    {formatCurrency(row.strike, {
+                      maximumFractionDigits: 2,
+                      minimumFractionDigits: 2,
+                    })}
+                  </span>
+                )}
+                {row.value <= 0 && !row.isDiscount ? (
+                  <span className="font-bold text-rose-500 uppercase dark:text-rose-400">
+                    {t("invoiceFree")}
+                  </span>
+                ) : row.isDiscount && row.value > 0 ? (
+                  `-${formatCurrency(row.value, {
+                    maximumFractionDigits: 2,
+                    minimumFractionDigits: 2,
+                  })}`
+                ) : (
+                  formatCurrency(row.value, {
+                    maximumFractionDigits: 2,
+                    minimumFractionDigits: 2,
+                  })
+                )}
               </dd>
             </div>
           ))}

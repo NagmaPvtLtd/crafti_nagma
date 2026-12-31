@@ -26,6 +26,7 @@ import {
   paymentLockRetryMinutes,
 } from "../../../../../../utils/Payment/paymentLock.util";
 import { voidActivePayments } from "../../../../../../utils/Payment/paymentState.util";
+import { checkRedemptionUsageLimit } from "../../../../../../utils/Discount/discountRedemption.util";
 
 interface OwnOrderRow extends RowDataPacket {
   id: string;
@@ -161,7 +162,10 @@ async function releaseReservedAttempt(
  *
  *              **Phase A — reserve:** locks the order row (`FOR UPDATE`),
  *              refuses while `orders.payment_lock_until` is in the future
- *              (`409 PAYMENT_IN_PROGRESS`), marks every `created`/`authorized`
+ *              (`409 PAYMENT_IN_PROGRESS`), checks the order's coupon redemption
+ *              usage limit (`checkRedemptionUsageLimit`, `409 DISCOUNT_UNAVAILABLE`
+ *              when the coupon has reached its total or per-user limit), marks
+ *              every `created`/`authorized`
  *              payment row `failed` with reason "Payment session timed out",
  *              generates `payments.id` with `generateULID("pay")`, reserves
  *              `orders.payment_lock_until` to the payment lock deadline
@@ -220,6 +224,7 @@ async function releaseReservedAttempt(
  * @throws {409} `ORDER_ALREADY_PAID` - `orders.payment_status` is already `paid`
  * @throws {409} `ORDER_NOT_PAYABLE` - `orders.order_status` is not `accepted`
  * @throws {409} `PAYMENT_IN_PROGRESS` - `orders.payment_lock_until` is still in the future (body carries `retryAfterMinutes`)
+ * @throws {409} `DISCOUNT_UNAVAILABLE` - the order's coupon redemption reached its total or per-user limit (body carries `reason`)
  * @throws {409} `PAYMENT_NOT_APPLIED` - the reserved attempt was cancelled before finalizing
  * @throws {500} `SERVER_ERROR` - database failure while reserving, finalizing or releasing the attempt
  * @throws {502} `RAZORPAY_ERROR` - Razorpay order creation failed, timed out or returned a different id, amount or currency
@@ -229,15 +234,16 @@ async function releaseReservedAttempt(
  *   2. Trim `orderId` and reject when its length is outside 10–40 characters
  *   3. Initialize the database pool with `getPool()` and check the `backend:payment` toggle (403 when off)
  *   4. Phase A (short transaction): lock the user's order row with `FOR UPDATE`; answer 404 when missing, 409 `ORDER_ALREADY_PAID` when paid, 409 `ORDER_NOT_PAYABLE` when not `accepted`, and 409 `PAYMENT_IN_PROGRESS` with `retryAfterMinutes` while the lock is in the future
- *   5. Void stale `created`/`authorized` rows ("Payment session timed out"), read payable from `grand_total_fee_included`, convert to paise, and refuse with 400 `INVALID_AMOUNT` below 100 paise
- *   6. Generate `payments.id` with `generateULID("pay")` once for this attempt, set `orders.payment_lock_until` to the reservation deadline (payment lock deadline, 5.5 minutes ahead), insert one `payments` row as `created` with `gateway_order_id = NULL`, and commit
- *   7. Release the connection; call Razorpay `POST /orders` with `amount`, `currency = "INR"`, `receipt = paymentId` and notes `orderId`/`orderNumber`/`userId`/`paymentId` (bounded timeout)
- *   8. Refuse with 502 when the returned id, amount or currency does not match; mark the attempt failed, release the lock only when safe, and log the orphan with `razorpayOrderId`
- *   9. Phase B (short transaction): lock the order row and the payment row with `FOR UPDATE`; check the payment row is still `created`, the order is still `accepted` and unpaid, and `payment_lock_until` still equals the reservation value
- *   10. When the attempt is dead (cancelled, order closed/paid, or superseded), mark the row `failed`, clear the lock only when this attempt still owns it, commit, log the orphan Razorpay order and answer 409 `ORDER_ALREADY_PAID` / `ORDER_NOT_PAYABLE` / `PAYMENT_IN_PROGRESS` / `PAYMENT_NOT_APPLIED` (never checkout config)
- *   11. When valid: write `gateway_order_id = razorpayOrder.id`, refresh `payment_lock_until` to the payment lock deadline, reset `payment_status` from `failed` to `pending`, update `updated_at`, and commit
- *   12. Return 200 `no-store` JSON with payment id, Razorpay order id, amount in paise, currency, public key id, order number and customer prefill
- *   13. On Razorpay or finalize failure, run `releaseReservedAttempt()`, log structured identifiers, and answer 502 `RAZORPAY_ERROR` for Razorpay errors or 500 `SERVER_ERROR` for other failures
+ *   5. Check the order's coupon redemption usage limit with `checkRedemptionUsageLimit`; roll back and refuse with 409 `DISCOUNT_UNAVAILABLE` carrying `reason` and the removal message when the limit is reached
+ *   6. Void stale `created`/`authorized` rows ("Payment session timed out"), read payable from `grand_total_fee_included`, convert to paise, and refuse with 400 `INVALID_AMOUNT` below 100 paise
+ *   7. Generate `payments.id` with `generateULID("pay")` once for this attempt, set `orders.payment_lock_until` to the reservation deadline (payment lock deadline, 5.5 minutes ahead), insert one `payments` row as `created` with `gateway_order_id = NULL`, and commit
+ *   8. Release the connection; call Razorpay `POST /orders` with `amount`, `currency = "INR"`, `receipt = paymentId` and notes `orderId`/`orderNumber`/`userId`/`paymentId` (bounded timeout)
+ *   9. Refuse with 502 when the returned id, amount or currency does not match; mark the attempt failed, release the lock only when safe, and log the orphan with `razorpayOrderId`
+ *   10. Phase B (short transaction): lock the order row and the payment row with `FOR UPDATE`; check the payment row is still `created`, the order is still `accepted` and unpaid, and `payment_lock_until` still equals the reservation value
+ *   11. When the attempt is dead (cancelled, order closed/paid, or superseded), mark the row `failed`, clear the lock only when this attempt still owns it, commit, log the orphan Razorpay order and answer 409 `ORDER_ALREADY_PAID` / `ORDER_NOT_PAYABLE` / `PAYMENT_IN_PROGRESS` / `PAYMENT_NOT_APPLIED` (never checkout config)
+ *   12. When valid: write `gateway_order_id = razorpayOrder.id`, refresh `payment_lock_until` to the payment lock deadline, reset `payment_status` from `failed` to `pending`, update `updated_at`, and commit
+ *   13. Return 200 `no-store` JSON with payment id, Razorpay order id, amount in paise, currency, public key id, order number and customer prefill
+ *   14. On Razorpay or finalize failure, run `releaseReservedAttempt()`, log structured identifiers, and answer 502 `RAZORPAY_ERROR` for Razorpay errors or 500 `SERVER_ERROR` for other failures
  */
 export async function POST(
   _req: NextRequest,
@@ -325,6 +331,21 @@ export async function POST(
           error: `A payment is already in progress. Please try again after ${retryAfterMinutes} minute(s).`,
           code: "PAYMENT_IN_PROGRESS",
           retryAfterMinutes,
+        },
+        { status: 409 },
+      );
+    }
+
+    const usageLimit = await checkRedemptionUsageLimit(reserveConn, {
+      orderId,
+    });
+    if (!usageLimit.ok) {
+      await reserveConn.rollback();
+      return noStore(
+        {
+          error: usageLimit.message,
+          code: "DISCOUNT_UNAVAILABLE",
+          reason: usageLimit.reason,
         },
         { status: 409 },
       );

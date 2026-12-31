@@ -1,6 +1,7 @@
 /** The notifications the store sends today. */
 export type NotificationType =
   | "order_placed"
+  | "order_paid"
   | "order_status_changed"
   | "cancel_request_approved"
   | "cancel_request_rejected";

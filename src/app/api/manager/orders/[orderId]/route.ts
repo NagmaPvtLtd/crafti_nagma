@@ -23,6 +23,7 @@ import {
 } from "../../../../../utils/Order/orderStatusRules.util";
 import { paymentLockRetryMinutes } from "../../../../../utils/Payment/paymentLock.util";
 import { voidActivePayments } from "../../../../../utils/Payment/paymentState.util";
+import { releaseRedemption } from "../../../../../utils/Discount/discountRedemption.util";
 
 /**
  * Manager order status rules: read
@@ -132,7 +133,9 @@ function isOrderStatus(value: unknown): value is OrderStatus {
  *              Moves to `rejected` or `pending` clear `payment_lock_until` and
  *              mark active `created`/`authorized` Razorpay payment rows
  *              `failed` (`voidActivePayments`); captured and refunded rows are
- *              never touched. An unpaid
+ *              never touched. A move to `rejected` on an unpaid order also
+ *              releases its reserved coupon redemption with reason "Order
+ *              rejected by manager" (`releaseRedemption`). An unpaid
  *              order can only move to `pending`, `accepted` or `rejected`; any
  *              later fulfilment status returns 409
  *              `UNPAID_ORDER_STATUS_RESTRICTED`. Moving an order to `accepted`
@@ -191,12 +194,14 @@ function isOrderStatus(value: unknown): value is OrderStatus {
  *      clears `payment_lock_until`
  *   8. On `rejected` or `pending`, mark active `created`/`authorized` payment
  *      rows `failed` (`voidActivePayments`); captured rows stay captured
- *   9. Close the open `order_cancel_requests` rows: `approved` when the new
+ *   9. On `rejected` for an unpaid order, release the reserved coupon redemption
+ *      with reason "Order rejected by manager" (`releaseRedemption`)
+ *  10. Close the open `order_cancel_requests` rows: `approved` when the new
  *      status is `rejected`, `rejected` when the status cannot hold a request
- *  10. Commit, write the `ORDER_STATUS_CHANGED` audit entry (metadata includes
+ *  11. Commit, write the `ORDER_STATUS_CHANGED` audit entry (metadata includes
  *      `voidedPayments`) and create the `order_status_changed` notification for
  *      the shopper in a try/catch
- *  11. Return 200 `no-store` with the new status; roll back and answer 500 on
+ *  12. Return 200 `no-store` with the new status; roll back and answer 500 on
  *      database failure
  */
 export async function PATCH(
@@ -355,6 +360,16 @@ export async function PATCH(
           "Order rejected",
           now,
         );
+        if (
+          order.payment_status !== "paid" &&
+          order.payment_status !== "refunded"
+        ) {
+          await releaseRedemption(conn, {
+            orderId: order.id,
+            reason: "Order rejected by manager",
+            now,
+          });
+        }
       } else if (nextStatus === "pending") {
         voidedPayments = await voidActivePayments(
           conn,

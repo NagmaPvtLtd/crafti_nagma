@@ -125,6 +125,11 @@ export const BACKEND_SETTING_KEYS = {
     defaultValue: true,
     saveInRedis: true,
   },
+  BACKEND_DISCOUNT: {
+    name: "backend:discount",
+    defaultValue: false,
+    saveInRedis: true,
+  },
 } as const satisfies Record<string, BackendSettingKey>;
 
 export class SettingService {
@@ -275,6 +280,12 @@ export class SettingService {
     db: DbExecutor,
   ): Promise<BackendSettingResult> {
     return this.getBackendSetting(db, BACKEND_SETTING_KEYS.BACKEND_PAYMENT);
+  }
+
+  async isBackendDiscount(
+    db: DbExecutor,
+  ): Promise<BackendSettingResult> {
+    return this.getBackendSetting(db, BACKEND_SETTING_KEYS.BACKEND_DISCOUNT);
   }
 
   /**

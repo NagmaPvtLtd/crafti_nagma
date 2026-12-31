@@ -11,6 +11,7 @@ import {
 } from "../../../../../utils/Api/apiResponse.util";
 import { requireManager } from "../../../../../utils/Auth/Auth.requireRole.util";
 import { getCurrentDateTime } from "../../../../../utils/ValueFetcher/getDateTime.util";
+import { markRedemptionRefunded } from "../../../../../utils/Discount/discountRedemption.util";
 
 interface RefundOrderRow extends RowDataPacket {
   id: string;
@@ -26,9 +27,11 @@ interface RefundOrderRow extends RowDataPacket {
  * @function PATCH
  * @description Behind the manager guard. Sets `orders.payment_status` to
  *              `refunded` and marks the captured payment row `refunded`.
- *              Idempotent when the order is already refunded. Writes a
- *              `PAYMENT_REFUNDED` audit row after commit; an audit failure is
- *              swallowed.
+ *              Idempotent when the order is already refunded. In the same
+ *              transaction it moves the order's coupon redemption from
+ *              `redeemed` to `refunded` (`markRedemptionRefunded`, reason
+ *              "Manual refund completed"). Writes a `PAYMENT_REFUNDED` audit
+ *              row after commit; an audit failure is swallowed.
  *
  * @param {NextRequest} _req - Unused request (no body is read)
  * @param {Object} context - Next.js route context
@@ -53,8 +56,10 @@ interface RefundOrderRow extends RowDataPacket {
  *   6. Commit and return the current `refunded` status when it is already refunded
  *   7. Set `orders.payment_status = 'refunded'` and update `updated_at`
  *   8. Mark matching captured `payments` rows `refunded` with `updated_at`
- *   9. Commit and write the `PAYMENT_REFUNDED` audit row in a try/catch
- *   10. Return 200 `no-store` with the order id, order number and payment status;
+ *   9. Move the order's coupon redemption to `refunded` with reason "Manual
+ *      refund completed" (`markRedemptionRefunded`)
+ *   10. Commit and write the `PAYMENT_REFUNDED` audit row in a try/catch
+ *   11. Return 200 `no-store` with the order id, order number and payment status;
  *       roll back on error and release the connection in `finally`
  */
 export async function PATCH(
@@ -132,6 +137,12 @@ export async function PATCH(
           WHERE order_id = ? AND status = 'captured'`,
         [now, order.id],
       );
+
+      await markRedemptionRefunded(conn, {
+        orderId: order.id,
+        reason: "Manual refund completed",
+        now,
+      });
 
       await conn.commit();
 

@@ -11,22 +11,46 @@ lives outside this document.
 
 ## Cart summary and Razorpay fee
 
-The cart summary shows Subtotal, Delivery charges, Razorpay fee (incl. GST) and
-Grand Total. `goodsTotal = subtotal + deliveryCharges` is the pre-fee total. The
-fee comes from `POST /api/user/checkout/razorpay-fee` with
-`{ totalBeforeFee: goodsTotal }`, and the fee is 2% of that **pre-fee total**
-plus 18% GST on that fee. Grand Total is `goodsTotal + razorpayFee`. The quote
-is display-only; `POST /api/user/orders` recalculates the fee from the placed
-order totals (and the extras added later as manager extra charges). See
-`README_PAYMENTS.md` for the full money model.
+The cart totals are computed on the server and returned as `pricing` in paise:
+Items subtotal, Delivery fee, any applied coupon discount row, Razorpay fee (net)
+and Grand Total. `CartClient` renders `pricing` with `formatPaise()` and no longer
+computes delivery or calls `POST /api/user/checkout/razorpay-fee` (the endpoint
+stays for compatibility). The fee is 2% of the **pre-fee total** (items plus
+delivery, after items/delivery discounts, plus extra charges when present) plus
+18% GST on that fee; a fee coupon reduces the fee itself. Grand Total is
+`grandTotalPaise`. `POST /api/user/orders` stores the same breakdown. See
+`README_PAYMENTS.md` and `README_DISCOUNTS.md` for the full money model.
+
+## Coupons on the cart
+
+- A cart holds at most one coupon in `carts.discount_id`.
+- `POST /api/user/cart/discount` with `{ code }` applies or replaces it;
+  `DELETE /api/user/cart/discount` removes it (idempotent, allowed even when the
+  feature toggle is OFF).
+- `GET /api/user/cart`, every cart mutation and `DELETE /api/user/cart`
+  revalidate the stored coupon. A coupon that is invalid, no longer qualifies,
+  was deactivated or expired, or arrived while `backend:discount` is OFF is
+  cleared and the response carries `discountRemoved: { reason, code, message,
+  discountCode }`. `CartClient` shows that message as an error toast.
+- Every cart response now carries `pricing` (paise breakdown), `discount` (code,
+  component, value and `discountAmountPaise`, or `null`) and `discountRemoved`
+  (notice or `null`). Client-side totals use `pricing`; item and summary rupee
+  fields stay for older consumers.
+- `CartClient` shows the coupon box (apply/replace), an applied-coupon row with
+  the code, component label, discount amount and a remove button. Busy states
+  and server error messages come from the API.
+- Usage limits are not checked on the cart: they are checked when the shopper
+  clicks Pay Now. See `README_DISCOUNTS.md` for the full coupon rules.
 
 ## Tables (no migration of their own)
 
 ```sql
-carts      (id, user_id, session_id, status, created_at, updated_at)
+carts      (id, user_id, session_id, status, discount_id, created_at, updated_at)
 cart_items (id, cart_id, variant_id, quantity, personalization_data, …)
 ```
 
+- `carts.discount_id` holds the cart's single coupon (`discounts.id`) or `NULL`.
+  It is cleared on empty, on order placement and whenever revalidation fails.
 - `carts.user_id` is the only owner column used.
 - `carts.status = 'active'` is the user's live cart. `uq_carts_user_active
 (user_id, status)` makes it one-per-user, which is what
@@ -87,10 +111,13 @@ All live under `/api/user/cart` — already guarded by `src/proxy.ts` (401 JSON 
 guests), and each handler calls `requireAuth()` so it has a trusted
 `session.user.id`. The one exception is `GET /api/user/cart`: `src/proxy.ts` lets
 a guest `GET` through and the handler answers 200 with the empty payload
-(`{ ok: true, items: [], summary: { itemCount: 0, quantity: 0, subtotal: 0 } }`)
-instead of a 401, so storefront widgets that poll the cart never hit a bad
-request. Mutations (`POST` / `PATCH` / `DELETE`) stay 401 for guests. Responses
-are `Cache-Control: no-store`.
+(`emptyCartPayload()`: `{ ok: true, items: [], summary: { itemCount: 0, quantity:
+0, subtotal: 0 }, pricing: EMPTY_PRICING_BREAKDOWN, discount: null,
+discountRemoved: null }`) instead of a 401, so storefront widgets that poll the
+cart never hit a bad request. Mutations (`POST` / `PATCH` / `DELETE`) stay 401 for
+guests. Responses are `Cache-Control: no-store`. `POST` and `DELETE` on
+`/api/user/cart/discount` share the cart response shape; the proxy rate-limits
+that pair at 30 requests per 60 seconds (5-minute block on excess).
 
 | Endpoint                                  | Behaviour                                                                                                                                                        | Errors                                                                                                                                |
 | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -98,11 +125,16 @@ are `Cache-Control: no-store`.
 | `POST /api/user/cart/items`               | Body `{ variantId, quantity? }`. Adds a new line or increments the existing one.                                                                                 | 400 validation, 400 `"Out of stock"`, 400 min/max order messages, 409 missing/inactive/hidden variant, 401, 500                       |
 | `PATCH /api/user/cart/items/[variantId]`  | Body `{ quantity }` 0–100. `0` deletes the line. Setting 1–100 is **not** stock-capped, but must respect the variant's min/max order.                            | 400 validation, 404 line not in cart, 409 missing/inactive/hidden variant, 400 `"Out of stock"`, 400 min/max order messages, 401, 500 |
 | `DELETE /api/user/cart/items/[variantId]` | Removes one line. Idempotent.                                                                                                                                    | 400 bad id, 401, 500                                                                                                                  |
-| `DELETE /api/user/cart`                   | Empties the cart, keeps the cart row. Idempotent.                                                                                                                | 401, 500                                                                                                                              |
+| `DELETE /api/user/cart`                   | Empties the cart, keeps the cart row, clears `discount_id`. Idempotent; returns a `discountRemoved` notice when a coupon was attached.                            | 401, 500                                                                                                                              |
+| `POST /api/user/cart/discount`            | Body `{ code }`. Applies or replaces the single coupon and returns the full cart payload. Off when `backend:discount` is OFF.                                      | 400 `DISCOUNT_NOT_FOUND`, 403 `DISCOUNT_DISABLED`, 409 discount validation codes, 401, 500                                              |
+| `DELETE /api/user/cart/discount`          | Removes the applied coupon. Idempotent; always allowed. Returns the full cart payload.                                                                           | 401, 500                                                                                                                              |
 
-Every mutation returns the **whole** cart (`{ ok, items, summary }`), so the UI
-never needs a second fetch. Every mutation also bumps `carts.updated_at` through
-`touchCart()`.
+Every mutation returns the **whole** cart (`{ ok, items, summary, pricing,
+discount, discountRemoved }`), so the UI never needs a second fetch. Every
+mutation also bumps `carts.updated_at` through `touchCart()`. Cart writes run in
+a transaction that locks the cart row first (`lockCartRow()`), changes the line,
+revalidates the coupon (`revalidateCartDiscount()`) and returns
+`buildCartPayload()` with any notice.
 
 `POST` and the positive-quantity `PATCH` run inside a transaction with the line
 selected `FOR UPDATE`, so two tabs adding the same variant cannot oversell it.
@@ -171,8 +203,10 @@ the `Flower2` placeholder for `null`, like the rest of the storefront.
 
 | File                                               | Role                                                                           |
 | -------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `src/types/Cart.types.ts`                          | `CartItemView`, `CartSummary`, `CartResponse`                                  |
-| `src/utils/Cart/cart.util.ts`                      | `resolveUserCart`, `touchCart`, `loadCart`, `cartTotals`                       |
+| `src/types/Cart.types.ts`                          | `CartItemView`, `CartSummary`, `CartResponse` (with `pricing`, `discount`, `discountRemoved`) |
+| `src/utils/Cart/cart.util.ts`                      | `resolveUserCart`, `touchCart`, `loadCart`, `cartTotals`, `lockCartRow`, `buildCartPayload`, `emptyCartPayload` |
+| `src/utils/Discount/discountValidation.util.ts`    | `applyDiscountToCart`, `removeDiscountFromCart`, `revalidateCartDiscount`, `validateDiscountForCart` |
+| `src/app/api/user/cart/discount/route.ts`          | Coupon apply / remove endpoints                                                |
 | `src/utils/Cart/stockAvailability.util.ts`         | `availableUnits`, `isBuyable`, `stockLevel` (pure, shared with the storefront) |
 | `src/utils/zod/cart/cart.zod.ts`                   | `cartAddSchema`, `cartUpdateSchema`                                            |
 | `src/app/api/user/cart/**`                         | Route handlers                                                                 |

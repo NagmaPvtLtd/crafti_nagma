@@ -5,6 +5,7 @@
  */
 
 import type { CheckoutProfileField } from "../../utils/Profile/profileCheckout.util";
+import type { DiscountAppliesTo } from "../Discount/discount.types";
 
 /** `orders.order_status` — every value the ENUM allows. */
 export type OrderStatus =
@@ -123,6 +124,9 @@ export type OrderInvoice = {
   razorpayFee: number;
   totalBeforeFee: number;
   grandTotalFeeIncluded: number;
+  discountCode?: string | null;
+  discountAppliesTo?: DiscountAppliesTo | null;
+  discountAmount?: number;
 };
 
 /** One order with its lines, newest first. */
@@ -182,6 +186,11 @@ export type PlaceOrderResponse = {
   orderNumber: string;
   /** Lines plus delivery plus the Razorpay fee, in rupees. */
   grandTotalFeeIncluded: number;
+  discountApplied?: {
+    code: string;
+    appliesTo: DiscountAppliesTo;
+    discountPaise: number;
+  } | null;
 };
 
 /** `POST /api/user/orders/[orderId]/pay` — a Razorpay order ready for checkout. */

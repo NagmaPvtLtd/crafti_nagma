@@ -202,6 +202,12 @@ export const MANAGER_LINKS: NavLink[] = [
     labelKey: "globalValues",
     icon: SlidersHorizontal,
   },
+  {
+    href: "/manager/discounts",
+    label: "Manage Discounts",
+    labelKey: "manageDiscounts",
+    icon: TicketPercent,
+  },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -220,12 +226,6 @@ export const ADMIN_LINKS: NavLink[] = [
     label: "Audit Logs",
     labelKey: "auditLogs",
     icon: ScrollText,
-  },
-  {
-    href: "/admin/discounts",
-    label: "Manage Discounts",
-    labelKey: "manageDiscounts",
-    icon: TicketPercent,
   },
   {
     href: "/admin/suggestions",

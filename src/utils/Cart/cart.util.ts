@@ -6,6 +6,17 @@ import type {
   CartResponse,
   CartSummary,
 } from "../../types/Cart.types";
+import type {
+  AppliedCartDiscount,
+  CartDiscountNotice,
+} from "../../types/Discount/discount.types";
+import { EMPTY_PRICING_BREAKDOWN } from "../Discount/discount.constants";
+import { applyDiscount } from "../Discount/applyDiscount.util";
+import {
+  loadCartPricingBasis,
+  loadDiscountById,
+  validateDiscountForCart,
+} from "../Discount/discountValidation.util";
 import type { PersonalizationData } from "../../types/Order/Order.types";
 import { isDuplicateEntry } from "../Api/apiResponse.util";
 import { buildProductHref } from "../Product/productHref.util";
@@ -101,7 +112,7 @@ export async function resolveUserCart(
   const now = getCurrentDateTime();
 
   try {
-    await conn.execute(
+    await conn.query(
       `INSERT INTO carts (id, user_id, status, created_at, updated_at)
        VALUES (?, ?, 'active', ?, ?)`,
       [id, userId, now, now],
@@ -137,10 +148,32 @@ export async function touchCart(
   cartId: string,
   now: string,
 ): Promise<void> {
-  await conn.execute(`UPDATE carts SET updated_at = ? WHERE id = ?`, [
+  await conn.query(`UPDATE carts SET updated_at = ? WHERE id = ?`, [
     now,
     cartId,
   ]);
+}
+
+export interface LockedCartRow {
+  id: string;
+  discount_id: string | null;
+}
+
+export async function lockCartRow(
+  conn: PoolConnection,
+  cartId: string,
+): Promise<LockedCartRow | null> {
+  const [rows] = await conn.query<(RowDataPacket & LockedCartRow)[]>(
+    `SELECT id, discount_id
+       FROM carts
+      WHERE id = ?
+      LIMIT 1
+      FOR UPDATE`,
+    [cartId],
+  );
+  const row = rows[0];
+  if (!row) return null;
+  return { id: row.id, discount_id: row.discount_id ?? null };
 }
 
 /**
@@ -285,9 +318,109 @@ export async function loadCart(
  * The single empty cart shape every route returns when the user has no lines.
  * Used by `GET`, the no-cart branches and `DELETE /api/user/cart`.
  */
-export function emptyCartPayload(): CartResponse {
+export function emptyCartPayload(
+  notice: CartDiscountNotice | null = null,
+): CartResponse {
   const items: CartItemView[] = [];
-  return { ok: true, items, summary: cartTotals(items) };
+  return {
+    ok: true,
+    items,
+    summary: cartTotals(items),
+    pricing: EMPTY_PRICING_BREAKDOWN,
+    discount: null,
+    discountRemoved: notice,
+  };
+}
+
+export async function buildCartPayload(
+  conn: PoolConnection,
+  input: {
+    cartId: string | null;
+    userId: string;
+    now: string;
+    notice?: CartDiscountNotice | null;
+  },
+): Promise<CartResponse> {
+  if (!input.cartId) return emptyCartPayload(input.notice ?? null);
+
+  const items = await loadCart(conn, input.cartId);
+  const summary = cartTotals(items);
+  const basis = await loadCartPricingBasis(conn, input.cartId);
+
+  const [cartRows] = await conn.query<
+    (RowDataPacket & { discount_id: string | null })[]
+  >(`SELECT discount_id FROM carts WHERE id = ? LIMIT 1`, [input.cartId]);
+  const discountId = cartRows[0]?.discount_id ?? null;
+
+  let pricing = applyDiscount({
+    itemsSubtotalPaise: basis.itemsSubtotalPaise,
+    deliveryFeePaise: basis.deliveryFeePaise,
+    discount: null,
+  });
+  let discount: AppliedCartDiscount | null = null;
+  let discountRemoved: CartDiscountNotice | null = input.notice ?? null;
+
+  if (discountId) {
+    const row = await loadDiscountById(conn, discountId);
+    if (!row) {
+      await conn.query(`UPDATE carts SET discount_id = NULL WHERE id = ?`, [
+        input.cartId,
+      ]);
+      if (!discountRemoved) {
+        discountRemoved = {
+          reason: "DISCOUNT_NOT_FOUND",
+          code: "DISCOUNT_NOT_FOUND",
+          message: "Your coupon is no longer available and was removed",
+          discountCode: "",
+        };
+      }
+    } else {
+      const validation = await validateDiscountForCart(conn, {
+        userId: input.userId,
+        basis,
+        discount: row,
+        now: input.now,
+        mode: "cart",
+      });
+      if (validation.ok) {
+        pricing = validation.pricing;
+        discount = {
+          id: row.id,
+          code: row.code,
+          appliesTo: row.applies_to,
+          valueType: row.value_type,
+          value: Number(row.value),
+          maxDiscountPaise:
+            row.max_discount === null || row.max_discount === undefined
+              ? null
+              : Number(row.max_discount),
+          discountAmountPaise: pricing.appliedDiscountPaise,
+        };
+      } else {
+        await conn.query(
+          `UPDATE carts SET discount_id = NULL, updated_at = ? WHERE id = ?`,
+          [input.now, input.cartId],
+        );
+        if (!discountRemoved) {
+          discountRemoved = {
+            reason: validation.reason,
+            code: validation.code,
+            message: `${validation.message}. Your coupon ${row.code} was removed.`,
+            discountCode: row.code,
+          };
+        }
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    items,
+    summary,
+    pricing,
+    discount,
+    discountRemoved,
+  };
 }
 
 /**
@@ -401,14 +534,14 @@ export async function addVariantToCart(
   if (lineRows[0]) {
     /* One line per variant: adding the same variant again bumps the quantity and
        replaces the line's personalization with the newly validated value. */
-    await conn.execute(
+    await conn.query(
       `UPDATE cart_items
           SET quantity = ?, personalization_data = ?, updated_at = ?
         WHERE cart_id = ? AND variant_id = ?`,
       [nextQuantity, personalizationJson, now, cartId, variant.id],
     );
   } else {
-    await conn.execute(
+    await conn.query(
       `INSERT INTO cart_items
               (id, cart_id, variant_id, quantity, personalization_data, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,

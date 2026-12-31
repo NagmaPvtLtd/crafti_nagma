@@ -24,7 +24,10 @@ export type AuditAction =
   /** Written before the ImageKit call and replaced by its outcome. */
   | "FILE_DELETION_STARTED"
   /** ImageKit refused; the file is still stored and still billed. */
-  | "FILE_DELETION_FAILED";
+  | "FILE_DELETION_FAILED"
+  | "DISCOUNT_CREATED"
+  | "DISCOUNT_UPDATED"
+  | "DISCOUNT_DELETED";
 
 export type AuditEntityType =
   | "USER"
@@ -47,7 +50,8 @@ export type AuditEntityType =
   | "SYSTEM"
   | "PRODUCT_REVIEW"
   | "GLOBAL_VALUE"
-  | "SUGGESTION";
+  | "SUGGESTION"
+  | "DISCOUNT";
 
 export interface LogAuditInput {
   userId?: string | null;

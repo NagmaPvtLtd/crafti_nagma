@@ -1,9 +1,11 @@
 import type { Pool, PoolConnection, RowDataPacket } from "mysql2/promise";
 
 import { auditLog } from "../../services/AuditLog.service";
+import { notificationService } from "../../services/Notification.service";
 import type { PaymentStatus } from "../../types/Order/Order.types";
 import { getCurrentDateTime } from "../ValueFetcher/getDateTime.util";
 import { generateULID } from "../generateULID.util";
+import { markRedemptionRedeemed } from "../Discount/discountRedemption.util";
 import { paymentLockRetryMinutes } from "./paymentLock.util";
 
 interface PaymentOrderRow extends RowDataPacket {
@@ -397,6 +399,15 @@ export async function applyCapturedPayment(
       [now, orderRow.id],
     );
 
+    await markRedemptionRedeemed(conn, {
+      orderId: orderRow.id,
+      reason:
+        input.source === "verify"
+          ? "Payment verified"
+          : "Payment captured by webhook",
+      now,
+    });
+
     await conn.commit();
 
     if (changed) {
@@ -418,6 +429,36 @@ export async function applyCapturedPayment(
         });
       } catch {
         /* audit must never break the response */
+      }
+
+      /* Only the transition into paid notifies the staff: a webhook retry or
+         a verify call after the webhook sees changed = false and writes no
+         second row. */
+      try {
+        await notificationService.create(pool, {
+          audience: { role: "manager" },
+          type: "order_paid",
+          title: "Order paid",
+          body: `Order ${orderRow.order_number} has been paid by the customer.`,
+          link: "/manager/orders",
+          metadata: {
+            orderId: orderRow.id,
+            orderNumber: orderRow.order_number,
+            paymentId: payment.id,
+            gatewayPaymentId: input.gatewayPaymentId,
+            amount: Number(payment.amount),
+            currency: payment.currency,
+            method: input.method ?? null,
+            source: input.source,
+            customerId: orderRow.user_id,
+          },
+        });
+      } catch (notifyErr) {
+        /* a notification failure must never break the payment response */
+        console.error(
+          "[PAYMENT - CAPTURE] order_paid notification failed:",
+          notifyErr,
+        );
       }
     }
 
@@ -668,6 +709,12 @@ export async function applyOfflinePayment(
         WHERE id = ?`,
       [now, order.id],
     );
+
+    await markRedemptionRedeemed(conn, {
+      orderId: order.id,
+      reason: "Offline payment collected",
+      now,
+    });
 
     await conn.commit();
 

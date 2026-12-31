@@ -16,6 +16,10 @@ import {
   noStore,
 } from "../../../../utils/Api/apiResponse.util";
 import { requireAdmin } from "../../../../utils/Auth/Auth.requireRole.util";
+import {
+  loadOrderRedemptionCoupons,
+  type OrderCouponFields,
+} from "../../../../utils/Discount/discountRedemption.util";
 import { toNumber } from "../../../../utils/Formator/toNumber.util";
 import { adminPaymentsListQuerySchema } from "../../../../utils/zod/admin/payments.zod";
 
@@ -101,7 +105,10 @@ interface SummaryRow extends RowDataPacket {
  *              computed over the whole `payments` table and ignores search and
  *              status: captured money counts `captured` plus `refunded` rows,
  *              refunded money sums `amount` for `refunded` rows, and net earned
- *              is the difference. Read-only: no writes, no transaction.
+ *              is the difference. Each invoice also carries the order's coupon
+ *              details read from `discount_redemptions` (rows not `released`):
+ *              `discountCode`, `discountAppliesTo` and `discountAmount` in
+ *              rupees. Read-only: no writes, no transaction.
  *
  * @param {NextRequest} req - The incoming HTTP request with query parameters
  *
@@ -123,7 +130,10 @@ interface SummaryRow extends RowDataPacket {
  *               `orderPaymentStatus`, `buyer`, `gateway`, `gatewayOrderId`,
  *               `gatewayPaymentId`, `amount`, `currency`, `status`, `method`,
  *               `failureReason`, `paidAt`, `createdAt`, `updatedAt`, `invoice`,
- *               `shipping` and `items`
+ *               `shipping` and `items`; `invoice` holds `itemsSubTotal`,
+ *               `deliveryCharges`, `discount`, `extraCharges`, `razorpayFee`,
+ *               `totalBeforeFee`, `grandTotalFeeIncluded` (in rupees) plus
+ *               `discountCode`, `discountAppliesTo` and `discountAmount`
  *
  * @throws {400} Validation failed - unknown `status`, `page`/`limit` out of range,
  *               or `search` longer than 100 characters
@@ -132,7 +142,7 @@ interface SummaryRow extends RowDataPacket {
  * @throws {403} Forbidden - role below admin
  * @throws {403} Account is not active - banned or suspended account
  * @throws {500} `SERVER_ERROR` - database failure while counting or reading
- *               `payments`, `orders`, `users` or `order_items`
+ *               `payments`, `orders`, `users`, `order_items` or `discount_redemptions`
  *
  * @description Workflow:
  *   1. Require an admin with `requireAdmin()` and return the guard response when it fails
@@ -143,10 +153,13 @@ interface SummaryRow extends RowDataPacket {
  *   6. Count matching rows from `payments` JOIN `orders` LEFT JOIN `users`
  *   7. Read the page slice with the order breakdown, shipping snapshot and buyer display fields
  *   8. Load `order_items` for every order on the page and group them by `order_id`
- *   9. Read whole-table summary totals and counts from `payments`
- *   10. Map each row to `AdminPaymentRow` with numeric money fields
- *   11. Return 200 `no-store` JSON with `ok`, `generatedAt`, `query`, `pagination`, `summary` and `payments`
- *   12. Return 500 `SERVER_ERROR` when a database query fails
+ *   9. Load the `discount_redemptions` rows with `status <> 'released'` for those
+ *      orders and keep each order's coupon code, component and discount amount
+ *   10. Read whole-table summary totals and counts from `payments`
+ *   11. Map each row to `AdminPaymentRow` with numeric money fields and the coupon
+ *       fields inside `invoice`
+ *   12. Return 200 `no-store` JSON with `ok`, `generatedAt`, `query`, `pagination`, `summary` and `payments`
+ *   13. Return 500 `SERVER_ERROR` when a database query fails
  */
 export async function GET(req: NextRequest) {
   const guard = await requireAdmin({ label: "GET /api/admin/payments" });
@@ -277,8 +290,14 @@ export async function GET(req: NextRequest) {
 
     const orderIds = [...new Set(rows.map((row) => row.order_id))];
     const itemsByOrder = new Map<string, AdminPaymentItem[]>();
+    const discountByOrder = new Map<string, OrderCouponFields>();
 
     if (orderIds.length > 0) {
+      const coupons = await loadOrderRedemptionCoupons(pool, orderIds);
+      for (const [orderId, coupon] of coupons) {
+        discountByOrder.set(orderId, coupon);
+      }
+
       const [itemRows] = await pool.query<OrderItemRow[]>(
         `SELECT id, order_id, product_name, variant_name, sku, price, quantity, total
            FROM order_items
@@ -355,15 +374,21 @@ export async function GET(req: NextRequest) {
       paidAt: row.paid_at,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
-      invoice: {
-        itemsSubTotal: toNumber(row.items_sub_total) ?? 0,
-        deliveryCharges: toNumber(row.delivery_charges) ?? 0,
-        discount: toNumber(row.discount) ?? 0,
-        extraCharges: toNumber(row.order_extra_charges) ?? 0,
-        razorpayFee: toNumber(row.razorpay_fee) ?? 0,
-        totalBeforeFee: toNumber(row.total_before_fee) ?? 0,
-        grandTotalFeeIncluded: toNumber(row.grand_total_fee_included) ?? 0,
-      },
+      invoice: (() => {
+        const redemption = discountByOrder.get(row.order_id);
+        return {
+          itemsSubTotal: toNumber(row.items_sub_total) ?? 0,
+          deliveryCharges: toNumber(row.delivery_charges) ?? 0,
+          discount: toNumber(row.discount) ?? 0,
+          extraCharges: toNumber(row.order_extra_charges) ?? 0,
+          razorpayFee: toNumber(row.razorpay_fee) ?? 0,
+          totalBeforeFee: toNumber(row.total_before_fee) ?? 0,
+          grandTotalFeeIncluded: toNumber(row.grand_total_fee_included) ?? 0,
+          discountCode: redemption?.discountCode ?? null,
+          discountAppliesTo: redemption?.discountAppliesTo ?? null,
+          discountAmount: redemption?.discountAmount ?? 0,
+        };
+      })(),
       shipping: {
         name: `${row.shipping_first_name} ${row.shipping_last_name ?? ""}`.trim(),
         phone: row.shipping_phone,

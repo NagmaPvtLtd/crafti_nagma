@@ -7,18 +7,25 @@
  * matching every local `inr()` helper that was doing the same thing.
  */
 
+import { paiseToRupeesDecimal } from "../Discount/money.util";
+
+export type CurrencyFormatOptions = {
+  locale?: string;
+  currency?: string;
+  maximumFractionDigits?: number;
+  minimumFractionDigits?: number;
+};
+
+export function formatPaise(
+  paise: number,
+  options?: CurrencyFormatOptions,
+): string {
+  return formatCurrency(Number(paiseToRupeesDecimal(paise)), options);
+}
+
 export function formatCurrency(
   value: number,
-  options?: {
-    /** Default: "en-IN" */
-    locale?: string;
-    /** Default: "INR" */
-    currency?: string;
-    /** Default: 2 — show up to two decimal places for INR */
-    maximumFractionDigits?: number;
-    /** Minimum decimal places to show. */
-    minimumFractionDigits?: number;
-  },
+  options?: CurrencyFormatOptions,
 ): string {
   return new Intl.NumberFormat(
     options?.locale ?? "en-IN",

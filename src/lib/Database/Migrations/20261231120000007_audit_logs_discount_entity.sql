@@ -1,0 +1,25 @@
+ALTER TABLE audit_logs
+MODIFY COLUMN entity_type ENUM(
+    'USER',
+    'CATEGORY',
+    'PRODUCT',
+    'VARIANT',
+    'OPTION',
+    'OPTION_VALUE',
+    'PERSONALIZATION',
+    'FEATURE',
+    'CARE_INSTRUCTION',
+    'GIFT_INCLUDED',
+    'IMAGEKIT_FILE',
+    'CART',
+    'CART_ITEM',
+    'ORDER',
+    'ORDER_ITEM',
+    'PAYMENT',
+    'TAG',
+    'SYSTEM',
+    'PRODUCT_REVIEW',
+    'GLOBAL_VALUE',
+    'SUGGESTION',
+    'DISCOUNT'
+) NOT NULL;

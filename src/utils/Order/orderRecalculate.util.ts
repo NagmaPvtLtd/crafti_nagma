@@ -6,8 +6,12 @@ import type {
   OrderStatus,
   PaymentStatus,
 } from "../../types/Order/Order.types";
-import { toNumber } from "../Formator/toNumber.util";
-import { calculateRazorpayFee } from "./orderInvoice.util";
+import { syncReservedRedemptionOnOrderEdit } from "../Discount/discountRedemption.util";
+import {
+  paiseToRupees,
+  paiseToRupeesDecimal,
+  parseDecimalToPaise,
+} from "../Discount/money.util";
 
 /* -------------------------------------------------------------------------- */
 /*  Order money recalculation — shared by every pending-order edit            */
@@ -42,8 +46,6 @@ export interface LockedOrderRow extends RowDataPacket {
   delivery_charges: number | string;
   discount: number | string;
 }
-
-const round2 = (value: number): number => Number(value.toFixed(2));
 
 /**
  * Locks and loads an order row inside the caller's transaction.
@@ -115,7 +117,7 @@ export async function logOrderUpdate(
  */
 export async function recalculateOrderTotals(
   conn: PoolConnection,
-  order: { id: string; discount: number | string },
+  order: { id: string; user_id?: string | null; discount: number | string },
   now: string,
 ): Promise<OrderSummary> {
   /* One delivery charge per order: the highest charge among the items still
@@ -134,33 +136,55 @@ export async function recalculateOrderTotals(
   const aggregate = rows[0];
   const itemCount = Number(aggregate?.item_count ?? 0);
   const quantity = Number(aggregate?.quantity ?? 0);
-  const itemsSubTotal = round2(toNumber(aggregate?.items_sub_total) ?? 0);
-  const extraCharges = round2(toNumber(aggregate?.extra_charges) ?? 0);
-  const deliveryCharges = round2(
-    toNumber(aggregate?.delivery_charges) ?? 0,
+  const itemsSubtotalPaise = parseDecimalToPaise(
+    String(aggregate?.items_sub_total ?? 0),
   );
-  const discount = toNumber(order.discount) ?? 0;
-  const totalBeforeFee = round2(
-    itemsSubTotal + deliveryCharges - discount + extraCharges,
+  const extraChargesPaise = parseDecimalToPaise(
+    String(aggregate?.extra_charges ?? 0),
   );
-  const razorpayFee = calculateRazorpayFee(totalBeforeFee);
-  const grandTotalFeeIncluded = round2(totalBeforeFee + razorpayFee);
+  const deliveryFeePaise = parseDecimalToPaise(
+    String(aggregate?.delivery_charges ?? 0),
+  );
+
+  const sync = await syncReservedRedemptionOnOrderEdit(conn, {
+    orderId: order.id,
+    userId: order.user_id ?? "",
+    itemsSubtotalPaise,
+    deliveryFeePaise,
+    extraChargesPaise,
+    now,
+  });
+  const pricing = sync.pricing;
+
+  const itemsSubTotal = paiseToRupees(pricing.itemsSubtotalPaise);
+  const extraCharges = paiseToRupees(pricing.extraChargesPaise);
+  const deliveryCharges = paiseToRupees(pricing.deliveryFeePaise);
+  const discount = paiseToRupees(
+    pricing.itemsDiscountPaise + pricing.deliveryDiscountPaise,
+  );
+  const razorpayFee = paiseToRupees(pricing.razorpayFeeNetPaise);
+  const totalBeforeFee = paiseToRupees(pricing.totalBeforeFeePaise);
+  const grandTotalFeeIncluded = paiseToRupees(pricing.grandTotalPaise);
 
   await conn.query(
     `UPDATE orders
         SET items_sub_total = ?,
             delivery_charges = ?,
+            discount = ?,
             razorpay_fee = ?,
             total_before_fee = ?,
             grand_total_fee_included = ?,
             updated_at = ?
       WHERE id = ?`,
     [
-      itemsSubTotal,
-      deliveryCharges,
-      razorpayFee,
-      totalBeforeFee,
-      grandTotalFeeIncluded,
+      paiseToRupeesDecimal(pricing.itemsSubtotalPaise),
+      paiseToRupeesDecimal(pricing.deliveryFeePaise),
+      paiseToRupeesDecimal(
+        pricing.itemsDiscountPaise + pricing.deliveryDiscountPaise,
+      ),
+      paiseToRupeesDecimal(pricing.razorpayFeeNetPaise),
+      paiseToRupeesDecimal(pricing.totalBeforeFeePaise),
+      paiseToRupeesDecimal(pricing.grandTotalPaise),
       now,
       order.id,
     ],
@@ -179,6 +203,9 @@ export async function recalculateOrderTotals(
       razorpayFee,
       totalBeforeFee,
       grandTotalFeeIncluded,
+      discountCode: sync.discountCode,
+      discountAppliesTo: sync.appliesTo,
+      discountAmount: paiseToRupees(sync.discountAmountPaise),
     },
     itemCount,
     quantity,
